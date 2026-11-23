@@ -19,3 +19,4 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0013](adr/0013-quarterly-and-half-year-reports.md) | Add current-year quarterly and half-year reports; period metadata on every chunk (amends 0005, 0012) | 2026-11-23 | accepted |
 | [0014](adr/0014-one-agentic-system.md) | One agentic system (query understanding, router, bounded research loop, three outcomes) instead of v1 + v2 | 2026-11-23 | accepted |
 | [0015](adr/0015-evaluation-design.md) | Evaluation on a frozen corpus snapshot, ~100 weighted questions, ablations | 2026-11-23 | accepted |
+| [0016](adr/0016-filings-and-chunks-schema.md) | `filings` and `chunks` tables; RLS on, server-only access (no public grants) | 2026-11-23 | accepted |

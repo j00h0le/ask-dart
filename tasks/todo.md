@@ -88,13 +88,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: `Chunk.header` from `contextual_header(filing, section_path)` (FY2025 사업보고서 / 2026 반기보고서 / 2026 1·3분기보고서; no path → company and report only), kept apart from `Chunk.text`. Samsung FY2025: 47 distinct headers, median 53 chars.
 
 ### Task 2.5: Local Supabase and the first migration
-- [ ] `supabase init` committed; local stack starts (`supabase start`, Docker running)
-- [ ] Schema shown to the owner and approved, then a migration in `supabase/migrations/` creates `filings` and `chunks` (metadata columns, indexes for company/year filters), RLS on with a read-only policy for the public role
-- [ ] ADR for the schema; `supabase db reset` applies it cleanly
+- [x] `supabase init` committed; local stack starts (`supabase start`, Docker running)
+- [x] Schema shown to the owner and approved, then a migration in `supabase/migrations/` creates `filings` and `chunks` (metadata columns, indexes for company/year filters), RLS on with a read-only policy for the public role
+- [x] ADR for the schema; `supabase db reset` applies it cleanly
 - Verify: `supabase db reset`; Supabase advisors show no security warnings
-- Files: `supabase/config.toml`, `supabase/migrations/*`, `docs/adr/*`, `docs/DECISIONS.md`
+- Files: `supabase/config.toml`, `supabase/migrations/*`, `supabase/tests/*`, `docs/adr/*`, `docs/DECISIONS.md`
 - Skills: `supabase`, `supabase-postgres-best-practices` (schema, indexes, RLS), `agent-skills:documentation-and-adrs` (schema ADR), `agent-skills:source-driven-development` (Supabase CLI)
 - Depends on: 2.4 · Size: M
+- Done: schema approved by the owner, who chose server-only access over the planned public read policy (ADR 0016): RLS on, no policies, grants revoked from anon/authenticated, service_role reads and writes. 20 pgTAP tests (`supabase test db`) pass and fail when public read is granted; advisors: no warnings (2 expected info notes).
 
 ### Task 2.6: Ingest command
 - [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)

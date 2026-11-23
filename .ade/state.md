@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.4 done (corpus filings, parser blocks, chunker, contextual headers).
-- **Next:** `/build` task 2.5 (local Supabase and the first migration; needs Docker running).
+- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.5 done (corpus filings, parser blocks, chunker, contextual headers, local Supabase schema).
+- **Next:** `/build` task 2.6 (ingest command into local Supabase).
 
 ## Open questions
 
@@ -16,4 +16,4 @@ Current status only. Replace these lines when a step ends; don't append. History
 - DART key in `.env` (git-ignored). Cached filings: `data/raw/` (Samsung's 6 corpus filings).
 - GitHub: private repo `j00h0le/ask-dart` (`origin`); CI runs `scripts/check.sh full` on every push. Make it public later (e.g. step 7 demo) only on the owner's say-so.
 - semgrep, gitleaks and osv-scanner installed via Homebrew; CI pins the same versions.
-- Docker is installed but not running; local Supabase (task 2.5) needs it.
+- Local Supabase: `supabase start` (Docker must be running); CLI v2.122 (v3 out, not adopted). DB tests: `supabase test db`.

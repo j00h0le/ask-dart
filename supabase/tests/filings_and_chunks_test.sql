@@ -1,0 +1,99 @@
+-- pgTAP tests for the filings and chunks tables (task 2.5, ADR 0016).
+-- Run: supabase test db   (local stack; the transaction rolls back at the end)
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(20);
+
+-- Structure
+select has_table('public', 'filings', 'filings table exists');
+select has_table('public', 'chunks', 'chunks table exists');
+select has_index('public', 'chunks', 'chunks_company_year_period_idx', 'company/year/period filter index exists');
+
+-- Access: server only. RLS on, and the public roles can't reach the tables at all.
+select ok((select relrowsecurity from pg_class where oid = 'public.filings'::regclass), 'RLS on for filings');
+select ok((select relrowsecurity from pg_class where oid = 'public.chunks'::regclass), 'RLS on for chunks');
+select ok(
+  not has_table_privilege('anon', 'public.chunks', 'select')
+  and not has_table_privilege('anon', 'public.filings', 'select')
+  and not has_table_privilege('anon', 'public.chunks', 'insert'),
+  'anon has no grants'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.chunks', 'select')
+  and not has_table_privilege('authenticated', 'public.filings', 'delete'),
+  'authenticated has no grants'
+);
+
+-- Sample data, inserted as the backend would (service_role).
+set local role service_role;
+insert into public.filings (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date)
+values ('20260310002820', '00126380', '삼성전자', '사업보고서 (2025.12)', '사업보고서', 2025, 'FY', '2026-03-10');
+insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                           page_start, page_end, basis, unit, header, content)
+values
+  ('20260310002820', 0, '00126380', 2025, 'FY', 'table', array['II. 사업의 내용', '4. 매출 및 수주상황'],
+   31, 31, 'none', '억원', '[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]',
+   '(단위 : 억원)' || chr(10) || chr(10) || '| 합계 | 3,336,059 |'),
+  ('20260310002820', 1, '00126380', 2025, 'FY', 'text', array['III. 재무에 관한 사항', '2. 연결재무제표'],
+   40, 41, '연결', null, '[삼성전자 · FY2025 사업보고서 · III. 재무에 관한 사항 › 2. 연결재무제표]', '본문');
+select is((select count(*)::int from public.chunks), 2, 'service_role can write and read chunks');
+select is(
+  (select unit from public.chunks where section_path[2] = '4. 매출 및 수주상황'),
+  '억원',
+  'section path and unit are stored'
+);
+reset role;
+
+-- The public roles are refused, even with data present.
+set local role anon;
+select throws_ok('select * from public.chunks', '42501', null, 'anon cannot read chunks');
+select throws_ok('select * from public.filings', '42501', null, 'anon cannot read filings');
+reset role;
+set local role authenticated;
+select throws_ok('select * from public.chunks', '42501', null, 'authenticated cannot read chunks');
+reset role;
+
+-- Constraints keep bad metadata out.
+select throws_ok(
+  $$insert into public.filings values ('x1', '00126380', '삼성전자', 'x', '사업보고서', 2025, 'Q2', '2026-03-10')$$,
+  '23514', null, 'period must be Q1, H1, Q3 or FY'
+);
+select throws_ok(
+  $$insert into public.filings values ('x2', '00126380', '삼성전자', 'x', '감사보고서', 2025, 'FY', '2026-03-10')$$,
+  '23514', null, 'report type must be a regular report'
+);
+select throws_ok(
+  $$insert into public.filings values ('x3', '00126380', '삼성전자', 'x', '사업보고서', 2025, 'FY', '2026-03-11')$$,
+  '23505', null, 'one report per company and period'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content)
+    values ('20260310002820', 0, '00126380', 2025, 'FY', 'text', '{}', 1, 1, 'none', 'h', 'c')$$,
+  '23505', null, 'chunk index is unique within a filing'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content)
+    values ('20260310002820', 9, '00126380', 2025, 'FY', 'text', '{}', 5, 4, 'none', 'h', 'c')$$,
+  '23514', null, 'page_end cannot come before page_start'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content)
+    values ('20260310002820', 9, '00126380', 2025, 'FY', 'text', '{}', 1, 1, 'consolidated', 'h', 'c')$$,
+  '23514', null, 'basis must be 연결, 별도 or none'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content)
+    values ('no-such-filing', 0, '00126380', 2025, 'FY', 'text', '{}', 1, 1, 'none', 'h', 'c')$$,
+  '23503', null, 'a chunk needs its filing'
+);
+
+-- Re-ingesting a filing deletes it, and its chunks go with it.
+delete from public.filings where rcept_no = '20260310002820';
+select is((select count(*)::int from public.chunks), 0, 'deleting a filing deletes its chunks');
+
+select * from finish();
+rollback;
