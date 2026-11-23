@@ -10,6 +10,11 @@ Rules (SPEC 10.1, ADR 0007):
   TABLE_MAX_CHARS is split by rows, with the caption and header row repeated
   on every piece, so each number keeps its labels and unit. A single row is
   never cut, even if it is over the limit on its own.
+- Table titles: a short line right before a table in the same section
+  ("[자기주식 보유현황]", "7. 매출채권 및 미수금", or an intro ending in
+  "다음과 같습니다.") goes on top of the table's chunk instead of staying a
+  tiny text chunk, so searching for the title finds the table. A finished
+  sentence ("해당사항 없습니다.") stays text.
 - Every chunk carries the filing's metadata, its section path, the pages it
   spans, its statement basis (연결/별도/none, from the section path) and, for
   tables, its unit.
@@ -22,7 +27,7 @@ limit of either candidate (Solar, BGE-M3).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from backend.ingest.dart_client import Filing
 from backend.ingest.dart_xml import Block, ParsedReport
@@ -30,7 +35,10 @@ from backend.ingest.dart_xml import Block, ParsedReport
 TEXT_MAX_CHARS = 1500  # real paragraphs: p99 ≈ 670, max ≈ 1,300 (Samsung FY2025)
 TABLE_MAX_CHARS = 3000  # real tables: p90 ≈ 1,450; ~2% are larger and get split by rows
 
+TITLE_MAX_CHARS = 150  # titles are mostly under 40; intros up to ~150
+
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다")
 
 
 @dataclass(frozen=True)
@@ -122,6 +130,39 @@ def _table_texts(block: Block) -> list[str]:
     return texts
 
 
+def _is_title(block: Block) -> bool:
+    text = block.text
+    if block.kind != "text" or len(text) > TITLE_MAX_CHARS:
+        return False
+    return text.endswith(TABLE_INTRO_ENDINGS) or not text.endswith(".")
+
+
+def _attach_titles(blocks: list[Block]) -> list[Block]:
+    """Move the title lines right before a table (same section) into it:
+    one line, or several ("31. 특수관계자와의 거래", "가. 당기 거래내역") while
+    together they fit in TITLE_MAX_CHARS."""
+    out: list[Block] = []
+    for block in blocks:
+        if block.kind != "table":
+            out.append(block)
+            continue
+        titles: list[Block] = []
+        while out and _is_title(out[-1]) and out[-1].section_path == block.section_path:
+            if len("\n\n".join(t.text for t in [out[-1], *titles])) > TITLE_MAX_CHARS:
+                break
+            titles.insert(0, out.pop())
+        if titles:
+            start, end = titles[0].page, block.page_end or block.page
+            block = replace(
+                block,
+                text="\n\n".join([*(t.text for t in titles), block.text]),
+                page=start,
+                page_end=end if end != start else None,
+            )
+        out.append(block)
+    return out
+
+
 def _runs(blocks: list[Block]) -> list[list[Block]]:
     """Split blocks into runs that share a section and a kind; every table
     is a run of its own."""
@@ -159,7 +200,7 @@ def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
             )
         )
 
-    for run in _runs(report.blocks):
+    for run in _runs(_attach_titles(report.blocks)):
         first = run[0]
         if first.kind == "table":
             for text in _table_texts(first):

@@ -76,7 +76,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `tests/fixtures/report_quarterly_small.xml`; parser fix in `backend/ingest/dart_xml.py`
 - Skills: none beyond the `/build` pair
 - Depends on: 2.2 · Size: M
-- Done: `chunk_report(report, filing)` → `Chunk`s; limits 1,500 chars (text) / 3,000 (tables), a single row is never cut. Parser now walks into borderless layout tables (the notes), treats a unit-only paragraph as a caption, and records a block's end page. Samsung FY2025: 1,387 chunks (none over the limit but one 2,935-char row). Ratchet raised to 91.5%.
+- Done: `chunk_report(report, filing)` → `Chunk`s; limits 1,500 chars (text) / 3,000 (tables), a single row is never cut. Parser now walks into borderless layout tables (the notes), treats a unit-only paragraph as a caption, and records a block's end page. Short title lines right before a table (≤150 chars, not a finished sentence, or an intro ending in 다음과 같습니다) go on top of the table's chunk. Samsung FY2025: 1,216 chunks, chunks under 40 chars down from 217 to 67; none over the limit but one 2,935-char row. Ratchet raised to 91.9%.
 
 ### Task 2.4: Contextual header on every chunk
 - [ ] Each chunk has a header like `[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]` or `[삼성전자 · 2026 3분기보고서 · ...]`, stored apart from the raw text so citations show the raw passage

@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from backend.ingest.chunker import TABLE_MAX_CHARS, TEXT_MAX_CHARS, chunk_report, statement_basis
+from backend.ingest.chunker import (
+    TABLE_MAX_CHARS,
+    TEXT_MAX_CHARS,
+    TITLE_MAX_CHARS,
+    chunk_report,
+    statement_basis,
+)
 from backend.ingest.dart_client import Filing
 from backend.ingest.dart_xml import Block, ParsedReport, parse_report
 
@@ -106,7 +112,7 @@ def test_tiny_section_keeps_its_own_chunk():
 
 
 def test_text_around_a_table_is_not_merged_across_it():
-    chunks = chunk_report(_report(_text("표 앞"), _table(2), _text("표 뒤")), FILING)
+    chunks = chunk_report(_report(_text("표 앞의 문장입니다."), _table(2), _text("표 뒤")), FILING)
     assert [c.kind for c in chunks] == ["text", "table", "text"]
 
 
@@ -150,6 +156,77 @@ def test_a_row_over_the_limit_stays_whole_in_its_own_chunk():
     chunks = chunk_report(_report(_table(3, cell=big)), FILING)
     assert len(chunks) == 3
     assert all(c.text.count("| 항목") == 1 for c in chunks)
+
+
+# --- Table titles ---
+
+
+def test_short_title_right_before_a_table_goes_into_the_table_chunk():
+    chunks = chunk_report(_report(_text("본문입니다."), _text("[자기주식 보유현황]"), _table(2)), FILING)
+    assert [(c.kind, c.text.split("\n")[0]) for c in chunks] == [
+        ("text", "본문입니다."),
+        ("table", "[자기주식 보유현황]"),
+    ]
+    assert chunks[1].text.startswith("[자기주식 보유현황]\n\n(단위 : 백만원)\n\n| 구분 |")
+    assert chunks[1].unit == "백만원"
+
+
+def test_title_alone_leaves_no_tiny_text_chunk():
+    chunks = chunk_report(_report(_text("7. 매출채권 및 미수금"), _table(2)), FILING)
+    assert [c.kind for c in chunks] == ["table"]
+
+
+def test_intro_sentence_ending_in_daeumgwa_gatseumnida_goes_with_the_table():
+    intro = "보고기간종료일 현재 환율이 5% 변동할 경우 당기손익에 미치는 영향은 다음과 같습니다."
+    [chunk] = chunk_report(_report(_text(intro), _table(2)), FILING)
+    assert chunk.text.startswith(intro + "\n\n(단위 : 백만원)")
+
+
+def test_finished_sentence_before_a_table_stays_text():
+    chunks = chunk_report(_report(_text("해당사항 없습니다."), _table(2)), FILING)
+    assert [(c.kind, c.text) for c in chunks][0] == ("text", "해당사항 없습니다.")
+
+
+def test_long_line_before_a_table_stays_text():
+    line = "가" * (TITLE_MAX_CHARS + 1)
+    chunks = chunk_report(_report(_text(line), _table(2)), FILING)
+    assert [c.kind for c in chunks] == ["text", "table"]
+
+
+def test_title_in_another_section_is_not_attached():
+    chunks = chunk_report(_report(_text("[다른 섹션 제목]", path=SEC_B), _table(2)), FILING)
+    assert [(c.kind, c.section_path) for c in chunks] == [("text", SEC_B), ("table", SEC_A)]
+
+
+def test_heading_and_subtitle_lines_attach_together():
+    chunks = chunk_report(
+        _report(
+            _text("본문입니다."), _text("31. 특수관계자와의 거래"), _text("가. 당기 거래내역"), _table(2)
+        ),
+        FILING,
+    )
+    assert [c.kind for c in chunks] == ["text", "table"]
+    assert chunks[1].text.startswith("31. 특수관계자와의 거래\n\n가. 당기 거래내역\n\n(단위 : 백만원)")
+
+
+def test_title_lines_attach_only_while_they_fit_the_title_limit():
+    first, second = "가" * 120, "나" * 40  # 120 + 2 + 40 > TITLE_MAX_CHARS
+    chunks = chunk_report(_report(_text(first), _text(second), _table(2)), FILING)
+    assert [(c.kind, c.text.split("\n")[0]) for c in chunks] == [("text", first), ("table", second)]
+
+
+def test_title_is_repeated_on_every_piece_of_a_split_table():
+    chunks = chunk_report(_report(_text("[종속기업 현황]"), _table(400)), FILING)
+    assert len(chunks) > 1
+    assert all(c.text.startswith("[종속기업 현황]\n\n(단위 : 백만원)\n\n| 구분 |") for c in chunks)
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+
+
+def test_table_chunk_starts_on_its_titles_page():
+    title = Block("text", "[자기주식 소각현황]", SEC_A, 6)
+    table = Block("table", "| 구분 |\n| --- |\n| 보통주 |", SEC_A, 7)
+    [chunk] = chunk_report(_report(title, table), FILING)
+    assert (chunk.page_start, chunk.page_end) == (6, 7)
 
 
 # --- Metadata ---
