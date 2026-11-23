@@ -16,4 +16,4 @@ Current status only. Replace these lines when a step ends; don't append. History
 - DART key in `.env` (git-ignored). Cached filings: `data/raw/` (Samsung's 6 corpus filings).
 - GitHub: private repo `j00h0le/ask-dart` (`origin`); CI runs `scripts/check.sh full` on every push. Make it public later (e.g. step 7 demo) only on the owner's say-so.
 - semgrep, gitleaks and osv-scanner installed via Homebrew; CI pins the same versions.
-- Local Supabase: `supabase start` (Docker must be running); CLI v2.122 (v3 out, not adopted). DB tests: `supabase test db`.
+- Local Supabase: `supabase start` (Docker must be running); CLI v3.2 (Homebrew; commands target the local stack by default). DB tests: `supabase test db`.
