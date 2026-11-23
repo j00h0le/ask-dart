@@ -17,7 +17,7 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
 
 ## Content
 - Main report: 59 sections, ~1,960 tables, ~1.5 MB of markdown. The two financial-statement notes sections (연결재무제표 주석 + 재무제표 주석) alone are ~340k characters and ~1,400 tables.
-- Units sit in a separate one-cell table just before the data table, e.g. "(단위 : 억원)". Step 2 must attach the unit to the next table.
+- Units sit in a separate small table just before the data table, e.g. "(단위 : 억원)". The parser attaches it to the next table (task 2.2, ADR 0017); shapes below.
 - A quarterly report has the same section skeleton, but many sections only say "기재하지 않습니다" (not included in quarterly reports): an easy way to spot the wrong report type.
 - Sanity value for tests: total revenue 3,336,059억원 for 제57기 (FY2025), from "II. 사업의 내용 › 4. 매출 및 수주상황".
 
@@ -29,3 +29,11 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
   - 카카오 corrected FY2020–FY2023 and most 2023–2024 quarterlies.
 - Hence corpus selection goes by the period in the report name (ADR 0013, clarified). Recorded responses for 005930, 005380, 105560 and 035720 are test fixtures in `tests/fixtures/list_json/`.
 - All 10 companies: 16–18 regular reports in the window, one page each; all December year-ends.
+
+## Parsing and chunking (tasks 2.2–2.4, Samsung FY2025 사업보고서 and 2026 3분기보고서)
+- Unit captions are always **borderless (`BORDER="0"`) tables of 1–5 rows** containing "단위": a lone "(단위 : 억원)", a "(기준일 : … ) (단위 : 주, %)" line, a statement title block ("연결 재무상태표 / 제 57 기 … 현재 / (단위 : 백만원)"), or a label like "[비감사용역 체결 현황] (단위 : 백만원)". Inside the notes a caption can also be a plain `<P>(단위 : 백만원)</P>`.
+- Bordered tables can mention units in a cell ("보유주식수(단위: 주)"); those are data, not captions.
+- The notes to the financial statements sit inside **borderless layout tables** whose single cell holds paragraphs and real tables (7 in the annual report, 4 in the quarterly). Drawn as one grid they became one 119k-character "table"; the parser now walks into them.
+- Table titles ("[자기주식 보유현황]", "7. 매출채권 및 미수금", intros ending in "다음과 같습니다.") are separate paragraphs right before the table: 80% of the text right before a table is ≤ 80 characters.
+- Result: 919 tables (489 with a unit) in the annual report; 1,216 chunks, 47 distinct section paths, all `<PGBRK>`s fall between blocks (no block spans a page break). The quarterly report: 562 tables (307 with a unit), 741 chunks.
+- Sections are only two levels deep (`SECTION-1`/`SECTION-2`); the notes' "가.", "1." subheadings are paragraphs, not sections, so one notes section yields hundreds of chunks with the same path.

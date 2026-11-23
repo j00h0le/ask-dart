@@ -14,7 +14,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - Corpus: 10 companies; 3 latest 사업보고서 + 분기·반기보고서 filed after the latest one; period, statement basis and unit on every chunk (ADR 0012, 0013). Tests and lint: pytest + ruff.
 
 ## Decisions this plan will ask for (each gets options + the owner's OK + an ADR)
-- **Chunk table schema** (step 2, task 2.5): the first migration.
+- ~~**Chunk table schema** (step 2, task 2.5)~~: decided, ADR 0016 (server-only access).
 - **Korean keyword search in Postgres** (step 3, task 3.1 spike). Postgres' built-in full-text search has no Korean support and its ranking isn't BM25. Options to compare: Korean tokenising in Python (e.g. Kiwi) stored as Postgres text search; the PGroonga extension (Supabase ships it, supports Korean); BM25 in Python over the chunks.
 - **Embedding model** (step 4), **reranker** (step 5).
 - **Models per agent role** and **conversation-memory store** (step 6).
@@ -32,7 +32,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 2.2 Parser: attach unit tables ("(단위 : 억원)") to the table they describe; keep page numbers per block.
 - 2.3 Section- and table-aware chunker with metadata (incl. period, statement basis, unit).
 - 2.4 Contextual header per chunk.
-- 2.5 Local Supabase + first migration (filings, chunks) with RLS.
+- 2.5 Local Supabase + first migration (filings, chunks); RLS on, server-only access (ADR 0016).
 - 2.6 Ingest command: corpus → chunks in local Supabase, logged, re-runnable without re-downloading.
 - 2.7 DART structured financials fetched, cached and stored (three-month and year-to-date apart).
 - **Checkpoint 2:** corpus ingested; spot-check chunks; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`.

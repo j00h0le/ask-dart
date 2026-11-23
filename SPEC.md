@@ -114,6 +114,7 @@ backend/            Python package (ADR 0003)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
 supabase/migrations/  all schema changes
+supabase/tests/       pgTAP tests for the schema and access rules (`supabase test db`)
 frontend/           Next.js + Astryx (step 7)
 data/raw/           cached DART downloads (git-ignored, never re-downloaded)
 data/processed/     parsed markdown (git-ignored)
@@ -164,7 +165,7 @@ class DartClient:
 - **Unit tests (pytest, `tests/`):** parsing, chunking, metadata, RRF, company/period resolution, routing rules, tool input validation, loop caps, outcome selection (answer / partial / refuse). Pure functions tested without network, DB or LLM.
 - **LLM-dependent nodes:** tested with recorded model responses (fixtures) for logic, and through the eval set for quality. Tests never need a live API key.
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
-- **Integration tests:** search against the local Supabase stack (`supabase start`), marked so CI can run or skip them explicitly.
+- **Integration tests:** against the local Supabase stack (`supabase start`), marked `integration` and deselected by default, so CI runs them only when asked (`uv run pytest -m integration`). Deselecting is not skipping: `CONSTRAINTS.md` forbids skip markers. Schema and access rules are tested with pgTAP (`supabase test db`).
 - **Evals (`evals/`):** the locked ~100-question test set on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
 - **Frontend (step 7):** component checks plus accessibility checks (`accessibility-engineering`), and `npm run astryx -- doctor`.
 - **Coverage and other thresholds:** set in `CONSTRAINTS.md` by `/constraints`; never lowered to make a change pass.
@@ -180,7 +181,7 @@ class DartClient:
   - Cite section path + page; refuse when there's no supporting passage; state gaps in partial answers.
   - Test with Korean questions first; choose multilingual models.
   - Enforce agent step, retry, time and cost caps in code.
-  - Schema changes through `supabase/migrations/`, developed locally first, with RLS on client-exposed tables.
+  - Schema changes through `supabase/migrations/`, developed locally first, with RLS on every table; tables are server-only (no public grants) unless a migration adds a tested policy (ADR 0016).
   - Write an ADR + `docs/DECISIONS.md` line for each meaningful choice.
 - **Ask the owner first:**
   - New dependencies, schema changes, swapping a planned tool, choosing a model.
@@ -224,7 +225,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 ### 10.1 Ingestion (offline, once per filing)
 1. **DART OpenAPI:** fetch the report ZIP and the structured financials
 2. **Parse:** XML → markdown with tables kept intact; unit tables attached to the table they describe (Upstage Document Parse only as a fallback for PDFs)
-3. **Chunker:** section-aware and table-aware, plus:
+3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017), plus:
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]` or `[Company A · 2026 3분기보고서 · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3

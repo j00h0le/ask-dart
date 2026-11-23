@@ -91,6 +91,7 @@ These skills load only when the work looks like their description, so use them e
 - **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
 - **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
 - **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
+- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend uses the service role key or a direct connection. Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
 - **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.

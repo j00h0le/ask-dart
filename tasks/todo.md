@@ -100,7 +100,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ### Task 2.6: Ingest command
 - [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
 - [ ] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
-- [ ] Integration test against the local stack, skippable in CI
+- [ ] Integration test against the local stack, marked `integration` and deselected by default (not skipped: the floor guard forbids skip markers)
 - [ ] All corpus filings (~60) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout)
 - Verify: `uv run pytest -m integration`; row counts in Supabase match the log
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
