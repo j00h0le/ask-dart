@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hand-trimmed from a real DART 사업보고서 (dart4 format). Numbers are made up.
+<!-- Hand-trimmed from a real DART 사업보고서 (dart4 format). Numbers are made up, except the
+     FY2025 total revenue sanity value (3,336,059억원).
      Keeps the quirks the parser must handle: nested SECTION-n, a cover page,
      a merged-cell table (ROWSPAN/COLSPAN, TU/TE cells), a one-cell unit table,
      <PGBRK> page breaks and a bare "&" in "R&D". -->
@@ -43,6 +44,20 @@
 <SECTION-2 ACLASS="MANDATORY">
 <TITLE ATOC="Y">4. 매출 및 수주상황</TITLE>
 <P>매출액은 100조원입니다.</P>
+<TABLE ACLASS="NORMAL" BORDER="0">
+<TBODY>
+<TR><TD ALIGN="RIGHT">(단위 : 억원)</TD></TR>
+</TBODY>
+</TABLE>
+<TABLE ACLASS="NORMAL" BORDER="1">
+<THEAD>
+<TR><TH>부문</TH><TH>제57기</TH></TR>
+</THEAD>
+<TBODY>
+<TR><TD>DX 부문</TD><TD>1,862,931</TD></TR>
+<TR><TD>합계</TD><TD>3,336,059</TD></TR>
+</TBODY>
+</TABLE>
 </SECTION-2>
 </SECTION-1>
 </BODY>

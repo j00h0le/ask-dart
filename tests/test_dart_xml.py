@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.ingest.dart_xml import parse_report
+from backend.ingest.dart_xml import Block, parse_report
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
 
@@ -31,9 +31,10 @@ def test_sections_keep_level_and_title(report):
 
 
 def test_tables_are_counted_per_section(report):
+    # Unit tables ("(단위 : 사)") are captions, not tables of their own.
     assert report.table_count == 2
-    assert report.sections[1].tables == 2
-    assert report.sections[3].tables == 0
+    assert report.sections[1].tables == 1
+    assert report.sections[3].tables == 1
 
 
 def test_merged_cells_are_repeated_on_the_grid(report):
@@ -76,3 +77,135 @@ def test_broken_xml_is_recovered():
 def test_pipe_in_a_cell_is_escaped():
     xml = b"<DOCUMENT><BODY><TABLE><TR><TD>a|b</TD></TR></TABLE></BODY></DOCUMENT>"
     assert "| a\\|b |" in parse_report(xml).markdown
+
+
+# --- Blocks: units, section paths and pages (task 2.2) ---
+
+
+def _doc(body: str) -> bytes:
+    return f"<DOCUMENT><BODY><SECTION-1><TITLE>I. 개요</TITLE>{body}</SECTION-1></BODY></DOCUMENT>".encode()
+
+
+UNIT_TABLE = '<TABLE BORDER="0"><TR><TD>(단위 : 억원)</TD></TR></TABLE>'
+DATA_TABLE = '<TABLE BORDER="1"><TR><TH>구분</TH><TH>금액</TH></TR><TR><TD>매출</TD><TD>100</TD></TR></TABLE>'
+
+
+def test_unit_table_is_not_emitted_on_its_own(report):
+    table_blocks = [b for b in report.blocks if b.kind == "table"]
+    assert len(table_blocks) == 2
+    assert not any(b.text.strip() == "(단위 : 사)" for b in report.blocks)
+
+
+def test_unit_table_is_attached_to_the_table_that_follows(report):
+    first = next(b for b in report.blocks if b.kind == "table")
+    assert first.unit == "사"
+    assert first.text.startswith("(단위 : 사)\n\n| 구분 | 연결대상회사수 |")
+    # The markdown keeps the unit right above its table, in one block.
+    assert "(단위 : 사)\n\n| 구분 | 연결대상회사수 | 연결대상회사수 |" in report.markdown
+
+
+def test_samsung_fy2025_sanity_value_is_found_with_its_unit_and_section(report):
+    sales = next(b for b in report.blocks if "3,336,059" in b.text)
+    assert sales.kind == "table"
+    assert sales.unit == "억원"
+    assert sales.section_path == ("II. 사업의 내용", "4. 매출 및 수주상황")
+    assert "| 합계 | 3,336,059 |" in sales.text
+
+
+def test_blocks_carry_section_path_and_page(report):
+    intro = next(b for b in report.blocks if b.text.startswith("당사는 반도체"))
+    assert intro == Block(
+        kind="text",
+        text="당사는 반도체와 R&D 중심의 전자 회사입니다.",
+        section_path=("I. 회사의 개요", "1. 회사의 개요"),
+        page=2,  # the cover page ends with a page break
+    )
+    sales_text = next(b for b in report.blocks if b.text == "매출액은 100조원입니다.")
+    assert sales_text.page == 3
+    assert sales_text.section_path == ("II. 사업의 내용", "4. 매출 및 수주상황")
+
+
+def test_text_before_any_section_has_an_empty_path(report):
+    cover = report.blocks[0]
+    assert cover.text == "사 업 보 고 서"
+    assert cover.section_path == ()
+    assert cover.page == 1
+
+
+def test_section_path_drops_deeper_levels_when_a_sibling_starts():
+    xml = (
+        "<DOCUMENT><BODY>"
+        "<SECTION-1><TITLE>I. 가</TITLE><SECTION-2><TITLE>1. 나</TITLE><P>a</P></SECTION-2>"
+        "<P>b</P></SECTION-1>"
+        "<SECTION-1><TITLE>II. 다</TITLE><P>c</P></SECTION-1>"
+        "</BODY></DOCUMENT>"
+    ).encode()
+    paths = {b.text: b.section_path for b in parse_report(xml).blocks}
+    assert paths == {"a": ("I. 가", "1. 나"), "b": ("I. 가",), "c": ("II. 다",)}
+
+
+def test_caption_table_with_date_and_title_keeps_all_its_text():
+    caption = (
+        '<TABLE BORDER="0"><TR><TD>연결 재무상태표</TD></TR><TR><TD>제 57 기 2025.12.31 현재</TD></TR>'
+        "<TR><TD>(단위 : 백만원)</TD></TR></TABLE>"
+    )
+    report = parse_report(_doc(caption + DATA_TABLE))
+    [table] = report.blocks
+    assert table.unit == "백만원"
+    assert table.text.startswith(
+        "연결 재무상태표 제 57 기 2025.12.31 현재 (단위 : 백만원)\n\n| 구분 | 금액 |"
+    )
+
+
+def test_multi_cell_unit_line_gives_the_unit():
+    caption = (
+        '<TABLE BORDER="0"><TR><TD>(기준일 :</TD><TD>2025년 12월 31일</TD><TD>)</TD>'
+        "<TD>(단위 : 주, %)</TD></TR></TABLE>"
+    )
+    [table] = parse_report(_doc(caption + DATA_TABLE)).blocks
+    assert table.unit == "주, %"
+    assert table.text.startswith("(기준일 : 2025년 12월 31일 ) (단위 : 주, %)\n\n|")
+
+
+def test_unit_table_survives_a_page_break_before_its_table():
+    report = parse_report(_doc(UNIT_TABLE + "<PGBRK/>" + DATA_TABLE))
+    [table] = report.blocks
+    assert table.unit == "억원"
+    assert table.page == 1  # cited where the block starts
+
+
+def test_unit_table_without_a_following_table_stays_as_text():
+    report = parse_report(_doc(UNIT_TABLE + "<P>본문</P>"))
+    assert [(b.kind, b.text, b.unit) for b in report.blocks] == [
+        ("text", "(단위 : 억원)", None),
+        ("text", "본문", None),
+    ]
+    assert report.table_count == 0
+
+
+def test_unit_table_does_not_carry_into_the_next_section():
+    xml = (
+        "<DOCUMENT><BODY>"
+        f"<SECTION-1><TITLE>I. 가</TITLE>{UNIT_TABLE}</SECTION-1>"
+        f"<SECTION-1><TITLE>II. 나</TITLE>{DATA_TABLE}</SECTION-1>"
+        "</BODY></DOCUMENT>"
+    ).encode()
+    blocks = parse_report(xml).blocks
+    assert [(b.kind, b.section_path, b.unit) for b in blocks] == [
+        ("text", ("I. 가",), None),
+        ("table", ("II. 나",), None),
+    ]
+
+
+def test_bordered_table_mentioning_a_unit_is_a_real_table():
+    table = '<TABLE BORDER="1"><TR><TD>보유주식수(단위: 주)</TD><TD>134,027,281</TD></TR></TABLE>'
+    [block] = parse_report(_doc(table)).blocks
+    assert block.kind == "table"
+    assert block.unit is None
+
+
+def test_large_borderless_layout_table_is_not_a_unit_caption():
+    rows = "".join(f"<TR><TD>행 {i} (단위 : 백만원)</TD></TR>" for i in range(8))
+    [block] = parse_report(_doc(f'<TABLE BORDER="0">{rows}</TABLE>')).blocks
+    assert block.kind == "table"
+    assert block.unit is None

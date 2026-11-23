@@ -42,7 +42,7 @@ the bar, so each one fails the check.
 | Format | Zero files to reformat | `uv run ruff format --check .` | every edit, task end, CI | One style, so diffs show only real changes |
 | Tests | All pass | `uv run pytest` | task end, CI | Proves the code still does what its tests say |
 | Coverage: changed lines | At least 80% of changed lines run by a test | `uv run diff-cover .coverage.xml --compare-branch=main --include-untracked --fail-under=80` | task end, CI | Forces a test for new code; 80% leaves room for an untestable line or two |
-| Coverage: project | At least 87.4%, must not fall | `fail_under` in `pyproject.toml`, applied by `pytest --cov` | task end, CI | Ratchet: 87.9% (raised 2026-11-23, task 2.1) minus 0.5 tolerance for drift. Raised as coverage improves, never lowered |
+| Coverage: project | At least 89.3%, must not fall | `fail_under` in `pyproject.toml`, applied by `pytest --cov` | task end, CI | Ratchet: 89.8% (raised 2026-11-23, task 2.2) minus 0.5 tolerance for drift. Raised as coverage improves, never lowered |
 | Security: code | Nothing at high or above (`ERROR`, `HIGH`, `CRITICAL`) | `semgrep scan --config p/python --json --metrics=off` then `scripts/semgrep_gate.py` | changed files at task end; whole repo in CI | External rules for risky patterns (`shell=True`, `eval`, unsafe XML). Below high is mostly noise |
 | Security: secrets | No findings | `gitleaks dir <file> --redact --verbose` (edited/changed files); `gitleaks git --redact --verbose` (full history, CI) | every edit, task end, CI | A leaked DART or Supabase key is the most likely real incident. `--redact` keeps the value out of logs and transcripts |
 | Security: dependencies | No known vulnerability in `uv.lock` | `osv-scanner scan source -r .` | CI | External vulnerability database. Stricter than "high or above" because osv-scanner has no severity filter; noise goes to an Exceptions row with an expiry |
@@ -57,7 +57,7 @@ feed each check a deliberate violation and a clean control.
 
 | Metric | Today (2026-11-23) | Direction |
 |--------|-------------------|-----------|
-| Project coverage (line, `backend/`) | 87.9% | must not fall (enforced via the ratchet above) |
+| Project coverage (line, `backend/`) | 89.8% | must not fall (enforced via the ratchet above) |
 | Task check time | ~4 s | must stay under 90 s |
 
 Not set up, and why:

@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Task 2.1 (corpus filings) done.
-- **Next:** `/build` task 2.2 (parser keeps units and page numbers per block).
+- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1 (corpus filings) and 2.2 (parser blocks with units and pages) done.
+- **Next:** `/build` task 2.3 (section- and table-aware chunker).
 
 ## Open questions
 

@@ -58,13 +58,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: `corpus.py` (10 companies, `select_corpus_filings`) + `DartClient.corpus_filings`. Selection goes by the period in the report name, not filing date: corrections are re-filed later (현대차, KB금융, 카카오; ADR 0013 clarified, finding in `dart-api.md`). Live run: Samsung's 6 filings in `data/raw/`, 5 DART calls.
 
 ### Task 2.2: Parser keeps units and page numbers per block
-- [ ] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own
-- [ ] The parser returns a list of blocks (text or table), each with its section path and page number, alongside the markdown
-- [ ] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
+- [x] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own
+- [x] The parser returns a list of blocks (text or table), each with its section path and page number, alongside the markdown
+- [x] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
 - Verify: `uv run pytest tests/test_dart_xml.py`
 - Files: `backend/ingest/dart_xml.py`, `tests/test_dart_xml.py`
 - Skills: none beyond the `/build` pair
 - Depends on: 0.1 · Size: M
+- Done: `ParsedReport.blocks` (kind, text, section path, page, unit); markdown is built from the blocks. Small borderless tables mentioning 단위 (1–5 rows: plain unit, 기준일 + 단위, statement titles) become the next table's caption and unit, or plain text if no table follows. Real Samsung FY2025 and 2026 3Q filings: no caption left alone, 467/836 tables get a unit, sanity value found with unit 억원. Ratchet raised to 89.3%.
 
 ### Task 2.3: Section- and table-aware chunker
 - [ ] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
