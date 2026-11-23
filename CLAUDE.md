@@ -103,12 +103,12 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + BM25), LangGraph, Next.js
 
 ## Skills
 
-Plugins (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents), `supabase@ade`, `postgres-best-practices@ade`. Project-only skills (`.claude/skills/`, pinned in `skills-lock.json`): `langchain-build-agent`, `astryx`, `accessibility-engineering`. Where any skill conflicts with this file, this file wins.
+Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents). Project skills (`.claude/skills/`, pinned in `skills-lock.json`): `supabase`, `supabase-postgres-best-practices`, `langchain-build-agent`, `astryx`, `accessibility-engineering`. For the live Supabase project, use the claude.ai Supabase connector. Where any skill conflicts with this file, this file wins.
 
 <!-- ade:addons:start -->
 <!-- addon:supabase -->
 ### supabase
-- Follow the `supabase` and `postgres-best-practices` skills for anything touching the database, auth, storage or edge functions.
+- Follow the `supabase` and `supabase-postgres-best-practices` skills for anything touching the database, auth, storage or edge functions.
 - All schema changes go through migrations in `supabase/migrations/`. Develop against the local stack (`supabase start`) first.
 - Row Level Security is on for every table that's exposed to clients, with policies written alongside the table. Never ship a table with RLS off.
 - Never put the service role key in client code or commit it. Client code uses the publishable (anon) key only.

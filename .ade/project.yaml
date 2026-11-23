@@ -7,10 +7,10 @@ stack: python-3.13 (uv) + fastapi + supabase (pgvector, bm25) + langgraph (v2) +
 addons: [supabase, web-app]
 plugins:                # project-scoped plugins this project expects
   - agent-skills@ade
-  - supabase@ade
-  - postgres-best-practices@ade
 deadlines: []
-skills:                 # project-only skills in .claude/skills (pinned in skills-lock.json)
+skills:                 # project skills in .claude/skills (pinned in skills-lock.json)
+  - {name: supabase, source: https://github.com/supabase/agent-skills, added: 2026-11-23}
+  - {name: supabase-postgres-best-practices, source: https://github.com/supabase/agent-skills, added: 2026-11-23}
   - {name: langchain-build-agent, source: https://github.com/langchain-ai/langchain-skills, added: 2026-11-23}
   - {name: astryx, source: https://github.com/meta/astryx, added: 2026-11-23}
   - {name: accessibility-engineering, source: https://github.com/addyosmani/agent-skills, added: 2026-11-23}

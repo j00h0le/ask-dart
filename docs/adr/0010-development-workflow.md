@@ -29,8 +29,9 @@ The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skil
   - basic CI right after `/constraints`, with the eval gate added in step 7.
 - **Dropped:** the deliverables track, deadlines and the export script.
 - **Tooling:**
-  - addyosmani/agent-skills, Supabase and Postgres skills come from the pinned ADE plugins (`.claude/settings.json`), which also bring `/spec`, `/plan`, `/build`, `/review`, `/ship` and the reviewer agents;
-  - project-only skills stay in `.claude/skills/` (`astryx`, `langchain-build-agent`, `accessibility-engineering`), pinned in `skills-lock.json`.
+  - addyosmani/agent-skills comes from the pinned ADE plugin `agent-skills@ade` (`.claude/settings.json`), which also brings `/spec`, `/plan`, `/build`, `/review`, `/ship` and the reviewer agents;
+  - all other skills are project copies in `.claude/skills/`, pinned in `skills-lock.json`: `supabase`, `supabase-postgres-best-practices`, `astryx`, `langchain-build-agent`, `accessibility-engineering`;
+  - the Supabase skills are copies, not ADE's `supabase@ade` / `postgres-best-practices@ade` plugins. Each plugin is a full copy of the Supabase repo, so together they duplicated both skills and each added a docs-only Supabase connector beside the owner's signed-in claude.ai Supabase connector. No setting disables only a plugin's connector. The copies are pinned to the same commit (`c9be0e9`).
 - **Decisions:** one ADR per decision in `docs/adr/`; `docs/DECISIONS.md` is the readable index.
 - **Process is public:** the planning files stay in the public repo, so it shows how the project was built; personal details never go in the repo.
 
