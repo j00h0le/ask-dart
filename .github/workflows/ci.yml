@@ -1,6 +1,7 @@
 # The full quality check from CONSTRAINTS.md on every push: lint, format, tests with coverage,
 # changed-line coverage, floor guard, semgrep, osv-scanner and gitleaks (scripts/check.sh full).
 # Tool versions match the ones used locally so CI and the laptop judge code the same way.
+# Actions are pinned by commit ID (setup-uv publishes no floating major tag).
 name: CI
 
 on:
@@ -26,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # full history: merge base with main, and gitleaks scans every commit
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.13"
           enable-cache: true
