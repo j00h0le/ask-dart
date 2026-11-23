@@ -48,8 +48,10 @@ def main(stock_code: str = "005930") -> None:
     )
     out_path.write_text(header + report.markdown, encoding="utf-8")
 
-    print(f"\nSections     : {len(report.sections)}   Tables: {report.table_count}   "
-          f"Page breaks: {report.page_breaks}")
+    print(
+        f"\nSections     : {len(report.sections)}   Tables: {report.table_count}   "
+        f"Page breaks: {report.page_breaks}"
+    )
     for s in report.sections:
         if s.level <= 2:
             indent = "  " * (s.level - 1)

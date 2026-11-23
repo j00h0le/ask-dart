@@ -16,12 +16,13 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ## Phase 0: Setup
 
 ### Task 0.1: Scaffold tests and lint
-- [ ] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
-- [ ] `tests/fixtures/` holds a small hand-trimmed DART XML sample (sections, a merged-cell table, a unit table, `<PGBRK>`, a bare `&`)
-- [ ] Tests for `parse_report` (sections, tables, merged cells, page count, "R&D" kept) and `pick_main_document` pass offline
+- [x] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
+- [x] `tests/fixtures/` holds a small hand-trimmed DART XML sample (sections, a merged-cell table, a unit table, `<PGBRK>`, a bare `&`)
+- [x] Tests for `parse_report` (sections, tables, merged cells, page count, "R&D" kept) and `pick_main_document` pass offline
 - Verify: `uv run pytest` and `uv run ruff check .` pass
 - Files: `pyproject.toml`, `uv.lock`, `tests/test_dart_xml.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
 - Depends on: none · Size: M
+- Done: pytest + ruff (rules E, F, I, B, UP, SIM; `.claude/` skills excluded); fixture `tests/fixtures/report_small.xml`; 13 offline tests pass. Unit tables still come out on their own (task 2.2 fixes that).
 
 ### Task 0.2: The owner runs `/constraints`
 - [ ] `CONSTRAINTS.md` exists
@@ -30,6 +31,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 0.1 · Size: S
 
 ### Task 0.3: CI on every push
+- [ ] Before the first push, the owner decides on personal details (commit author email, the description in `CLAUDE.md`; see `.ade/state.md`) and they're applied
 - [ ] GitHub remote exists (the owner creates the repo)
 - [ ] `.github/workflows/ci.yml` runs `uv sync`, ruff and pytest (the full check from `CONSTRAINTS.md`) on every push
 - [ ] A push shows the workflow green

@@ -3,12 +3,14 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Spec rewritten as one agentic system (ADR 0014) with a new evaluation design (ADR 0015); plan and tasks updated.
-- **Next:** `/build` task 0.1 (pytest + ruff scaffold) on branch `step2/ingestion`. Then the owner runs `/constraints` (0.2), then CI (0.3, needs a GitHub remote), then step 2 tasks.
+- **Step:** Phase 0 setup. Task 0.1 (pytest + ruff scaffold) done.
+- **Next:** the owner runs `/constraints` (task 0.2). Then CI (0.3, needs a GitHub remote), then step 2 tasks on branch `step2/ingestion`.
 
 ## Open questions
 
-- None.
+- Before the first push (task 0.3): personal details in the public repo: the commit author email (personal; rewrite to GitHub noreply while nothing is pushed?) and the description of the owner in `CLAUDE.md` (name kept? founder/location line removed?).
+- Before step 3: a monthly API spending limit (drives model choice and how often full evals run).
+- Before task 3.4: the owner's time block for hand-checking ~100 test answers.
 
 ## Environment
 

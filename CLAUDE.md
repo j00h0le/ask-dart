@@ -97,7 +97,7 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Tests, lint and the constraint checks are added by `/constraints`.
+- Tests: `uv run pytest` · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .` (constraint checks come with `/constraints`)
 
 ## Skills
 
