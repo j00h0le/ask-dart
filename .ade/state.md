@@ -18,7 +18,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 
 ## Open questions
 
-- Push: `step2/ingestion` is 8 commits ahead of `origin`; CI hasn't run since task 2.1. Push when the owner says so.
+- `step2/ingestion` pushed at c9b36ac; CI (full check) green.
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
 - Before step 3: a monthly API spending limit (drives model choice and how often full evals run).
 - Before task 3.4: the owner's time block for hand-checking ~110 test answers.
