@@ -35,8 +35,8 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 source = ["backend"]
 
 [tool.coverage.report]
-# Ratchet (CONSTRAINTS.md): today's 89.8% minus 0.5 tolerance. Raise it as coverage improves; never lower it.
-fail_under = 89.3
+# Ratchet (CONSTRAINTS.md): today's 92.0% minus 0.5 tolerance. Raise it as coverage improves; never lower it.
+fail_under = 91.5
 precision = 1
 
 [tool.ruff.lint.isort]

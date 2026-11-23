@@ -20,12 +20,17 @@ Besides the markdown, the parser returns a list of blocks (a paragraph or a
 table), each with its section path and page number, so later steps can chunk
 and cite without re-parsing.
 
+Layout tables (a borderless table whose cell holds paragraphs and other
+tables, as in the notes to the financial statements) are walked into, not
+drawn as one grid.
+
 Unit tables: DART puts a table's unit in a small borderless table right
 before it, e.g. "(단위 : 억원)", sometimes with a date or statement title
 ("연결 재무상태표 / 제 57 기 ... / (단위 : 백만원)"). These are treated as the
 caption of the next table: their text goes on top of that table's block and
 the unit is stored on it. One that isn't followed by a table in the same
-section stays as plain text, so nothing is lost.
+section stays as plain text, so nothing is lost. A paragraph that is only a
+unit ("(단위 : 백만원)") works the same way.
 """
 
 from __future__ import annotations
@@ -38,6 +43,7 @@ from lxml import etree
 CELL_TAGS = {"TD", "TH", "TE", "TU"}
 SECTION_RE = re.compile(r"^SECTION-(\d+)$")
 UNIT_RE = re.compile(r"단위\s*[:：]\s*([^)]+?)\s*\)")
+UNIT_LINE_RE = re.compile(r"\(\s*단위\s*[:：]\s*([^)]+?)\s*\)")  # a paragraph that is only a unit
 CAPTION_MAX_ROWS = 5  # unit/caption tables seen in real filings have 1-5 rows
 
 
@@ -58,6 +64,7 @@ class Block:
     section_path: tuple[str, ...]  # section titles from the top level down
     page: int  # page the block starts on (1 = cover page)
     unit: str | None = None  # tables only, from their unit caption, e.g. "억원"
+    page_end: int | None = None  # page it ends on, when that's a later page
 
 
 @dataclass
@@ -185,7 +192,9 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     pending: list[tuple[str, str, int]] = []
 
     def add(kind: str, text: str, unit: str | None = None, page: int | None = None) -> None:
-        blocks.append(Block(kind, text, tuple(path), page or state["page"], unit))
+        start = page or state["page"]
+        end = state["page"] if state["page"] != start else None
+        blocks.append(Block(kind, text, tuple(path), start, unit, end))
         if sections:
             sections[-1].chars += len(text)
 
@@ -218,6 +227,12 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
             state["breaks"] += 1
             state["page"] += 1
             return
+        if tag == "TABLE" and el.find(".//TABLE") is not None:
+            # A layout table (the notes put paragraphs and real tables in one
+            # borderless cell): walk into it instead of drawing it as a grid.
+            for child in el:
+                walk(child)
+            return
         if tag == "TABLE":
             unit = _caption_unit(el)
             if unit is not None:
@@ -238,8 +253,13 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
             return
         if tag in {"P", "TITLE"} or (len(el) == 0 and _text(el)):
             text = _text(el)
-            if text:
-                flush_caption()
+            if not text:
+                return
+            flush_caption()
+            line = UNIT_LINE_RE.fullmatch(text)
+            if line:
+                pending.append((text, line.group(1), state["page"]))
+            else:
                 add("text", text)
             return
         for child in el:

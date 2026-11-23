@@ -209,3 +209,37 @@ def test_large_borderless_layout_table_is_not_a_unit_caption():
     [block] = parse_report(_doc(f'<TABLE BORDER="0">{rows}</TABLE>')).blocks
     assert block.kind == "table"
     assert block.unit is None
+
+
+def test_layout_table_holding_paragraphs_and_tables_is_walked_into():
+    # The notes to the financial statements sit inside one borderless table
+    # whose cell holds paragraphs and real tables: each comes out on its own.
+    wrapper = (
+        '<TABLE BORDER="0"><TBODY><TR><TD>'
+        "<P>가. 연결회사의 개요</P><P>나. 종속기업 현황</P>"
+        f"{UNIT_TABLE}{DATA_TABLE}"
+        "</TD></TR></TBODY></TABLE>"
+    )
+    report = parse_report(_doc(wrapper))
+    assert [(b.kind, b.unit) for b in report.blocks] == [("text", None), ("text", None), ("table", "억원")]
+    assert report.blocks[2].text.startswith("(단위 : 억원)\n\n| 구분 | 금액 |")
+    assert report.table_count == 1
+
+
+def test_unit_paragraph_is_a_caption_too():
+    report = parse_report(_doc("<P>(단위 : 백만원)</P>" + DATA_TABLE))
+    [table] = report.blocks
+    assert table.unit == "백만원"
+    assert table.text.startswith("(단위 : 백만원)\n\n|")
+
+
+def test_sentence_mentioning_a_unit_is_not_a_caption():
+    report = parse_report(_doc("<P>다음과 같습니다. (단위 : 백만원)</P>" + DATA_TABLE))
+    assert [(b.kind, b.unit) for b in report.blocks] == [("text", None), ("table", None)]
+
+
+def test_block_spanning_a_page_break_records_its_end_page():
+    report = parse_report(_doc(UNIT_TABLE + "<PGBRK/>" + DATA_TABLE + "<P>다음</P>"))
+    table, text = report.blocks
+    assert (table.page, table.page_end) == (1, 2)
+    assert (text.page, text.page_end) == (2, None)  # None: ends where it starts

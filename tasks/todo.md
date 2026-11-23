@@ -68,14 +68,15 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: `ParsedReport.blocks` (kind, text, section path, page, unit); markdown is built from the blocks. Small borderless tables mentioning 단위 (1–5 rows: plain unit, 기준일 + 단위, statement titles) become the next table's caption and unit, or plain text if no table follows. Real Samsung FY2025 and 2026 3Q filings: no caption left alone, 467/836 tables get a unit, sanity value found with unit 억원. Ratchet raised to 89.3%.
 
 ### Task 2.3: Section- and table-aware chunker
-- [ ] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
-- [ ] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), chunk kind (text/table), statement basis (연결/별도/none, from the section path) and unit (tables)
-- [ ] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
-- [ ] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
+- [x] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
+- [x] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), chunk kind (text/table), statement basis (연결/별도/none, from the section path) and unit (tables)
+- [x] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
+- [x] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
 - Verify: `uv run pytest tests/test_chunker.py`
-- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `tests/fixtures/report_quarterly_small.xml`; parser fix in `backend/ingest/dart_xml.py`
 - Skills: none beyond the `/build` pair
 - Depends on: 2.2 · Size: M
+- Done: `chunk_report(report, filing)` → `Chunk`s; limits 1,500 chars (text) / 3,000 (tables), a single row is never cut. Parser now walks into borderless layout tables (the notes), treats a unit-only paragraph as a caption, and records a block's end page. Samsung FY2025: 1,387 chunks (none over the limit but one 2,935-char row). Ratchet raised to 91.5%.
 
 ### Task 2.4: Contextual header on every chunk
 - [ ] Each chunk has a header like `[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]` or `[삼성전자 · 2026 3분기보고서 · ...]`, stored apart from the raw text so citations show the raw passage
