@@ -59,7 +59,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Task 2.3: Section- and table-aware chunker
 - [ ] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
-- [ ] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), and a chunk kind (text/table)
+- [ ] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), chunk kind (text/table), statement basis (연결/별도/none, from the section path) and unit (tables)
 - [ ] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
 - [ ] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
 - Verify: `uv run pytest tests/test_chunker.py`
@@ -106,7 +106,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Build step 3: Keyword search + test set + baseline (branch `step3/keyword-search`)
+## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`)
 
 ### Task 3.1: Spike: Korean keyword search
 - [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
@@ -124,17 +124,18 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 3.1 · Size: M
 
 ### Task 3.3: Eval harness
-- [ ] Test set format (question, type, expected answer, source filing + section + page, conversation turns for follow-ups) in `evals/`
-- [ ] `uv run python -m evals.run` scores recall@5 per question type and writes a dated snapshot to `evals/results/`
+- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`) and the "as of" date (ADR 0015)
+- [ ] Test set format: question, language, type, expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page), expected query form (companies, periods, basis), conversation turns for follow-ups
+- [ ] `uv run python -m evals.run` scores passage recall@k per question type (with counts and a confidence interval) on the snapshot and writes a dated result to `evals/results/`
 - [ ] Tests for the scorer on a tiny hand-made set
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
-- Files: `evals/run.py`, `evals/scoring.py`, `tests/test_evals.py`
+- Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
 - Depends on: 3.2 · Size: M
 
-### Task 3.4: Test set (~80 questions)
-- [ ] Seven types covered (text, number, comparison, multi-year, recent quarter, unanswerable, follow-up), spread across the 10 companies
+### Task 3.4: Test set (~100 questions)
+- [ ] Nine types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up), spread across the 10 companies, plus ~15 English duplicates
 - [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
-- [ ] Locked: `evals/README.md` states edits need the owner's OK, with the reason recorded
+- [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
 - Depends on: 2.7, 3.3 · Size: M
@@ -142,7 +143,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ### Task 3.5: Baseline run (keyword layer)
 - [ ] Full eval run on the keyword layer; snapshot in `evals/results/` and the first row of the layer-by-layer table
 - [ ] Notable failures logged for the write-up
-- Verify: the snapshot file exists and the table shows recall@5 per question type
+- Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
 - Depends on: 3.4 · Size: S
 

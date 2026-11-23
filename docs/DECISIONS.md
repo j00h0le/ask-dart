@@ -12,8 +12,10 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0006](adr/0006-merged-table-cells-on-a-grid.md) | Merged table cells laid out on a grid, text repeated | 2026-11-23 | accepted |
 | [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted |
 | [0008](adr/0008-astryx-frontend.md) | Astryx (Meta) for the frontend design system | 2026-11-23 | accepted |
-| [0009](adr/0009-langchain-skill-and-explicit-graph.md) | `langchain-build-agent` skill; v2 stays an explicit LangGraph graph | 2026-11-23 | accepted |
+| [0009](adr/0009-langchain-skill-and-explicit-graph.md) | `langchain-build-agent` skill; v2 stays an explicit LangGraph graph | 2026-11-23 | superseded by 0014 |
 | [0010](adr/0010-development-workflow.md) | Development workflow: ADE playbook adapted for an ongoing personal project | 2026-11-23 | accepted |
 | [0011](adr/0011-spec-in-agent-skills-format.md) | SPEC.md restructured into the agent-skills format; architecture unchanged | 2026-11-23 | accepted |
 | [0012](adr/0012-corpus-scope.md) | Corpus: 10 large KOSPI companies, FY2023–FY2025 사업보고서 | 2026-11-23 | accepted |
 | [0013](adr/0013-quarterly-and-half-year-reports.md) | Add current-year quarterly and half-year reports; period metadata on every chunk (amends 0005, 0012) | 2026-11-23 | accepted |
+| [0014](adr/0014-one-agentic-system.md) | One agentic system (query understanding, router, bounded research loop, three outcomes) instead of v1 + v2 | 2026-11-23 | accepted |
+| [0015](adr/0015-evaluation-design.md) | Evaluation on a frozen corpus snapshot, ~100 weighted questions, ablations | 2026-11-23 | accepted |

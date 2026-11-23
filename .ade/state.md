@@ -3,7 +3,7 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Spec approved; plan written (`tasks/plan.md`, `tasks/todo.md`); scope extended to current-year quarterly/half-year reports (ADR 0013).
+- **Step:** Spec rewritten as one agentic system (ADR 0014) with a new evaluation design (ADR 0015); plan and tasks updated.
 - **Next:** `/build` task 0.1 (pytest + ruff scaffold) on branch `step2/ingestion`. Then the owner runs `/constraints` (0.2), then CI (0.3, needs a GitHub remote), then step 2 tasks.
 
 ## Open questions

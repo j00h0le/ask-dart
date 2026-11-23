@@ -1,6 +1,6 @@
 # Spec: Ask DART
 
-> Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서), where every answer cites its source page and the system refuses when the filings don't support an answer.
+> An agentic question-answering system over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). It plans its own research, cites every claim, says plainly what it couldn't find, and refuses when the filings don't support an answer.
 
 The source of truth for what we build, how we check it, and in what order. Sections 1–8 are the working contract (agent-skills format); sections 9–14 are the architecture and evaluation design. Decisions behind it are in `docs/DECISIONS.md`.
 
@@ -9,12 +9,12 @@ The source of truth for what we build, how we check it, and in what order. Secti
 ## 1. Objective
 
 ### What and why
-- **Portfolio goal:** prove I can build production-style RAG *and* agentic RAG, and that I know when the agent is worth its cost.
-- **Proof points:** a live demo, a measured v1 vs. v2 comparison, layer-by-layer scores, and a failure analysis.
-- **Differentiators:** Korean financial filings (messy tables, Korean search), a dedicated numbers tool, built-in evaluation with automatic checks, and a Fast/Agent toggle.
+- **Portfolio goal:** show I can build a production-grade agentic RAG system: one product that decides how much work each question needs, uses tools, checks its own evidence, and proves each part's value with measurements.
+- **Proof points:** a live demo where the agent's steps stream as it works, a layer-by-layer retrieval table, an ablation table (what each agent component adds in accuracy, cost and latency), and a failure analysis.
+- **Differentiators:** Korean financial filings (messy tables, Korean search), query understanding that resolves companies and periods before searching, a numbers tool backed by DART's structured financials, claim-level citation checks, and built-in evaluation with a CI gate.
 
 ### Who it's for
-- **Primary audience (the portfolio):** hiring managers and engineers reviewing the repo, demo and write-up.
+- **Primary audience (the portfolio):** hiring managers and engineers reviewing the repo, demo and write-up, in Korean or English.
 - **Users the tool is shaped for:**
   - **Strongest fit:** deal advisory and valuation teams, brokerage equity research, credit analysts (banks, rating agencies), and VC/PE/asset managers.
   - **Good fit:** corporate strategy and IR teams (competitor benchmarking), plus compliance, legal and audit teams.
@@ -23,10 +23,14 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 ### User stories
 - As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path + page) I can click to see the passage.
+- As an analyst, I use nicknames and relative dates ("삼전 작년 3분기") and the system resolves them to the right company and period, and tells me which it used.
 - As an analyst, I ask something the filings can't answer and get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다") instead of a guess.
+- As an analyst, I ask a comparison where one side isn't in the filings and get the part that is supported, plus a plain statement of what's missing.
+- As an analyst, I ask an ambiguous question ("LG 매출?") and the system asks which company I mean.
 - As an analyst, I ask a follow-up ("작년은?") and it is understood in the context of my previous question.
-- As an analyst, I compare two companies or several years, and Agent mode splits the question per filing and answers it correctly.
-- As a reviewer, I flip the Fast/Agent toggle on the same question and see the difference in answer, trace, time and cost.
+- As an analyst, I compare two companies or several years and the system plans sub-questions, researches each, and answers correctly.
+- As a reviewer, I ask in English and get an English answer citing the Korean source passages.
+- As a reviewer, I watch the agent's steps (understood as…, searched…, checked…) appear live, with time and cost per answer.
 
 ---
 
@@ -34,17 +38,18 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 The project is done when all of these hold (checked at the step 9 checkpoint):
 
-1. **Citations:** every non-refusal answer in the full eval run cites at least one passage (section path + page in DART XML), and the cited passage exists in the stored chunks.
-2. **Refusals:** the test set's unanswerable questions are scored for refusal rate, and answerable ones for false-refusal rate, for both v1 and v2.
-3. **Layer-by-layer table:** recall@5 and answer scores recorded in `evals/results/` after each layer (BM25 → + vector + RRF → + reranker → v1 → v2), on the same locked test set.
-4. **v1 vs. v2:** a comparison by question type (accuracy, extra cost, extra latency), with v2's result on comparison questions as the headline metric, whether or not v2 wins.
-5. **Number answers** are checked automatically against DART structured financials.
-6. **Judge check:** about 20 answers scored by hand, with agreement against the AI judge reported.
-7. **CI:** every push runs the tests and lint; from step 7, a small eval subset blocks a change whose scores drop.
-8. **Deployed:** a public demo with the three-column UI and the Fast/Agent toggle, with Langfuse traces for every query.
-9. **Write-up:** the 5 worst failures, why each happened, and the fix.
+1. **Citations:** every answered claim in the full eval run cites at least one passage (section path + page in DART XML) that exists in the stored chunks; numbers from the numbers tool cite the report location of that figure.
+2. **Three outcomes scored:** answers, partial answers and refusals each scored against the test set's expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial).
+3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
+4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot.
+5. **Ablation table:** full system vs. the system with one component switched off (planner/router, evidence check + retry, numbers tool, claim verification), by question type: accuracy, cost, latency.
+6. **Number answers** checked automatically against DART structured financials, with unit normalisation.
+7. **Judge check:** about 20 answers scored by hand, with agreement against the AI judge reported.
+8. **CI:** every push runs tests and lint; from step 8, a small eval subset blocks a change whose scores drop.
+9. **Deployed:** a public demo with the three-column UI and live step streaming, rate limits and a cost cap, and Langfuse traces for every query.
+10. **Write-up:** the 5 worst failures, why each happened, and the fix.
 
-Numeric targets (e.g. a minimum recall@5) are set after the step 3 baseline exists, not guessed now (see Open questions).
+Numeric targets (e.g. minimum recall, maximum false-refusal rate, simple-question latency) are set after the step 3 baseline and the step 6 first full run, not guessed now (see Open questions).
 
 ---
 
@@ -52,19 +57,19 @@ Numeric targets (e.g. a minimum recall@5) are set after the step 3 baseline exis
 
 | Layer | Choice | Status |
 |---|---|---|
-| Language / tooling | Python 3.13, uv (ADR 0001, 0002) | in use |
+| Language / tooling | Python 3.13, uv (ADR 0001, 0002); pytest + ruff | in use / task 0.1 |
 | DART client | httpx, python-dotenv, lxml (ADR 0004) | in use |
-| Data | DART OpenAPI (report XML + structured financials) | in use |
+| Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
 | Embeddings | Solar or BGE-M3 (multilingual) | step 4 |
-| Database / search | Supabase: metadata filters → pgvector + BM25, merged with RRF (written by us, not LangChain) | steps 2–4 |
-| Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6 |
+| Database / search | Supabase: metadata filters → pgvector + keyword search, merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Multilingual cross-encoder (BGE-reranker-v2-m3 or Cohere multilingual) | step 5 |
-| Agent orchestration | LangGraph explicit `StateGraph` (v2 only, ADR 0009) | step 8 |
-| LLM | Claude / GPT / Solar | step 6 |
-| Backend | FastAPI with rate limiting and a `/metrics` endpoint, in Docker | step 6 |
-| Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 6 |
-| Evaluation | Ragas / DeepEval, pytest, GitHub Actions | steps 3, 7 |
+| Agent orchestration | LangGraph explicit `StateGraph` with a step-capped research loop (ADR 0014) | step 6 |
+| Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6 |
+| LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification) | step 6 |
+| Backend | FastAPI with streaming, rate limiting, a cost cap and a `/metrics` endpoint, in Docker | step 6 |
+| Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
+| Evaluation | Ragas / DeepEval, pytest, GitHub Actions | steps 3, 8 |
 | Observability | Langfuse | step 6 |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
@@ -88,11 +93,11 @@ Planned (become real when their task lands; the scaffold task and `/constraints`
 Tests:        uv run pytest
 Lint/format:  uv run ruff check . && uv run ruff format --check .
 Ingest:       uv run python -m backend.ingest <stock_code> [...]       # step 2
-Evals:        uv run python -m evals.run [--subset fast]                # step 3
+Evals:        uv run python -m evals.run [--subset fast] [--ablate <component>]   # step 3, ablations step 9
 Local DB:     supabase start                                            # step 2
 API:          uv run fastapi dev backend/api/main.py                    # step 6
-Frontend:     cd frontend && npm run dev                                # step 6
-Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 6
+Frontend:     cd frontend && npm run dev                                # step 7
+Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 7
 ```
 
 ---
@@ -101,15 +106,15 @@ Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step
 
 ```
 backend/            Python package (ADR 0003)
-  ingest/           DART client, XML → markdown, chunker, loaders
-  search/           BM25, vector, RRF, reranker
+  ingest/           DART client, XML → markdown, chunker, loaders, financials
+  search/           keyword, vector, RRF, reranker (the agent's search tool)
   memory/           chat history + follow-up rewriting
-  agent/            v2 LangGraph graph (step 8)
-  api/              FastAPI app (step 6)
+  agent/            query understanding, router, research loop, tools, verification (step 6)
+  api/              FastAPI app with streaming (step 6)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples
-evals/              test set, scoring scripts; evals/results/ score snapshots
+evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
 supabase/migrations/  all schema changes
-frontend/           Next.js + Astryx (step 6)
+frontend/           Next.js + Astryx (step 7)
 data/raw/           cached DART downloads (git-ignored, never re-downloaded)
 data/processed/     parsed markdown (git-ignored)
 docs/adr/           one decision per file; docs/DECISIONS.md is the index
@@ -144,22 +149,24 @@ class DartClient:
         ...
 ```
 
-- Type hints on every function; `from __future__ import annotations`; dataclasses for records.
+- Type hints on every function; `from __future__ import annotations`; dataclasses for records (Pydantic models where the LLM fills a schema).
 - Module docstring says what the module does and how to run it; comments explain *why* (DART quirks), not *what*.
 - Errors carry plain-language messages (see `DartError` and `STATUS_MESSAGES`).
 - Paths come from `REPO_ROOT`; secrets only from `.env` via `python-dotenv`.
 - Small modules with one job; no LangChain loaders or vector-store abstractions in the retrieval layer.
+- Prompts live in their own files next to the agent node that uses them, so they can be reviewed and versioned.
 - Formatting and lint rules are whatever `ruff` enforces once `/constraints` sets it up.
 
 ---
 
 ## 7. Testing strategy
 
-- **Unit tests (pytest, `tests/`):** parsing, chunking, metadata, RRF, refusal cutoff, follow-up rewriting, graph retry caps. Pure functions tested without network or DB.
+- **Unit tests (pytest, `tests/`):** parsing, chunking, metadata, RRF, company/period resolution, routing rules, tool input validation, loop caps, outcome selection (answer / partial / refuse). Pure functions tested without network, DB or LLM.
+- **LLM-dependent nodes:** tested with recorded model responses (fixtures) for logic, and through the eval set for quality. Tests never need a live API key.
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
 - **Integration tests:** search against the local Supabase stack (`supabase start`), marked so CI can run or skip them explicitly.
-- **Evals (`evals/`):** the locked ~80-question test set (section 12). Full run at the checkpoints of steps 3, 4, 5, 6, 8 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 7.
-- **Frontend (step 6):** component checks plus accessibility checks (`accessibility-engineering`), and `npm run astryx -- doctor`.
+- **Evals (`evals/`):** the locked ~100-question test set on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
+- **Frontend (step 7):** component checks plus accessibility checks (`accessibility-engineering`), and `npm run astryx -- doctor`.
 - **Coverage and other thresholds:** set in `CONSTRAINTS.md` by `/constraints`; never lowered to make a change pass.
 
 ---
@@ -170,22 +177,23 @@ class DartClient:
   - Read `.ade/state.md` and this spec before a build step; follow the build order.
   - Run tests and lint before each commit; one commit per task, including its tests and the ticked task in `tasks/todo.md`.
   - Cache DART downloads in `data/raw/`; look companies up by stock code.
-  - Cite section path + page; refuse when there's no supporting passage.
-  - Test with Korean questions; choose multilingual models.
-  - Enforce agent retry/loop caps in code.
+  - Cite section path + page; refuse when there's no supporting passage; state gaps in partial answers.
+  - Test with Korean questions first; choose multilingual models.
+  - Enforce agent step, retry, time and cost caps in code.
   - Schema changes through `supabase/migrations/`, developed locally first, with RLS on client-exposed tables.
   - Write an ADR + `docs/DECISIONS.md` line for each meaningful choice.
 - **Ask the owner first:**
-  - New dependencies, schema changes, swapping a planned tool.
+  - New dependencies, schema changes, swapping a planned tool, choosing a model.
   - Applying a migration to the remote Supabase project.
-  - Any edit to the eval test set (reason recorded).
+  - Any edit to the eval test set or corpus snapshot (reason recorded).
   - Loosening a `CONSTRAINTS.md` threshold (needs an Exceptions row).
   - Moving past a checkpoint; commits and pushes; deployment.
 - **Never:**
   - Commit, print or hardcode secrets; put the service role key in client code.
-  - Replace XML parsing, hybrid search or RRF with LangChain abstractions; use Deep Agents or `create_agent` for v2.
+  - Replace XML parsing, hybrid search or RRF with LangChain abstractions; use Deep Agents or `create_agent` for the agent.
   - Change the test set to improve scores; skip or delete tests to get to green.
   - Re-download cached filings or burn the 20,000-calls/day limit.
+  - Let public demo visitors trigger ingestion.
   - Put personal details in the repo.
 
 ---
@@ -201,7 +209,9 @@ class DartClient:
 | Report types | Ten disclosure types (`pblntf_ty` A–J). We use type A, regular reports: 사업보고서 (annual), 반기보고서 (half-year), 분기보고서 (quarterly). Corpus = 3 latest annual reports + quarterly/half-year reports filed after the latest annual (ADR 0013). Event, offering, shareholding and exchange filings (B–J) are out of scope |
 | Full report text | The original-document endpoint returns a **ZIP of XML files** (not PDF), so sections and tables are already structured |
 | ZIP contents | Can contain several files (main report plus attachments such as the audit report); pick the main report automatically |
-| Structured financials | Clean numeric financial statement data, used for the numbers tool and for automatic test answer keys |
+| Statement basis | Every report has both 연결 (consolidated, whole group) and 별도 (parent company only) statements; figures can differ by more than half. Tag every chunk with its basis |
+| Units | Tables use 원, 천원, 백만원 or 억원, varying by company and table; DART's structured financials use 원. Normalise before comparing |
+| Structured financials | Clean numeric financial statement data (`reprt_code` 11011 FY, 11012 H1, 11013 Q1, 11014 Q3), used for the numbers tool and for automatic test answer keys. Quarterly income statements give three-month and year-to-date (`*_add_amount`) figures separately |
 
 Build step 1 confirmed these and found more quirks (annual-report filter ignored, stray `&`, `<PGBRK>` pages): see ADR 0005, ADR 0006, ADR 0007 and `research/findings/dart-api.md`.
 
@@ -209,56 +219,72 @@ Build step 1 confirmed these and found more quirks (annual-report filter ignored
 
 ## 10. Architecture
 
+One agentic system (ADR 0014): a fixed shell of steps where reliability matters, around a flexible research loop where the model chooses tools, with every cap enforced in code. The router decides how much work each question gets, so simple lookups stay fast.
+
 ### 10.1 Ingestion (offline, once per filing)
-1. **DART OpenAPI:** fetch the report ZIP and the financial data
-2. **Parse:** XML → markdown with tables kept intact (Upstage Document Parse only as a fallback for PDFs)
+1. **DART OpenAPI:** fetch the report ZIP and the structured financials
+2. **Parse:** XML → markdown with tables kept intact; unit tables attached to the table they describe (Upstage Document Parse only as a fallback for PDFs)
 3. **Chunker:** section-aware and table-aware, plus:
-   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, section, page
-   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]` or `[Company A · 2026 3분기보고서 · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and year
+   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit
+   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]` or `[Company A · 2026 3분기보고서 · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3
-5. **Store:** Supabase with pgvector (vector search), BM25 (keyword search), metadata, and DART financial data
+5. **Store:** Supabase with pgvector (vector search), keyword search, metadata, and the structured financials (three-month and year-to-date amounts kept apart)
 
-### 10.2 Search layer (shared by v1 and v2)
-- **Metadata filter first:** narrow to the right company, year, or section *before* ranking, so a similar-sounding passage about another company or year can't win. Comparison questions depend on this most.
+### 10.2 Search layer (the agent's main tool)
+- **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win.
 - **Hybrid search:** vector search finds passages with the same meaning; keyword search finds exact terms (e.g. 매출액, 환율)
-- **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. Standard and needs no tuning. Built in from the start.
-- **Reranker:** narrows the top 20 down to the top 5, with a score cutoff. Use a **multilingual reranker** (e.g. BGE-reranker-v2-m3 or Cohere's multilingual model). English-only rerankers give Korean text compressed scores in a narrow range, which breaks the refusal cutoff. Worth testing both and reporting the difference.
+- **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. Standard and needs no tuning.
+- **Reranker:** narrows the top 20 down to the top k (default 5, set per call), with a score cutoff. Use a **multilingual reranker** (e.g. BGE-reranker-v2-m3 or Cohere's multilingual model). English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. Worth testing both and reporting the difference.
 
-### 10.3 Memory
-- **Conversation memory (shared by both modes):** FastAPI keeps each chat's history. Before searching, a follow-up like "what about last year?" is rewritten into a standalone question such as "What was Company A's revenue in FY2023?", so search and filters get the full context. History is stored per chat thread (e.g. a LangGraph checkpointer with a `thread_id`, or a Supabase table).
-- **Short-term memory (v2):** LangGraph state holds the plan, sub-questions and retrieved evidence within one question.
-- **Long-term user memory:** not needed for this project.
+### 10.3 The agent pipeline
 
-### 10.4 Query modes: one app, two modes
+```
+question (+ thread history)
+  → 1. Contextualise        follow-up → standalone question                       (fixed)
+  → 2. Understand           LLM fills a typed query form; code resolves it        (fixed)
+        └─ ambiguous → ask back (graph pauses, resumes on reply) · unknown company / out of scope → refuse
+  → 3. Route                simple | complex                                      (rules first, LLM for unclear cases)
+        complex → plan sub-questions (one per company × period)
+  → 4. Research loop        one loop per sub-question, run in parallel;           (flexible, bounded)
+        model picks tools; code caps steps, time, cost
+        tools: search_filings · get_financials · list_filings
+        caps hit → best-effort step: write up what was found, name what's missing
+  → 5. Evidence check       enough per sub-question? if not: rewrite + retry, ≤2  (cap in code)
+  → 6. Generate             answer with numbered citations, in the question's language
+  → 7. Verify               each claim vs. its passage; numbers recomputed
+        → answer | partial (states what's missing) | refuse
+  → stream every step to the UI; trace to Langfuse
+```
 
-**v1, Fast (linear baseline)**
-`Next.js UI → FastAPI (+ chat memory) → metadata filter → hybrid search + RRF → reranker → LLM answer with page citations, or a refusal when scores fall below the cutoff`
+1. **Contextualise:** a follow-up like "작년은?" is rewritten into a standalone question using the thread's history.
+2. **Understand (query understanding):** the LLM fills a typed form: companies, periods, statement basis, metric, intent (lookup / comparison / trend / out of scope), language. Code then validates each field:
+   - **Companies:** resolved to `corp_code` through an alias list built from `corpCode.xml` plus hand-added nicknames (삼전, 하이닉스, Samsung). Outside the corpus → refuse with the list of covered companies; ambiguous ("LG") → ask back, using a LangGraph `interrupt`: the graph pauses with clickable options and resumes from the same point with the user's reply.
+   - **Periods:** relative dates ("작년", "최근", "3분기", "상반기") resolved in code against the corpus "as of" date, never by the model.
+   - **Basis:** consolidated by default; the answer always states which basis it used.
+3. **Route:** simple lookups go straight to one research round; comparisons and trends are split into sub-questions, each with its own filters.
+4. **Research loop:** each sub-question gets its own loop, and the loops run in parallel (LangGraph `Send`), so a 2-company × 3-year question costs about the time of one. In each loop the model calls tools until it has evidence or hits a cap (max steps, wall-clock time, token cost). When a cap is hit, a dedicated **best-effort step** writes up only what was found and names what's missing, which feeds the partial outcome.
+   - `search_filings(query, filters, k)`: the search layer above.
+   - `get_financials(company, period, account, basis)`: DART structured figures, normalised to one unit, each returned **with the report location** of that figure so it can be cited.
+   - `list_filings(company)`: which filings and periods are covered, so the agent can say what's missing.
+5. **Evidence check:** grades evidence per sub-question; weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
+6. **Generate:** answer in the question's language with numbered citations (section path + page, ADR 0007). Calculated figures (e.g. 영업이익률) show their inputs.
+7. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported).
 
-**v2, Agent (agentic RAG on LangGraph)**
-Takes over everything after FastAPI:
-1. **Router:** classifies the question as a simple lookup, a comparison, or out of scope (out of scope → refuse)
-2. **Decompose:** splits a comparison into one sub-question per filing (simple lookups skip this step)
-3. **Tools:**
-   - Text retrieval tool: the v1 search layer, with metadata filters set per sub-question (company and year)
-   - Numbers tool: DART structured financial data
-4. **Grade passages:** if they're weak, rewrite the query and retry (at most 2 loops; the cap is enforced in code, not left to the model)
-5. **Generate:** answer with page citations
-6. **Citation check:** any unsupported claim → regenerate or refuse
+**Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
 
-**Why keep both:**
-- **Controlled experiment:** same data and search, so any score difference comes from the agent loop alone
-- **v1 becomes the fast lane:** in the final product, the router can send simple lookups down the cheap path
-- **Build story:** build v1 → find where it fails (comparisons) → build v2 → prove the improvement with numbers
-- **Trade-off:** agentic loops typically cost about 2–4x more in tokens and latency
+**Guardrails:** rate limiting per client, a daily cost cap, per-question step/time/cost caps, out-of-scope refusal, and no ingestion triggered from the public app.
 
-### 10.5 Observability
-- **Langfuse:** traces, cost and latency for every query
+### 10.4 Observability
+- **Langfuse:** a trace per question with every node, tool call, cost and latency
+- **Streaming:** each step is sent to the UI as it happens
 - **Ingestion jobs and the deployed app** log progress and errors (`observability-and-instrumentation`)
 
-### 10.6 Deliberately out of scope
+### 10.5 Deliberately out of scope
 - **Per-user access control:** DART filings are public, so result-level permissions aren't needed. (Required if this pattern is applied to private company documents.)
+- **Web search fallback:** answers come from the filings only; that's the product's promise.
+- **Other DART filing types** (B–J) and audit-report attachments (ADR 0005, 0013).
 
-### 10.7 Optional, later
+### 10.6 Optional, later
 - **Caching:** returns saved answers to repeated questions. It improves speed and cost, not accuracy. Add it last, possibly as a Supabase table rather than a separate Redis service. Watch for stale answers when filings are corrected.
 
 ---
@@ -266,54 +292,65 @@ Takes over everything after FastAPI:
 ## 11. Front end
 
 Three-column web app:
-- **Left:** indexed filings with checkboxes, an "Add filing" button, and an eval score card (recall@5, faithfulness)
+- **Left:** the covered filings (company × period, read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
+  - The agent's steps stream live as it works (e.g. "understood: 삼성전자 · 2025 Q3 · 연결 → planned 2 sub-questions → searched 3× → verified 4 claims"), collapsing into a one-line trace when the answer arrives, plus time and cost
   - Answers carry numbered citation buttons and source chips (page and section)
-  - Each answer shows an agent trace line (e.g. "routed as lookup · 1 search · citations verified"), plus time and cost
-  - Unanswerable questions get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다")
-  - The top bar has the **Fast / Agent toggle**, so reviewers can ask the same question both ways
-- **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top 5 passages with hybrid and rerank scores; passages below the cutoff greyed out)
+  - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
+  - Korean and English questions both work; UI labels in both languages
+- **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; passages below the cutoff greyed out)
 
 ---
 
 ## 12. Evaluation
 
-### 12.1 Test set
-About 80 questions with verified answers and their source locations. **Locked once written:** edits need the owner's OK, with the reason recorded.
+### 12.1 Corpus snapshot
+Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series.
 
-| Type | Example | Tests |
-|---|---|---|
-| Text lookup | "What currency risks does Company A list?" | Basic search |
-| Number lookup | "Company A's revenue last year?" | Reading tables |
-| Comparison | "Whose operating margin is higher, A or B?" | Multi-step reasoning (where v2 should win) |
-| Multi-year | "How did A's R&D spending change over 3 years?" | Pulling from several filings |
-| Recent quarter | "A's Q3 2026 year-to-date revenue vs. the same period last year?" | Quarterly reports, period metadata, three-month vs. year-to-date figures |
-| Unanswerable | "What will A's stock price be next year?" | Refusing instead of guessing |
-| Follow-up | "And what about last year?" (after a revenue question) | Conversation memory and follow-up rewriting |
+### 12.2 Test set
+About 100 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations. **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
 
-- AI may draft questions, but **every answer is checked by hand**
-- Answers to number questions come automatically from DART's structured financial data
+| Type | ~Count | Example | Tests |
+|---|---|---|---|
+| Text lookup | 10 | "What currency risks does Company A list?" | Basic search |
+| Number lookup | 12 | "Company A's revenue last year?" | Tables, numbers tool, units, basis |
+| Comparison | 20 | "Whose operating margin is higher, A or B?" | Planning, per-sub-question search |
+| Multi-year | 15 | "How did A's R&D spending change over 3 years?" | Several filings, more than 5 passages |
+| Recent quarter | 10 | "A's Q3 2026 year-to-date revenue vs. the same period last year?" | Period metadata, three-month vs. year-to-date |
+| Query understanding | 8 | "삼전 작년 3분기 영업이익" / "LG 매출?" | Nicknames, relative dates, asking back |
+| Partial | 7 | "Compare A's and an uncovered company's revenue" | Stating what's missing |
+| Unanswerable | 10 | "What will A's stock price be next year?" | Refusing instead of guessing |
+| Follow-up | 8 | "And what about last year?" (after a revenue question) | Conversation memory |
 
-### 12.2 Metrics
-- **Search:** recall@5 (did the correct passage reach the top 5?)
+- About 15 questions also appear in English (scored separately, not counted twice).
+- AI may draft questions, but **every answer is checked by hand**.
+- Answers to number questions come automatically from DART's structured financial data.
+
+### 12.3 Metrics
+- **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions
+- **Search:** passage recall@k (share of the expected passages in the top k), per sub-question
 - **Answer correctness:**
-  - Numbers: checked automatically against DART figures
+  - Numbers: checked automatically against DART figures, after unit normalisation
   - Text: scored by an AI judge
 - **Faithfulness:** every claim is supported by the passage it cites
-- **Behavior:** refuses unanswerable questions and doesn't refuse answerable ones
-- **Cost and latency** for every question
+- **Outcome:** expected vs. actual outcome (answer / partial / refuse / clarify)
+- **Cost and latency** for every question, split by route (simple vs. complex)
+- **Judge model:** the AI judge is a different model from the one that writes answers, so the system never grades its own work
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
+- **Uncertainty:** report counts per type and a confidence interval, so small differences aren't over-claimed
 
 **Tools:** Ragas / DeepEval, pytest
 
-### 12.3 When it runs
-- **After each new layer** (full set, at the checkpoints of steps 3, 4, 5, 6 and 8): keyword only → + vector + RRF → + reranker → v1 → v2
-- **On every code change** (small fast subset, via GitHub Actions, from step 7): blocks the change if scores drop
-- **Full set by hand** occasionally, since each run costs money in API calls
+### 12.4 When it runs
+- **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker
+- **After the agent** (step 6) and **after deployment** (step 7): full set, full system
+- **Ablations** (step 9): full system vs. one component off at a time
+- **On every code change** (small fast subset, via GitHub Actions, from step 8): blocks the change if scores drop
+- **Full set by hand** otherwise, since each run costs money in API calls
 
-### 12.4 Outputs
-1. Layer-by-layer improvement table
-2. v1 vs. v2 comparison by question type (accuracy and extra cost)
+### 12.5 Outputs
+1. Layer-by-layer retrieval table
+2. Ablation table by question type (accuracy, cost, latency per component)
 3. Failure write-up: the 5 worst mistakes, why each happened, and the fix
 
 *Later:* once Projects 2 and 3 need the same harness, extract it into its own repo (Project 4: cross-project and cross-model evals, Korean vs. English).
@@ -325,14 +362,14 @@ About 80 questions with verified answers and their source locations. **Locked on
 Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with `/review` and the owner's approval before merging to `main`.
 
 1. ~~Get a DART API key and run the test script on one filing~~ (done)
-2. Ingestion: company ID mapping → report ZIP/XML → markdown → chunks with metadata tags and contextual headers
-3. Keyword search (BM25), then a first test set and baseline scores
+2. Ingestion: corpus selection → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials
+3. Keyword search, eval harness, corpus snapshot, test set, baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score
-6. v1 answer generation with citations and refusals; conversation memory with follow-up rewriting; Next.js UI; deployment
-7. Automatic checks in GitHub Actions (eval gate)
-8. v2 LangGraph agent + numbers tool + Fast/Agent toggle
-9. Full v1 vs. v2 evaluation; failure write-up
+6. The agent: query understanding, router + planner, research loop with tools (search, financials, list filings), evidence check + retry, generation, claim verification with three outcomes, conversation memory; FastAPI with streaming, guardrails, Langfuse → full eval
+7. Next.js UI with live step streaming and source viewer; security pass; `/ship`; deployment → full eval on the deployed system
+8. Eval gate in GitHub Actions
+9. Ablation runs, judge check, failure write-up, README and portfolio deliverables
 10. Optional: caching
 
 **Learning reference:** the course jamwithai/production-agentic-rag-course (MIT) follows a similar path (BM25 → hybrid + RRF → RAG → Langfuse/caching → LangGraph). Use it as a textbook, not as code to copy.
@@ -341,13 +378,13 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 
 ## 14. Portfolio deliverables
 
-- **Portfolio card:** project name, one-line description, stack and framework badges, headline metric (e.g. v2 vs. v1 accuracy on comparison questions), links to demo, repo and write-up
-- **README:** what it does, how to run it, results
+- **Portfolio card:** project name, one-line description, stack and framework badges, headline metric (e.g. accuracy on comparison questions and what the planner adds), links to demo, repo and write-up
+- **README:** what it does, how to run it, results (retrieval table, ablation table)
 - **`docs/DECISIONS.md`:** why each tool was chosen
-- **60-second demo video:** shows the Fast/Agent toggle and one failure and its fix
+- **60-second demo video:** a comparison question with live agent steps, a partial answer, and one failure and its fix
 - **Live deployment**
 
-Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3DabRbX5H), [architecture whiteboard](https://claude.ai/artifact/MoBTWX3W1BchVDAp2cNZkU).
+Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3DabRbX5H), [architecture whiteboard](https://claude.ai/artifact/MoBTWX3W1BchVDAp2cNZkU) (both predate the one-system design, ADR 0014).
 
 ---
 
@@ -356,8 +393,11 @@ Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3Dab
 Resolved:
 - ~~Which companies and years go in the corpus?~~ 10 large KOSPI companies, FY2023–FY2025 사업보고서 (ADR 0012), plus the 분기·반기보고서 filed after the latest annual report (ADR 0013).
 - ~~Test and lint tools?~~ pytest + ruff as dev dependencies, added in the scaffold task (the owner, 2026-11-23).
+- ~~v1 Fast vs. v2 Agent?~~ One agentic system with a router; components proven by ablation (ADR 0014, 0015).
 
 Still open:
 
-3. **Numeric targets** (e.g. minimum recall@5, maximum false-refusal rate): set after the step 3 baseline.
-4. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
+1. **Numeric targets** (e.g. minimum recall, maximum false-refusal rate, simple-question latency): set after the step 3 baseline and the step 6 first full run.
+2. **Models per role** (query understanding, research loop, verification): chosen in step 6 on cost vs. accuracy, with an ADR.
+3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
+4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Test against contextual headers alone in step 4 or 5, and adopt only if the eval shows a gain.

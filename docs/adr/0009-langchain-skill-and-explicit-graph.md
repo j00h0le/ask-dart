@@ -1,6 +1,6 @@
 # ADR 0009: `langchain-build-agent` skill; v2 stays an explicit LangGraph graph
 
-Date: 2026-11-23 · Status: accepted (owner)
+Date: 2026-11-23 · Status: superseded by ADR 0014 (v2 design); the skill choice stands
 
 ## Context
 The four LangChain skills the spec listed (`langgraph-fundamentals`, `langgraph-persistence`, `langchain-dependencies`, `ecosystem-primer`) were retired upstream into pointers to `langchain-build-agent`. That skill recommends Deep Agents (the model chooses its own next steps) as the default for new agents.

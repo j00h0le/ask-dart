@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). Every answer cites its source, and the system refuses when the filings don't support an answer. A portfolio project to prove production-style RAG *and* agentic RAG, with measured results.
+Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). One agentic RAG system: it plans its own research, cites every claim, states what it couldn't find, and refuses when the filings don't support an answer. A portfolio project to prove production-grade agentic RAG, with each component's value measured.
 
 Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
@@ -35,13 +35,13 @@ The user drives: never move past a checkpoint without the owner's approval. Comm
 ### What every plan includes
 
 When `/plan` writes or extends `tasks/plan.md`, include these as tasks, in this order:
-- **Scaffold first**, so build, test and lint commands exist. (Backend scaffold exists: uv project; the frontend scaffold comes in build step 6.)
+- **Scaffold first**, so build, test and lint commands exist. (Backend scaffold exists: uv project; the frontend scaffold comes in build step 7.)
 - **"User runs `/constraints`"** right after the scaffold. When it's done, check that its fast check runs as a post-edit hook in `.claude/settings.json` and its task check at the end of every `/build` task. Add whichever is missing.
-- **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 7 later adds the eval gate to this same workflow.
-- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6 and 8 it includes the full eval run, with scores saved to `evals/results/` (layer-by-layer table).
+- **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 8 later adds the eval gate to this same workflow.
+- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6, 7 and 9 it includes the full eval run on the corpus snapshot, with scores saved to `evals/results/` (layer-by-layer and, in step 9, ablation tables).
 - **`/review`** at every checkpoint, before the owner's own review.
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
-- **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 6).
+- **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
 - **`/ship`** before every deployment or public demo.
 
 ### Skill moments
@@ -51,50 +51,48 @@ These skills load only when the work looks like their description, so use them e
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
 - **End of every `/build` task, once `CONSTRAINTS.md` exists:** run its guard on the diff (weakened thresholds, skipped tests, new suppressions, stubs). Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
-- **v2 agent work:** `langchain-build-agent`, with this project's override (see Rules).
+- **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
 
 `/ship` runs the plugin's reviewer agents: `agent-skills:code-reviewer`, `agent-skills:security-auditor` and `agent-skills:test-engineer`.
 
 ## Architecture in one screen
 
-- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept) → section-aware chunks with metadata (company, fiscal year, period, filing date, report type, section, page) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + BM25 + metadata + financials).
-- **Search (shared):** metadata filter → hybrid search (vector + BM25) merged with RRF → multilingual reranker (top 20 → top 5, score cutoff).
-- **Conversation memory (shared):** chat history per thread; follow-ups rewritten into standalone questions before search.
-- **v1 Fast:** search → LLM answer with citations, or a refusal below the cutoff.
-- **v2 Agent (LangGraph):** router → decompose per filing → tools (filtered search, DART financials) → grade → rewrite and retry (max 2, in code) → generate → citation check → answer or refuse.
-- **Frontend:** Next.js + Astryx, three columns (filings / chat with Fast-Agent toggle / source viewer + retrieval trace).
-- **Eval:** ~80-question test set, Ragas/DeepEval + pytest, CI gate, Langfuse traces.
+- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
+- **Search (the agent's main tool):** metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 20 → top k, score cutoff).
+- **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI.
+- **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
+- **Eval:** ~100-question locked test set on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015).
 
 ## Build order (follow it; don't skip ahead)
 
 1. ~~DART key + test script: one company's latest 사업보고서 → readable sections~~ (done)
-2. Ingestion: corp_code mapping → ZIP/XML → markdown → chunks with metadata + contextual headers
-3. Keyword search (BM25) + first test set + baseline scores
+2. Ingestion: corpus selection → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials
+3. Keyword search + eval harness + corpus snapshot + test set + baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score
-6. v1 answers with citations and refusals; conversation memory; Next.js UI; deployment
-7. GitHub Actions eval gate
-8. v2 LangGraph agent + numbers tool + Fast/Agent toggle
-9. Full v1 vs. v2 evaluation + failure write-up
+6. The agent: query understanding, router + planner, research loop with tools, evidence check + retry, generation, claim verification (answer / partial / refuse), conversation memory; FastAPI with streaming and guardrails
+7. Next.js UI with live agent steps; security pass; `/ship`; deployment
+8. GitHub Actions eval gate
+9. Ablations + judge check + failure write-up + portfolio deliverables
 10. Optional: caching
 
 ## Rules
 
 - **Secrets:** API keys live only in `.env` (git-ignored). Never hardcode, print or commit them. Keep `.env.example` with empty values.
-- **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for v2 orchestration only.
-- **v2 is an explicit LangGraph `StateGraph`** (router → decompose → tools → grade → retry ≤2 → generate → citation check). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0009).
-- **Agent limits live in code:** retry and loop caps are enforced in the graph, never only in prompts.
-- **Citations are mandatory:** an answer without supporting passages is a refusal, not a guess. Citation format: section path + page in DART XML (ADR 0007).
-- **Korean first:** test with Korean questions; choose multilingual models (embeddings, reranker).
+- **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
+- **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
+- **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
+- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007).
+- **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
-- **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set needs the owner's OK, with the reason recorded.
+- **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set or corpus snapshot needs the owner's OK, with the reason recorded.
 - **Keep commits small,** with clear messages.
 - **The repo is public-ready:** planning files stay in it (ADR 0010); personal details never go in it.
 
 ## Commands
 
-Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + BM25), LangGraph, Next.js + Astryx.
+Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGraph, Next.js + Astryx.
 
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
@@ -121,6 +119,6 @@ Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills,
 - Never run the unscoped `npx astryx`: it resolves to an unrelated package. Use the project script or `npx @astryxdesign/cli`.
 - Override styles with `className`. Don't fork component source.
 - After UI changes, run `npm run astryx -- doctor` and fix what it reports.
-- Scaffold (build step 6): Next.js + TypeScript in `frontend/` (the spec picks Next.js over the add-on's default Vite), then the add-on's Astryx install steps.
+- Scaffold (build step 7): Next.js + TypeScript in `frontend/` (the spec picks Next.js over the add-on's default Vite), then the add-on's Astryx install steps.
 <!-- /addon:web-app -->
 <!-- ade:addons:end -->
