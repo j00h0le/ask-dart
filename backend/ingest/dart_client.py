@@ -10,12 +10,14 @@ import os
 import re
 import zipfile
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 from lxml import etree
+
+from backend.ingest.corpus import ANNUAL_REPORTS, select_corpus_filings
 
 BASE_URL = "https://opendart.fss.or.kr/api"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -50,11 +52,51 @@ class Company:
 @dataclass
 class Filing:
     rcept_no: str  # DART receipt number, unique per filing
-    report_name: str  # e.g. "사업보고서 (2024.12)"
-    filing_date: str  # YYYY-MM-DD, when it was submitted
-    fiscal_year: int | None  # the year the report covers (kept separate from filing date)
+    report_name: str  # as DART names it, e.g. "사업보고서 (2024.12)" or "[기재정정]반기보고서 (2026.06)"
+    filing_date: str  # YYYY-MM-DD, when it was submitted (a correction's date, for corrected reports)
+    fiscal_year: int  # the year the report covers (kept separate from filing date)
     corp_code: str
     corp_name: str
+    report_type: str  # 사업보고서 | 반기보고서 | 분기보고서
+    period: str  # Q1 | H1 | Q3 | FY
+
+
+# Regular reports (pblntf_ty A) and the period each may cover, by the month in the report name.
+# These labels assume a December year-end, which every corpus company has (ADR 0013).
+REPORT_PERIODS = {
+    "사업보고서": {12: "FY"},
+    "반기보고서": {6: "H1"},
+    "분기보고서": {3: "Q1", 9: "Q3"},
+}
+PERIOD_RE = re.compile(r"\((\d{4})\.(\d{2})\)")
+
+
+def parse_filing(item: dict) -> Filing | None:
+    """One `list.json` entry → Filing, or None if it isn't a 사업/반기/분기보고서.
+
+    DART ignores `pblntf_detail_ty`, so the report type comes from the name (ADR 0005, 0013).
+    A name prefix like "[기재정정]" marks a corrected report; it covers the same period.
+    Raises ValueError when the period in the name doesn't fit the report type.
+    """
+    name = item["report_nm"].strip()
+    report_type = next((t for t in REPORT_PERIODS if t in name), None)
+    if report_type is None:
+        return None
+    m = PERIOD_RE.search(name)
+    period = REPORT_PERIODS[report_type].get(int(m.group(2))) if m else None
+    if period is None:
+        raise ValueError(f"{name!r}: period doesn't fit a {report_type} with a December year-end")
+    d = item["rcept_dt"]
+    return Filing(
+        rcept_no=item["rcept_no"],
+        report_name=name,
+        filing_date=f"{d[:4]}-{d[4:6]}-{d[6:]}",
+        fiscal_year=int(m.group(1)),
+        corp_code=item["corp_code"],
+        corp_name=item["corp_name"],
+        report_type=report_type,
+        period=period,
+    )
 
 
 def get_api_key() -> str:
@@ -120,38 +162,45 @@ class DartClient:
         raise LookupError(f"No listed company with stock code {stock_code}")
 
     # ---- filings -------------------------------------------------------
-    def latest_annual_report(self, corp_code: str, years_back: int = 3) -> Filing:
-        """Most recent final (post-correction) 사업보고서 for one company."""
-        today = date.today()
-        data = self._get(
-            "/list.json",
-            corp_code=corp_code,
-            bgn_de=(today - timedelta(days=365 * years_back)).strftime("%Y%m%d"),
-            end_de=today.strftime("%Y%m%d"),
-            pblntf_ty="A",  # periodic reports
-            pblntf_detail_ty="A001",  # 사업보고서 (annual report)
-            last_reprt_at="Y",  # only the final version if it was corrected
-            page_count=100,
-        ).json()
-        if data.get("status") != "000":
-            raise DartError(data.get("status", "900"), data.get("message", ""))
-        # DART ignores pblntf_detail_ty here and also returns 분기/반기보고서
-        # (quarterly/half-year), so keep only annual reports ourselves.
-        items = [x for x in data["list"] if "사업보고서" in x["report_nm"]]
-        if not items:
-            raise LookupError(f"No 사업보고서 for corp_code {corp_code} in the last {years_back} years")
-        items.sort(key=lambda x: x["rcept_dt"], reverse=True)
-        top = items[0]
-        m = re.search(r"\((\d{4})\.\d{2}\)", top["report_nm"])
-        d = top["rcept_dt"]
-        return Filing(
-            rcept_no=top["rcept_no"],
-            report_name=top["report_nm"].strip(),
-            filing_date=f"{d[:4]}-{d[4:6]}-{d[6:]}",
-            fiscal_year=int(m.group(1)) if m else None,
-            corp_code=top["corp_code"],
-            corp_name=top["corp_name"],
-        )
+    def regular_reports(self, corp_code: str, since: date) -> list[Filing]:
+        """Every final 사업/반기/분기보고서 one company filed since `since`.
+
+        Docs: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001
+        (`last_reprt_at=Y` keeps only the final version of a corrected report;
+        at most 100 results per page).
+        """
+        filings: list[Filing] = []
+        page = 1
+        while True:
+            data = self._get(
+                "/list.json",
+                corp_code=corp_code,
+                bgn_de=since.strftime("%Y%m%d"),
+                end_de=date.today().strftime("%Y%m%d"),
+                pblntf_ty="A",  # regular reports; DART ignores pblntf_detail_ty, so we filter by name
+                last_reprt_at="Y",
+                page_no=page,
+                page_count=100,
+            ).json()
+            if data.get("status") == "013":  # no filings in the window
+                return filings
+            if data.get("status") != "000":
+                raise DartError(data.get("status", "900"), data.get("message", ""))
+            filings += [f for f in (parse_filing(x) for x in data["list"]) if f is not None]
+            if page >= int(data.get("total_page", 1)):
+                return filings
+            page += 1
+
+    def corpus_filings(self, corp_code: str) -> list[Filing]:
+        """One company's corpus filings (ADR 0013): the latest annual reports plus later
+        quarterly and half-year reports. The window reaches back far enough to hold
+        ANNUAL_REPORTS annual reports, with a year of margin."""
+        since = date(date.today().year - ANNUAL_REPORTS - 1, 1, 1)
+        return select_corpus_filings(self.regular_reports(corp_code, since))
+
+    def latest_annual_report(self, corp_code: str) -> Filing:
+        """Most recent final 사업보고서 for one company (by fiscal year, not filing date)."""
+        return self.corpus_filings(corp_code)[0]
 
     def download_filing(self, rcept_no: str) -> Path:
         """The original document: a ZIP of XML files (cached)."""

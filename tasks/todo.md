@@ -48,13 +48,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ## Build step 2: Ingestion (branch `step2/ingestion`)
 
 ### Task 2.1: Select and fetch every filing in the corpus
-- [ ] Corpus list (ADR 0012) in one config module: stock code, name
-- [ ] `DartClient` returns a company's corpus filings (ADR 0013): the 3 latest final 사업보고서 plus every final 분기·반기보고서 filed after the latest one, each with fiscal year, period (Q1/H1/Q3/FY) and filing date kept apart
-- [ ] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
+- [x] Corpus list (ADR 0012) in one config module: stock code, name
+- [x] `DartClient` returns a company's corpus filings (ADR 0013): the 3 latest final 사업보고서 plus every final 분기·반기보고서 filed after the latest one, each with fiscal year, period (Q1/H1/Q3/FY) and filing date kept apart
+- [x] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
 - Verify: `uv run pytest tests/test_dart_client.py`; manual: one live run downloads Samsung's 6 filings into `data/raw/` (2 already cached)
 - Files: `backend/ingest/corpus.py`, `backend/ingest/dart_client.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
 - Skills: `agent-skills:source-driven-development` (DART `list.json` behaviour)
 - Depends on: 0.1 · Size: M
+- Done: `corpus.py` (10 companies, `select_corpus_filings`) + `DartClient.corpus_filings`. Selection goes by the period in the report name, not filing date: corrections are re-filed later (현대차, KB금융, 카카오; ADR 0013 clarified, finding in `dart-api.md`). Live run: Samsung's 6 filings in `data/raw/`, 5 DART calls.
 
 ### Task 2.2: Parser keeps units and page numbers per block
 - [ ] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own

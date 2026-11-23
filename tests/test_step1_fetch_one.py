@@ -20,7 +20,9 @@ class FakeClient:
         return Company(corp_code="00126380", corp_name="테스트전자", stock_code=stock_code)
 
     def latest_annual_report(self, corp_code):
-        return Filing(RCEPT, "사업보고서 (2025.12)", "2026-03-10", 2025, corp_code, "테스트전자")
+        return Filing(
+            RCEPT, "사업보고서 (2025.12)", "2026-03-10", 2025, corp_code, "테스트전자", "사업보고서", "FY"
+        )
 
     def download_filing(self, rcept_no):
         return self.zip_path
