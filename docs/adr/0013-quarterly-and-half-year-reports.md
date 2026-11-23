@@ -1,6 +1,6 @@
 # ADR 0013: Add quarterly and half-year reports for the current year
 
-Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0005 (rule 4) and ADR 0012 (scope)
+Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0005 (rule 4) and ADR 0012 (scope) · Out-of-scope list amended by ADR 0019 (주요사항보고서 added)
 
 ## Context
 DART has ten disclosure types (`pblntf_ty` A–J). Type A, 정기공시 (regular reports), holds the 사업보고서 (A001), 반기보고서 (A002) and 분기보고서 (A003). The corpus in ADR 0012 used annual reports only, so on 2026-11-23 the newest data was FY2025 and the 2026 Q1, half-year and Q3 filings were missing. Questions about "the latest" figures would get answers almost a year old.

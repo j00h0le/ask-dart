@@ -37,3 +37,12 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
 - Table titles ("[자기주식 보유현황]", "7. 매출채권 및 미수금", intros ending in "다음과 같습니다.") are separate paragraphs right before the table: 80% of the text right before a table is ≤ 80 characters.
 - Result: 919 tables (489 with a unit) in the annual report; 1,216 chunks, 47 distinct section paths, all `<PGBRK>`s fall between blocks (no block spans a page break). The quarterly report: 562 tables (307 with a unit), 741 chunks.
 - Sections are only two levels deep (`SECTION-1`/`SECTION-2`); the notes' "가.", "1." subheadings are paragraphs, not sections, so one notes section yields hundreds of chunks with the same path.
+
+## 주요사항보고서 (event filings, checked 2026-11-23 for ADR 0019)
+- DART's `list.json` guide: `pblntf_ty` B = 주요사항보고; detail types `B001` 주요사항보고서, `B002`/`B003` pre-자본시장법 forms. The rest: C 발행공시, D 지분공시, E 기타공시, F 외부감사관련, G 펀드공시, H 자산유동화, I 거래소공시, J 공정위공시.
+- Live `list.json` (`pblntf_ty=B`, `last_reprt_at=Y`, 2023-01-01 to 2026-11-23): 삼성전자 20, 카카오 30, KB금융 22 filings. One filing per event, named `주요사항보고서(<event>)`; corrections carry `[기재정정]` or `[첨부정정]`. Most common: 자기주식처분결정 / 자기주식취득결정 (KB금융 also 자기주식취득신탁계약체결·해지결정 and 상각형조건부자본증권발행결정); also 회사합병결정, 회사분할결정, 감자결정, 전환·교환사채권발행결정, 해외증권시장 상장·상장폐지.
+- One downloaded filing (삼성전자 주요사항보고서(자기주식취득결정), rcept_no 20260821000616, filed 2026-08-21): one XML file in the ZIP (no attachments), ~35 KB, dart4 format, `DOCUMENT-NAME` "주요사항보고서(자기주식 취득 결정)"; our parser reads it unchanged: sections "주요사항보고서 / 거래소 신고의무 사항" and "자기주식 취득 결정", 7 tables, 28 blocks, one page. The event's terms sit in a form-style table (numbered rows like "1. 취득예정주식(주)"), with notes as paragraphs after it.
+- Calls for this check: 5 (3 lists, 1 list repeated, 1 download, cached in `data/raw/`).
+
+## DART viewer link (checked 2026-11-23, ADR 0021)
+- `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=<rcept_no>` opens a filing in DART's viewer; for 20260310002820 the page title is "삼성전자/사업보고서/2026.03.10".

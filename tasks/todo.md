@@ -101,7 +101,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
 - [ ] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
 - [ ] Integration test against the local stack, marked `integration` and deselected by default (not skipped: the floor guard forbids skip markers)
-- [ ] All corpus filings (~60) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout)
+- [ ] The first 10 companies' regular reports (~60 filings) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout). Tasks 2.8 and 2.9 add the rest of the corpus with the same command
 - Verify: `uv run pytest -m integration`; row counts in Supabase match the log
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
 - Skills: `agent-skills:observability-and-instrumentation` (unattended job), `supabase-postgres-best-practices` (bulk upserts), `agent-skills:source-driven-development` (Supabase Python client)
@@ -116,9 +116,29 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Skills: `agent-skills:source-driven-development` (DART financial statements API), `supabase`, `supabase-postgres-best-practices` (migration)
 - Depends on: 2.6 · Size: M
 
+### Task 2.8: Add 20 mid-cap companies
+- [ ] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list
+- [ ] `backend/ingest/corpus.py` lists all 30; `tests/test_corpus.py` updated to the new list (count, unique stock codes)
+- [ ] Their regular reports and structured financials ingested with the 2.6 command and the 2.7 fetch; per-filing stats added to `research/findings/corpus-stats.md` with anything odd
+- Verify: `uv run pytest`; row counts in Supabase match the log
+- Files: `backend/ingest/corpus.py`, `tests/test_corpus.py`, `research/findings/corpus-stats.md`
+- Skills: `agent-skills:source-driven-development` (DART company and `list.json` lookups)
+- Depends on: 2.6, 2.7 · Size: S
+
+### Task 2.9: Add 주요사항보고서 (event filings)
+- [ ] `DartClient` returns a company's final 주요사항보고서 (`pblntf_ty=B`, filtered by the name in our code, `last_reprt_at=Y`) filed from 1 January of the oldest annual report's fiscal year to the as-of date, each with its event type (correction prefixes such as `[기재정정]`, `[첨부정정]` removed) and filing date (ADR 0019)
+- [ ] Tests on recorded type-B `list.json` responses: name filter, correction prefixes, event-type parse, window start
+- [ ] Migration shown to the owner and approved, then applied: report type 주요사항보고서, an event-type column, fiscal year and period only for regular reports, the one-report-per-period rule only for regular reports; pgTAP tests updated, ADR 0016's access rules kept
+- [ ] Event chunks get their header (`[회사 · 2026-08-21 주요사항보고서(자기주식취득결정) · 섹션]`) and basis "none"; tests on a trimmed event-filing fixture
+- [ ] All 30 companies' event filings ingested; counts and anything odd added to `research/findings/corpus-stats.md`
+- Verify: `uv run pytest`; `supabase test db`; row counts in Supabase match the log
+- Files: `backend/ingest/dart_client.py`, `backend/ingest/corpus.py`, `backend/ingest/chunker.py`, `supabase/migrations/*`, `supabase/tests/*`, `tests/*`, `tests/fixtures/*`
+- Skills: `agent-skills:source-driven-development` (DART `list.json` type B), `supabase`, `supabase-postgres-best-practices` (migration), `agent-skills:api-and-interface-design` (the `Filing` and chunk interfaces other code depends on)
+- Depends on: 2.8 · Size: M
+
 ### Checkpoint 2
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] The owner spot-checks a few chunks (header, units, page) per company
+- [ ] The owner spot-checks a few chunks (header, units, page) per company, including a mid-cap and an event filing
 - [ ] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
 - [ ] The owner approves; `step2/ingestion` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
@@ -136,7 +156,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: Checkpoint 2 · Size: M
 
 ### Task 3.2: Keyword search with metadata filters
-- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, section
+- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
 - [ ] Any schema change via an approved migration
 - [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
@@ -145,26 +165,27 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 3.1 · Size: M
 
 ### Task 3.3: Eval harness
-- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`) and the "as of" date (ADR 0015)
-- [ ] Test set format: question, language, type, expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page), expected query form (companies, periods, basis), conversation turns for follow-ups
-- [ ] `uv run python -m evals.run` scores passage recall@k per question type (with counts and a confidence interval) on the snapshot and writes a dated result to `evals/results/`
+- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
+- [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
+- [ ] `uv run python -m evals.run` scores passage recall@k per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
 - [ ] Tests for the scorer on a tiny hand-made set
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
 - Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
 - Skills: `agent-skills:api-and-interface-design` (test set format), `agent-skills:source-driven-development` (any eval library used)
 - Depends on: 3.2 · Size: M
 
-### Task 3.4: Test set (~100 questions)
-- [ ] Nine types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up), spread across the 10 companies, plus ~15 English duplicates
+### Task 3.4: Test set (~110 questions)
+- [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers and sources from the filing and the structured financials, never from our search results)
+- [ ] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
 - [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
 - [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
 - Skills: none beyond the `/build` pair
-- Depends on: 2.7, 3.3 · Size: M
+- Depends on: 2.9, 3.3 · Size: M
 
 ### Task 3.5: Baseline run (keyword layer)
-- [ ] Full eval run on the keyword layer; snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [ ] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
 - [ ] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
@@ -173,7 +194,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] Full eval run saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
+- [ ] Full eval run (development set) saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

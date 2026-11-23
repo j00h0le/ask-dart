@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). One agentic RAG system: it plans its own research, cites every claim, states what it couldn't find, and refuses when the filings don't support an answer. A portfolio project to prove production-grade agentic RAG, with each component's value measured.
+Question answering over Korean company filings for 30 companies (DART 사업보고서, the current year's 분기·반기보고서, and 주요사항보고서 major-event reports). One agentic RAG system: it plans its own research, cites every claim, states what it couldn't find, and refuses when the filings don't support an answer. A portfolio project to prove production-grade agentic RAG, with each component's value measured.
 
 Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
@@ -66,16 +66,16 @@ These skills load only when the work looks like their description, so use them e
 
 ## Architecture in one screen
 
-- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
+- **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
 - **Search (the agent's main tool):** metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 20 → top k, score cutoff).
 - **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI.
 - **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
-- **Eval:** ~100-question locked test set on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015).
+- **Eval:** ~110-question locked test set (~90 development + ~20 held-out, written blind to the system) on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
 
 ## Build order (follow it; don't skip ahead)
 
 1. ~~DART key + test script: one company's latest 사업보고서 → readable sections~~ (done)
-2. Ingestion: corpus selection → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials
+2. Ingestion: corpus selection (30 companies, regular + event filings) → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials
 3. Keyword search + eval harness + corpus snapshot + test set + baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score
@@ -92,7 +92,7 @@ These skills load only when the work looks like their description, so use them e
 - **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
 - **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
 - **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend uses the service role key or a direct connection. Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
-- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007).
+- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007), plus a link to the filing in DART's viewer (ADR 0021).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
 - **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set or corpus snapshot needs the owner's OK, with the reason recorded.

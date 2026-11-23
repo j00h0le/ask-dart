@@ -1,6 +1,6 @@
 # Spec: Ask DART
 
-> An agentic question-answering system over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). It plans its own research, cites every claim, says plainly what it couldn't find, and refuses when the filings don't support an answer.
+> An agentic question-answering system over Korean company filings (DART 사업보고서, the current year's 분기·반기보고서 and 주요사항보고서, for 30 companies). It plans its own research, cites every claim, says plainly what it couldn't find, and refuses when the filings don't support an answer.
 
 The source of truth for what we build, how we check it, and in what order. Sections 1–8 are the working contract (agent-skills format); sections 9–14 are the architecture and evaluation design. Decisions behind it are in `docs/DECISIONS.md`.
 
@@ -22,7 +22,8 @@ The source of truth for what we build, how we check it, and in what order. Secti
 - **The general pattern** ("answer from official documents, cite everything, refuse when unsure") transfers to legal, insurance, pharma regulatory and public procurement documents.
 
 ### User stories
-- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path + page) I can click to see the passage.
+- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path + page) I can click to see the passage, plus a link to the original filing on DART.
+- As an analyst, I ask about a company's major decisions (buybacks, mergers, capital raises) and how they show up in its reports, and the system combines the event filing with the regular reports.
 - As an analyst, I use nicknames and relative dates ("삼전 작년 3분기") and the system resolves them to the right company and period, and tells me which it used.
 - As an analyst, I ask something the filings can't answer and get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다") instead of a guess.
 - As an analyst, I ask a comparison where one side isn't in the filings and get the part that is supported, plus a plain statement of what's missing.
@@ -38,7 +39,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 The project is done when all of these hold (checked at the step 9 checkpoint):
 
-1. **Citations:** every answered claim in the full eval run cites at least one passage (section path + page in DART XML) that exists in the stored chunks; numbers from the numbers tool cite the report location of that figure.
+1. **Citations:** every answered claim in the full eval run cites at least one passage (section path + page in DART XML, with a link to the filing on DART) that exists in the stored chunks; numbers from the numbers tool cite the report location of that figure.
 2. **Three outcomes scored:** answers, partial answers and refusals each scored against the test set's expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial).
 3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot.
@@ -166,7 +167,7 @@ class DartClient:
 - **LLM-dependent nodes:** tested with recorded model responses (fixtures) for logic, and through the eval set for quality. Tests never need a live API key.
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
 - **Integration tests:** against the local Supabase stack (`supabase start`), marked `integration` and deselected by default, so CI runs them only when asked (`uv run pytest -m integration`). Deselecting is not skipping: `CONSTRAINTS.md` forbids skip markers. Schema and access rules are tested with pgTAP (`supabase test db`).
-- **Evals (`evals/`):** the locked ~100-question test set on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
+- **Evals (`evals/`):** the locked ~110-question test set (development + held-out, ADR 0020) on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
 - **Frontend (step 7):** component checks plus accessibility checks (`accessibility-engineering`), and `npm run astryx -- doctor`.
 - **Coverage and other thresholds:** set in `CONSTRAINTS.md` by `/constraints`; never lowered to make a change pass.
 
@@ -207,7 +208,8 @@ class DartClient:
 | Limit | 20,000 calls per key per day (resets 00:00 KST); enough for this project |
 | Company lookup | Uses DART's 8-digit `corp_code`, not stock codes. Download `corpCode.xml` (ZIP) once to map names and stock codes to it. **Match by stock code, not by name:** unlisted companies can share a listed company's name and get matched by mistake |
 | Dates | Tag **fiscal year**, **period** (Q1, H1, Q3, FY) and **filing date** as separate metadata; they don't always line up |
-| Report types | Ten disclosure types (`pblntf_ty` A–J). We use type A, regular reports: 사업보고서 (annual), 반기보고서 (half-year), 분기보고서 (quarterly). Corpus = 3 latest annual reports + quarterly/half-year reports filed after the latest annual (ADR 0013). Event, offering, shareholding and exchange filings (B–J) are out of scope |
+| Report types | Ten disclosure types (`pblntf_ty` A–J). We use type A, regular reports: 사업보고서 (annual), 반기보고서 (half-year), 분기보고서 (quarterly), and type B, 주요사항보고서 (major-event reports, `B001`). Corpus per company = 3 latest annual reports + quarterly/half-year reports filed after the latest annual (ADR 0013) + every final 주요사항보고서 filed since 1 January of the oldest annual report's fiscal year (ADR 0019), for 30 companies (ADR 0018). Offering, shareholding, exchange and other filings (C–J) are out of scope |
+| Event filings | One filing per event, named `주요사항보고서(<event>)` (e.g. 자기주식취득결정), sometimes with a `[기재정정]`/`[첨부정정]` prefix; 20–30 per large company over three years. Same XML format as regular reports, ~35 KB, one file per ZIP. They have a filing date and event type, not a fiscal period |
 | Full report text | The original-document endpoint returns a **ZIP of XML files** (not PDF), so sections and tables are already structured |
 | ZIP contents | Can contain several files (main report plus attachments such as the audit report); pick the main report automatically |
 | Statement basis | Every report has both 연결 (consolidated, whole group) and 별도 (parent company only) statements; figures can differ by more than half. Tag every chunk with its basis |
@@ -226,8 +228,8 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 1. **DART OpenAPI:** fetch the report ZIP and the structured financials
 2. **Parse:** XML → markdown with tables kept intact; unit tables attached to the table they describe (Upstage Document Parse only as a fallback for PDFs)
 3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017), plus:
-   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit
-   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]` or `[Company A · 2026 3분기보고서 · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
+   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
+   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3
 5. **Store:** Supabase with pgvector (vector search), keyword search, metadata, and the structured financials (three-month and year-to-date amounts kept apart)
 
@@ -260,15 +262,15 @@ question (+ thread history)
 1. **Contextualise:** a follow-up like "작년은?" is rewritten into a standalone question using the thread's history.
 2. **Understand (query understanding):** the LLM fills a typed form: companies, periods, statement basis, metric, intent (lookup / comparison / trend / out of scope), language. Code then validates each field:
    - **Companies:** resolved to `corp_code` through an alias list built from `corpCode.xml` plus hand-added nicknames (삼전, 하이닉스, Samsung). Outside the corpus → refuse with the list of covered companies; ambiguous ("LG") → ask back, using a LangGraph `interrupt`: the graph pauses with clickable options and resumes from the same point with the user's reply.
-   - **Periods:** relative dates ("작년", "최근", "3분기", "상반기") resolved in code against the corpus "as of" date, never by the model.
+   - **Periods:** relative dates ("작년", "최근", "3분기", "상반기") resolved in code against the corpus "as of" date, never by the model. For event questions ("최근 자사주 매입 결정") they resolve to a date range.
    - **Basis:** consolidated by default; the answer always states which basis it used.
 3. **Route:** simple lookups go straight to one research round; comparisons and trends are split into sub-questions, each with its own filters.
 4. **Research loop:** each sub-question gets its own loop, and the loops run in parallel (LangGraph `Send`), so a 2-company × 3-year question costs about the time of one. In each loop the model calls tools until it has evidence or hits a cap (max steps, wall-clock time, token cost). When a cap is hit, a dedicated **best-effort step** writes up only what was found and names what's missing, which feeds the partial outcome.
    - `search_filings(query, filters, k)`: the search layer above.
    - `get_financials(company, period, account, basis)`: DART structured figures, normalised to one unit, each returned **with the report location** of that figure so it can be cited.
-   - `list_filings(company)`: which filings and periods are covered, so the agent can say what's missing.
+   - `list_filings(company)`: which filings, periods and events (with dates and event types) are covered, so the agent can say what's missing.
 5. **Evidence check:** grades evidence per sub-question; weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
-6. **Generate:** answer in the question's language with numbered citations (section path + page, ADR 0007). Calculated figures (e.g. 영업이익률) show their inputs.
+6. **Generate:** answer in the question's language with numbered citations (section path + page, ADR 0007, and a link to the filing on DART, ADR 0021). Calculated figures (e.g. 영업이익률) show their inputs.
 7. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported).
 
 **Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
@@ -283,7 +285,7 @@ question (+ thread history)
 ### 10.5 Deliberately out of scope
 - **Per-user access control:** DART filings are public, so result-level permissions aren't needed. (Required if this pattern is applied to private company documents.)
 - **Web search fallback:** answers come from the filings only; that's the product's promise.
-- **Other DART filing types** (B–J) and audit-report attachments (ADR 0005, 0013).
+- **Other DART filing types** (C–J: offerings, shareholdings, exchange and other filings) and audit-report attachments (ADR 0005, 0013, 0019).
 
 ### 10.6 Optional, later
 - **Caching:** returns saved answers to repeated questions. It improves speed and cost, not accuracy. Add it last, possibly as a Supabase table rather than a separate Redis service. Watch for stale answers when filings are corrected.
@@ -293,10 +295,10 @@ question (+ thread history)
 ## 11. Front end
 
 Three-column web app:
-- **Left:** the covered filings (company × period, read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
+- **Left:** the covered filings (company × period, plus event filings by date; read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
   - The agent's steps stream live as it works (e.g. "understood: 삼성전자 · 2025 Q3 · 연결 → planned 2 sub-questions → searched 3× → verified 4 claims"), collapsing into a one-line trace when the answer arrives, plus time and cost
-  - Answers carry numbered citation buttons and source chips (page and section)
+  - Answers carry numbered citation buttons and source chips (page and section), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
 - **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; passages below the cutoff greyed out)
@@ -306,10 +308,10 @@ Three-column web app:
 ## 12. Evaluation
 
 ### 12.1 Corpus snapshot
-Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series.
+Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`, regular and event filings) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series.
 
 ### 12.2 Test set
-About 100 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations. **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
+About 110 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations: about 90 for development and about 20 held out (ADR 0020). **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
 
 | Type | ~Count | Example | Tests |
 |---|---|---|---|
@@ -322,8 +324,11 @@ About 100 questions with verified answers, expected outcome (answer / partial / 
 | Partial | 7 | "Compare A's and an uncovered company's revenue" | Stating what's missing |
 | Unanswerable | 10 | "What will A's stock price be next year?" | Refusing instead of guessing |
 | Follow-up | 8 | "And what about last year?" (after a revenue question) | Conversation memory |
+| Event / cross-document | 8 | "Why did A decide to buy back shares in 2026, and how did its treasury stock change?" | An event filing plus a regular report |
 
-- About 15 questions also appear in English (scored separately, not counted twice).
+- The counts cover both sets; the held-out questions (~20, spread over the types) are scored only at the step 7 and step 9 runs and reported separately (ADR 0020).
+- **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020).
+- About 15 development questions also appear in English (scored separately, not counted twice).
 - AI may draft questions, but **every answer is checked by hand**.
 - Answers to number questions come automatically from DART's structured financial data.
 
@@ -363,7 +368,7 @@ About 100 questions with verified answers, expected outcome (answer / partial / 
 Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with `/review` and the owner's approval before merging to `main`.
 
 1. ~~Get a DART API key and run the test script on one filing~~ (done)
-2. Ingestion: corpus selection → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials
+2. Ingestion: corpus selection (30 companies; regular reports + 주요사항보고서) → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials
 3. Keyword search, eval harness, corpus snapshot, test set, baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score
@@ -392,7 +397,7 @@ Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3Dab
 ## 15. Open questions
 
 Resolved:
-- ~~Which companies and years go in the corpus?~~ 10 large KOSPI companies, FY2023–FY2025 사업보고서 (ADR 0012), plus the 분기·반기보고서 filed after the latest annual report (ADR 0013).
+- ~~Which companies and years go in the corpus?~~ 30 companies: 10 large KOSPI companies (ADR 0012) + 20 mid-caps (ADR 0018); FY2023–FY2025 사업보고서, the 분기·반기보고서 filed after the latest one (ADR 0013), and 주요사항보고서 from 2023 on (ADR 0019).
 - ~~Test and lint tools?~~ pytest + ruff as dev dependencies, added in the scaffold task (the owner, 2026-11-23).
 - ~~v1 Fast vs. v2 Agent?~~ One agentic system with a router; components proven by ablation (ADR 0014, 0015).
 

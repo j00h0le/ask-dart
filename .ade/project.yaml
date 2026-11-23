@@ -1,6 +1,6 @@
 # ADE project settings. Claude reads this at the start of every session.
 name: ask-dart
-pitch: "Ask DART: agentic question answering over Korean company filings (DART 사업보고서 and the current year's 분기·반기보고서) that cites its source and refuses when the filings don't support an answer."
+pitch: "Ask DART: agentic question answering over Korean company filings (DART 사업보고서, the current year's 분기·반기보고서 and 주요사항보고서, for 30 companies) that cites its source and refuses when the filings don't support an answer."
 type: personal          # personal | competitive
 created: 2026-11-23
 stack: python-3.13 (uv) + fastapi + supabase (pgvector, keyword search) + langgraph (agent) + nextjs + astryx
