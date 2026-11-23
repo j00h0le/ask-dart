@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1 (corpus filings), 2.2 (parser blocks with units and pages) and 2.3 (chunker) done.
-- **Next:** `/build` task 2.4 (contextual header on every chunk).
+- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.4 done (corpus filings, parser blocks, chunker, contextual headers).
+- **Next:** `/build` task 2.5 (local Supabase and the first migration; needs Docker running).
 
 ## Open questions
 

@@ -18,6 +18,11 @@ Rules (SPEC 10.1, ADR 0007):
 - Every chunk carries the filing's metadata, its section path, the pages it
   spans, its statement basis (연결/별도/none, from the section path) and, for
   tables, its unit.
+- Every chunk also gets a contextual header, e.g.
+  "[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]", so a
+  passage like "매출액이 전년 대비 12% 증가" still says whose and which period
+  it is. It's stored apart from the text: search embeds header + text, while
+  citations show the raw passage.
 
 Sizes are in characters, not model tokens, so they don't depend on which
 embedding model is picked; 1,500 characters of Korean is well under the input
@@ -60,6 +65,24 @@ class Chunk:
     page_end: int
     basis: str  # 연결 | 별도 | none
     unit: str | None  # tables only
+    header: str  # "[company · report · section path]", kept apart from `text`
+
+
+# How each period's report is named in the header.
+REPORT_LABELS = {
+    "FY": "FY{year} 사업보고서",
+    "H1": "{year} 반기보고서",
+    "Q1": "{year} 1분기보고서",
+    "Q3": "{year} 3분기보고서",
+}
+
+
+def contextual_header(filing: Filing, section_path: tuple[str, ...]) -> str:
+    report = REPORT_LABELS[filing.period].format(year=filing.fiscal_year)
+    parts = [filing.corp_name, report]
+    if section_path:
+        parts.append(" › ".join(section_path))
+    return "[" + " · ".join(parts) + "]"
 
 
 def statement_basis(section_path: tuple[str, ...]) -> str:
@@ -197,6 +220,7 @@ def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
                 page_end=end,
                 basis=statement_basis(block.section_path),
                 unit=block.unit if kind == "table" else None,
+                header=contextual_header(filing, block.section_path),
             )
         )
 

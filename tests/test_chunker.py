@@ -288,3 +288,46 @@ def test_quarterly_report_fixture_chunks_correctly():
     assert "| 매출액 | 90,000 | 250,000 |" in income
     # The notes' paragraphs come out as text, not as one giant table.
     assert chunks[5].text == "가. 연결회사의 개요\n\n회사의 사업은 DX 부문과 DS 부문으로 구성되어 있습니다."
+
+
+# --- Contextual header (task 2.4) ---
+
+
+def test_text_chunk_header_names_company_report_and_section():
+    [chunk] = chunk_report(_report(_text("매출이 증가하였습니다.")), FILING)
+    assert chunk.header == "[테스트전자 · 2026 3분기보고서 · II. 사업의 내용 › 1. 사업의 개요]"
+    assert chunk.text == "매출이 증가하였습니다."  # the raw passage stays as it was, for citations
+
+
+def test_table_chunk_gets_the_same_header_and_keeps_its_raw_text():
+    [chunk] = chunk_report(_report(_table(2)), FILING)
+    assert chunk.header == "[테스트전자 · 2026 3분기보고서 · II. 사업의 내용 › 1. 사업의 개요]"
+    assert chunk.text.startswith("(단위 : 백만원)\n\n| 구분 |")
+
+
+def test_every_piece_of_a_split_table_has_the_header():
+    chunks = chunk_report(_report(_table(400)), FILING)
+    assert len(chunks) > 1
+    assert {c.header for c in chunks} == {
+        "[테스트전자 · 2026 3분기보고서 · II. 사업의 내용 › 1. 사업의 개요]"
+    }
+
+
+@pytest.mark.parametrize(
+    ("report_type", "period", "fiscal_year", "label"),
+    [
+        ("사업보고서", "FY", 2025, "FY2025 사업보고서"),
+        ("반기보고서", "H1", 2026, "2026 반기보고서"),
+        ("분기보고서", "Q1", 2026, "2026 1분기보고서"),
+        ("분기보고서", "Q3", 2026, "2026 3분기보고서"),
+    ],
+)
+def test_header_labels_each_report_type_and_period(report_type, period, fiscal_year, label):
+    filing = Filing("1", "x", "2026-03-10", fiscal_year, "00126380", "삼성전자", report_type, period)
+    [chunk] = chunk_report(_report(_text("본문", path=("II. 사업의 내용", "4. 매출 및 수주상황"))), filing)
+    assert chunk.header == f"[삼성전자 · {label} · II. 사업의 내용 › 4. 매출 및 수주상황]"
+
+
+def test_header_without_a_section_leaves_the_path_out():
+    [chunk] = chunk_report(_report(_text("분 기 보 고 서", path=())), FILING)
+    assert chunk.header == "[테스트전자 · 2026 3분기보고서]"
