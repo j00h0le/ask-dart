@@ -2,6 +2,8 @@
 
 The only place work gets ticked. Each task ends with one commit (change + tests + ticked boxes + a 1–3 line done note). Phases and the outline for later steps: `tasks/plan.md`.
 
+Each task's `Skills:` line lists what to load before starting it, on top of the `/build` pair (`agent-skills:incremental-implementation` + `agent-skills:test-driven-development`), which every task uses even when started without `/build`.
+
 Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` (exist after task 0.1).
 
 ---
@@ -51,6 +53,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
 - Verify: `uv run pytest tests/test_dart_client.py`; manual: one live run downloads Samsung's 6 filings into `data/raw/` (2 already cached)
 - Files: `backend/ingest/corpus.py`, `backend/ingest/dart_client.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
+- Skills: `agent-skills:source-driven-development` (DART `list.json` behaviour)
 - Depends on: 0.1 · Size: M
 
 ### Task 2.2: Parser keeps units and page numbers per block
@@ -59,6 +62,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
 - Verify: `uv run pytest tests/test_dart_xml.py`
 - Files: `backend/ingest/dart_xml.py`, `tests/test_dart_xml.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 0.1 · Size: M
 
 ### Task 2.3: Section- and table-aware chunker
@@ -68,6 +72,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
 - Verify: `uv run pytest tests/test_chunker.py`
 - Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 2.2 · Size: M
 
 ### Task 2.4: Contextual header on every chunk
@@ -75,6 +80,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests check the header for text and table chunks
 - Verify: `uv run pytest tests/test_chunker.py`
 - Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 2.3 · Size: S
 
 ### Task 2.5: Local Supabase and the first migration
@@ -83,6 +89,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] ADR for the schema; `supabase db reset` applies it cleanly
 - Verify: `supabase db reset`; Supabase advisors show no security warnings
 - Files: `supabase/config.toml`, `supabase/migrations/*`, `docs/adr/*`, `docs/DECISIONS.md`
+- Skills: `supabase`, `supabase-postgres-best-practices` (schema, indexes, RLS), `agent-skills:documentation-and-adrs` (schema ADR), `agent-skills:source-driven-development` (Supabase CLI)
 - Depends on: 2.4 · Size: M
 
 ### Task 2.6: Ingest command
@@ -92,6 +99,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] All corpus filings (~60) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout)
 - Verify: `uv run pytest -m integration`; row counts in Supabase match the log
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
+- Skills: `agent-skills:observability-and-instrumentation` (unattended job), `supabase-postgres-best-practices` (bulk upserts), `agent-skills:source-driven-development` (Supabase Python client)
 - Depends on: 2.1, 2.5 · Size: M
 
 ### Task 2.7: DART structured financials
@@ -100,6 +108,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
 - Verify: `uv run pytest`; spot-check 3 companies in Supabase
 - Files: `backend/ingest/financials.py`, `supabase/migrations/*`, `tests/test_financials.py`
+- Skills: `agent-skills:source-driven-development` (DART financial statements API), `supabase`, `supabase-postgres-best-practices` (migration)
 - Depends on: 2.6 · Size: M
 
 ### Checkpoint 2
@@ -107,6 +116,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] The owner spot-checks a few chunks (header, units, page) per company
 - [ ] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
 - [ ] The owner approves; `step2/ingestion` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 
@@ -117,6 +127,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
 - Verify: the finding shows top-5 hits per option for each question
 - Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
+- Skills: `agent-skills:source-driven-development` (Kiwi, PGroonga), `supabase-postgres-best-practices`, `agent-skills:documentation-and-adrs`
 - Depends on: Checkpoint 2 · Size: M
 
 ### Task 3.2: Keyword search with metadata filters
@@ -125,6 +136,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
 - Files: `backend/search/keyword.py`, `supabase/migrations/*`, `tests/test_keyword_search.py`
+- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`
 - Depends on: 3.1 · Size: M
 
 ### Task 3.3: Eval harness
@@ -134,6 +146,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests for the scorer on a tiny hand-made set
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
 - Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
+- Skills: `agent-skills:api-and-interface-design` (test set format), `agent-skills:source-driven-development` (any eval library used)
 - Depends on: 3.2 · Size: M
 
 ### Task 3.4: Test set (~100 questions)
@@ -142,6 +155,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
+- Skills: none beyond the `/build` pair
 - Depends on: 2.7, 3.3 · Size: M
 
 ### Task 3.5: Baseline run (keyword layer)
@@ -149,6 +163,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
+- Skills: none beyond the `/build` pair
 - Depends on: 3.4 · Size: S
 
 ### Checkpoint 3
@@ -156,6 +171,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Full eval run saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 

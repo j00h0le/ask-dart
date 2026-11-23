@@ -1,6 +1,6 @@
 # Implementation Plan: Ask DART
 
-Phases = build steps from `SPEC.md` §13. Tasks with acceptance boxes live in `tasks/todo.md`, the only place work gets ticked. To keep that file short, it holds detailed tasks for the setup phase and the next two build steps; each later step's tasks are written there (from the outline below) when that step starts.
+Phases = build steps from `SPEC.md` §13. Tasks with acceptance boxes live in `tasks/todo.md`, the only place work gets ticked. To keep that file short, it holds detailed tasks for the setup phase and the next two build steps; each later step's tasks are written there (from the outline below) when that step starts, each with a `Skills:` line (the outline names the skills per step).
 
 ## Overview
 Build step 1 proved we can fetch and parse one 사업보고서. Next: a working setup (tests, lint, quality bar, CI), then ingest the corpus (10 companies × FY2023–FY2025 annual reports + the 2026 quarterly/half-year reports, ~60 filings) into Supabase. Then build the search layer by layer, scoring each layer on a locked test set and frozen corpus snapshot. Then build one agentic system on top (query understanding → route/plan → bounded research loop → evidence check → generate → verify), put it behind a streaming UI and deploy it, add the eval gate, and finish with ablations and the write-up.
@@ -46,22 +46,22 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - **Checkpoint 3:** full eval run (layer table row 1); `/review`; the owner's review; merge.
 
 ### Phase 3 = Build step 4: Vector search + RRF (tasks written when the step starts)
-Embedding model choice (ADR) → embeddings column + index migration → embed the corpus → vector search with the same filters → RRF merge → optional test of "search small, read big" (SPEC §15) → **checkpoint 4** with full eval run (row 2).
+Embedding model choice (ADR) → embeddings column + index migration → embed the corpus → vector search with the same filters → RRF merge → optional test of "search small, read big" (SPEC §15) → **checkpoint 4** with full eval run (row 2). Skills: `source-driven-development` (embedding API, pgvector), `supabase-postgres-best-practices` (vector index), `documentation-and-adrs`, `performance-optimization` if search gets slow.
 
 ### Phase 4 = Build step 5: Reranker
-Reranker choice (multilingual; test two, ADR) → top 20 → top k with score cutoff → cutoff calibration on answerable vs. unanswerable questions → **checkpoint 5** with full eval run (row 3).
+Reranker choice (multilingual; test two, ADR) → top 20 → top k with score cutoff → cutoff calibration on answerable vs. unanswerable questions → **checkpoint 5** with full eval run (row 3). Skills: `source-driven-development` (rerankers), `documentation-and-adrs`, `performance-optimization` (reranker latency).
 
 ### Phase 5 = Build step 6: The agent
-Models per role (ADR) → company alias list + period resolver (pure code, tested) → query-understanding node (typed form; ask back via LangGraph `interrupt`; refuse) → tools (`search_filings`, `get_financials` with report locations, `list_filings`) → router + planner → research loops per sub-question run in parallel (`Send`), with step/time/cost caps and a best-effort step when caps are hit → evidence check + retry ≤2 → generation with citations in the question's language → claim verification (answer / partial / refuse) → AI judge set up on a different model from the answer model → conversation memory + follow-up rewriting → FastAPI with streaming, rate limiting, cost cap, Langfuse, logging → Docker → **checkpoint 6** with full eval run (first full-system row; numeric targets agreed).
+Models per role (ADR) → company alias list + period resolver (pure code, tested) → query-understanding node (typed form; ask back via LangGraph `interrupt`; refuse) → tools (`search_filings`, `get_financials` with report locations, `list_filings`) → router + planner → research loops per sub-question run in parallel (`Send`), with step/time/cost caps and a best-effort step when caps are hit → evidence check + retry ≤2 → generation with citations in the question's language → claim verification (answer / partial / refuse) → AI judge set up on a different model from the answer model → conversation memory + follow-up rewriting → FastAPI with streaming, rate limiting, cost cap, Langfuse, logging → Docker → **checkpoint 6** with full eval run (first full-system row; numeric targets agreed). Skills: `langchain-build-agent` (with the ADR 0014 override), `source-driven-development` (LangGraph, Langfuse), `api-and-interface-design` (tools, FastAPI), `observability-and-instrumentation`, `security-and-hardening` (rate limits, input handling), `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
-Frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with live agent steps, citations, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with full eval run against the deployed system.
+Frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with live agent steps, citations, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with full eval run against the deployed system. Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `accessibility-engineering`, `security-and-hardening`, `shipping-and-launch` (via `/ship`), `observability-and-instrumentation`.
 
 ### Phase 7 = Build step 8: Eval gate
-Fast eval subset → add it to the CI workflow, failing the build when scores drop below the saved baseline → **checkpoint 8**.
+Fast eval subset → add it to the CI workflow, failing the build when scores drop below the saved baseline → **checkpoint 8**. Skills: `ci-cd-and-automation`.
 
 ### Phase 8 = Build step 9: Ablations and write-up
-Ablation runs (planner/router, evidence check + retry, numbers tool, claim verification off one at a time) → judge check (~20 hand-scored answers) → failure write-up (5 worst) → README, portfolio card, demo video → **checkpoint 9** with the final full eval run.
+Ablation runs (planner/router, evidence check + retry, numbers tool, claim verification off one at a time) → judge check (~20 hand-scored answers) → failure write-up (5 worst) → README, portfolio card, demo video → **checkpoint 9** with the final full eval run. Skills: `documentation-and-adrs` (write-up, README).
 
 ### Phase 9 = Build step 10 (optional): Caching
 

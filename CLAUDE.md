@@ -43,14 +43,22 @@ When `/plan` writes or extends `tasks/plan.md`, include these as tasks, in this 
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
 - **`/ship`** before every deployment or public demo.
+- **A `Skills:` line on every task** in `tasks/todo.md`, naming each skill from "Skill moments" below that applies (or "none beyond the `/build` pair"). A skill named anywhere in this file for a kind of work goes on the task that does that work.
 
 ### Skill moments
 
-These skills load only when the work looks like their description, so use them explicitly at these moments:
+These skills load only when the work looks like their description, so use them explicitly at these moments.
+
+**Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first.
+
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
-- **End of every `/build` task:** run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
+- **End of every task** (however it was started): run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
+- **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
+- **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
+- **An interface other code depends on** (search functions the agent calls, agent tools, FastAPI endpoints, the test set format): `agent-skills:api-and-interface-design`.
+- **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
 
