@@ -1,0 +1,12 @@
+.env
+__pycache__/
+.venv/
+node_modules/
+data/raw/
+
+# uv / Python
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+data/processed/
