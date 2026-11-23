@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 1 done; workflow restructure (ADR 0010) done. Both merged to `main`.
-- **Next:** In a fresh session: `/spec` to bring `SPEC.md` up to the agent-skills format (objective, commands, boundaries, success criteria) without changing the architecture, then `/plan` to write `tasks/plan.md` + `tasks/todo.md` from build step 2 onward (step 1 ticked). After that the owner runs `/constraints`, then CI, then step 2.
+- **Step:** `SPEC.md` restructured and approved (ADR 0011); corpus scope decided (ADR 0012).
+- **Next:** `/plan` writes `tasks/plan.md` + `tasks/todo.md` from build step 2 onward; the owner approves the plan. Then the owner runs `/constraints`, then CI, then step 2.
 
 ## Open questions
 
