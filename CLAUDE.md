@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings (DART 사업보고서). Every answer cites its source, and the system refuses when the filings don't support an answer. A portfolio project to prove production-style RAG *and* agentic RAG, with measured results.
+Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). Every answer cites its source, and the system refuses when the filings don't support an answer. A portfolio project to prove production-style RAG *and* agentic RAG, with measured results.
 
 Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
@@ -58,7 +58,7 @@ These skills load only when the work looks like their description, so use them e
 
 ## Architecture in one screen
 
-- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept) → section-aware chunks with metadata (company, fiscal year, filing date, report type, section, page) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + BM25 + metadata + financials).
+- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept) → section-aware chunks with metadata (company, fiscal year, period, filing date, report type, section, page) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + BM25 + metadata + financials).
 - **Search (shared):** metadata filter → hybrid search (vector + BM25) merged with RRF → multilingual reranker (top 20 → top 5, score cutoff).
 - **Conversation memory (shared):** chat history per thread; follow-ups rewritten into standalone questions before search.
 - **v1 Fast:** search → LLM answer with citations, or a refusal below the cutoff.

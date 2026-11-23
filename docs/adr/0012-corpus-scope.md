@@ -1,6 +1,6 @@
 # ADR 0012: Corpus of 10 large KOSPI companies, FY2023–FY2025
 
-Date: 2026-11-23 · Status: accepted (owner)
+Date: 2026-11-23 · Status: accepted (owner) · Scope extended by ADR 0013 (current-year quarterly and half-year reports)
 
 ## Context
 The spec didn't say how many filings to index. Comparison questions need at least two companies, multi-year questions need three fiscal years, and the eval test set (~80 questions) should cover several industries without making ingestion slow or expensive.

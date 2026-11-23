@@ -1,0 +1,157 @@
+# Tasks
+
+The only place work gets ticked. Each task ends with one commit (change + tests + ticked boxes + a 1–3 line done note). Phases and the outline for later steps: `tasks/plan.md`.
+
+Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` (exist after task 0.1).
+
+---
+
+## Build step 1: Fetch one filing (done)
+
+- [x] Task 1.1: DART key + test script: one company's latest 사업보고서 → readable sections
+  - Done: `backend/ingest/step1_fetch_one.py`, Samsung FY2025 parsed (59 sections, ~1,960 tables). Commit 5daaa0f.
+
+---
+
+## Phase 0: Setup
+
+### Task 0.1: Scaffold tests and lint
+- [ ] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
+- [ ] `tests/fixtures/` holds a small hand-trimmed DART XML sample (sections, a merged-cell table, a unit table, `<PGBRK>`, a bare `&`)
+- [ ] Tests for `parse_report` (sections, tables, merged cells, page count, "R&D" kept) and `pick_main_document` pass offline
+- Verify: `uv run pytest` and `uv run ruff check .` pass
+- Files: `pyproject.toml`, `uv.lock`, `tests/test_dart_xml.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
+- Depends on: none · Size: M
+
+### Task 0.2: The owner runs `/constraints`
+- [ ] `CONSTRAINTS.md` exists
+- [ ] Its fast check runs as a post-edit hook in `.claude/settings.json`
+- [ ] Its task check is part of the end of every `/build` task
+- Depends on: 0.1 · Size: S
+
+### Task 0.3: CI on every push
+- [ ] GitHub remote exists (the owner creates the repo)
+- [ ] `.github/workflows/ci.yml` runs `uv sync`, ruff and pytest (the full check from `CONSTRAINTS.md`) on every push
+- [ ] A push shows the workflow green
+- Verify: `gh run list` shows a passing run
+- Files: `.github/workflows/ci.yml`
+- Depends on: 0.2 · Size: S
+
+---
+
+## Build step 2: Ingestion (branch `step2/ingestion`)
+
+### Task 2.1: Select and fetch every filing in the corpus
+- [ ] Corpus list (ADR 0012) in one config module: stock code, name
+- [ ] `DartClient` returns a company's corpus filings (ADR 0013): the 3 latest final 사업보고서 plus every final 분기·반기보고서 filed after the latest one, each with fiscal year, period (Q1/H1/Q3/FY) and filing date kept apart
+- [ ] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
+- Verify: `uv run pytest tests/test_dart_client.py`; manual: one live run downloads Samsung's 6 filings into `data/raw/` (2 already cached)
+- Files: `backend/ingest/corpus.py`, `backend/ingest/dart_client.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
+- Depends on: 0.1 · Size: M
+
+### Task 2.2: Parser keeps units and page numbers per block
+- [ ] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own
+- [ ] The parser returns a list of blocks (text or table), each with its section path and page number, alongside the markdown
+- [ ] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
+- Verify: `uv run pytest tests/test_dart_xml.py`
+- Files: `backend/ingest/dart_xml.py`, `tests/test_dart_xml.py`
+- Depends on: 0.1 · Size: M
+
+### Task 2.3: Section- and table-aware chunker
+- [ ] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
+- [ ] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), and a chunk kind (text/table)
+- [ ] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
+- [ ] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
+- Verify: `uv run pytest tests/test_chunker.py`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Depends on: 2.2 · Size: M
+
+### Task 2.4: Contextual header on every chunk
+- [ ] Each chunk has a header like `[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]` or `[삼성전자 · 2026 3분기보고서 · ...]`, stored apart from the raw text so citations show the raw passage
+- [ ] Tests check the header for text and table chunks
+- Verify: `uv run pytest tests/test_chunker.py`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Depends on: 2.3 · Size: S
+
+### Task 2.5: Local Supabase and the first migration
+- [ ] `supabase init` committed; local stack starts (`supabase start`, Docker running)
+- [ ] Schema shown to the owner and approved, then a migration in `supabase/migrations/` creates `filings` and `chunks` (metadata columns, indexes for company/year filters), RLS on with a read-only policy for the public role
+- [ ] ADR for the schema; `supabase db reset` applies it cleanly
+- Verify: `supabase db reset`; Supabase advisors show no security warnings
+- Files: `supabase/config.toml`, `supabase/migrations/*`, `docs/adr/*`, `docs/DECISIONS.md`
+- Depends on: 2.4 · Size: M
+
+### Task 2.6: Ingest command
+- [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
+- [ ] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
+- [ ] Integration test against the local stack, skippable in CI
+- [ ] All corpus filings (~60) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout)
+- Verify: `uv run pytest -m integration`; row counts in Supabase match the log
+- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
+- Depends on: 2.1, 2.5 · Size: M
+
+### Task 2.7: DART structured financials
+- [ ] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`
+- [ ] Stored in a `financials` table (migration approved by the owner) keyed by corp_code, fiscal year, period, statement, account, with three-month and year-to-date amounts in separate columns
+- [ ] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
+- Verify: `uv run pytest`; spot-check 3 companies in Supabase
+- Files: `backend/ingest/financials.py`, `supabase/migrations/*`, `tests/test_financials.py`
+- Depends on: 2.6 · Size: M
+
+### Checkpoint 2
+- [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
+- [ ] The owner spot-checks a few chunks (header, units, page) per company
+- [ ] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
+- [ ] The owner approves; `step2/ingestion` merged to `main`
+
+---
+
+## Build step 3: Keyword search + test set + baseline (branch `step3/keyword-search`)
+
+### Task 3.1: Spike: Korean keyword search
+- [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
+- [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
+- Verify: the finding shows top-5 hits per option for each question
+- Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
+- Depends on: Checkpoint 2 · Size: M
+
+### Task 3.2: Keyword search with metadata filters
+- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, section
+- [ ] Any schema change via an approved migration
+- [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
+- Verify: `uv run pytest`
+- Files: `backend/search/keyword.py`, `supabase/migrations/*`, `tests/test_keyword_search.py`
+- Depends on: 3.1 · Size: M
+
+### Task 3.3: Eval harness
+- [ ] Test set format (question, type, expected answer, source filing + section + page, conversation turns for follow-ups) in `evals/`
+- [ ] `uv run python -m evals.run` scores recall@5 per question type and writes a dated snapshot to `evals/results/`
+- [ ] Tests for the scorer on a tiny hand-made set
+- Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
+- Files: `evals/run.py`, `evals/scoring.py`, `tests/test_evals.py`
+- Depends on: 3.2 · Size: M
+
+### Task 3.4: Test set (~80 questions)
+- [ ] Seven types covered (text, number, comparison, multi-year, recent quarter, unanswerable, follow-up), spread across the 10 companies
+- [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
+- [ ] Locked: `evals/README.md` states edits need the owner's OK, with the reason recorded
+- Verify: the owner's sign-off noted in the done note
+- Files: `evals/testset.jsonl`, `evals/README.md`
+- Depends on: 2.7, 3.3 · Size: M
+
+### Task 3.5: Baseline run (keyword layer)
+- [ ] Full eval run on the keyword layer; snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [ ] Notable failures logged for the write-up
+- Verify: the snapshot file exists and the table shows recall@5 per question type
+- Files: `evals/results/*`, `evals/results/README.md`
+- Depends on: 3.4 · Size: S
+
+### Checkpoint 3
+- [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
+- [ ] Full eval run saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
+- [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
+- [ ] The owner approves; `step3/keyword-search` merged to `main`
+
+---
+
+Later build steps (4–10): tasks are added here from `tasks/plan.md` when each step starts.

@@ -1,6 +1,6 @@
 # ADR 0005: How we read DART filings
 
-Date: 2026-11-23 · Status: accepted (build step 1)
+Date: 2026-11-23 · Status: accepted (build step 1) · Rule 4 amended by ADR 0013
 
 ## Context
 The first real run (Samsung Electronics) exposed DART behaviours the spec didn't cover. Details in `research/findings/dart-api.md`.

@@ -1,6 +1,6 @@
 # Spec: Ask DART
 
-> Question answering over Korean company filings (DART 사업보고서), where every answer cites its source page and the system refuses when the filings don't support an answer.
+> Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서), where every answer cites its source page and the system refuses when the filings don't support an answer.
 
 The source of truth for what we build, how we check it, and in what order. Sections 1–8 are the working contract (agent-skills format); sections 9–14 are the architecture and evaluation design. Decisions behind it are in `docs/DECISIONS.md`.
 
@@ -197,7 +197,8 @@ class DartClient:
 | Access | Free API key, issued right after sign-up at opendart.fss.or.kr |
 | Limit | 20,000 calls per key per day (resets 00:00 KST); enough for this project |
 | Company lookup | Uses DART's 8-digit `corp_code`, not stock codes. Download `corpCode.xml` (ZIP) once to map names and stock codes to it. **Match by stock code, not by name:** unlisted companies can share a listed company's name and get matched by mistake |
-| Dates | Tag **fiscal year** and **filing date** as separate metadata; they don't always line up |
+| Dates | Tag **fiscal year**, **period** (Q1, H1, Q3, FY) and **filing date** as separate metadata; they don't always line up |
+| Report types | Ten disclosure types (`pblntf_ty` A–J). We use type A, regular reports: 사업보고서 (annual), 반기보고서 (half-year), 분기보고서 (quarterly). Corpus = 3 latest annual reports + quarterly/half-year reports filed after the latest annual (ADR 0013). Event, offering, shareholding and exchange filings (B–J) are out of scope |
 | Full report text | The original-document endpoint returns a **ZIP of XML files** (not PDF), so sections and tables are already structured |
 | ZIP contents | Can contain several files (main report plus attachments such as the audit report); pick the main report automatically |
 | Structured financials | Clean numeric financial statement data, used for the numbers tool and for automatic test answer keys |
@@ -212,8 +213,8 @@ Build step 1 confirmed these and found more quirks (annual-report filter ignored
 1. **DART OpenAPI:** fetch the report ZIP and the financial data
 2. **Parse:** XML → markdown with tables kept intact (Upstage Document Parse only as a fallback for PDFs)
 3. **Chunker:** section-aware and table-aware, plus:
-   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, filing date, report type, section, page
-   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and year
+   - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, section, page
+   - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]` or `[Company A · 2026 3분기보고서 · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and year
 4. **Embeddings:** Solar or BGE-M3
 5. **Store:** Supabase with pgvector (vector search), BM25 (keyword search), metadata, and DART financial data
 
@@ -286,6 +287,7 @@ About 80 questions with verified answers and their source locations. **Locked on
 | Number lookup | "Company A's revenue last year?" | Reading tables |
 | Comparison | "Whose operating margin is higher, A or B?" | Multi-step reasoning (where v2 should win) |
 | Multi-year | "How did A's R&D spending change over 3 years?" | Pulling from several filings |
+| Recent quarter | "A's Q3 2026 year-to-date revenue vs. the same period last year?" | Quarterly reports, period metadata, three-month vs. year-to-date figures |
 | Unanswerable | "What will A's stock price be next year?" | Refusing instead of guessing |
 | Follow-up | "And what about last year?" (after a revenue question) | Conversation memory and follow-up rewriting |
 
@@ -352,7 +354,7 @@ Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3Dab
 ## 15. Open questions
 
 Resolved:
-- ~~Which companies and years go in the corpus?~~ 10 large KOSPI companies, FY2023–FY2025 사업보고서 (ADR 0012).
+- ~~Which companies and years go in the corpus?~~ 10 large KOSPI companies, FY2023–FY2025 사업보고서 (ADR 0012), plus the 분기·반기보고서 filed after the latest annual report (ADR 0013).
 - ~~Test and lint tools?~~ pytest + ruff as dev dependencies, added in the scaffold task (the owner, 2026-11-23).
 
 Still open:
