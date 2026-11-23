@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "agent-skills@ade": true,
+    "supabase@ade": true,
+    "postgres-best-practices@ade": true
+  }
+}

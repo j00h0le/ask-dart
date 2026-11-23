@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "skills": {
+    "accessibility-engineering": {
+      "source": "addyosmani/agent-skills",
+      "commit": "8c99fa36d90068c82d547f7c12a9d67a3e95f4ee",
+      "sourceType": "github",
+      "skillPath": "skills/accessibility-engineering/SKILL.md",
+      "computedHash": "de5908a027e301f24ad81489207853d9889ccd5ff58140f5ddcd3d4afeecfc27"
+    },
+    "astryx": {
+      "source": "meta/astryx",
+      "commit": "1e550d45c22d428c9d15dbfad8bb08a41a1bea63",
+      "sourceType": "github",
+      "skillPath": "plugins/astryx/skills/astryx/SKILL.md",
+      "computedHash": "2371b28458bf63a85e8fca1f9d06388863cb4bdda3c77e4cfae08042d0a1225f"
+    },
+    "langchain-build-agent": {
+      "source": "langchain-ai/langchain-skills",
+      "commit": "7a385cd544c7d024f0e410b2281f6d56a621d442",
+      "sourceType": "github",
+      "skillPath": "skills/langchain-build-agent/SKILL.md",
+      "computedHash": "f61047ed2866022d3b816a93498b15280854b5ab4e6dd199eae902e18598440d"
+    }
+  }
+}
