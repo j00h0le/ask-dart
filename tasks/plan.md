@@ -78,7 +78,7 @@ Every checkpoint: `/review` first, then `/code-simplify` on flagged files if it 
 | Report layouts differ across companies/years/report types (e.g. KB금융 bank statements) | Med | Ingest all ~60 filings in step 2 and print per-filing stats; fixtures from more than one company |
 | Full eval runs (~100 questions, ablations) cost money | Med | Full runs only at checkpoints; CI uses a small subset; cost recorded per run |
 | Docker must be running for local Supabase | Low | The owner starts Docker Desktop before task 2.5 |
-| No GitHub remote yet | Low | The owner creates the repo before task 0.3 |
+| No GitHub remote yet | Low | Claude creates a private repo with `gh` in task 0.3 (done) |
 
 ## Open questions
 - None blocking. Numeric targets and models per role are decided in steps 3 and 6 (SPEC §15).

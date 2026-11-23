@@ -65,6 +65,10 @@ semgrep_on() { # semgrep_on [--allow-empty] <paths...>
 fast_file() {
   local f="$1"
   [[ -f "$f" ]] || return 0
+  case "$(cd "$(dirname "$f")" && pwd -P)/" in # only files inside this repo
+    "$(pwd -P)/"*) ;;
+    *) return 0 ;;
+  esac
   git check-ignore -q "$f" && return 0 # .env, data/raw: never ours to lint, never scanned into a transcript
   local rc=0
   if [[ "$f" == *.py ]]; then

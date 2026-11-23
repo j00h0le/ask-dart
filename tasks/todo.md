@@ -32,13 +32,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: all checks block. Floor guard, ruff, pytest, coverage (changed lines ≥ 80%, project ratchet 76.3%), semgrep, gitleaks, osv-scanner via `scripts/check.sh fast|task|full` (~4 s). Added pytest-cov and diff-cover; tests for the step 1 script and both check scripts (48 tests).
 
 ### Task 0.3: CI on every push
-- [ ] Before the first push, the owner decides on personal details (commit author email, the description in `CLAUDE.md`; see `.ade/state.md`) and they're applied
-- [ ] GitHub remote exists (the owner creates the repo)
-- [ ] `.github/workflows/ci.yml` runs `uv sync`, ruff and pytest (the full check from `CONSTRAINTS.md`) on every push
-- [ ] A push shows the workflow green
+- [x] Before the first push, the owner decides on personal details (commit author email, the description in `CLAUDE.md`; see `.ade/state.md`) and they're applied
+- [x] GitHub remote exists (Claude creates it with `gh`, private for now)
+- [x] `.github/workflows/ci.yml` runs `uv sync` and the full check from `CONSTRAINTS.md` (`scripts/check.sh full`) on every push
+- [x] A push shows the workflow green
 - Verify: `gh run list` shows a passing run
 - Files: `.github/workflows/ci.yml`
 - Depends on: 0.2 · Size: S
+- Done: private repo `j00h0le/ask-dart`; CI pins uv, semgrep, gitleaks and osv-scanner to the local versions (checksums verified). Owner's name and personal line removed from all files and history; commit email kept. Post-edit hook now skips files outside the repo.
 
 ---
 
