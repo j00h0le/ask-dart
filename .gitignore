@@ -10,3 +10,7 @@ data/raw/
 .ruff_cache/
 .DS_Store
 data/processed/
+
+# coverage reports
+.coverage
+.coverage.xml

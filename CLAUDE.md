@@ -17,7 +17,7 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 - `.ade/project.yaml`: type, stack, add-ons, plugins, project-only skills.
 - `SPEC.md`: the source of truth for architecture, evaluation and build order. Read it before starting any build step.
 - `tasks/plan.md`: phases (= build steps) and checkpoints. `tasks/todo.md`: tasks with acceptance boxes. **`todo.md` is the only place work gets ticked.**
-- `CONSTRAINTS.md`: the quality bar (created by `/constraints`).
+- `CONSTRAINTS.md`: the quality bar. **Read it before writing code. Do not weaken it to make a change pass.**
 - `docs/adr/`: one decision record per choice. `docs/DECISIONS.md`: one-line index of the ADRs (a portfolio deliverable). Add both whenever a meaningful technology or design choice is made.
 - `research/findings/`: short notes on what we discovered (APIs, data quirks, spikes).
 - `evals/`: test set, scoring scripts, and `evals/results/` score snapshots.
@@ -50,7 +50,7 @@ These skills load only when the work looks like their description, so use them e
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
-- **End of every `/build` task, once `CONSTRAINTS.md` exists:** run its guard on the diff (weakened thresholds, skipped tests, new suppressions, stubs). Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
+- **End of every `/build` task:** run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
 
@@ -97,7 +97,8 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Tests: `uv run pytest` · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .` (constraint checks come with `/constraints`)
+- Tests: `uv run pytest` · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
+- Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills
 

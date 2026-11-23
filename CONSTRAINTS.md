@@ -1,0 +1,74 @@
+# Constraints
+
+The quality bar for Ask DART: what "good enough to commit" means, with numbers.
+Agents read this before writing code. Nobody weakens it to make a change pass: fix the code,
+or add an Exceptions row with the owner's OK.
+
+Last reviewed: 2026-11-23 by the owner (set up with `/constraints`).
+
+## How the checks run
+
+Every check **blocks**: a failure stops the work until it's fixed (the owner's choice: a warning
+nobody reads protects nothing). The commands live in `scripts/check.sh`, which mirrors this file;
+if the two disagree, this file wins.
+
+| Stage | Command | When | Budget |
+|-------|---------|------|--------|
+| Fast | `scripts/check.sh fast <file>` | after every edit (Claude Code post-edit hook in `.claude/settings.json`) | a few seconds, the edited file only |
+| Task | `scripts/check.sh task` | end of every `/build` task, before the commit | under 90 seconds (the owner's limit); about 4 s today |
+| Full | `scripts/check.sh full` | CI on every push (task 0.3) | no limit |
+
+"Changed" means changed on this branch compared with `main` (committed, staged, unstaged and new
+files). CI compares with `origin/main` (`CHECK_BASE=origin/main`).
+
+## Floor (always enforced)
+
+Checked by `scripts/floor_guard.py` on the diff, at task end and in CI. Every move below lowers
+the bar, so each one fails the check.
+
+- No new suppression comments: `# noqa`, `# type: ignore`, `# pragma: no cover`, `# nosemgrep`, `# gitleaks:allow` (and the TypeScript/ESLint forms once the frontend exists)
+- No unfinished work: `raise NotImplementedError`, an `except` that only passes, `TODO`/`FIXME` in code
+- No skipped tests: `pytest.mark.skip`, `skipif`, `xfail`, `pytest.skip()`
+- No deleted test files, and no assertions removed from tests that stay. Replacing an assertion with an equal or stricter one is fine: say so in the commit message
+- No secrets in source (gitleaks, below)
+- This file does not get weakened: a lowered number, a removed rule or a new Exceptions row is flagged
+- Written, checked by review: the eval test set and corpus snapshot are locked (CLAUDE.md). The guard gets a rule for them when they exist (build step 3)
+
+## Enforced with numbers
+
+| Dimension | Rule | Checked by | Runs at | Why |
+|-----------|------|-----------|---------|-----|
+| Lint | Zero errors (rules E, F, I, B, UP, SIM) | `uv run ruff check .` | every edit, task end, CI | Catches real bugs (unused names, risky defaults) in seconds |
+| Format | Zero files to reformat | `uv run ruff format --check .` | every edit, task end, CI | One style, so diffs show only real changes |
+| Tests | All pass | `uv run pytest` | task end, CI | Proves the code still does what its tests say |
+| Coverage: changed lines | At least 80% of changed lines run by a test | `uv run diff-cover .coverage.xml --compare-branch=main --include-untracked --fail-under=80` | task end, CI | Forces a test for new code; 80% leaves room for an untestable line or two |
+| Coverage: project | At least 76.3%, must not fall | `fail_under` in `pyproject.toml`, applied by `pytest --cov` | task end, CI | Ratchet: today's 76.8% minus 0.5 tolerance for drift. Raised as coverage improves, never lowered |
+| Security: code | Nothing at high or above (`ERROR`, `HIGH`, `CRITICAL`) | `semgrep scan --config p/python --json --metrics=off` then `scripts/semgrep_gate.py` | changed files at task end; whole repo in CI | External rules for risky patterns (`shell=True`, `eval`, unsafe XML). Below high is mostly noise |
+| Security: secrets | No findings | `gitleaks dir <file> --redact --verbose` (edited/changed files); `gitleaks git --redact --verbose` (full history, CI) | every edit, task end, CI | A leaked DART or Supabase key is the most likely real incident. `--redact` keeps the value out of logs and transcripts |
+| Security: dependencies | No known vulnerability in `uv.lock` | `osv-scanner scan source -r .` | CI | External vulnerability database. Stricter than "high or above" because osv-scanner has no severity filter; noise goes to an Exceptions row with an expiry |
+
+At least three of these are external opinions (semgrep's rules, gitleaks, the OSV database):
+the agent can't make them pass by writing tests that agree with itself.
+
+The check scripts are tested too: `tests/test_floor_guard.py` and `tests/test_semgrep_gate.py`
+feed each check a deliberate violation and a clean control.
+
+## Measured, not yet enforced
+
+| Metric | Today (2026-11-23) | Direction |
+|--------|-------------------|-----------|
+| Project coverage (line, `backend/`) | 76.8% | must not fall (enforced via the ratchet above) |
+| Task check time | ~4 s | must stay under 90 s |
+
+Not set up, and why:
+- **Accessibility and page speed**: need a running website (build step 7). Add axe-core and Lighthouse rows then.
+- **Architecture boundaries**: not picked. The "no LangChain in the retrieval layer" rule stays a written rule in CLAUDE.md, checked at `/review`.
+- **Type checking (mypy)**: not picked; revisit when the agent code (step 6) adds typed state.
+
+## Exceptions
+
+Each exception needs a reason, an owner and an expiry (default 90 days). A new row is flagged by
+the floor guard so it gets discussed.
+
+| ID | Rule | Path | Reason | Owner | Expires |
+|----|------|------|--------|-------|---------|

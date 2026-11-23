@@ -25,10 +25,11 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: pytest + ruff (rules E, F, I, B, UP, SIM; `.claude/` skills excluded); fixture `tests/fixtures/report_small.xml`; 13 offline tests pass. Unit tables still come out on their own (task 2.2 fixes that).
 
 ### Task 0.2: The owner runs `/constraints`
-- [ ] `CONSTRAINTS.md` exists
-- [ ] Its fast check runs as a post-edit hook in `.claude/settings.json`
-- [ ] Its task check is part of the end of every `/build` task
+- [x] `CONSTRAINTS.md` exists
+- [x] Its fast check runs as a post-edit hook in `.claude/settings.json`
+- [x] Its task check is part of the end of every `/build` task
 - Depends on: 0.1 · Size: S
+- Done: all checks block. Floor guard, ruff, pytest, coverage (changed lines ≥ 80%, project ratchet 76.3%), semgrep, gitleaks, osv-scanner via `scripts/check.sh fast|task|full` (~4 s). Added pytest-cov and diff-cover; tests for the step 1 script and both check scripts (48 tests).
 
 ### Task 0.3: CI on every push
 - [ ] Before the first push, the owner decides on personal details (commit author email, the description in `CLAUDE.md`; see `.ade/state.md`) and they're applied

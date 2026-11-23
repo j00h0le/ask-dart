@@ -10,12 +10,16 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "diff-cover>=11.0.4",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# scripts/ holds the check tooling; its tests import it directly.
+pythonpath = [".", "scripts"]
 
 [tool.ruff]
 target-version = "py313"
@@ -26,3 +30,14 @@ extend-exclude = [".claude"]
 [tool.ruff.lint]
 # E/F: errors and pyflakes; I: import order; B: likely bugs; UP: modern syntax; SIM: simpler code
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.coverage.run]
+source = ["backend"]
+
+[tool.coverage.report]
+# Ratchet (CONSTRAINTS.md): today's 76.8% minus 0.5 tolerance. Raise it as coverage improves; never lower it.
+fail_under = 76.3
+precision = 1
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "floor_guard", "semgrep_gate"]

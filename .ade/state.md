@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Phase 0 setup. Task 0.1 (pytest + ruff scaffold) done.
-- **Next:** the owner runs `/constraints` (task 0.2). Then CI (0.3, needs a GitHub remote), then step 2 tasks on branch `step2/ingestion`.
+- **Step:** Phase 0 setup. Tasks 0.1 (scaffold) and 0.2 (`CONSTRAINTS.md`, checks in `scripts/check.sh`, post-edit hook) done.
+- **Next:** Task 0.3, CI running `scripts/check.sh full` (needs the owner to create the GitHub repo, and the personal-details decision below). Then step 2 tasks on branch `step2/ingestion`.
 
 ## Open questions
 
@@ -16,4 +16,5 @@ Current status only. Replace these lines when a step ends; don't append. History
 
 - DART key in `.env` (git-ignored). Cached filings: `data/raw/` (Samsung FY2025 사업보고서 + Q3 2026 분기보고서).
 - No GitHub remote yet; needed by task 0.3.
+- semgrep, gitleaks and osv-scanner installed via Homebrew (CI must install them too). The post-edit hook loads in new Claude Code sessions.
 - Docker is installed but not running; local Supabase (task 2.5) needs it.
