@@ -1,0 +1,40 @@
+# ADR 0010: Development workflow: the ADE playbook, adapted for an ongoing personal project
+
+Date: 2026-11-23 · Status: accepted (owner)
+
+## Context
+The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skills: a session state file, spec → plan → task list, checkpoints with owner review, a written quality bar enforced by hooks and CI, and ADRs. It worked, but it had drawbacks:
+- The state file grew to 333 lines of appended handoffs, all loaded every session.
+- Each finished task was ticked in three files, and 21 commits were bookkeeping only.
+- The task list reached 480 lines.
+- The quality bar treated any edited test assertion as weakening, which produced 11 long exception entries for routine wording changes.
+- There were many overlapping documents, plus a deliverables track and an export script that ongoing work doesn't need.
+
+## Decision
+- **Kept:**
+  - `.ade/state.md` read at session start;
+  - SPEC → `tasks/plan.md` → `tasks/todo.md`;
+  - checkpoints with `/review` and the owner's review;
+  - `CONSTRAINTS.md` checked per edit, per task and in CI;
+  - ADRs;
+  - owner-run `/constraints`, `/review`, `/code-simplify`, `/ship`.
+- **Changed:**
+  - `state.md` holds current status only (≤40 lines) and is replaced, not added to.
+  - `tasks/todo.md` is the single place things get ticked; `plan.md` lists phases.
+  - Done notes are 1–3 lines plus a commit reference.
+  - A test assertion replaced in the same commit by an equal or stricter one is allowed, noted in the commit message; Exceptions are for real loosening only.
+- **Added:**
+  - checkpoints after build steps 3, 4, 5, 6 and 8 include the eval run;
+  - the eval test set is locked: edits need the owner's OK;
+  - basic CI right after `/constraints`, with the eval gate added in step 7.
+- **Dropped:** the deliverables track, deadlines and the export script.
+- **Tooling:**
+  - addyosmani/agent-skills, Supabase and Postgres skills come from the pinned ADE plugins (`.claude/settings.json`), which also bring `/spec`, `/plan`, `/build`, `/review`, `/ship` and the reviewer agents;
+  - project-only skills stay in `.claude/skills/` (`astryx`, `langchain-build-agent`, `accessibility-engineering`), pinned in `skills-lock.json`.
+- **Decisions:** one ADR per decision in `docs/adr/`; `docs/DECISIONS.md` is the readable index.
+- **Process is public:** the planning files stay in the public repo, so it shows how the project was built; personal details never go in the repo.
+
+## Consequences
+- Less to read at session start, and fewer bookkeeping commits.
+- The plugin's agent-skills (0.6.15) is a little older than the upstream repo, so upgrades are deliberate.
+- Build steps run on their own branch and merge to `main` at the checkpoint.
