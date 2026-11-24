@@ -48,3 +48,13 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
 
 ## DART viewer link (checked 2026-11-23, ADR 0021)
 - `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=<rcept_no>` opens a filing in DART's viewer; for 20260310002820 the page title is "삼성전자/사업보고서/2026.03.10".
+
+## What else the OpenAPI offers (checked 2026-11-24, after task 2.8)
+Source: DART's developer guide, https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS001 (and `DS002`, `DS003`, `DS005`). The guide lists names only; each endpoint's request and response format is on its own detail page, which hasn't been read yet.
+
+- **The original document is the only full text.** DS001 공시서류원본파일 (`document.xml`) is the only endpoint that returns a filing's whole text. DART's website also has an HTML viewer and PDFs, but they aren't in the API. Parsing the XML can't be avoided.
+- **Six groups:** DS001 공시정보 (search, company profile, original document, stock-code list), DS002 정기보고서 주요정보, DS003 정기보고서 재무정보, DS004 지분공시 종합정보, DS005 주요사항보고서 주요정보, DS006 증권신고서 주요정보.
+- **DS002 정기보고서 주요정보: 30 structured endpoints** taken from regular reports, for example 주식의 총수, 자기주식 취득 및 처분, 배당, 증자(감자), 최대주주 and its changes, 소액주주, 임원, 직원, 감사용역, 타법인 출자, and individual pay. The individual-pay endpoints come in two versions, for reports filed up to 2026-04 and from 2026-05. Not used yet.
+- **DS003 정기보고서 재무정보: 7 endpoints.** 단일회사 전체 재무제표 feeds the `financials` table (task 2.7). The group also has key accounts and key ratios (single and multi-company), the XBRL taxonomy, and **재무제표 원본파일(XBRL)** (detail page `apiId=2019019`). Whether the XBRL files also tag the notes to the statements hasn't been checked.
+- **DS005 주요사항보고서 주요정보: 36 structured endpoints**, one per event type, for example 유상증자·무상증자·감자 결정, 회사합병·분할 결정, 주식교환·이전 결정, 자기주식 취득 결정, 전환사채권 발행결정, 소송 등의 제기, 부도발생, 회생절차 개시신청. They give each event's terms as fields, which the XML (task 2.9) only has in form-style tables.
+- **Possible use (not decided):** agent tools beside `get_financials` (step 6) for the most-asked DS002 and DS005 items, so exact figures don't depend on parsing tables. An ablation can then compare a structured lookup with search over the text. Adopting any of this needs an ADR and the owner's OK.
