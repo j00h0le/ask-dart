@@ -39,6 +39,7 @@ class FakeClient:
         self.calls_made = 0
         self.no_financials: set[str] = set()  # corp codes whose financials DART doesn't have
         self.fallbacks: dict[str, Filing] = {}  # receipt number -> the earlier version DART serves instead
+        self.documents: dict[str, bytes] = {}  # receipt number -> XML to serve instead of the fixture
 
     def find_company_by_stock_code(self, stock_code):
         if stock_code not in self.filings:
@@ -70,7 +71,7 @@ class FakeClient:
         if not path.exists():
             self.calls_made += 1
             with zipfile.ZipFile(path, "w") as zf:
-                zf.writestr(f"{rcept_no}.xml", FIXTURE.read_bytes())
+                zf.writestr(f"{rcept_no}.xml", self.documents.get(rcept_no, FIXTURE.read_bytes()))
         return filing, path
 
 
@@ -218,3 +219,22 @@ def test_a_filing_served_by_an_earlier_version_is_stored_under_that_version(tmp_
     assert list(writer.written) == ["20260318001439"]
     assert [s.rcept_no for s in result.ingested] == ["20260318001439"]
     assert not result.failed
+
+
+def test_a_filing_whose_parse_misses_sections_fails_and_is_not_written(tmp_path, caplog):
+    trapped = (
+        "<DOCUMENT><BODY><SECTION-1><TITLE>I. 개요</TITLE><P>본문"
+        "<SECTION-2><TITLE>2. 사업</TITLE><P>내용</P></SECTION-2></P></SECTION-1></BODY></DOCUMENT>"
+    )
+    client = FakeClient(tmp_path, {"005930": [_filing("R2025", 2025), _filing("R2024", 2024)]})
+    client.documents["R2025"] = trapped.encode()
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, writer)
+
+    assert list(writer.written) == ["R2024"]
+    assert result.failed == ["R2025"]
+    failed = [e for e in _events(caplog) if e["event"] == "filing_failed"]
+    assert failed[0]["error_type"] == "IncompleteParse"
+    assert "sections: 1 of 2 reached" in failed[0]["error"]

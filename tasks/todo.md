@@ -128,6 +128,16 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 2.6, 2.7 · Size: S
 - Done: owner-approved 20 (8 peers of the first 10 + 12 new industries, incl. 삼양식품, 에이피알, 하이브, 리가켐바이오), all checked on DART. 30 companies → 180 filings, 171,824 chunks, 41,509 financial lines, 0 failures; DB matches the log. Two fixes: `<` escaped unless it starts a known DART tag (ASCII labels like `<JB금융지주`, `<Ataturk>` had swallowed JB금융's and CJ CGV's reports, and 21 sections of KB금융 FY2023); a final version with no document (제주항공 `[첨부정정]`, DART 014) falls back to the newest earlier version (owner's call). Every section and body table now reaches the parser in all 180 filings.
 
+### Task 2.8a: Parser coverage check in the ingest command
+- [x] `parse_report` reports `coverage_gaps`: raw `<SECTION-n>` and `<TABLE>` tags inside `<BODY>` that the walk never reached (cover-page tables sit outside `<BODY>`; unit, layout and data tables all count as reached)
+- [x] The ingest command fails such a filing (`IncompleteParse`, logged as `filing_failed`) and doesn't write it, so a partial parse never replaces a stored one
+- [x] Tests: trapped section, trapped table, cover-page tables, a complete report; the ingest command skips the incomplete filing and continues
+- Verify: `uv run pytest`; a full ingest of all 30 companies has no failures
+- Files: `backend/ingest/dart_xml.py`, `backend/ingest/__main__.py`, `tests/test_dart_xml.py`, `tests/test_ingest_command.py`
+- Skills: `agent-skills:observability-and-instrumentation` (unattended job)
+- Depends on: 2.8 · Size: XS
+- Done: owner's OK after 2.8. All 180 filings pass (run `85cb5bce9e79`, counts unchanged). With task 2.6's old escape rule it flags JB금융 FY2025 (4 of 56 sections), CJ CGV FY2023 (9 of 52) and KB금융 FY2023 (42 of 63); the cached event filing passes.
+
 ### Task 2.9: Add 주요사항보고서 (event filings)
 - [ ] `DartClient` returns a company's final 주요사항보고서 (`pblntf_ty=B`, filtered by the name in our code, `last_reprt_at=Y`) filed from 1 January of the oldest annual report's fiscal year to the as-of date, each with its event type (correction prefixes such as `[기재정정]`, `[첨부정정]` removed) and filing date (ADR 0019)
 - [ ] Tests on recorded type-B `list.json` responses: name filter, correction prefixes, event-type parse, window start

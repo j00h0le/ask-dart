@@ -70,6 +70,10 @@ def _error_fields(exc: Exception) -> dict:
     }
 
 
+class IncompleteParse(RuntimeError):
+    """Raw sections or tables in the report never reached the parser's output."""
+
+
 @dataclass(frozen=True)
 class FilingStats:
     rcept_no: str
@@ -98,6 +102,8 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
     downloaded = client.calls_made > calls_before
     _, xml_bytes, _ = pick_main_document(zip_path, filing.rcept_no)
     report = parse_report(xml_bytes)
+    if report.coverage_gaps:  # never replace a stored filing with a partial parse
+        raise IncompleteParse(f"{filing.report_name}: " + "; ".join(report.coverage_gaps))
     chunks = chunk_report(report, filing)
     basis, items = financials.fetch_statements(client, filing)
     lines = financials.financial_lines(filing, basis, items) if basis else []

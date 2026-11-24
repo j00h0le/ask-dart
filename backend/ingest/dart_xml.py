@@ -89,6 +89,9 @@ class ParsedReport:
     blocks: list[Block] = field(default_factory=list)
     page_breaks: int = 0
     table_count: int = 0
+    # Raw <SECTION-n>/<TABLE> tags in <BODY> that the walk never reached, e.g. "sections: 4 of 56
+    # reached". Empty when the parse is complete; the ingest command refuses a filing otherwise.
+    coverage_gaps: list[str] = field(default_factory=list)
 
 
 def _text(el) -> str:
@@ -189,6 +192,7 @@ def _to_markdown(blocks: list[Block], sections: list[Section]) -> str:
 
 
 def parse_report(xml_bytes: bytes) -> ParsedReport:
+    raw_xml = xml_bytes
     # A bare "&" (e.g. "R&D") is invalid XML and recover mode would silently
     # drop it, so escape any "&" that doesn't start a real entity.
     xml_bytes = re.sub(rb"&(?!#?\w+;)", b"&amp;", xml_bytes)
@@ -208,7 +212,7 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     blocks: list[Block] = []
     sections: list[Section] = []
     path: list[str] = []
-    state = {"page": 1, "breaks": 0, "tables": 0}
+    state = {"page": 1, "breaks": 0, "tables": 0, "tables_reached": 0}
     # A unit caption waiting for its table: (text, unit, page).
     pending: list[tuple[str, str, int]] = []
 
@@ -248,6 +252,8 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
             state["breaks"] += 1
             state["page"] += 1
             return
+        if tag == "TABLE":
+            state["tables_reached"] += 1  # unit, layout and data tables alike
         if tag == "TABLE" and el.find(".//TABLE") is not None:
             # A layout table (the notes put paragraphs and real tables in one
             # borderless cell): walk into it instead of drawing it as a grid.
@@ -289,6 +295,7 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     body = root.find(".//BODY")
     walk(body if body is not None else root)
     flush_caption()
+    gaps = _coverage_gaps(raw_xml, len(sections), state["tables_reached"])
 
     return ParsedReport(
         document_name=(root.findtext(".//DOCUMENT-NAME") or "").strip(),
@@ -298,4 +305,25 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
         blocks=blocks,
         page_breaks=state["breaks"],
         table_count=state["tables"],
+        coverage_gaps=gaps,
     )
+
+
+RAW_SECTION_RE = re.compile(rb"<SECTION-\d+[\s>]")
+RAW_TABLE_RE = re.compile(rb"<TABLE[\s>]")
+
+
+def _coverage_gaps(raw_xml: bytes, sections: int, tables: int) -> list[str]:
+    """Compare the raw tags inside <BODY> (the cover page's tables sit outside it) with what the walk
+    reached. A tag swallowed by a broken element (tasks 2.6, 2.8) still parses, nested inside text
+    the walk doesn't descend into, so counting lxml's tree isn't enough."""
+    start, end = raw_xml.find(b"<BODY"), raw_xml.rfind(b"</BODY>")
+    body = raw_xml[max(start, 0) : end if end > start else len(raw_xml)]
+    gaps = []
+    for name, raw, reached in (
+        ("sections", len(RAW_SECTION_RE.findall(body)), sections),
+        ("tables", len(RAW_TABLE_RE.findall(body)), tables),
+    ):
+        if reached != raw:
+            gaps.append(f"{name}: {reached} of {raw} reached")
+    return gaps

@@ -18,7 +18,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - ~~**Chunk table schema** (step 2, task 2.5)~~: decided, ADR 0016 (server-only access).
 - ~~**Database client** (task 2.6)~~: decided, ADR 0022 (psycopg 3, direct connection). ~~**Financials table** (task 2.7)~~: decided, ADR 0023.
 - **Oversized table rows** (before step 4): 1,450 chunks (0.8%) are single rows over the 3,000-char limit, up to ~22,000 chars; embedding inputs have limits, so the chunker needs a rule to split them (not yet a task).
-- **Parser coverage check in the ingest command** (proposed after task 2.8, before 2.9 adds a new document type): compare each filing's raw `<SECTION-n>`/`<TABLE>` counts with what the parser kept, and warn or fail the filing when they differ. Twice now a new layout silently dropped whole sections; the check that caught it was a one-off script. Not yet a task.
+- ~~**Parser coverage check in the ingest command**~~: done (task 2.8a, the owner's OK). A filing fails when raw `<SECTION-n>`/`<TABLE>` tags in `<BODY>` never reach the parser, so a partial parse never replaces a stored filing.
 - **Korean keyword search in Postgres** (step 3, task 3.1 spike). Postgres' built-in full-text search has no Korean support and its ranking isn't BM25. Options to compare: Korean tokenising in Python (e.g. Kiwi) stored as Postgres text search; the PGroonga extension (Supabase ships it, supports Korean); BM25 in Python over the chunks.
 - **Embedding model** (step 4): keep vectors small (`halfvec`, no wider than needed) so ~120k chunks fit comfortably in the hosted database (ADR 0018). **Reranker** (step 5).
 - **Models per agent role** and **conversation-memory store** (step 6).
@@ -41,6 +41,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 2.6 Ingest command: corpus → chunks in local Supabase, logged, re-runnable without re-downloading. (done)
 - 2.7 DART structured financials fetched, cached and stored (three-month, year-to-date and balance apart), loaded by the same command. (done)
 - 2.8 Add 20 mid-cap companies (ADR 0018): list proposed against the criteria, approved by the owner, ingested with their financials. (done)
+- 2.8a Parser coverage check in the ingest command. (done)
 - 2.9 Add 주요사항보고서 (ADR 0019): fetch and select, event metadata, migration (owner approves), event headers, ingest.
 - **Checkpoint 2:** corpus ingested (30 companies, regular + event filings); spot-check chunks, including a mid-cap and an event filing; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`.
 
@@ -82,7 +83,7 @@ Every checkpoint: `/review` first, then `/code-simplify` on flagged files if it 
 | Agent latency and cost on a public demo | Med | Router keeps simple questions to one round; per-question step/time/cost caps; daily cost cap; latency reported by route |
 | Financial-statement notes (~340k chars, ~1,400 tables per report) flood search results | Med | Chunk tables with their section path; section and basis metadata let search filter; measured by the eval |
 | Quarterly reports mix three-month and year-to-date figures | Med | Keep both labelled in chunks and the `financials` table; recent-quarter questions check it |
-| Report layouts differ across companies/years/report types (e.g. KB금융 bank statements, mid-caps, event filings) | Med | Ingest the whole corpus in step 2 and print per-filing stats; fixtures from more than one company and an event filing. Tasks 2.6 and 2.8 found four parser and client bugs this way (fixed); 2.8 checked that every raw section and body table reaches the parser in all 180 filings. Make that check part of the ingest command (see decisions above) |
+| Report layouts differ across companies/years/report types (e.g. KB금융 bank statements, mid-caps, event filings) | Med | Ingest the whole corpus in step 2 and print per-filing stats; fixtures from more than one company and an event filing. Tasks 2.6 and 2.8 found four parser and client bugs this way (fixed); the ingest command now fails any filing whose raw sections or body tables don't reach the parser (task 2.8a); all 180 filings pass |
 | The hosted database outgrows the free tier (~120k chunks with vectors and indexes) | Med | Small vectors in step 4 (`halfvec`); budget Supabase Pro ($25/month) for step 7 (ADR 0018) |
 | Test questions drift toward what the system already handles | Med | Written blind to the system; held-out set scored only at steps 7 and 9 (ADR 0020) |
 | Full eval runs (~110 questions, ablations) cost money | Med | Full runs only at checkpoints; CI uses a small subset; cost recorded per run |

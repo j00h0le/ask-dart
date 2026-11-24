@@ -284,3 +284,31 @@ def test_broken_quotes_in_an_english_name_attribute_do_not_cut_the_document(attr
     assert [s.title for s in report.sections] == ["I. 개요", "9. 마지막"]
     assert report.table_count == 31
     assert "스노우 주식회사" in report.markdown
+
+
+# ---- coverage check: every raw section and body table must reach the walk (task 2.8 follow-up) ----
+# Twice a new layout silently dropped whole sections (tasks 2.6, 2.8); the parser now reports it.
+
+
+def test_a_complete_report_has_no_coverage_gaps(report):
+    assert report.coverage_gaps == []
+
+
+def test_unit_layout_and_data_tables_all_count_as_reached():
+    layout = f'<TABLE BORDER="0"><TR><TD><P>주석</P>{UNIT_TABLE}{DATA_TABLE}</TD></TR></TABLE>'
+    assert parse_report(_doc(f"{UNIT_TABLE}{DATA_TABLE}{layout}")).coverage_gaps == []
+
+
+def test_cover_page_tables_outside_the_body_are_not_counted():
+    xml = _doc("").replace(b"<DOCUMENT>", f"<DOCUMENT><COVER>{DATA_TABLE}</COVER>".encode())
+    assert parse_report(xml).coverage_gaps == []
+
+
+def test_a_section_trapped_in_a_paragraph_is_reported():
+    # What an unclosed element does after lxml's recovery: the rest of the report nests inside it.
+    trapped = f"<P>본문<SECTION-2><TITLE>2. 사업</TITLE>{DATA_TABLE}</SECTION-2></P>"
+    assert parse_report(_doc(trapped)).coverage_gaps == ["sections: 1 of 2 reached", "tables: 0 of 1 reached"]
+
+
+def test_a_table_trapped_in_a_paragraph_is_reported():
+    assert parse_report(_doc(f"<P>본문{DATA_TABLE}</P>")).coverage_gaps == ["tables: 0 of 1 reached"]
