@@ -119,13 +119,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: `financials` table (ADR 0023): `three_month_amount` / `ytd_amount` / `balance`, translated from DART's fields per statement and period, linked to `filings` (cascade). Loaded by the ingest command in the same per-filing transaction. 60 filings → 15,293 lines, all consolidated. Spot checks: Samsung, SK하이닉스 (CIS only), KB금융 (bank, no revenue line). Account names drift; `account_id` is stable. DB tests now start from empty tables, so they pass with data loaded. Ratchet 92.4%.
 
 ### Task 2.8: Add 20 mid-cap companies
-- [ ] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list
-- [ ] `backend/ingest/corpus.py` lists all 30; `tests/test_corpus.py` updated to the new list (count, unique stock codes)
-- [ ] Their regular reports and structured financials ingested with the ingest command (`uv run python -m backend.ingest <codes>`, which loads both); per-filing stats added to `research/findings/corpus-stats.md` with anything odd, including a check that every raw section and table reaches the parse tree
+- [x] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list
+- [x] `backend/ingest/corpus.py` lists all 30; `tests/test_corpus.py` updated to the new list (count, unique stock codes)
+- [x] Their regular reports and structured financials ingested with the ingest command (`uv run python -m backend.ingest <codes>`, which loads both); per-filing stats added to `research/findings/corpus-stats.md` with anything odd, including a check that every raw section and table reaches the parse tree
 - Verify: `uv run pytest`; row counts in Supabase match the log
-- Files: `backend/ingest/corpus.py`, `tests/test_corpus.py`, `research/findings/corpus-stats.md`
+- Files: `backend/ingest/corpus.py`, `tests/test_corpus.py`, `research/findings/corpus-stats.md` (+ `backend/ingest/dart_xml.py`, `backend/ingest/dart_client.py`, `backend/ingest/__main__.py` and their tests, for the two fixes below)
 - Skills: `agent-skills:source-driven-development` (DART company and `list.json` lookups)
 - Depends on: 2.6, 2.7 · Size: S
+- Done: owner-approved 20 (8 peers of the first 10 + 12 new industries, incl. 삼양식품, 에이피알, 하이브, 리가켐바이오), all checked on DART. 30 companies → 180 filings, 171,824 chunks, 41,509 financial lines, 0 failures; DB matches the log. Two fixes: `<` escaped unless it starts a known DART tag (ASCII labels like `<JB금융지주`, `<Ataturk>` had swallowed JB금융's and CJ CGV's reports, and 21 sections of KB금융 FY2023); a final version with no document (제주항공 `[첨부정정]`, DART 014) falls back to the newest earlier version (owner's call). Every section and body table now reaches the parser in all 180 filings.
 
 ### Task 2.9: Add 주요사항보고서 (event filings)
 - [ ] `DartClient` returns a company's final 주요사항보고서 (`pblntf_ty=B`, filtered by the name in our code, `last_reprt_at=Y`) filed from 1 January of the oldest annual report's fiscal year to the as-of date, each with its event type (correction prefixes such as `[기재정정]`, `[첨부정정]` removed) and filing date (ADR 0019)

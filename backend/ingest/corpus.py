@@ -1,4 +1,4 @@
-"""The corpus: which companies and which of their filings we index (ADR 0012, 0013).
+"""The corpus: which companies and which of their filings we index (ADR 0012, 0013, 0018).
 
 Change the company list here; nothing else needs editing.
 """
@@ -19,6 +19,7 @@ class CorpusCompany:
 
 
 COMPANIES: tuple[CorpusCompany, ...] = (
+    # 10 large companies (ADR 0012)
     CorpusCompany("005930", "삼성전자"),
     CorpusCompany("000660", "SK하이닉스"),
     CorpusCompany("005380", "현대자동차"),
@@ -29,6 +30,28 @@ COMPANIES: tuple[CorpusCompany, ...] = (
     CorpusCompany("035720", "카카오"),
     CorpusCompany("068270", "셀트리온"),
     CorpusCompany("105560", "KB금융"),
+    # 20 mid-caps (ADR 0018, task 2.8): peers of the 10 above...
+    CorpusCompany("042700", "한미반도체"),
+    CorpusCompany("011210", "현대위아"),
+    CorpusCompany("247540", "에코프로비엠"),
+    CorpusCompany("004000", "롯데정밀화학"),
+    CorpusCompany("001430", "세아베스틸지주"),
+    CorpusCompany("036570", "NC"),  # DART's name; formerly 엔씨소프트
+    CorpusCompany("145020", "휴젤"),
+    CorpusCompany("175330", "JB금융지주"),
+    # ...and industries the 10 don't cover
+    CorpusCompany("020000", "한섬"),
+    CorpusCompany("003230", "삼양식품"),
+    CorpusCompany("278470", "에이피알"),
+    CorpusCompany("079160", "CJ CGV"),
+    CorpusCompany("035900", "JYP Ent."),
+    CorpusCompany("352820", "하이브"),
+    CorpusCompany("089590", "제주항공"),
+    CorpusCompany("375500", "DL이앤씨"),
+    CorpusCompany("069960", "현대백화점"),
+    CorpusCompany("079550", "LIG디펜스앤에어로스페이스"),  # formerly LIG넥스원
+    CorpusCompany("214150", "클래시스"),
+    CorpusCompany("141080", "리가켐바이오"),
 )
 
 ANNUAL_REPORTS = 3  # the latest 사업보고서 per company

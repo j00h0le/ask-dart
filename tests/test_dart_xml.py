@@ -245,10 +245,25 @@ def test_block_spanning_a_page_break_records_its_end_page():
     assert (text.page, text.page_end) == (2, None)  # None: ends where it starts
 
 
-@pytest.mark.parametrize("label", ["<정정 전>", "<기후변화>", "<신 설>", "<표1>", "< 스마트폰 시장 >"])
+@pytest.mark.parametrize(
+    "label",
+    [
+        "<정정 전>",
+        "<기후변화>",
+        "<신 설>",
+        "<표1>",
+        "< 스마트폰 시장 >",
+        "<JB금융지주>",
+        "<Ataturk>",
+        "<Olumlu dunya>",
+        "<ESG>",
+        "<A사>",
+    ],
+)
 def test_angle_bracket_label_in_text_is_kept_as_text(label):
     # Found in real filings (POSCO홀딩스, KB금융, 현대자동차 ...): a Korean word is a valid tag name,
     # so "<기후변화>" read as an unclosed element swallowed every later section and table.
+    # ASCII labels do the same (JB금융지주 "<JB금융지주>", CJ CGV "<Ataturk>", task 2.8).
     body = f"<P>{label} 본문입니다.</P><SECTION-2><TITLE>1. 매출</TITLE>{DATA_TABLE}</SECTION-2>"
     report = parse_report(_doc(body))
     assert [s.title for s in report.sections] == ["I. 개요", "1. 매출"]

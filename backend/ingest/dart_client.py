@@ -235,6 +235,49 @@ class DartClient:
         """The original document: a ZIP of XML files (cached)."""
         return self._download_zip("/document.xml", self.raw_dir / f"{rcept_no}.zip", rcept_no=rcept_no)
 
+    def download_document(self, filing: Filing) -> tuple[Filing, Path]:
+        """A filing's document ZIP, and the version it came from.
+
+        A final version can have no document: DART answers 014 (no file) for some
+        "[첨부정정]" filings, which only correct the attachments (task 2.8: 제주항공 FY2025).
+        Then the newest earlier version of the same report that has a document is used,
+        and returned in place of `filing`, so citations point at a real document.
+        """
+        try:
+            return filing, self.download_filing(filing.rcept_no)
+        except DartError as exc:
+            if exc.status != "014":
+                raise
+            for earlier in self._earlier_versions(filing):
+                try:
+                    return earlier, self.download_filing(earlier.rcept_no)
+                except DartError as again:
+                    if again.status != "014":
+                        raise
+            raise
+
+    def _earlier_versions(self, filing: Filing) -> list[Filing]:
+        """Every earlier version of the same report, newest first (`last_reprt_at=N` lists them all)."""
+        data = self._get(
+            "/list.json",
+            corp_code=filing.corp_code,
+            bgn_de=f"{filing.fiscal_year}0101",
+            end_de=filing.filing_date.replace("-", ""),
+            pblntf_ty="A",
+            last_reprt_at="N",
+            page_count=100,
+        ).json()
+        if data.get("status") not in ("000", "013"):
+            raise DartError(data.get("status", "900"), data.get("message", ""))
+        same = (filing.report_type, filing.fiscal_year, filing.period)
+        versions = [f for f in (parse_filing(x) for x in data.get("list", [])) if f is not None]
+        earlier = [f for f in versions if f.rcept_no < filing.rcept_no]
+        return sorted(
+            (f for f in earlier if (f.report_type, f.fiscal_year, f.period) == same),
+            key=lambda f: f.rcept_no,
+            reverse=True,
+        )
+
 
 def pick_main_document(zip_path: Path, rcept_no: str) -> tuple[str, bytes, list[str]]:
     """Return (file name, bytes, all names) for the main report inside the ZIP.

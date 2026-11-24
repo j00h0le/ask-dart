@@ -3,6 +3,7 @@
 import json
 import logging
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,7 @@ class FakeClient:
         self.broken = broken  # receipt numbers whose download fails
         self.calls_made = 0
         self.no_financials: set[str] = set()  # corp codes whose financials DART doesn't have
+        self.fallbacks: dict[str, Filing] = {}  # receipt number -> the earlier version DART serves instead
 
     def find_company_by_stock_code(self, stock_code):
         if stock_code not in self.filings:
@@ -59,7 +61,9 @@ class FakeClient:
         }
         return [item]
 
-    def download_filing(self, rcept_no):
+    def download_document(self, filing):
+        filing = self.fallbacks.get(filing.rcept_no, filing)
+        rcept_no = filing.rcept_no
         if rcept_no in self.broken:
             raise ConnectionError("DART timed out")
         path = self.tmp_path / f"{rcept_no}.zip"
@@ -67,7 +71,7 @@ class FakeClient:
             self.calls_made += 1
             with zipfile.ZipFile(path, "w") as zf:
                 zf.writestr(f"{rcept_no}.xml", FIXTURE.read_bytes())
-        return path
+        return filing, path
 
 
 class Recorder:
@@ -199,3 +203,18 @@ def test_a_filing_without_financials_is_still_ingested_with_a_warning(tmp_path, 
     assert result.failed == []
     assert write.lines["1"] == 0
     assert any(e["event"] == "financials_missing" and e["rcept_no"] == "1" for e in _events(caplog))
+
+
+def test_a_filing_served_by_an_earlier_version_is_stored_under_that_version(tmp_path, caplog):
+    final = replace(_filing("20260515002339", 2025), report_name="[첨부정정]사업보고서 (2025.12)")
+    original = replace(_filing("20260318001439", 2025), filing_date="2026-03-18")
+    client = FakeClient(tmp_path, {"089590": [final]})
+    client.fallbacks[final.rcept_no] = original
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["089590"], client, writer)
+
+    assert list(writer.written) == ["20260318001439"]
+    assert [s.rcept_no for s in result.ingested] == ["20260318001439"]
+    assert not result.failed

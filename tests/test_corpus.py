@@ -21,11 +21,15 @@ def periods(filings):
     return [(f.fiscal_year, f.period) for f in filings]
 
 
-def test_corpus_lists_the_ten_companies_by_stock_code():
-    assert len(COMPANIES) == 10
-    assert len({c.stock_code for c in COMPANIES}) == 10
+def test_corpus_lists_thirty_companies_by_stock_code():
+    # 10 large companies (ADR 0012) + 20 mid-caps (ADR 0018, task 2.8)
+    assert len(COMPANIES) == 30
+    assert len({c.stock_code for c in COMPANIES}) == 30
+    assert len({c.name for c in COMPANIES}) == 30
     assert all(len(c.stock_code) == 6 and c.stock_code.isdigit() for c in COMPANIES)
-    assert ("005930", "삼성전자") in [(c.stock_code, c.name) for c in COMPANIES]
+    pairs = [(c.stock_code, c.name) for c in COMPANIES]
+    assert ("005930", "삼성전자") in pairs
+    assert ("141080", "리가켐바이오") in pairs  # a KOSDAQ mid-cap
 
 
 def test_samsung_three_annual_reports_plus_this_years_quarterlies():

@@ -1,4 +1,4 @@
-# Corpus stats: the first 10 companies' regular reports
+# Corpus stats: the 30 companies' regular reports
 
 Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into local Supabase (run `fed6fe1e6662`).
 
@@ -16,8 +16,8 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 5. **KB금융's layout.** It's a financial holding company, so II. 사업의 내용 has 영업의 현황 / 파생상품거래 현황 / 영업설비 instead of products and raw materials. Its 사업보고서 are the longest in the corpus (up to 2,951 chunks, 2026-06 correction of FY2025). It also has the most tiny chunks (473 under 40 chars).
 6. **Short chunks.** 2,802 chunks are under 40 chars across the corpus (4%), mostly one-line tables and labels. Worth checking during the keyword-search eval (step 3), not before.
 
-## Per filing
-\* Pages = the last page-break count reached (see 3).
+## Per filing (first 10 companies)
+\* Pages = the last page-break count reached (see 3). † Re-parsed in task 2.8 after the tag-whitelist fix (section 2.8, point 1); 7 filings changed.
 
 | Company | Report | rcept_no | Sections | Tables | Chunks | Pages* | Seconds |
 |---|---|---|--:|--:|--:|--:|--:|
@@ -33,10 +33,10 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 | SK하이닉스 | 분기보고서 (2026.03) | 20260515002287 | 58 | 508 | 631 | 17 | 0.11 |
 | SK하이닉스 | 반기보고서 (2026.06) | 20260814003509 | 58 | 709 | 881 | 20 | 0.17 |
 | SK하이닉스 | 분기보고서 (2026.09) | 20261116001715 | 58 | 514 | 632 | 16 | 0.12 |
-| 현대자동차 | 사업보고서 (2025.12) | 20260318001394 | 64 | 872 | 1,230 | 35 | 0.31 |
+| 현대자동차 | 사업보고서 (2025.12) | 20260318001394 | 64† | 872† | 1,231† | 35 | 0.31 |
 | 현대자동차 | 사업보고서 (2024.12) | 20250312001148 | 58 | 863 | 1,199 | 30 | 0.36 |
 | 현대자동차 | 사업보고서 (2023.12) | 20240313001451 | 58 | 978 | 1,269 | 38 | 0.27 |
-| 현대자동차 | 분기보고서 (2026.03) | 20260515002418 | 64 | 562 | 741 | 25 | 0.14 |
+| 현대자동차 | 분기보고서 (2026.03) | 20260515002418 | 64† | 562† | 742† | 25 | 0.14 |
 | 현대자동차 | 반기보고서 (2026.06) | 20260814003521 | 64 | 690 | 966 | 23 | 0.21 |
 | 현대자동차 | 분기보고서 (2026.09) | 20261116001437 | 64 | 566 | 776 | 23 | 0.18 |
 | LG에너지솔루션 | 사업보고서 (2025.12) | 20260312000217 | 58 | 815 | 1,061 | 16 | 0.2 |
@@ -51,15 +51,15 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 | LG화학 | 분기보고서 (2026.03) | 20260514001264 | 59 | 676 | 835 | 15 | 0.17 |
 | LG화학 | 반기보고서 (2026.06) | 20260814002655 | 59 | 771 | 986 | 15 | 0.21 |
 | LG화학 | 분기보고서 (2026.09) | 20261116000765 | 59 | 695 | 870 | 26 | 0.18 |
-| POSCO홀딩스 | 사업보고서 (2025.12) | 20260311004517 | 61 | 1,083 | 1,590 | 29 | 0.31 |
-| POSCO홀딩스 | 사업보고서 (2024.12) | 20250312001016 | 56 | 1,133 | 1,701 | 49 | 0.3 |
-| POSCO홀딩스 | [기재정정]사업보고서 (2023.12) | 20240322000986 | 57 | 1,218 | 2,042 | 39 | 0.44 |
+| POSCO홀딩스 | 사업보고서 (2025.12) | 20260311004517 | 61† | 1,084† | 1,582† | 29 | 0.31 |
+| POSCO홀딩스 | 사업보고서 (2024.12) | 20250312001016 | 56† | 1,134† | 1,694† | 49 | 0.3 |
+| POSCO홀딩스 | [기재정정]사업보고서 (2023.12) | 20240322000986 | 57† | 1,219† | 2,034† | 39 | 0.44 |
 | POSCO홀딩스 | 분기보고서 (2026.03) | 20260515000988 | 61 | 552 | 773 | 29 | 0.14 |
 | POSCO홀딩스 | 반기보고서 (2026.06) | 20260814000957 | 61 | 737 | 1,037 | 39 | 0.18 |
 | POSCO홀딩스 | 분기보고서 (2026.09) | 20261113001097 | 61 | 567 | 795 | 27 | 0.14 |
 | NAVER | 사업보고서 (2025.12) | 20260313001021 | 59 | 1,183 | 1,426 | 23 | 0.23 |
 | NAVER | 사업보고서 (2024.12) | 20250318000645 | 53 | 1,121 | 1,396 | 29 | 0.23 |
-| NAVER | 사업보고서 (2023.12) | 20240318000844 | 53 | 1,090 | 1,452 | 39 | 0.29 |
+| NAVER | 사업보고서 (2023.12) | 20240318000844 | 53† | 1,099† | 1,464† | 39 | 0.29 |
 | NAVER | 분기보고서 (2026.03) | 20260515001511 | 59 | 456 | 563 | 15 | 0.09 |
 | NAVER | 반기보고서 (2026.06) | 20260814002266 | 59 | 572 | 754 | 15 | 0.16 |
 | NAVER | 분기보고서 (2026.09) | 20261113001140 | 59 | 453 | 570 | 15 | 0.09 |
@@ -77,7 +77,7 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 | 셀트리온 | 분기보고서 (2026.09) | 20261116001228 | 58 | 625 | 734 | 20 | 0.13 |
 | KB금융 | [기재정정]사업보고서 (2025.12) | 20260619000667 | 70 | 2,266 | 2,951 | 21 | 0.61 |
 | KB금융 | [기재정정]사업보고서 (2024.12) | 20260324000822 | 64 | 1,649 | 2,508 | 43 | 0.41 |
-| KB금융 | [기재정정]사업보고서 (2023.12) | 20240326000894 | 42 | 1,350 | 2,272 | 47 | 0.37 |
+| KB금융 | [기재정정]사업보고서 (2023.12) | 20240326000894 | 63† | 1,641† | 2,471† | 47 | 0.37 |
 | KB금융 | 분기보고서 (2026.03) | 20260515002888 | 69 | 1,506 | 1,837 | 15 | 0.36 |
 | KB금융 | 반기보고서 (2026.06) | 20260814004200 | 69 | 1,788 | 2,268 | 15 | 0.45 |
 | KB금융 | 분기보고서 (2026.09) | 20261116002225 | 69 | 1,601 | 2,003 | 15 | 0.41 |
@@ -89,3 +89,176 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 - SK하이닉스, NAVER, POSCO홀딩스, 카카오 and KB금융 have no `IS`, so revenue and profit are in `CIS`.
 - KB금융 (bank) has no revenue line. Its income statement starts with 순이자이익; `dart_OperatingIncomeLoss` appears in only one of its six filings.
 - Spot checks: Samsung FY2025 revenue 333.61조 matches the report text (3,336,059억원). 2026 Q3 year to date 500.63조 = H1 305.37조 + Q3 alone 195.25조; SK하이닉스's adds up the same way.
+
+## Task 2.8: 20 mid-caps
+
+Date: 2026-11-24 · Source: `uv run python -m backend.ingest` for the 20 new companies (run `e7153a6d6a3b`), then the whole corpus again after the parser fix (run `09ed33478dd8`), then 제주항공 after the fallback fix (run `6a1e8ce50c58`).
+
+### Selection
+All 20 were checked on DART's `company.json` and `list.json` (150 calls for 50 candidates): listed (`corp_cls` Y or K), December year-end (`acc_mt` 12), final 사업보고서 for FY2023–FY2025, and their count of 주요사항보고서 since 2023-01-01. The owner picked "peers + hot names" over the first list: 삼양식품, 에이피알, 하이브 and 리가켐바이오 replaced 농심, 코스맥스, 하나투어 and 한전KPS.
+
+| Code | Company | Market | Industry | Peer of | Events since 2023 |
+|---|---|---|---|---|--:|
+| 042700 | 한미반도체 | KOSPI | Chip equipment | SK하이닉스 | 14 |
+| 011210 | 현대위아 | KOSPI | Car parts | 현대자동차 | 3 |
+| 247540 | 에코프로비엠 | KOSDAQ | Battery materials | LG에너지솔루션 | 9 |
+| 004000 | 롯데정밀화학 | KOSPI | Chemicals | LG화학 | 0 |
+| 001430 | 세아베스틸지주 | KOSPI | Special steel (holding co.) | POSCO홀딩스 | 0 |
+| 036570 | NC | KOSPI | Games | NAVER, 카카오 | 5 |
+| 145020 | 휴젤 | KOSDAQ | Botulinum toxin | 셀트리온 | 14 |
+| 175330 | JB금융지주 | KOSPI | Regional bank group | KB금융 | 22 |
+| 020000 | 한섬 | KOSPI | Fashion | | 4 |
+| 003230 | 삼양식품 | KOSPI | Food (ramen exports) | | 3 |
+| 278470 | 에이피알 | KOSPI | Cosmetics, beauty devices | | 7 |
+| 079160 | CJ CGV | KOSPI | Cinemas | | 7 |
+| 035900 | JYP Ent. | KOSDAQ | Music, entertainment | 하이브 | 4 |
+| 352820 | 하이브 | KOSPI | Music, entertainment | JYP Ent. | 13 |
+| 089590 | 제주항공 | KOSPI | Airline | | 3 |
+| 375500 | DL이앤씨 | KOSPI | Construction | | 9 |
+| 069960 | 현대백화점 | KOSPI | Department stores | | 5 |
+| 079550 | LIG디펜스앤에어로스페이스 | KOSPI | Defence | | 2 |
+| 214150 | 클래시스 | KOSDAQ | Medical devices | | 8 |
+| 141080 | 리가켐바이오 | KOSDAQ | Biotech (ADC) | | 10 |
+
+### Totals
+- The corpus is now 30 companies, 180 filings, 0 failures, 171,824 chunks and 41,509 financial lines. Row counts in `filings`, `chunks` and `financials` match the log for every filing. A cached run of all 30 takes 40 s.
+- The 20 new companies: 120 filings, 101,185 chunks, 26,216 financial lines (125–367 per filing, all consolidated). The first run made about 260 DART calls (120 documents, 20 lists, 120 financial statements). 20 of the 120 are corrections (19 `[기재정정]`, 1 `[첨부정정]`).
+- 84.5% of chunks are tables (new companies: 78% 한섬 to 91% 하이브). Average chunk 627 chars.
+- **Parse coverage:** in all 180 filings, every `<SECTION-n>` reaches the parser's output and every `<TABLE>` reaches the parse tree. The only exceptions are the 4 cover-page tables per filing, which sit outside `<BODY>` and are skipped by design.
+
+### What the run turned up
+1. **ASCII labels in angle brackets broke the parse (fixed in this task).** Task 2.6 escaped `<` before non-ASCII text such as `<기후변화>`. Labels that start with an ASCII letter still opened elements and swallowed the rest of the document: `<JB금융지주`, `<JB우리캐피탈` (JB금융지주) and `<Ataturk>`, `<Olumlu dunya>` (CJ CGV). JB금융지주's three 사업보고서 came out with 4–5 sections out of 50–56, and CJ CGV's FY2023 with 9 of 52. The parser now escapes every `<` that doesn't start one of DART's own tags. That list holds the 30 tag names found in all 180 filings, plus `SECTION-n`; `<ESG>`, `<KB>` and `<A사>` stay text. The fix also changed 7 of the first 60 filings (marked † below), mostly by a chunk or two. The exception is KB금융's FY2023 report: 42 → 63 sections and 2,272 → 2,471 chunks, after a `<KB...` label. Task 2.6 had checked raw tags against lxml's tree, where the swallowed sections still exist, nested inside the label. This task checks against the parser's output.
+2. **A `[첨부정정]` final version can have no document (fixed, owner's call).** 제주항공's FY2025 사업보고서 is final as `[첨부정정]` 20260515002339, a correction of the attachments only. DART's `document.xml` answers 014 (no file) for it. The client now falls back to the newest earlier version of the same report that has a document (20260318001439, filed 2026-03-18), found with `list.json` `last_reprt_at=N`. That version's receipt number and date are stored, so the DART link opens a real document. Cost: the 014 answer isn't cached, so each rerun spends 2 calls on this filing and logs it as downloaded. Task 2.9's event filings can have `[첨부정정]` versions too; the same method applies.
+3. **Real page numbers aren't Samsung-only.** Several filings have one page break per printed page: CJ CGV FY2023 (244), JB금융지주 (up to 234), 에이피알 (181), 휴젤 (180), 한섬 (179), 세아베스틸지주 (171), 한미반도체 (162), 리가켐바이오 (139), 제주항공 FY2023 (122). Even one company can mix the two styles (CJ CGV's later filings have about 20). So page quality is per filing, not per company. The owner's ADR 0007 question (point 3 above) still stands.
+4. **Oversized chunks: 1,450 over 3,000 chars (0.8%), up from 754.** 173 are over 10,000. Among the new companies, the most are 하이브 (233), DL이앤씨 (139) and 제주항공 (45). Largest: 현대위아 10,142 and NC 9,628. The split rule needed before step 4 covers these too.
+5. **Company names change.** DART's current names are NC (엔씨소프트 until its FY2025 report, filed March 2026), LIG디펜스앤에어로스페이스 (LIG넥스원; its older filings say 엘아이지넥스원) and 리가켐바이오 (its FY2023–FY2024 filings say 레고켐 바이오사이언스). `filings.company` takes DART's current name, while each document's text uses the name at filing time. Query understanding (step 6) needs an alias list, so that "엔씨소프트" or "LIG넥스원" resolves by stock code.
+6. **JB금융지주 has a bank layout,** like KB금융: II. 사업의 내용 has 영업의 현황 / 파생상품거래 현황 / 영업설비. `get_financials` (step 6) needs the bank accounts for both.
+7. **Short chunks:** 9,840 under 40 chars (5.7%). The most are in 현대위아 (1,019), DL이앤씨 (769) and LIG디펜스앤에어로스페이스 (765). Same plan as point 6 above: look at them during the keyword-search eval.
+8. **삼양식품 filed a FY2022 사업보고서 correction in 2024.** The selection rule ignores it, as intended: it keeps the latest three fiscal years, not the latest filings.
+9. **Fewer event filings than ADR 0019 estimated:** about 142 for the new 20. Task 2.9 will give the real total for all 30.
+
+### Per filing (20 mid-caps)
+\* Pages = the last page-break count reached (see point 3 above and 2.8 point 3).
+
+| Company | Report | rcept_no | Sections | Tables | Chunks | Pages* | Financial lines |
+|---|---|---|--:|--:|--:|--:|--:|
+| 한미반도체 | 사업보고서 (2025.12) | 20260312001230 | 58 | 563 | 667 | 67 | 244 |
+| 한미반도체 | 사업보고서 (2024.12) | 20250313001171 | 52 | 524 | 646 | 73 | 202 |
+| 한미반도체 | 사업보고서 (2023.12) | 20240314001257 | 52 | 316 | 505 | 162 | 226 |
+| 한미반도체 | 분기보고서 (2026.03) | 20260515001572 | 58 | 471 | 544 | 67 | 209 |
+| 한미반도체 | 반기보고서 (2026.06) | 20260814003665 | 58 | 503 | 584 | 77 | 223 |
+| 한미반도체 | 분기보고서 (2026.09) | 20261113001455 | 58 | 484 | 560 | 75 | 228 |
+| 현대위아 | 사업보고서 (2025.12) | 20260317000785 | 61 | 1,000 | 1,254 | 15 | 215 |
+| 현대위아 | [기재정정]사업보고서 (2024.12) | 20250313000158 | 55 | 957 | 1,214 | 17 | 205 |
+| 현대위아 | [기재정정]사업보고서 (2023.12) | 20240329002076 | 55 | 1,644 | 1,805 | 18 | 199 |
+| 현대위아 | 분기보고서 (2026.03) | 20260514001049 | 61 | 621 | 775 | 15 | 188 |
+| 현대위아 | 반기보고서 (2026.06) | 20260814002618 | 61 | 711 | 878 | 15 | 192 |
+| 현대위아 | 분기보고서 (2026.09) | 20261113000731 | 61 | 657 | 806 | 15 | 190 |
+| 에코프로비엠 | 사업보고서 (2025.12) | 20260318001622 | 59 | 748 | 924 | 19 | 185 |
+| 에코프로비엠 | [기재정정]사업보고서 (2024.12) | 20250325000761 | 54 | 738 | 917 | 27 | 187 |
+| 에코프로비엠 | [기재정정]사업보고서 (2023.12) | 20240417000540 | 54 | 791 | 937 | 31 | 186 |
+| 에코프로비엠 | 분기보고서 (2026.03) | 20260515001109 | 59 | 473 | 605 | 19 | 148 |
+| 에코프로비엠 | 반기보고서 (2026.06) | 20260814002535 | 59 | 481 | 635 | 19 | 158 |
+| 에코프로비엠 | 분기보고서 (2026.09) | 20261116001828 | 59 | 414 | 541 | 19 | 165 |
+| 롯데정밀화학 | [기재정정]사업보고서 (2025.12) | 20260814002211 | 59 | 763 | 896 | 18 | 188 |
+| 롯데정밀화학 | [기재정정]사업보고서 (2024.12) | 20250327000664 | 53 | 790 | 920 | 21 | 189 |
+| 롯데정밀화학 | [기재정정]사업보고서 (2023.12) | 20240329003375 | 53 | 1,269 | 1,347 | 25 | 189 |
+| 롯데정밀화학 | 분기보고서 (2026.03) | 20260515001167 | 58 | 384 | 470 | 17 | 163 |
+| 롯데정밀화학 | 반기보고서 (2026.06) | 20260814002262 | 58 | 406 | 496 | 16 | 168 |
+| 롯데정밀화학 | 분기보고서 (2026.09) | 20261116001072 | 58 | 381 | 463 | 20 | 170 |
+| 세아베스틸지주 | 사업보고서 (2025.12) | 20260316001503 | 58 | 975 | 1,207 | 16 | 244 |
+| 세아베스틸지주 | 사업보고서 (2024.12) | 20250318000465 | 52 | 961 | 1,157 | 26 | 245 |
+| 세아베스틸지주 | 사업보고서 (2023.12) | 20240312000629 | 52 | 581 | 830 | 171 | 245 |
+| 세아베스틸지주 | 분기보고서 (2026.03) | 20260515002787 | 58 | 628 | 755 | 15 | 216 |
+| 세아베스틸지주 | 반기보고서 (2026.06) | 20260814003802 | 58 | 661 | 795 | 15 | 224 |
+| 세아베스틸지주 | 분기보고서 (2026.09) | 20261116001409 | 58 | 656 | 790 | 15 | 228 |
+| NC | 사업보고서 (2025.12) | 20260318001448 | 59 | 941 | 1,092 | 15 | 350 |
+| NC | [기재정정]사업보고서 (2024.12) | 20250328002285 | 54 | 988 | 1,127 | 22 | 302 |
+| NC | [기재정정]사업보고서 (2023.12) | 20240322000989 | 54 | 1,043 | 1,175 | 27 | 325 |
+| NC | 분기보고서 (2026.03) | 20260515002636 | 59 | 698 | 797 | 15 | 316 |
+| NC | 반기보고서 (2026.06) | 20260814003764 | 59 | 788 | 938 | 15 | 336 |
+| NC | 분기보고서 (2026.09) | 20261116002195 | 59 | 717 | 829 | 15 | 367 |
+| 휴젤 | 사업보고서 (2025.12) | 20260320000349 | 59 | 689 | 852 | 31 | 272 |
+| 휴젤 | 사업보고서 (2024.12) | 20250321000621 | 53 | 705 | 867 | 20 | 238 |
+| 휴젤 | 사업보고서 (2023.12) | 20240321001843 | 53 | 469 | 699 | 180 | 172 |
+| 휴젤 | 분기보고서 (2026.03) | 20260515000615 | 59 | 589 | 720 | 41 | 189 |
+| 휴젤 | 반기보고서 (2026.06) | 20260814001402 | 59 | 614 | 758 | 46 | 223 |
+| 휴젤 | 분기보고서 (2026.09) | 20261113000357 | 59 | 617 | 752 | 24 | 266 |
+| JB금융지주 | 사업보고서 (2025.12) | 20260318001225 | 56 | 1,547 | 1,925 | 212 | 310 |
+| JB금융지주 | 사업보고서 (2024.12) | 20250319000926 | 50 | 1,278 | 1,723 | 42 | 292 |
+| JB금융지주 | [기재정정]사업보고서 (2023.12) | 20240507000432 | 51 | 1,266 | 1,716 | 206 | 272 |
+| JB금융지주 | 분기보고서 (2026.03) | 20260515002210 | 56 | 1,270 | 1,564 | 234 | 243 |
+| JB금융지주 | [기재정정]반기보고서 (2026.06) | 20261116000949 | 57 | 1,153 | 1,340 | 49 | 261 |
+| JB금융지주 | 분기보고서 (2026.09) | 20261116001635 | 56 | 1,076 | 1,250 | 52 | 271 |
+| 한섬 | 사업보고서 (2025.12) | 20260313001074 | 58 | 680 | 850 | 32 | 179 |
+| 한섬 | [기재정정]사업보고서 (2024.12) | 20250829000928 | 53 | 576 | 767 | 38 | 193 |
+| 한섬 | 사업보고서 (2023.12) | 20240315000735 | 52 | 404 | 709 | 179 | 186 |
+| 한섬 | 분기보고서 (2026.03) | 20260515001264 | 58 | 395 | 483 | 26 | 135 |
+| 한섬 | 반기보고서 (2026.06) | 20260814003340 | 58 | 424 | 515 | 26 | 139 |
+| 한섬 | 분기보고서 (2026.09) | 20261113001132 | 58 | 405 | 490 | 26 | 148 |
+| 삼양식품 | 사업보고서 (2025.12) | 20260318001082 | 59 | 775 | 918 | 18 | 205 |
+| 삼양식품 | 사업보고서 (2024.12) | 20250318001186 | 52 | 739 | 895 | 30 | 194 |
+| 삼양식품 | 사업보고서 (2023.12) | 20240320001358 | 52 | 397 | 659 | 86 | 171 |
+| 삼양식품 | 분기보고서 (2026.03) | 20260513000571 | 59 | 366 | 445 | 18 | 161 |
+| 삼양식품 | 반기보고서 (2026.06) | 20260814003053 | 59 | 497 | 578 | 19 | 192 |
+| 삼양식품 | 분기보고서 (2026.09) | 20261116001082 | 59 | 378 | 456 | 19 | 192 |
+| 에이피알 | 사업보고서 (2025.12) | 20260323001257 | 58 | 635 | 774 | 18 | 268 |
+| 에이피알 | 사업보고서 (2024.12) | 20250321001576 | 52 | 429 | 604 | 108 | 175 |
+| 에이피알 | 사업보고서 (2023.12) | 20240321000964 | 52 | 473 | 664 | 181 | 163 |
+| 에이피알 | 분기보고서 (2026.03) | 20260515001577 | 58 | 376 | 480 | 18 | 217 |
+| 에이피알 | 반기보고서 (2026.06) | 20260814002503 | 58 | 465 | 574 | 19 | 217 |
+| 에이피알 | 분기보고서 (2026.09) | 20261113001366 | 58 | 378 | 460 | 18 | 227 |
+| CJ CGV | 사업보고서 (2025.12) | 20260318001114 | 58 | 757 | 934 | 15 | 235 |
+| CJ CGV | [기재정정]사업보고서 (2024.12) | 20250321001474 | 53 | 905 | 1,100 | 53 | 252 |
+| CJ CGV | 사업보고서 (2023.12) | 20240318000720 | 52 | 418 | 691 | 244 | 262 |
+| CJ CGV | 분기보고서 (2026.03) | 20260515001387 | 58 | 310 | 414 | 15 | 190 |
+| CJ CGV | 반기보고서 (2026.06) | 20260814003075 | 58 | 392 | 528 | 15 | 200 |
+| CJ CGV | 분기보고서 (2026.09) | 20261116001326 | 58 | 315 | 418 | 15 | 208 |
+| JYP Ent. | 사업보고서 (2025.12) | 20260318001519 | 58 | 549 | 678 | 15 | 271 |
+| JYP Ent. | 사업보고서 (2024.12) | 20250317000598 | 52 | 360 | 522 | 105 | 202 |
+| JYP Ent. | 사업보고서 (2023.12) | 20240318000479 | 52 | 374 | 489 | 103 | 196 |
+| JYP Ent. | 분기보고서 (2026.03) | 20260515002272 | 58 | 398 | 476 | 14 | 202 |
+| JYP Ent. | 반기보고서 (2026.06) | 20260814003204 | 58 | 497 | 613 | 14 | 219 |
+| JYP Ent. | 분기보고서 (2026.09) | 20261113001566 | 58 | 414 | 493 | 14 | 232 |
+| 하이브 | 사업보고서 (2025.12) | 20260320000802 | 58 | 897 | 1,077 | 18 | 265 |
+| 하이브 | 사업보고서 (2024.12) | 20250321001187 | 52 | 888 | 1,023 | 14 | 264 |
+| 하이브 | [기재정정]사업보고서 (2023.12) | 20240322001002 | 53 | 962 | 1,082 | 20 | 226 |
+| 하이브 | 분기보고서 (2026.03) | 20260515001930 | 58 | 506 | 633 | 18 | 185 |
+| 하이브 | 반기보고서 (2026.06) | 20260814004127 | 58 | 649 | 789 | 18 | 180 |
+| 하이브 | 분기보고서 (2026.09) | 20261116001746 | 58 | 512 | 632 | 19 | 189 |
+| 제주항공 | 사업보고서 (2025.12) | 20260318001439 | 58 | 623 | 770 | 15 | 205 |
+| 제주항공 | 사업보고서 (2024.12) | 20250318001006 | 52 | 628 | 771 | 16 | 211 |
+| 제주항공 | 사업보고서 (2023.12) | 20240320001373 | 52 | 457 | 696 | 122 | 147 |
+| 제주항공 | 분기보고서 (2026.03) | 20260515002947 | 58 | 459 | 554 | 15 | 125 |
+| 제주항공 | 반기보고서 (2026.06) | 20260814003505 | 58 | 517 | 627 | 15 | 127 |
+| 제주항공 | 분기보고서 (2026.09) | 20261116001567 | 58 | 479 | 579 | 17 | 154 |
+| DL이앤씨 | [기재정정]사업보고서 (2025.12) | 20260814003447 | 62 | 1,217 | 1,597 | 16 | 271 |
+| DL이앤씨 | [기재정정]사업보고서 (2024.12) | 20250814001988 | 56 | 1,120 | 1,471 | 19 | 308 |
+| DL이앤씨 | [기재정정]사업보고서 (2023.12) | 20240328001465 | 56 | 1,971 | 2,176 | 23 | 298 |
+| DL이앤씨 | 분기보고서 (2026.03) | 20260515002440 | 61 | 825 | 1,060 | 15 | 165 |
+| DL이앤씨 | 반기보고서 (2026.06) | 20260814003712 | 61 | 1,042 | 1,321 | 15 | 212 |
+| DL이앤씨 | 분기보고서 (2026.09) | 20261113001106 | 61 | 944 | 1,191 | 15 | 223 |
+| 현대백화점 | 사업보고서 (2025.12) | 20260318001314 | 58 | 1,041 | 1,253 | 92 | 322 |
+| 현대백화점 | 사업보고서 (2024.12) | 20250318001045 | 52 | 1,057 | 1,255 | 93 | 301 |
+| 현대백화점 | 사업보고서 (2023.12) | 20240318000213 | 52 | 1,019 | 1,199 | 71 | 281 |
+| 현대백화점 | 분기보고서 (2026.03) | 20260515001870 | 58 | 711 | 826 | 59 | 287 |
+| 현대백화점 | 반기보고서 (2026.06) | 20260814003395 | 58 | 799 | 978 | 63 | 283 |
+| 현대백화점 | 분기보고서 (2026.09) | 20261116001557 | 58 | 706 | 839 | 45 | 250 |
+| LIG디펜스앤에어로스페이스 | 사업보고서 (2025.12) | 20260323001211 | 58 | 791 | 971 | 15 | 225 |
+| LIG디펜스앤에어로스페이스 | 사업보고서 (2024.12) | 20250321002001 | 52 | 758 | 948 | 16 | 204 |
+| LIG디펜스앤에어로스페이스 | [기재정정]사업보고서 (2023.12) | 20240320001078 | 53 | 875 | 1,023 | 18 | 201 |
+| LIG디펜스앤에어로스페이스 | 분기보고서 (2026.03) | 20260515001051 | 58 | 659 | 798 | 15 | 166 |
+| LIG디펜스앤에어로스페이스 | [기재정정]반기보고서 (2026.06) | 20260825000158 | 59 | 689 | 845 | 17 | 161 |
+| LIG디펜스앤에어로스페이스 | 분기보고서 (2026.09) | 20261116000096 | 58 | 690 | 860 | 15 | 164 |
+| 클래시스 | 사업보고서 (2025.12) | 20260323001541 | 58 | 751 | 859 | 16 | 235 |
+| 클래시스 | 사업보고서 (2024.12) | 20250321001623 | 52 | 480 | 637 | 22 | 184 |
+| 클래시스 | 사업보고서 (2023.12) | 20240320000675 | 52 | 348 | 505 | 66 | 157 |
+| 클래시스 | 분기보고서 (2026.03) | 20260515001293 | 58 | 474 | 541 | 15 | 177 |
+| 클래시스 | 반기보고서 (2026.06) | 20260814004072 | 58 | 597 | 677 | 15 | 240 |
+| 클래시스 | 분기보고서 (2026.09) | 20261116000298 | 58 | 469 | 543 | 15 | 231 |
+| 리가켐바이오 | 사업보고서 (2025.12) | 20260323001538 | 58 | 676 | 822 | 16 | 246 |
+| 리가켐바이오 | 사업보고서 (2024.12) | 20250321001484 | 52 | 434 | 657 | 96 | 218 |
+| 리가켐바이오 | 사업보고서 (2023.12) | 20240321001910 | 52 | 396 | 607 | 139 | 229 |
+| 리가켐바이오 | 분기보고서 (2026.03) | 20260515002175 | 58 | 456 | 534 | 16 | 200 |
+| 리가켐바이오 | 반기보고서 (2026.06) | 20260814003700 | 58 | 541 | 641 | 15 | 211 |
+| 리가켐바이오 | 분기보고서 (2026.09) | 20261113000479 | 58 | 510 | 594 | 15 | 233 |

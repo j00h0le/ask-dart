@@ -94,7 +94,7 @@ class RunResult:
 def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingStats:
     start = time.monotonic()
     calls_before = client.calls_made
-    zip_path = client.download_filing(filing.rcept_no)
+    filing, zip_path = client.download_document(filing)  # may be an earlier version (task 2.8)
     downloaded = client.calls_made > calls_before
     _, xml_bytes, _ = pick_main_document(zip_path, filing.rcept_no)
     report = parse_report(xml_bytes)

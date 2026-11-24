@@ -42,6 +42,19 @@ from lxml import etree
 
 CELL_TAGS = {"TD", "TH", "TE", "TU"}
 SECTION_RE = re.compile(r"^SECTION-(\d+)$")
+# Every tag name found in the 180 cached corpus filings (task 2.8). Anything else after a "<"
+# is a label in the text, e.g. "<ESG>" or "<A사>".
+# fmt: off
+DART_TAGS = [
+    "A", "BODY", "COL", "COLGROUP", "COMPANY-NAME", "CORRECTION", "COVER", "COVER-TITLE",
+    "DOCUMENT", "DOCUMENT-NAME", "EXTRACTION", "FORMULA-VERSION", "IMAGE", "IMG", "IMG-CAPTION",
+    "LIBRARY", "P", "PGBRK", "SPAN", "SUMMARY", "TABLE", "TABLE-GROUP", "TBODY", "TD", "TE",
+    "TH", "THEAD", "TITLE", "TR", "TU",
+]
+# fmt: on
+DART_TAG_LT_RE = re.compile(
+    rb"<(?![!?]|/?(?:SECTION-\d+|" + b"|".join(t.encode() for t in DART_TAGS) + rb")[\s/>])"
+)
 UNIT_RE = re.compile(r"단위\s*[:：]\s*([^)]+?)\s*\)")
 UNIT_LINE_RE = re.compile(r"\(\s*단위\s*[:：]\s*([^)]+?)\s*\)")  # a paragraph that is only a unit
 CAPTION_MAX_ROWS = 5  # unit/caption tables seen in real filings have 1-5 rows
@@ -179,10 +192,10 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     # A bare "&" (e.g. "R&D") is invalid XML and recover mode would silently
     # drop it, so escape any "&" that doesn't start a real entity.
     xml_bytes = re.sub(rb"&(?!#?\w+;)", b"&amp;", xml_bytes)
-    # Text labels like "<기후변화>" or "<정정 전>" would parse as unclosed elements (a Korean word
-    # is a valid tag name) and swallow everything after them. DART's own tags are ASCII, so a "<"
-    # that can't start one is text.
-    xml_bytes = re.sub(rb"<(?![A-Za-z!?]|/[A-Za-z])", b"&lt;", xml_bytes)
+    # Text labels like "<기후변화>", "<JB금융지주>" or "<Ataturk>" would parse as unclosed elements
+    # and swallow everything after them. DART uses a fixed set of tags, so a "<" that doesn't
+    # start one of them is text.
+    xml_bytes = DART_TAG_LT_RE.sub(b"&lt;", xml_bytes)
     # ENG="..." (a cell's English name, unused here) sometimes has stray quotes, e.g.
     # ENG=""Snow Corporation". Enough of those make lxml give up and drop the rest of the
     # document, so the attribute goes: up to the quote that the next attribute or the tag end follows.

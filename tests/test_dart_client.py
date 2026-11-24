@@ -199,3 +199,79 @@ def test_financial_statements_error_raises_and_is_not_cached(tmp_path):
     with pytest.raises(DartError, match="020"):
         client.financial_statements("x", 2025, "FY", "CFS")
     assert not (tmp_path / "financials").exists() or not any((tmp_path / "financials").iterdir())
+
+
+# ---- a final version with no document falls back to an earlier version (task 2.8) ----
+# 제주항공's FY2025 사업보고서: the final version is "[첨부정정]" (only the attachments were corrected)
+# and document.xml answers 014 (no file); the original from 2026-03-18 has the report.
+
+JEJU_FINAL = {
+    "rcept_no": "20260515002339",
+    "report_nm": "[첨부정정]사업보고서 (2025.12)",
+    "rcept_dt": "20260515",
+    "corp_code": "00439876",
+    "corp_name": "제주항공",
+}
+
+
+def _version(rcept_no: str, report_nm: str) -> dict:
+    return {**JEJU_FINAL, "rcept_no": rcept_no, "rcept_dt": rcept_no[:8], "report_nm": report_nm}
+
+
+JEJU_VERSIONS = {
+    "status": "000",
+    "total_page": 1,
+    "list": [
+        _version("20260515002947", "분기보고서 (2026.03)"),
+        JEJU_FINAL,
+        _version("20260318001439", "사업보고서 (2025.12)"),
+        _version("20250318001006", "사업보고서 (2024.12)"),
+    ],
+}
+NO_FILE = b'<?xml version="1.0"?><result><status>014</status><message>no file</message></result>'
+
+
+def client_with_documents(documents: dict[str, bytes], seen: list, raw_dir: Path) -> DartClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, dict(request.url.params)))
+        if request.url.path.endswith("/list.json"):
+            return httpx.Response(200, json=JEJU_VERSIONS)
+        return httpx.Response(200, content=documents.get(request.url.params["rcept_no"], NO_FILE))
+
+    client = DartClient(api_key="test-key", raw_dir=raw_dir)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    return client
+
+
+def test_a_final_version_without_a_document_falls_back_to_the_newest_earlier_version(tmp_path):
+    seen: list = []
+    zip_bytes = make_zip(tmp_path / "src.zip", {"20260318001439.xml": b"<DOCUMENT/>"}).read_bytes()
+    client = client_with_documents({"20260318001439": zip_bytes}, seen, tmp_path)
+
+    filing, path = client.download_document(parse_filing(JEJU_FINAL))
+
+    assert (filing.rcept_no, filing.report_name, filing.filing_date) == (
+        "20260318001439",
+        "사업보고서 (2025.12)",
+        "2026-03-18",
+    )
+    assert (filing.fiscal_year, filing.period) == (2025, "FY")
+    assert path == tmp_path / "20260318001439.zip"
+    versions = next(params for p, params in seen if p.endswith("/list.json"))
+    assert (versions["last_reprt_at"], versions["pblntf_ty"]) == ("N", "A")
+    assert (versions["bgn_de"], versions["end_de"]) == ("20250101", "20260515")
+
+
+def test_a_document_that_exists_is_used_as_is_with_no_extra_call(tmp_path):
+    seen: list = []
+    zip_bytes = make_zip(tmp_path / "src.zip", {"20260515002339.xml": b"<DOCUMENT/>"}).read_bytes()
+    client = client_with_documents({"20260515002339": zip_bytes}, seen, tmp_path)
+    final = parse_filing(JEJU_FINAL)
+
+    assert client.download_document(final) == (final, tmp_path / "20260515002339.zip")
+    assert len(seen) == 1
+
+
+def test_no_earlier_version_with_a_document_raises_the_original_error(tmp_path):
+    with pytest.raises(DartError, match="014"):
+        client_with_documents({}, [], tmp_path).download_document(parse_filing(JEJU_FINAL))
