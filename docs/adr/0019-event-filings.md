@@ -29,3 +29,9 @@ Checked on 2026-11-23:
 - `Filing`, `parse_filing`, corpus selection, the chunker header and the schema all change in task 2.9, after task 2.8 adds the 20 companies.
 - The UI's covered-filings list (SPEC §11) shows events by date next to the periods.
 - The audit-report attachments stay out of scope (ADR 0005).
+
+## Notes from task 2.9 (2026-11-24)
+- **Real count:** 306 final 주요사항보고서 for the 30 companies (2023-01-01 to 2026-11-24), not 600–900. Three companies have none.
+- **Event type** = DART's name in parentheses (24 kinds). Only correction prefixes are removed (`[기재정정]`, `[첨부정정]`, `[첨부추가]`). `[연장결정]` (a buyback trust extended) is a decision of its own, so it stays in the report name and the header.
+- **Schema** (migration `20261124053228_event_filings.sql`, approved by the owner): `event_type` on `filings` and `chunks`; `fiscal_year`/`period` nullable, with a check that each row has a period or an event type, never both. The unique period rule is unchanged: Postgres treats nulls as distinct, so events never collide with it. `filing_date` stays on `filings` only, and event search joins to it.
+- **No document:** every `[첨부정정]` final version answers 014. The fallback takes the newest earlier version with the same event type, filed within the year before, that DART marks `정` (a later correction exists). The mark keeps out another event of the same type that was never corrected.

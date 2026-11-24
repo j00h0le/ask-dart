@@ -36,6 +36,19 @@ DART_LINES = json.loads(
 )["list"]
 LINES = financial_lines(FILING, "연결", DART_LINES)
 
+EVENT = Filing(
+    rcept_no="20260821999993",
+    report_name="주요사항보고서(자기주식취득결정)",
+    filing_date="2026-08-21",
+    fiscal_year=None,
+    corp_code=TEST_CORP,
+    corp_name="테스트전자",
+    report_type="주요사항보고서",
+    period=None,
+    event_type="자기주식취득결정",
+)
+EVENT_CHUNKS = chunk_report(parse_report((FIXTURE.parent / "report_event_small.xml").read_bytes()), EVENT)
+
 
 def test_chunk_row_follows_the_column_order():
     table = next(c for c in CHUNKS if c.kind == "table")
@@ -48,6 +61,12 @@ def test_chunk_row_follows_the_column_order():
     assert row["header"] == table.header
     assert row["section_path"] == list(table.section_path)
     assert row["unit"] == table.unit
+
+
+def test_chunk_row_carries_an_event_type_and_no_period():
+    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(EVENT_CHUNKS[0]), strict=True))
+
+    assert (row["fiscal_year"], row["period"], row["event_type"]) == (None, None, "자기주식취득결정")
 
 
 def test_financial_row_follows_the_column_order():
@@ -162,3 +181,24 @@ def test_a_failed_write_leaves_the_previous_version_in_place(conn):
         store.replace_filing(conn, FILING, broken, LINES)
 
     assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))
+
+
+@pytest.mark.integration
+def test_event_filings_are_stored_with_their_event_type_beside_each_other(conn):
+    second = dataclasses.replace(EVENT, rcept_no="20260822999994", filing_date="2026-08-22")
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    store.replace_filing(conn, EVENT, EVENT_CHUNKS, [])
+    store.replace_filing(conn, second, chunk_report(parse_report(FIXTURE.read_bytes()), second), [])
+
+    # Two events and the annual report all stay: the period rule never touches events.
+    assert _counts(conn, FILING.rcept_no)[0] == 1
+    assert _counts(conn, EVENT.rcept_no) == (1, len(EVENT_CHUNKS), 0)
+    assert _counts(conn, second.rcept_no)[0] == 1
+    row = conn.execute(
+        "select report_type, event_type, fiscal_year, period from public.filings where rcept_no = %s",
+        (EVENT.rcept_no,),
+    ).fetchone()
+    assert row == ("주요사항보고서", "자기주식취득결정", None, None)
+    assert conn.execute(
+        "select distinct event_type, basis from public.chunks where rcept_no = %s", (EVENT.rcept_no,)
+    ).fetchall() == [("자기주식취득결정", "none")]

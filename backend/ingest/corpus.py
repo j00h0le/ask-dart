@@ -6,6 +6,7 @@ Change the company list here; nothing else needs editing.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -85,3 +86,12 @@ def select_corpus_filings(filings: list[Filing], annual_reports: int = ANNUAL_RE
         key=lambda f: (f.fiscal_year, PERIOD_ORDER[f.period]),
     )
     return annual[:annual_reports] + later
+
+
+def event_window_start(regular: list[Filing]) -> date:
+    """1 January of the oldest annual report's fiscal year: 주요사항보고서 filed from then on
+    are in the corpus, so the window rolls forward with the annual reports (ADR 0019)."""
+    years = [f.fiscal_year for f in regular if f.period == "FY"]
+    if not years:
+        raise LookupError("No 사업보고서 among the filings")
+    return date(min(years), 1, 1)

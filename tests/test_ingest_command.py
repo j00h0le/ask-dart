@@ -238,3 +238,34 @@ def test_a_filing_whose_parse_misses_sections_fails_and_is_not_written(tmp_path,
     failed = [e for e in _events(caplog) if e["event"] == "filing_failed"]
     assert failed[0]["error_type"] == "IncompleteParse"
     assert "sections: 1 of 2 reached" in failed[0]["error"]
+
+
+def test_an_event_filing_is_ingested_without_asking_for_financials(tmp_path, caplog):
+    # 주요사항보고서 have no structured financials (ADR 0019): no fetch, no warning.
+    event = Filing(
+        "20260821000616",
+        "주요사항보고서(자기주식취득결정)",
+        "2026-08-21",
+        None,
+        "corp-005930",
+        "삼성전자",
+        "주요사항보고서",
+        None,
+        event_type="자기주식취득결정",
+    )
+    client = FakeClient(tmp_path, {"005930": [event]})
+    client.documents[event.rcept_no] = (FIXTURE.parent / "report_event_small.xml").read_bytes()
+    asked: list = []
+    client.financial_statements = lambda *args: asked.append(args) or []
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == []
+    assert asked == []
+    assert write.written[event.rcept_no] > 0
+    assert write.lines[event.rcept_no] == 0
+    assert "financials_missing" not in [e["event"] for e in _events(caplog)]
+    stats = result.ingested[0]
+    assert (stats.basis, stats.financial_lines, stats.sections) == (None, 0, 2)

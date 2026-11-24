@@ -11,14 +11,14 @@ import os
 import re
 import zipfile
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 from lxml import etree
 
-from backend.ingest.corpus import ANNUAL_REPORTS, select_corpus_filings
+from backend.ingest.corpus import ANNUAL_REPORTS, event_window_start, select_corpus_filings
 
 BASE_URL = "https://opendart.fss.or.kr/api"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -52,14 +52,17 @@ class Company:
 
 @dataclass
 class Filing:
+    """A regular report (fiscal_year and period set) or a 주요사항보고서 (event_type set), ADR 0019."""
+
     rcept_no: str  # DART receipt number, unique per filing
     report_name: str  # as DART names it, e.g. "사업보고서 (2024.12)" or "[기재정정]반기보고서 (2026.06)"
     filing_date: str  # YYYY-MM-DD, when it was submitted (a correction's date, for corrected reports)
-    fiscal_year: int  # the year the report covers (kept separate from filing date)
+    fiscal_year: int | None  # regular reports: the year the report covers (kept separate from filing date)
     corp_code: str
     corp_name: str
-    report_type: str  # 사업보고서 | 반기보고서 | 분기보고서
-    period: str  # Q1 | H1 | Q3 | FY
+    report_type: str  # 사업보고서 | 반기보고서 | 분기보고서 | 주요사항보고서
+    period: str | None  # regular reports: Q1 | H1 | Q3 | FY
+    event_type: str | None = None  # 주요사항보고서: the event in the name, e.g. "자기주식취득결정"
 
 
 # Regular reports (pblntf_ty A) and the period each may cover, by the month in the report name.
@@ -100,6 +103,39 @@ def parse_filing(item: dict) -> Filing | None:
         corp_name=item["corp_name"],
         report_type=report_type,
         period=period,
+    )
+
+
+EVENT_REPORT = "주요사항보고서"
+EVENT_NAME_RE = re.compile(r"주요사항보고서\s*\((.+)\)\s*$")
+# "[기재정정]", "[첨부정정]" (and "[첨부추가]" on earlier versions) mark a re-filed version of the
+# same event. Other prefixes, like "[연장결정]" (a buyback trust extended), are decisions of their own.
+CORRECTION_PREFIX_RE = re.compile(r"^(\[(?:[^\]]*정정|첨부추가)\]\s*)+")
+
+
+def event_label(report_name: str) -> str:
+    """The report name without correction prefixes: "주요사항보고서(자기주식취득결정)"."""
+    return CORRECTION_PREFIX_RE.sub("", report_name.strip())
+
+
+def parse_event_filing(item: dict) -> Filing | None:
+    """One type-B `list.json` entry → Filing with its event type, or None if it isn't a
+    주요사항보고서 (ADR 0019: filtered by name in our code, as for regular reports)."""
+    name = item["report_nm"].strip()
+    m = EVENT_NAME_RE.search(name)
+    if m is None:
+        return None
+    d = item["rcept_dt"]
+    return Filing(
+        rcept_no=item["rcept_no"],
+        report_name=name,
+        filing_date=f"{d[:4]}-{d[4:6]}-{d[6:]}",
+        fiscal_year=None,
+        corp_code=item["corp_code"],
+        corp_name=item["corp_name"],
+        report_type=EVENT_REPORT,
+        period=None,
+        event_type=m.group(1).strip(),
     )
 
 
@@ -166,12 +202,12 @@ class DartClient:
         raise LookupError(f"No listed company with stock code {stock_code}")
 
     # ---- filings -------------------------------------------------------
-    def regular_reports(self, corp_code: str, since: date) -> list[Filing]:
-        """Every final 사업/반기/분기보고서 one company filed since `since`.
+    def _final_filings(self, corp_code: str, since: date, pblntf_ty: str, parse) -> list[Filing]:
+        """Every final filing of one disclosure type since `since`, kept if `parse` reads it.
 
         Docs: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001
         (`last_reprt_at=Y` keeps only the final version of a corrected report;
-        at most 100 results per page).
+        at most 100 results per page). DART ignores `pblntf_detail_ty`, so we filter by name.
         """
         filings: list[Filing] = []
         page = 1
@@ -181,7 +217,7 @@ class DartClient:
                 corp_code=corp_code,
                 bgn_de=since.strftime("%Y%m%d"),
                 end_de=date.today().strftime("%Y%m%d"),
-                pblntf_ty="A",  # regular reports; DART ignores pblntf_detail_ty, so we filter by name
+                pblntf_ty=pblntf_ty,
                 last_reprt_at="Y",
                 page_no=page,
                 page_count=100,
@@ -190,21 +226,34 @@ class DartClient:
                 return filings
             if data.get("status") != "000":
                 raise DartError(data.get("status", "900"), data.get("message", ""))
-            filings += [f for f in (parse_filing(x) for x in data["list"]) if f is not None]
+            filings += [f for f in (parse(x) for x in data["list"]) if f is not None]
             if page >= int(data.get("total_page", 1)):
                 return filings
             page += 1
 
-    def corpus_filings(self, corp_code: str) -> list[Filing]:
-        """One company's corpus filings (ADR 0013): the latest annual reports plus later
-        quarterly and half-year reports. The window reaches back far enough to hold
-        ANNUAL_REPORTS annual reports, with a year of margin."""
+    def regular_reports(self, corp_code: str, since: date) -> list[Filing]:
+        """Every final 사업/반기/분기보고서 one company filed since `since` (type A)."""
+        return self._final_filings(corp_code, since, "A", parse_filing)
+
+    def event_reports(self, corp_code: str, since: date) -> list[Filing]:
+        """Every final 주요사항보고서 one company filed since `since` (type B, ADR 0019)."""
+        return self._final_filings(corp_code, since, "B", parse_event_filing)
+
+    def _annual_and_later(self, corp_code: str) -> list[Filing]:
+        # The window reaches back far enough to hold ANNUAL_REPORTS annual reports, with a year of margin.
         since = date(date.today().year - ANNUAL_REPORTS - 1, 1, 1)
         return select_corpus_filings(self.regular_reports(corp_code, since))
 
+    def corpus_filings(self, corp_code: str) -> list[Filing]:
+        """One company's corpus filings: the latest annual reports, later quarterly and
+        half-year reports (ADR 0013), then the 주요사항보고서 filed since 1 January of the
+        oldest annual report's fiscal year (ADR 0019)."""
+        regular = self._annual_and_later(corp_code)
+        return regular + self.event_reports(corp_code, event_window_start(regular))
+
     def latest_annual_report(self, corp_code: str) -> Filing:
         """Most recent final 사업보고서 for one company (by fiscal year, not filing date)."""
-        return self.corpus_filings(corp_code)[0]
+        return self._annual_and_later(corp_code)[0]
 
     def financial_statements(self, corp_code: str, fiscal_year: int, period: str, fs_div: str) -> list[dict]:
         """Full financial statements of one report (`fs_div`: CFS consolidated, OFS separate).
@@ -239,7 +288,8 @@ class DartClient:
         """A filing's document ZIP, and the version it came from.
 
         A final version can have no document: DART answers 014 (no file) for some
-        "[첨부정정]" filings, which only correct the attachments (task 2.8: 제주항공 FY2025).
+        "[첨부정정]" filings, which only correct the attachments (task 2.8: 제주항공 FY2025;
+        task 2.9: all 13 such 주요사항보고서).
         Then the newest earlier version of the same report that has a document is used,
         and returned in place of `filing`, so citations point at a real document.
         """
@@ -258,6 +308,8 @@ class DartClient:
 
     def _earlier_versions(self, filing: Filing) -> list[Filing]:
         """Every earlier version of the same report, newest first (`last_reprt_at=N` lists them all)."""
+        if filing.event_type is not None:
+            return self._earlier_event_versions(filing)
         data = self._get(
             "/list.json",
             corp_code=filing.corp_code,
@@ -276,6 +328,30 @@ class DartClient:
             (f for f in earlier if (f.report_type, f.fiscal_year, f.period) == same),
             key=lambda f: f.rcept_no,
             reverse=True,
+        )
+
+    def _earlier_event_versions(self, filing: Filing) -> list[Filing]:
+        """Earlier versions of one event, newest first: same event type, filed within the year
+        before, and marked 정 by DART (`rm`: a later correction exists). Events have no period
+        to match, so the mark keeps out other events of the same type that were never corrected."""
+        filed = date.fromisoformat(filing.filing_date)
+        data = self._get(
+            "/list.json",
+            corp_code=filing.corp_code,
+            bgn_de=(filed - timedelta(days=365)).strftime("%Y%m%d"),
+            end_de=filed.strftime("%Y%m%d"),
+            pblntf_ty="B",
+            last_reprt_at="N",
+            page_count=100,
+        ).json()
+        if data.get("status") not in ("000", "013"):
+            raise DartError(data.get("status", "900"), data.get("message", ""))
+        corrected = [
+            x for x in data.get("list", []) if "정" in x.get("rm", "") and x["rcept_no"] < filing.rcept_no
+        ]
+        versions = [f for f in (parse_event_filing(x) for x in corrected) if f is not None]
+        return sorted(
+            (f for f in versions if f.event_type == filing.event_type), key=lambda f: f.rcept_no, reverse=True
         )
 
 

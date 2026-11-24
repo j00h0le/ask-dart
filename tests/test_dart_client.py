@@ -8,7 +8,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from backend.ingest.dart_client import BASE_URL, DartClient, DartError, parse_filing, pick_main_document
+from backend.ingest.dart_client import (
+    BASE_URL,
+    DartClient,
+    DartError,
+    event_label,
+    parse_event_filing,
+    parse_filing,
+    pick_main_document,
+)
 
 RCEPT = "20260310002820"
 
@@ -275,3 +283,129 @@ def test_a_document_that_exists_is_used_as_is_with_no_extra_call(tmp_path):
 def test_no_earlier_version_with_a_document_raises_the_original_error(tmp_path):
     with pytest.raises(DartError, match="014"):
         client_with_documents({}, [], tmp_path).download_document(parse_filing(JEJU_FINAL))
+
+
+# ---- 주요사항보고서: event filings, pblntf_ty B (task 2.9, ADR 0019) ----
+# Recorded on 2026-11-24: list.json, pblntf_ty=B, last_reprt_at=Y, 2023-01-01 to 2026-11-24.
+
+EVENTS = LISTS / "events"
+
+
+@pytest.mark.parametrize(
+    ("report_nm", "event_type"),
+    [
+        ("주요사항보고서(자기주식취득결정)", "자기주식취득결정"),
+        ("[기재정정]주요사항보고서(자기주식처분결정)", "자기주식처분결정"),
+        ("[첨부정정]주요사항보고서(주식교환ㆍ이전결정)", "주식교환ㆍ이전결정"),
+        ("[연장결정]주요사항보고서(자기주식취득신탁계약체결결정)", "자기주식취득신탁계약체결결정"),
+    ],
+)
+def test_parse_event_filing_reads_the_event_type_without_prefixes(report_nm, event_type):
+    filing = parse_event_filing(item(report_nm, rcept_dt="20260821"))
+    assert (filing.report_type, filing.event_type) == ("주요사항보고서", event_type)
+    assert (filing.fiscal_year, filing.period) == (None, None)  # events have no fiscal period
+    assert (filing.report_name, filing.filing_date) == (report_nm, "2026-08-21")
+
+
+@pytest.mark.parametrize("report_nm", ["사업보고서 (2025.12)", "증권발행실적보고서", "주요사항보고서"])
+def test_parse_event_filing_skips_other_names(report_nm):
+    assert parse_event_filing(item(report_nm)) is None
+
+
+@pytest.mark.parametrize(
+    ("report_nm", "label"),
+    [
+        ("[기재정정]주요사항보고서(자기주식처분결정)", "주요사항보고서(자기주식처분결정)"),
+        ("[첨부정정]주요사항보고서(회사합병결정)", "주요사항보고서(회사합병결정)"),
+        # An extension is its own decision, not a correction: it stays in the label.
+        (
+            "[연장결정]주요사항보고서(자기주식취득신탁계약체결결정)",
+            "[연장결정]주요사항보고서(자기주식취득신탁계약체결결정)",
+        ),
+    ],
+)
+def test_event_label_drops_only_correction_prefixes(report_nm, label):
+    assert event_label(report_nm) == label
+
+
+def test_event_reports_asks_for_final_type_b_filings_and_keeps_extensions(tmp_path):
+    recorded = json.loads((EVENTS / "214150.json").read_text(encoding="utf-8"))
+    seen: list = []
+    events = client_answering([recorded], seen, tmp_path).event_reports("01258428", date(2023, 1, 1))
+    assert len(events) == 8
+    assert sum(e.report_name.startswith("[연장결정]") for e in events) == 3
+    params = seen[0]
+    assert (params["pblntf_ty"], params["last_reprt_at"], params["bgn_de"]) == ("B", "Y", "20230101")
+
+
+def test_corpus_filings_adds_events_from_the_oldest_annual_reports_year(tmp_path):
+    regular = json.loads((LISTS / "005930.json").read_text(encoding="utf-8"))
+    events = json.loads((EVENTS / "005930.json").read_text(encoding="utf-8"))
+    seen: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json=regular if request.url.params["pblntf_ty"] == "A" else events)
+
+    client = DartClient(api_key="test-key", raw_dir=tmp_path)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+
+    corpus = client.corpus_filings("00126380")
+
+    assert len(corpus) == 6 + 20
+    assert [f.report_type for f in corpus[6:]] == ["주요사항보고서"] * 20
+    assert seen[1]["bgn_de"] == "20230101"  # the oldest of the three annual reports is FY2023
+
+
+# 하이브's merger decision: the final version is "[첨부정정]" and has no document (014);
+# the original of 2025-03-31 is marked 정 (corrected later) and has one.
+HYBE_VERSIONS = json.loads((EVENTS / "352820_versions.json").read_text(encoding="utf-8"))
+HYBE_FINAL = next(x for x in HYBE_VERSIONS["list"] if x["rcept_no"] == "20250401001806")
+
+
+def client_with_event_documents(documents: dict[str, bytes], seen: list, raw_dir: Path) -> DartClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, dict(request.url.params)))
+        if request.url.path.endswith("/list.json"):
+            return httpx.Response(200, json=HYBE_VERSIONS)
+        return httpx.Response(200, content=documents.get(request.url.params["rcept_no"], NO_FILE))
+
+    client = DartClient(api_key="test-key", raw_dir=raw_dir)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    return client
+
+
+def test_an_event_without_a_document_falls_back_to_its_corrected_original(tmp_path):
+    seen: list = []
+    zip_bytes = make_zip(tmp_path / "src.zip", {"20250331004215.xml": b"<DOCUMENT/>"}).read_bytes()
+    client = client_with_event_documents({"20250331004215": zip_bytes}, seen, tmp_path)
+
+    filing, path = client.download_document(parse_event_filing(HYBE_FINAL))
+
+    assert (filing.rcept_no, filing.event_type, filing.filing_date) == (
+        "20250331004215",
+        "회사합병결정",
+        "2025-03-31",
+    )
+    assert path == tmp_path / "20250331004215.zip"
+    versions = next(params for p, params in seen if p.endswith("/list.json"))
+    assert (versions["last_reprt_at"], versions["pblntf_ty"]) == ("N", "B")
+    assert (versions["bgn_de"], versions["end_de"]) == ("20240401", "20250401")
+
+
+def test_an_event_fallback_ignores_versions_never_marked_corrected(tmp_path):
+    # Same event type, earlier, with a document, but not marked 정:
+    # a different merger, not this one's original.
+    unmarked = {**HYBE_VERSIONS, "list": [{**x, "rm": ""} for x in HYBE_VERSIONS["list"]]}
+    zip_bytes = make_zip(tmp_path / "src.zip", {"20250331004215.xml": b"<DOCUMENT/>"}).read_bytes()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/list.json"):
+            return httpx.Response(200, json=unmarked)
+        docs = {"20250331004215": zip_bytes}
+        return httpx.Response(200, content=docs.get(request.url.params["rcept_no"], NO_FILE))
+
+    client = DartClient(api_key="test-key", raw_dir=tmp_path)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    with pytest.raises(DartError, match="014"):
+        client.download_document(parse_event_filing(HYBE_FINAL))

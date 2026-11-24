@@ -36,11 +36,12 @@ CHUNK_COLUMNS = (
     "unit",
     "header",
     "content",
+    "event_type",
 )
 # Written out rather than built from CHUNK_COLUMNS, so no SQL is assembled at runtime.
 COPY_CHUNKS = (
     "copy public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,"
-    " page_start, page_end, basis, unit, header, content) from stdin"
+    " page_start, page_end, basis, unit, header, content, event_type) from stdin"
 )
 
 FINANCIAL_COLUMNS = (
@@ -101,6 +102,7 @@ def chunk_row(chunk: Chunk) -> tuple:
         chunk.unit,
         chunk.header,
         chunk.text,
+        chunk.event_type,
     )
 
 
@@ -115,7 +117,8 @@ def replace_filing(
     """Delete the filing's old rows and insert the new ones, all or nothing.
 
     Old rows are the same receipt (a rerun) or the same company and period (a newer
-    correction replacing the original). Chunks and financial lines go with their filing
+    correction replacing the original). An event filing has no period, so only its own
+    receipt is replaced (a null period never equals another). Chunks and financial lines go with their filing
     (on delete cascade).
     """
     with conn.transaction(), conn.cursor() as cur:
@@ -126,8 +129,9 @@ def replace_filing(
         )
         cur.execute(
             "insert into public.filings"
-            " (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            " (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date,"
+            " event_type)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 filing.rcept_no,
                 filing.corp_code,
@@ -137,6 +141,7 @@ def replace_filing(
                 filing.fiscal_year,
                 filing.period,
                 date.fromisoformat(filing.filing_date),
+                filing.event_type,
             ),
         )
         # Docs: https://www.psycopg.org/psycopg3/docs/basic/copy.html#writing-data-row-by-row

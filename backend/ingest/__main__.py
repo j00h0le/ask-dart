@@ -1,5 +1,8 @@
 """Ingest command: corpus filings → parsed report → chunks, plus DART's structured financials → Postgres.
 
+Corpus filings are each company's regular reports and its 주요사항보고서 (event filings, which
+have no structured financials).
+
 Run (local stack up, SUPABASE_DB_URL in .env):
     uv run python -m backend.ingest                  # every company in corpus.py
     uv run python -m backend.ingest 005930 000660    # given stock codes
@@ -105,9 +108,11 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
     if report.coverage_gaps:  # never replace a stored filing with a partial parse
         raise IncompleteParse(f"{filing.report_name}: " + "; ".join(report.coverage_gaps))
     chunks = chunk_report(report, filing)
-    basis, items = financials.fetch_statements(client, filing)
-    lines = financials.financial_lines(filing, basis, items) if basis else []
-    if not lines:
+    basis, lines = None, []
+    if filing.event_type is None:  # 주요사항보고서 have no structured financials (ADR 0019)
+        basis, items = financials.fetch_statements(client, filing)
+        lines = financials.financial_lines(filing, basis, items) if basis else []
+    if not lines and filing.event_type is None:
         _event(
             logging.WARNING, "financials_missing", rcept_no=filing.rcept_no, report_name=filing.report_name
         )

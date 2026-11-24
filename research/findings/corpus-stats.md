@@ -1,4 +1,4 @@
-# Corpus stats: the 30 companies' regular reports
+# Corpus stats: the 30 companies' regular reports and event filings
 
 Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into local Supabase (run `fed6fe1e6662`).
 
@@ -262,3 +262,22 @@ All 20 were checked on DART's `company.json` and `list.json` (150 calls for 50 c
 | 리가켐바이오 | 분기보고서 (2026.03) | 20260515002175 | 58 | 456 | 534 | 16 | 200 |
 | 리가켐바이오 | 반기보고서 (2026.06) | 20260814003700 | 58 | 541 | 641 | 15 | 211 |
 | 리가켐바이오 | 분기보고서 (2026.09) | 20261113000479 | 58 | 510 | 594 | 15 | 233 |
+
+
+## Task 2.9: 주요사항보고서 (event filings)
+
+Run `67442706d07f`, 2026-11-24: `uv run python -m backend.ingest` over all 30 companies.
+
+### Totals
+- **306 event filings** (ADR 0019 estimated 600–900; task 2.8's count pointed to ~350), filed 2023-01-01 to 2026-11-24. With the regular reports: 486 filings, 0 failures, 175,639 chunks (3,815 from events), 41,509 financial lines (unchanged: events have none and the command doesn't ask for them). Row counts in `filings` and `chunks` match the log. A cached run of everything takes 47 s.
+- **By company:** 셀트리온 33, 카카오 30, SK하이닉스 24, KB금융 and JB금융지주 22, 삼성전자 20, NAVER 15, … POSCO홀딩스 and LIG디펜스앤에어로스페이스 2. Three companies have none since 2023: LG에너지솔루션, 롯데정밀화학, 세아베스틸지주.
+- **24 event types.** Buybacks dominate: 자기주식처분결정 103, 자기주식취득결정 54, 자기주식취득신탁계약체결결정 37, …해지결정 26. Then 회사합병결정 13, 유상증자결정 12, 상각형조건부자본증권발행결정 11, 자본으로인정되는채무증권발행결정 7, plus splits, capital reductions, bond issues and overseas listings.
+- **Size:** 4–108 chunks per filing (median 9), at most 6 page breaks. The largest are mergers and splits: 카카오's 회사합병결정 108, 에코프로비엠's 전환사채권발행결정 81, 카카오's 회사분할결정 76.
+- **First run:** 306 documents downloaded (60 `list.json` calls for the two types, 13 for earlier versions). Every filing passes the parse-coverage check (task 2.8a) unchanged.
+
+### What the run turned up
+1. **Every `[첨부정정]` final version had no document (13 of 13).** DART answers 014 for each, like 제주항공's FY2025 report in task 2.8. The fallback now also covers events. Events have no period to match, so it takes the newest earlier version with the same event type, filed within the year before, that DART marks `정` in `rm` (a later correction exists). All 13 resolved, mostly to the original filed 1–2 days earlier. 리가켐바이오's 유상증자결정 went back 2.5 months, to 2024-01-15. JYP Ent.'s went to a `[첨부추가]` version: its `[첨부정정]` predecessor had no document either. As in 2.8, the 014 answer isn't cached, so each rerun spends 2 calls on each of these 13.
+2. **`[연장결정]` isn't a correction.** 클래시스 has 3 `[연장결정]주요사항보고서(자기주식취득신탁계약체결결정)`: a buyback trust extended, a decision of its own. `event_type` stays DART's name in parentheses, and the header removes only correction prefixes (`[기재정정]`, `[첨부정정]`, `[첨부추가]`). So these headers keep `[연장결정]`.
+3. **Tiny chunks: 724 of 3,815 (19%) are under 40 chars.** Almost all are one-cell heading tables such as `【자기주식 취득금액 한도】` (83), `【자기주식 처분 결정 전 자기주식 보유현황】` (84) or `11. 기타 투자판단에 참고할 사항` (71). DART draws them as a bordered table of their own. The chunker's title rule (task 2.3) attaches short text lines to the next table, but not one-cell tables, so the heading and its table land in separate chunks. Searching for the heading finds an empty chunk. Fixing it means extending the title rule to one-cell tables.
+4. **Oversized chunks: 358 event chunks (9.4%) over 3,000 chars, up to 23,976** (카카오's 2026 회사분할결정). All are tables, and 275 come from 회사분할결정: the 분할방법 row and similar hold pages of legal prose in one cell. The corpus total is now 1,808. The split rule planned before step 4 covers these too.
+5. **A later correction leaves the earlier version stored.** For a regular report, a new version replaces the stored row for the same period. An event has no period, so a rerun after DART posts `[기재정정]` for a stored event would keep both receipts. This doesn't matter once the corpus snapshot (task 3.3) is frozen. It matters for the live app's rolling updates (step 7).

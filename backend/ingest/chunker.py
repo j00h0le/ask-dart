@@ -16,13 +16,15 @@ Rules (SPEC 10.1, ADR 0007):
   tiny text chunk, so searching for the title finds the table. A finished
   sentence ("해당사항 없습니다.") stays text.
 - Every chunk carries the filing's metadata, its section path, the pages it
-  spans, its statement basis (연결/별도/none, from the section path) and, for
-  tables, its unit.
+  spans, its statement basis (연결/별도/none, from the section path; always
+  none for a 주요사항보고서) and, for tables, its unit.
 - Every chunk also gets a contextual header, e.g.
   "[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]", so a
   passage like "매출액이 전년 대비 12% 증가" still says whose and which period
-  it is. It's stored apart from the text: search embeds header + text, while
-  citations show the raw passage.
+  it is. An event filing is named by its date and event instead:
+  "[삼성전자 · 2026-08-21 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정]".
+  The header is stored apart from the text: search embeds header + text,
+  while citations show the raw passage.
 
 Sizes are in characters, not model tokens, so they don't depend on which
 embedding model is picked; 1,500 characters of Korean is well under the input
@@ -34,7 +36,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 
-from backend.ingest.dart_client import Filing
+from backend.ingest.dart_client import Filing, event_label
 from backend.ingest.dart_xml import Block, ParsedReport
 
 TEXT_MAX_CHARS = 1500  # real paragraphs: p99 ≈ 670, max ≈ 1,300 (Samsung FY2025)
@@ -51,10 +53,10 @@ class Chunk:
     # The filing
     corp_code: str
     company: str
-    fiscal_year: int
-    period: str  # Q1 | H1 | Q3 | FY
+    fiscal_year: int | None  # regular reports only
+    period: str | None  # Q1 | H1 | Q3 | FY; regular reports only
     filing_date: str  # YYYY-MM-DD
-    report_type: str  # 사업보고서 | 반기보고서 | 분기보고서
+    report_type: str  # 사업보고서 | 반기보고서 | 분기보고서 | 주요사항보고서
     rcept_no: str
     # The passage
     index: int  # order within the filing, from 0
@@ -66,6 +68,7 @@ class Chunk:
     basis: str  # 연결 | 별도 | none
     unit: str | None  # tables only
     header: str  # "[company · report · section path]", kept apart from `text`
+    event_type: str | None = None  # 주요사항보고서 only, e.g. "자기주식취득결정"
 
 
 # How each period's report is named in the header.
@@ -78,7 +81,10 @@ REPORT_LABELS = {
 
 
 def contextual_header(filing: Filing, section_path: tuple[str, ...]) -> str:
-    report = REPORT_LABELS[filing.period].format(year=filing.fiscal_year)
+    if filing.event_type is not None:  # an event has a date, not a period (ADR 0019)
+        report = f"{filing.filing_date} {event_label(filing.report_name)}"
+    else:
+        report = REPORT_LABELS[filing.period].format(year=filing.fiscal_year)
     parts = [filing.corp_name, report]
     if section_path:
         parts.append(" › ".join(section_path))
@@ -218,9 +224,10 @@ def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
                 section_path=block.section_path,
                 page_start=start,
                 page_end=end,
-                basis=statement_basis(block.section_path),
+                basis="none" if filing.event_type else statement_basis(block.section_path),
                 unit=block.unit if kind == "table" else None,
                 header=contextual_header(filing, block.section_path),
+                event_type=filing.event_type,
             )
         )
 

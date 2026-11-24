@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 -- Start from empty tables, whatever the local stack holds (rolled back with the rest).
 delete from public.filings;
-select plan(20);
+select plan(27);
 
 -- Structure
 select has_table('public', 'filings', 'filings table exists');
@@ -62,7 +62,7 @@ select throws_ok(
 );
 select throws_ok(
   $$insert into public.filings values ('x2', '00126380', '삼성전자', 'x', '감사보고서', 2025, 'FY', '2026-03-10')$$,
-  '23514', null, 'report type must be a regular report'
+  '23514', null, 'report type must be a regular report or 주요사항보고서'
 );
 select throws_ok(
   $$insert into public.filings values ('x3', '00126380', '삼성전자', 'x', '사업보고서', 2025, 'FY', '2026-03-11')$$,
@@ -93,9 +93,58 @@ select throws_ok(
   '23503', null, 'a chunk needs its filing'
 );
 
+-- Event filings (task 2.9, ADR 0019): an event type and a filing date, no fiscal period.
+set local role service_role;
+insert into public.filings (rcept_no, corp_code, company, report_name, report_type, filing_date, event_type)
+values
+  ('20260821000616', '00126380', '삼성전자', '주요사항보고서(자기주식취득결정)', '주요사항보고서', '2026-08-21', '자기주식취득결정'),
+  ('20260822000001', '00126380', '삼성전자', '주요사항보고서(자기주식취득결정)', '주요사항보고서', '2026-08-22', '자기주식취득결정');
+select is(
+  (select count(*)::int from public.filings where report_type = '주요사항보고서'),
+  2,
+  'several events per company fit beside the one-report-per-period rule'
+);
+insert into public.chunks (rcept_no, chunk_index, corp_code, kind, section_path, page_start, page_end,
+                           basis, header, content, event_type)
+values ('20260821000616', 0, '00126380', 'text', array['1. 취득예정주식'], 1, 1, 'none',
+        '[삼성전자 · 2026-08-21 주요사항보고서(자기주식취득결정) · 1. 취득예정주식]', '보통주 1,000주', '자기주식취득결정');
+select is(
+  (select event_type from public.chunks where rcept_no = '20260821000616'),
+  '자기주식취득결정',
+  'event chunks store their event type'
+);
+reset role;
+set local role anon;
+select throws_ok(
+  $$select * from public.filings where report_type = '주요사항보고서'$$, '42501', null, 'anon cannot read event filings'
+);
+reset role;
+select throws_ok(
+  $$insert into public.filings (rcept_no, corp_code, company, report_name, report_type, filing_date)
+    values ('x4', '00126380', '삼성전자', 'x', '주요사항보고서', '2026-08-21')$$,
+  '23514', null, 'an event filing needs its event type'
+);
+select throws_ok(
+  $$insert into public.filings (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date, event_type)
+    values ('x5', '00126380', '삼성전자', 'x', '주요사항보고서', 2026, 'FY', '2026-08-21', '감자결정')$$,
+  '23514', null, 'an event filing has no fiscal period'
+);
+select throws_ok(
+  $$insert into public.filings (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date, event_type)
+    values ('x6', '00126380', '삼성전자', 'x', '사업보고서', 2024, 'FY', '2025-03-10', '감자결정')$$,
+  '23514', null, 'a regular report has no event type'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, kind, section_path, page_start, page_end, basis, header, content)
+    values ('20260821000616', 1, '00126380', 'text', '{}', 1, 1, 'none', 'h', 'c')$$,
+  '23514', null, 'a chunk has either a fiscal period or an event type'
+);
+
 -- Re-ingesting a filing deletes it, and its chunks go with it.
 delete from public.filings where rcept_no = '20260310002820';
-select is((select count(*)::int from public.chunks), 0, 'deleting a filing deletes its chunks');
+select is(
+  (select count(*)::int from public.chunks where rcept_no = '20260310002820'), 0, 'deleting a filing deletes its chunks'
+);
 
 select * from finish();
 rollback;

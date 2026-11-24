@@ -1,5 +1,6 @@
 """Offline tests for the section- and table-aware chunker."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -331,3 +332,48 @@ def test_header_labels_each_report_type_and_period(report_type, period, fiscal_y
 def test_header_without_a_section_leaves_the_path_out():
     [chunk] = chunk_report(_report(_text("분 기 보 고 서", path=())), FILING)
     assert chunk.header == "[테스트전자 · 2026 3분기보고서]"
+
+
+# ---- 주요사항보고서: event filings (task 2.9, ADR 0019) ----
+
+EVENT = Filing(
+    rcept_no="20260821000616",
+    report_name="주요사항보고서(자기주식취득결정)",
+    filing_date="2026-08-21",
+    fiscal_year=None,
+    corp_code="00126380",
+    corp_name="삼성전자",
+    report_type="주요사항보고서",
+    period=None,
+    event_type="자기주식취득결정",
+)
+
+
+def test_event_chunks_carry_the_filing_date_and_event_in_the_header():
+    report = parse_report((FIXTURES / "report_event_small.xml").read_bytes())
+    chunks = chunk_report(report, EVENT)
+    deal = next(c for c in chunks if c.section_path == ("자기주식 취득 결정",))
+    assert deal.header == "[삼성전자 · 2026-08-21 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정]"
+    assert {(c.fiscal_year, c.period, c.event_type) for c in chunks} == {(None, None, "자기주식취득결정")}
+    assert {c.basis for c in chunks} == {"none"}
+    assert any(c.kind == "table" and "53,285,968" in c.text for c in chunks)
+
+
+def test_event_header_drops_correction_prefixes_but_keeps_an_extension():
+    corrected = replace(EVENT, report_name="[기재정정]주요사항보고서(자기주식취득결정)")
+    extended = replace(
+        EVENT,
+        report_name="[연장결정]주요사항보고서(자기주식취득신탁계약체결결정)",
+        event_type="자기주식취득신탁계약체결결정",
+    )
+    [a] = chunk_report(_report(_text("본문", path=())), corrected)
+    [b] = chunk_report(_report(_text("본문", path=())), extended)
+    assert a.header == "[삼성전자 · 2026-08-21 주요사항보고서(자기주식취득결정)]"
+    assert b.header == "[삼성전자 · 2026-08-21 [연장결정]주요사항보고서(자기주식취득신탁계약체결결정)]"
+
+
+def test_event_chunks_have_basis_none_even_under_a_financial_statement_title():
+    # A merger decision can carry the target's statements; events have no statement basis (ADR 0019).
+    merger = replace(EVENT, report_name="주요사항보고서(회사합병결정)", event_type="회사합병결정")
+    [chunk] = chunk_report(_report(_text("자산총계 100", path=("합병대상회사", "연결재무제표"))), merger)
+    assert chunk.basis == "none"
