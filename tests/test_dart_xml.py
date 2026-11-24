@@ -243,3 +243,29 @@ def test_block_spanning_a_page_break_records_its_end_page():
     table, text = report.blocks
     assert (table.page, table.page_end) == (1, 2)
     assert (text.page, text.page_end) == (2, None)  # None: ends where it starts
+
+
+@pytest.mark.parametrize("label", ["<정정 전>", "<기후변화>", "<신 설>", "<표1>", "< 스마트폰 시장 >"])
+def test_angle_bracket_label_in_text_is_kept_as_text(label):
+    # Found in real filings (POSCO홀딩스, KB금융, 현대자동차 ...): a Korean word is a valid tag name,
+    # so "<기후변화>" read as an unclosed element swallowed every later section and table.
+    body = f"<P>{label} 본문입니다.</P><SECTION-2><TITLE>1. 매출</TITLE>{DATA_TABLE}</SECTION-2>"
+    report = parse_report(_doc(body))
+    assert [s.title for s in report.sections] == ["I. 개요", "1. 매출"]
+    assert report.table_count == 1
+    assert f"{label} 본문입니다." in [b.text for b in report.blocks]
+
+
+@pytest.mark.parametrize(
+    "attr", ['ENG=""Snow Corporation"', 'ENG="Provisions for credit losses ""', 'ENG="plain"']
+)
+def test_broken_quotes_in_an_english_name_attribute_do_not_cut_the_document(attr):
+    # Found in real filings (LG화학, NAVER, KB금융): a stray quote in ENG="..." made lxml give up
+    # after enough errors, dropping every later section and table.
+    cell = f'<TE {attr} WIDTH="111">스노우 주식회사</TE>'
+    broken = f'<TABLE BORDER="1"><TR>{cell}<TD>1</TD></TR></TABLE>' * 30
+    body = f"{broken}<SECTION-2><TITLE>9. 마지막</TITLE>{DATA_TABLE}</SECTION-2>"
+    report = parse_report(_doc(body))
+    assert [s.title for s in report.sections] == ["I. 개요", "9. 마지막"]
+    assert report.table_count == 31
+    assert "스노우 주식회사" in report.markdown

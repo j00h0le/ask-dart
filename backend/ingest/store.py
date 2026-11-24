@@ -1,0 +1,113 @@
+"""Write filings and their chunks to Postgres (local Supabase now, hosted later).
+
+Server-only access (ADR 0016): a direct connection as the database owner, from
+SUPABASE_DB_URL in .env. A direct connection (psycopg 3, ADR 0022) lets each filing
+be replaced in one transaction, so a crash never leaves a filing half-loaded.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import date
+from typing import TYPE_CHECKING
+
+import psycopg
+from dotenv import load_dotenv
+
+from backend.ingest.dart_client import REPO_ROOT
+
+if TYPE_CHECKING:
+    from backend.ingest.chunker import Chunk
+    from backend.ingest.dart_client import Filing
+
+CHUNK_COLUMNS = (
+    "rcept_no",
+    "chunk_index",
+    "corp_code",
+    "fiscal_year",
+    "period",
+    "kind",
+    "section_path",
+    "page_start",
+    "page_end",
+    "basis",
+    "unit",
+    "header",
+    "content",
+)
+# Written out rather than built from CHUNK_COLUMNS, so no SQL is assembled at runtime.
+COPY_CHUNKS = (
+    "copy public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,"
+    " page_start, page_end, basis, unit, header, content) from stdin"
+)
+
+
+def get_db_url() -> str:
+    load_dotenv(REPO_ROOT / ".env")
+    url = os.getenv("SUPABASE_DB_URL", "").strip()
+    if not url:
+        raise SystemExit(
+            "SUPABASE_DB_URL is missing.\n"
+            "1. Start the local stack: supabase start\n"
+            "2. Copy DB_URL from `supabase status` into .env as SUPABASE_DB_URL="
+        )
+    return url
+
+
+def connect(db_url: str | None = None) -> psycopg.Connection:
+    """Autocommit connection: each `replace_filing` runs as its own transaction.
+    Docs: https://www.psycopg.org/psycopg3/docs/basic/transactions.html#transaction-contexts
+    """
+    return psycopg.connect(db_url or get_db_url(), autocommit=True)
+
+
+def chunk_row(chunk: Chunk) -> tuple:
+    """One chunk as a `chunks` row, in CHUNK_COLUMNS order."""
+    return (
+        chunk.rcept_no,
+        chunk.index,
+        chunk.corp_code,
+        chunk.fiscal_year,
+        chunk.period,
+        chunk.kind,
+        list(chunk.section_path),  # adapted to text[]
+        chunk.page_start,
+        chunk.page_end,
+        chunk.basis,
+        chunk.unit,
+        chunk.header,
+        chunk.text,
+    )
+
+
+def replace_filing(conn: psycopg.Connection, filing: Filing, chunks: list[Chunk]) -> None:
+    """Delete the filing's old rows and insert the new ones, all or nothing.
+
+    Old rows are the same receipt (a rerun) or the same company and period (a newer
+    correction replacing the original). Chunks go with their filing (on delete cascade).
+    """
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            "delete from public.filings"
+            " where rcept_no = %s or (corp_code, fiscal_year, period) = (%s, %s, %s)",
+            (filing.rcept_no, filing.corp_code, filing.fiscal_year, filing.period),
+        )
+        cur.execute(
+            "insert into public.filings"
+            " (rcept_no, corp_code, company, report_name, report_type, fiscal_year, period, filing_date)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                filing.rcept_no,
+                filing.corp_code,
+                filing.corp_name,
+                filing.report_name,
+                filing.report_type,
+                filing.fiscal_year,
+                filing.period,
+                date.fromisoformat(filing.filing_date),
+            ),
+        )
+        # Docs: https://www.psycopg.org/psycopg3/docs/basic/copy.html#writing-data-row-by-row
+        with cur.copy(COPY_CHUNKS) as copy:
+            for chunk in chunks:
+                copy.write_row(chunk_row(chunk))

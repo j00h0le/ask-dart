@@ -1,0 +1,170 @@
+"""The ingest command with a fake DART client and an in-memory writer (no network, no database)."""
+
+import json
+import logging
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from backend.ingest import __main__ as ingest
+from backend.ingest.dart_client import Company, Filing
+
+FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
+
+
+def _filing(rcept_no: str, year: int, corp_code: str = "00126380") -> Filing:
+    return Filing(
+        rcept_no,
+        f"사업보고서 ({year}.12)",
+        f"{year + 1}-03-10",
+        year,
+        corp_code,
+        "테스트전자",
+        "사업보고서",
+        "FY",
+    )
+
+
+class FakeClient:
+    """Serves the fixture report for every filing; a ZIP not yet "cached" costs one call."""
+
+    def __init__(
+        self, tmp_path: Path, filings: dict[str, list[Filing]], broken: frozenset[str] = frozenset()
+    ):
+        self.tmp_path = tmp_path
+        self.filings = filings  # stock code -> filings
+        self.broken = broken  # receipt numbers whose download fails
+        self.calls_made = 0
+
+    def find_company_by_stock_code(self, stock_code):
+        if stock_code not in self.filings:
+            raise LookupError(f"No listed company with stock code {stock_code}")
+        return Company(corp_code=f"corp-{stock_code}", corp_name="테스트전자", stock_code=stock_code)
+
+    def corpus_filings(self, corp_code):
+        return self.filings[corp_code.removeprefix("corp-")]
+
+    def download_filing(self, rcept_no):
+        if rcept_no in self.broken:
+            raise ConnectionError("DART timed out")
+        path = self.tmp_path / f"{rcept_no}.zip"
+        if not path.exists():
+            self.calls_made += 1
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr(f"{rcept_no}.xml", FIXTURE.read_bytes())
+        return path
+
+
+class Recorder:
+    def __init__(self):
+        self.written: dict[str, int] = {}
+
+    def __call__(self, filing, chunks):
+        self.written[filing.rcept_no] = len(chunks)
+
+
+def _events(caplog) -> list[dict]:
+    return [r.fields | {"event": r.getMessage()} for r in caplog.records if hasattr(r, "fields")]
+
+
+def test_ingests_every_filing_of_every_company(tmp_path, caplog):
+    client = FakeClient(
+        tmp_path, {"005930": [_filing("1", 2025), _filing("2", 2024)], "000660": [_filing("3", 2025)]}
+    )
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930", "000660"], client, write)
+
+    assert [s.rcept_no for s in result.ingested] == ["1", "2", "3"]
+    assert result.failed == []
+    assert set(write.written) == {"1", "2", "3"}
+    first = next(e for e in _events(caplog) if e["event"] == "filing_ingested")
+    assert first["chunks"] == write.written["1"] > 0
+    assert first["sections"] == 4
+    assert first["tables"] == 2
+    assert first["pages"] >= 1
+    assert first["downloaded"] is True
+    assert "seconds" in first
+
+
+def test_a_rerun_uses_the_cache(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    ingest.run(["005930"], client, Recorder())
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        ingest.run(["005930"], client, Recorder())
+
+    filing = next(e for e in _events(caplog) if e["event"] == "filing_ingested")
+    assert filing["downloaded"] is False
+    finished = next(e for e in _events(caplog) if e["event"] == "run_finished")
+    assert finished["downloads"] == 0
+
+
+def test_a_failing_filing_is_reported_and_the_rest_continue(tmp_path, caplog):
+    client = FakeClient(
+        tmp_path, {"005930": [_filing("1", 2025), _filing("2", 2024)]}, broken=frozenset({"1"})
+    )
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == ["1"]
+    assert set(write.written) == {"2"}
+    failed = next(e for e in _events(caplog) if e["event"] == "filing_failed")
+    assert failed["rcept_no"] == "1"
+    assert failed["error_type"] == "ConnectionError"
+
+
+def test_a_failing_company_is_reported_and_the_rest_continue(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"000660": [_filing("3", 2025)]})
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["999999", "000660"], client, Recorder())
+
+    assert result.failed == ["999999"]
+    assert [s.rcept_no for s in result.ingested] == ["3"]
+    assert any(e["event"] == "company_failed" and e["stock_code"] == "999999" for e in _events(caplog))
+
+
+def test_log_lines_are_json_with_run_id_and_entry_point():
+    formatter = ingest.JsonFormatter(run_id="run-1", entry_point="cli")
+    record = logging.LogRecord("ingest", logging.INFO, __file__, 1, "filing_ingested", None, None)
+    record.fields = {"rcept_no": "1", "chunks": 5}
+
+    line = json.loads(formatter.format(record))
+
+    assert line["event"] == "filing_ingested"
+    assert line["level"] == "info"
+    assert line["run_id"] == "run-1"
+    assert line["entry_point"] == "cli"
+    assert line["chunks"] == 5
+
+
+def test_rejects_a_stock_code_that_is_not_six_digits():
+    with pytest.raises(SystemExit):
+        ingest.parse_args(["5930"])
+
+
+def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path, monkeypatch):
+    seen: dict = {}
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_run(codes, client, write):
+        seen["codes"] = codes
+        return ingest.RunResult(ingested=[], failed=["x"])
+
+    monkeypatch.setattr(ingest, "DartClient", lambda: object())
+    monkeypatch.setattr(ingest.store, "connect", FakeConn)
+    monkeypatch.setattr(ingest, "run", fake_run)
+
+    assert ingest.main([]) == 1
+    assert seen["codes"] == [c.stock_code for c in ingest.COMPANIES]

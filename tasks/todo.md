@@ -98,14 +98,15 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: schema approved by the owner, who chose server-only access over the planned public read policy (ADR 0016): RLS on, no policies, grants revoked from anon/authenticated, service_role reads and writes. 20 pgTAP tests (`supabase test db`) pass and fail when public read is granted; advisors: no warnings (2 expected info notes).
 
 ### Task 2.6: Ingest command
-- [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
-- [ ] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
-- [ ] Integration test against the local stack, marked `integration` and deselected by default (not skipped: the floor guard forbids skip markers)
-- [ ] The first 10 companies' regular reports (~60 filings) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout). Tasks 2.8 and 2.9 add the rest of the corpus with the same command
+- [x] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
+- [x] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
+- [x] Integration test against the local stack, marked `integration` and deselected by default (not skipped: the floor guard forbids skip markers)
+- [x] The first 10 companies' regular reports (~60 filings) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout). Tasks 2.8 and 2.9 add the rest of the corpus with the same command
 - Verify: `uv run pytest -m integration`; row counts in Supabase match the log
-- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
-- Skills: `agent-skills:observability-and-instrumentation` (unattended job), `supabase-postgres-best-practices` (bulk upserts), `agent-skills:source-driven-development` (Supabase Python client)
+- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `backend/ingest/dart_xml.py`, `tests/test_store.py`, `tests/test_ingest_command.py`, `tests/test_dart_xml.py`, `research/findings/corpus-stats.md`, `docs/adr/0022-*`
+- Skills: `agent-skills:observability-and-instrumentation` (unattended job), `supabase-postgres-best-practices` (bulk upserts), `agent-skills:source-driven-development` (psycopg 3, ADR 0022)
 - Depends on: 2.1, 2.5 · Size: M
+- Done: psycopg 3 direct connection (ADR 0022), one transaction per filing: delete old rows (same receipt or same period), insert, COPY chunks. JSON log lines with run id. 60 filings, 70,449 chunks, 0 failures; reruns download nothing. Two parser bugs it surfaced are fixed (text like `<기후변화>` read as tags; broken `ENG=""` quotes cut documents short). Open: page numbers only real for Samsung; 754 oversized single-row table chunks (`research/findings/corpus-stats.md`).
 
 ### Task 2.7: DART structured financials
 - [ ] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`

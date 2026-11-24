@@ -179,6 +179,14 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     # A bare "&" (e.g. "R&D") is invalid XML and recover mode would silently
     # drop it, so escape any "&" that doesn't start a real entity.
     xml_bytes = re.sub(rb"&(?!#?\w+;)", b"&amp;", xml_bytes)
+    # Text labels like "<기후변화>" or "<정정 전>" would parse as unclosed elements (a Korean word
+    # is a valid tag name) and swallow everything after them. DART's own tags are ASCII, so a "<"
+    # that can't start one is text.
+    xml_bytes = re.sub(rb"<(?![A-Za-z!?]|/[A-Za-z])", b"&lt;", xml_bytes)
+    # ENG="..." (a cell's English name, unused here) sometimes has stray quotes, e.g.
+    # ENG=""Snow Corporation". Enough of those make lxml give up and drop the rest of the
+    # document, so the attribute goes: up to the quote that the next attribute or the tag end follows.
+    xml_bytes = re.sub(rb'\sENG="[^<>]*?"(?=\s+[A-Za-z-]+=|\s*/?>)', b"", xml_bytes)
     parser = etree.XMLParser(recover=True, huge_tree=True, resolve_entities=False)
     root = etree.fromstring(xml_bytes, parser)
     if root is None:
