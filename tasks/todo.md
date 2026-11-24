@@ -161,13 +161,24 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`)
 
+### Task 3.0: Split oversized table rows
+- [ ] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
+- [ ] Every piece records the table and row it came from, so "search small, read big" (SPEC §15 item 4) can later hand the agent the whole row or table without re-chunking. A new column needs an approved migration; otherwise document how the parent is worked out from existing columns
+- [ ] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent
+- [ ] Corpus re-ingested from the cache (0 downloads); `research/findings/corpus-stats.md` gives before/after counts (today 1,808 chunks over 3,000 chars, the largest 23,976) and what's left over the limit, if anything
+- Why here: the keyword baseline (3.5) and every later layer must score the same chunks; splitting in step 4 would mix a chunking change into the vector layer's gain. It also lands before the test set (3.4) records its source passages.
+- Verify: `uv run pytest`; no chunk over the limit except documented single sentences
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `docs/adr/0017-*`, `research/findings/corpus-stats.md` (+ `backend/ingest/store.py`, `supabase/migrations/*`, `supabase/tests/*` if a column is added)
+- Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR 0017 amendment), `supabase-postgres-best-practices` (only if a migration)
+- Depends on: Checkpoint 2 · Size: M
+
 ### Task 3.1: Spike: Korean keyword search
 - [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
 - [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
 - Verify: the finding shows top-5 hits per option for each question
 - Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
 - Skills: `agent-skills:source-driven-development` (Kiwi, PGroonga), `supabase-postgres-best-practices`, `agent-skills:documentation-and-adrs`
-- Depends on: Checkpoint 2 · Size: M
+- Depends on: 3.0 · Size: M
 
 ### Task 3.2: Keyword search with metadata filters
 - [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
@@ -180,27 +191,30 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Task 3.3: Eval harness
 - [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
-- [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
-- [ ] `uv run python -m evals.run` scores passage recall@k per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
-- [ ] Tests for the scorer on a tiny hand-made set
+- [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page + a short verbatim quote: a sentence, or a figure with its row label, ADR 0024), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
+- [ ] `uv run python -m evals.run` scores passage recall@k (a hit = a top-k chunk containing the source's quote, whitespace normalised) per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
+- [ ] Two runs can be compared on the same questions (paired: per-question differences and a paired bootstrap or sign test on the whole development set, ADR 0024)
+- [ ] Tests for the scorer on a tiny hand-made set, incl. quote matching across a chunk split and the paired comparison
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
 - Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
 - Skills: `agent-skills:api-and-interface-design` (test set format), `agent-skills:source-driven-development` (any eval library used)
 - Depends on: 3.2 · Size: M
 
 ### Task 3.4: Test set (~110 questions)
-- [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers and sources from the filing and the structured financials, never from our search results)
+- [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers, sources and quotes from the filing and the structured financials, never from our search results) and ADR 0024's reading rules (headline claims from paired comparisons on the whole development set; per-type numbers are description)
+- [ ] The owner picks or approves the question templates per type, then writes the ~20 held-out questions; the agent drafts development questions only from those templates (ADR 0024)
 - [ ] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
 - [ ] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
-- [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
+- [ ] Number answers taken from the `financials` table; every answer, source location and quote checked by the owner
 - [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
 - Skills: none beyond the `/build` pair
-- Depends on: 2.9, 3.3 · Size: M
+- Depends on: 3.0, 3.3 · Size: M
 
 ### Task 3.5: Baseline run (keyword layer)
 - [ ] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [ ] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
 - [ ] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`

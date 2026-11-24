@@ -22,7 +22,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 - **The general pattern** ("answer from official documents, cite everything, refuse when unsure") transfers to legal, insurance, pharma regulatory and public procurement documents.
 
 ### User stories
-- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path + page) I can click to see the passage, plus a link to the original filing on DART.
+- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path, plus the page where the filing's pages are reliable) I can click to see the passage, plus a link to the original filing on DART.
 - As an analyst, I ask about a company's major decisions (buybacks, mergers, capital raises) and how they show up in its reports, and the system combines the event filing with the regular reports.
 - As an analyst, I use nicknames and relative dates ("삼전 작년 3분기") and the system resolves them to the right company and period, and tells me which it used.
 - As an analyst, I ask something the filings can't answer and get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다") instead of a guess.
@@ -39,7 +39,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 The project is done when all of these hold (checked at the step 9 checkpoint):
 
-1. **Citations:** every answered claim in the full eval run cites at least one passage (section path + page in DART XML, with a link to the filing on DART) that exists in the stored chunks; numbers from the numbers tool cite the report location of that figure.
+1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, plus the page in DART XML where the filing's page breaks are per page, ADR 0025) that exists in the stored chunks; numbers from the numbers tool cite the report location of that figure.
 2. **Three outcomes scored:** answers, partial answers and refusals each scored against the test set's expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial).
 3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot.
@@ -183,7 +183,7 @@ class DartClient:
   - Read `.ade/state.md` and this spec before a build step; follow the build order.
   - Run tests and lint before each commit; one commit per task, including its tests and the ticked task in `tasks/todo.md`.
   - Cache DART downloads in `data/raw/`; look companies up by stock code.
-  - Cite section path + page; refuse when there's no supporting passage; state gaps in partial answers.
+  - Cite the section path and the DART link (page only where reliable, ADR 0025); refuse when there's no supporting passage; state gaps in partial answers.
   - Test with Korean questions first; choose multilingual models.
   - Enforce agent step, retry, time and cost caps in code.
   - Schema changes through `supabase/migrations/`, developed locally first, with RLS on every table; tables are server-only (no public grants) unless a migration adds a tested policy (ADR 0016).
@@ -275,7 +275,7 @@ question (+ thread history)
    - `get_financials(company, period, account, basis)`: DART structured figures, normalised to one unit, each returned **with the report location** of that figure so it can be cited. Accounts are matched by XBRL `account_id` first (names drift between years), falling back to `CIS` when a company has no `IS`; banks need their own accounts (순이자이익, not 매출액); a Q4 figure is the annual year-to-date minus Q3's (ADR 0023).
    - `list_filings(company)`: which filings, periods and events (with dates and event types) are covered, so the agent can say what's missing.
 5. **Evidence check:** grades evidence per sub-question; weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
-6. **Generate:** answer in the question's language with numbered citations (section path + page, ADR 0007, and a link to the filing on DART, ADR 0021). Calculated figures (e.g. 영업이익률) show their inputs.
+6. **Generate:** answer in the question's language with numbered citations (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) show their inputs.
 7. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported).
 
 **Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
@@ -303,7 +303,7 @@ Three-column web app:
 - **Left:** the covered filings (company × period, plus event filings by date; read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
   - The agent's steps stream live as it works (e.g. "understood: 삼성전자 · 2025 Q3 · 연결 → planned 2 sub-questions → searched 3× → verified 4 claims"), collapsing into a one-line trace when the answer arrives, plus time and cost
-  - Answers carry numbered citation buttons and source chips (page and section), each with a link to the filing on DART
+  - Answers carry numbered citation buttons and source chips (section, and page where reliable), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
 - **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; passages below the cutoff greyed out)
@@ -332,14 +332,15 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 | Event / cross-document | 8 | "Why did A decide to buy back shares in 2026, and how did its treasury stock change?" | An event filing plus a regular report |
 
 - The counts cover both sets; the held-out questions (~20, spread over the types) are scored only at the step 7 and step 9 runs and reported separately (ADR 0020).
-- **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020).
+- **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020). The owner picks the templates and writes the ~20 held-out questions (ADR 0024).
+- **Sources carry a verbatim quote** (a sentence, or a figure with its row label) next to the filing, section and page; a retrieved chunk is a hit when it contains the quote, so scores don't depend on the chunking (ADR 0024).
 - About 15 development questions also appear in English (scored separately, not counted twice).
 - AI may draft questions, but **every answer is checked by hand**.
 - Answers to number questions come automatically from DART's structured financial data.
 
 ### 12.3 Metrics
 - **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions
-- **Search:** passage recall@k (share of the expected passages in the top k), per sub-question
+- **Search:** passage recall@k (share of the expected passages whose quote appears in a top-k chunk), per sub-question
 - **Answer correctness:**
   - Numbers: checked automatically against DART figures, after unit normalisation
   - Text: scored by an AI judge
@@ -348,7 +349,7 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 - **Cost and latency** for every question, split by route (simple vs. complex)
 - **Judge model:** the AI judge is a different model from the one that writes answers, so the system never grades its own work
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
-- **Uncertainty:** report counts per type and a confidence interval, so small differences aren't over-claimed
+- **Uncertainty:** layers and ablations are compared on the same questions (paired), on the whole development set; per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores
 
 **Tools:** Ragas / DeepEval, pytest
 
@@ -411,5 +412,6 @@ Still open:
 1. **Numeric targets** (e.g. minimum recall, maximum false-refusal rate, simple-question latency): set after the step 3 baseline and the step 6 first full run.
 2. **Models per role** (query understanding, research loop, verification): chosen in step 6 on cost vs. accuracy, with an ADR.
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
-4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Test against contextual headers alone in step 4 or 5, and adopt only if the eval shows a gain.
+4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Test against contextual headers alone in step 4 or 5, and adopt only if the eval shows a gain. Task 3.0's split pieces record their parent row, so the test needs no re-chunking.
 5. **Structured report facts** (DS002, DS005, §9): a `get_report_facts` tool for the most-asked items, also used to check numbers in answers. Decided in step 6 with an ADR; measured in the step 9 ablations.
+6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Measured in the step 3 baseline (how often the top k repeats one passage); then decide whether to collapse identical results to the newest filing or diversify the results (MMR), beyond the period filters of query understanding.

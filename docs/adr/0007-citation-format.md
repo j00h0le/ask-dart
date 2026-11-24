@@ -1,6 +1,6 @@
 # ADR 0007: Cite the section path plus a page marker
 
-Date: 2026-11-23 · Status: accepted (owner, build step 1) · Amended by ADR 0021 (link to the filing on DART)
+Date: 2026-11-23 · Status: accepted (owner, build step 1) · Amended by ADR 0021 (link to the filing on DART) and ADR 0025 (page only where page breaks are per page)
 
 ## Context
 The spec says every answer cites its source page. DART's XML has no printed page numbers, only `<PGBRK>` page-break tags from the authoring tool (189 in Samsung's FY2025 report), which may not match DART's viewer or PDF.

@@ -4,26 +4,28 @@ Current status only. Replace these lines when a step ends; don't append. History
 
 - **Phase:** Build
 - **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.9 done; 2.9 = 주요사항보고서 (306 event filings, migration `20261124053228_event_filings.sql`). Local DB: 30 companies, 486 filings, 175,639 chunks, 41,509 financial lines.
-- **Next:** Checkpoint 2 (owner's spot-check, then `/review`). Open question first: fix the event chunk shapes (below) as a task before the checkpoint, or leave them for step 3/4?
+- **Next:** Checkpoint 2 (owner's spot-check, then `/review`).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
 ## From tasks 2.6–2.9 (`research/findings/corpus-stats.md`)
 
-- **Oversized chunks:** 1,808 chunks over 3,000 chars, up to 23,976 (one row = prose in a cell; events: 358, mostly 회사분할결정). Needs a split rule before embeddings (step 4); not yet a task.
-- **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Not yet a task.
+- **Oversized chunks:** 1,808 chunks over 3,000 chars, up to 23,976 (one row = prose in a cell; events: 358, mostly 회사분할결정). Task 3.0 (first in step 3) splits them.
+- **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Owner's call (2026-11-24): wait for step 3, judge by the keyword-search eval.
 - **Event corrections on rerun:** an event has no period, so a later `[기재정정]` would sit beside the stored version. Fine for the frozen snapshot; the live app (step 7) needs a rule.
 - **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.
-- **Parser coverage check:** built in (task 2.8a). The ingest command fails any filing where raw sections or body tables never reach the parser; all 180 filings pass. Event filings in 2.9 get the same check for free.
+- **Parser coverage check:** built in (task 2.8a). The ingest command fails any filing where raw sections or body tables never reach the parser; all 486 filings pass.
 - **For query understanding (step 6):** company aliases (NC = 엔씨소프트, LIG디펜스앤에어로스페이스 = LIG넥스원, 리가켐바이오 = 레고켐); resolve by stock code.
 - **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
-- **Pages:** `PGBRK` breaks are per page only in some filings (Samsung, CJ CGV FY2023, JB금융, 휴젤 …), coarse in the rest; quality is per filing. Owner's call on the citation format (ADR 0007).
+- **Pages:** decided (ADR 0025): citations show the page only for filings whose page breaks are per page (about 30 of 180, under ~6,000 chars per break); flag and threshold set in step 6.
+- **Eval design (ADR 0024):** sources carry a verbatim quote (recall by containment); layers compared on the same questions; the owner picks the templates and writes the ~20 held-out questions (task 3.4).
+- **Near-duplicates:** 22% of regular chunks repeat word for word across a company's filings; measured in the step 3 baseline (task 3.5), then decided.
 
 ## Open questions
 
-- `step2/ingestion` pushed through task 2.8a.
+- `step2/ingestion` pushed through task 2.9.
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
 - Before step 3: a monthly API spending limit (drives model choice and how often full evals run).
-- Before task 3.4: the owner's time block for hand-checking ~110 test answers.
+- Before task 3.4: the owner's time block for writing ~20 held-out questions and checking ~110 answers with their quotes.
 
 ## Environment
 
