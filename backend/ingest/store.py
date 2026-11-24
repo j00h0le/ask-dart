@@ -1,4 +1,4 @@
-"""Write filings and their chunks to Postgres (local Supabase now, hosted later).
+"""Write filings, their chunks and financial lines to Postgres (local Supabase now, hosted later).
 
 Server-only access (ADR 0016): a direct connection as the database owner, from
 SUPABASE_DB_URL in .env. A direct connection (psycopg 3, ADR 0022) lets each filing
@@ -8,6 +8,7 @@ be replaced in one transaction, so a crash never leaves a filing half-loaded.
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,7 @@ from backend.ingest.dart_client import REPO_ROOT
 if TYPE_CHECKING:
     from backend.ingest.chunker import Chunk
     from backend.ingest.dart_client import Filing
+    from backend.ingest.financials import FinancialLine
 
 CHUNK_COLUMNS = (
     "rcept_no",
@@ -39,6 +41,28 @@ CHUNK_COLUMNS = (
 COPY_CHUNKS = (
     "copy public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,"
     " page_start, page_end, basis, unit, header, content) from stdin"
+)
+
+FINANCIAL_COLUMNS = (
+    "rcept_no",
+    "line_no",
+    "corp_code",
+    "fiscal_year",
+    "period",
+    "basis",
+    "statement",
+    "account_id",
+    "account_name",
+    "account_detail",
+    "three_month_amount",
+    "ytd_amount",
+    "balance",
+    "currency",
+)
+COPY_FINANCIALS = (
+    "copy public.financials (rcept_no, line_no, corp_code, fiscal_year, period, basis, statement,"
+    " account_id, account_name, account_detail, three_month_amount, ytd_amount, balance, currency)"
+    " from stdin"
 )
 
 
@@ -80,11 +104,19 @@ def chunk_row(chunk: Chunk) -> tuple:
     )
 
 
-def replace_filing(conn: psycopg.Connection, filing: Filing, chunks: list[Chunk]) -> None:
+def financial_row(line: FinancialLine) -> tuple:
+    """One financial statement line as a `financials` row, in FINANCIAL_COLUMNS order."""
+    return tuple(getattr(line, column) for column in FINANCIAL_COLUMNS)
+
+
+def replace_filing(
+    conn: psycopg.Connection, filing: Filing, chunks: Sequence[Chunk], lines: Sequence[FinancialLine]
+) -> None:
     """Delete the filing's old rows and insert the new ones, all or nothing.
 
     Old rows are the same receipt (a rerun) or the same company and period (a newer
-    correction replacing the original). Chunks go with their filing (on delete cascade).
+    correction replacing the original). Chunks and financial lines go with their filing
+    (on delete cascade).
     """
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
@@ -111,3 +143,6 @@ def replace_filing(conn: psycopg.Connection, filing: Filing, chunks: list[Chunk]
         with cur.copy(COPY_CHUNKS) as copy:
             for chunk in chunks:
                 copy.write_row(chunk_row(chunk))
+        with cur.copy(COPY_FINANCIALS) as copy:
+            for line in lines:
+                copy.write_row(financial_row(line))

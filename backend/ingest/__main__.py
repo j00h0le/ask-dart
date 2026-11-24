@@ -1,10 +1,10 @@
-"""Ingest command: corpus filings → parsed report → chunks → Postgres.
+"""Ingest command: corpus filings → parsed report → chunks, plus DART's structured financials → Postgres.
 
 Run (local stack up, SUPABASE_DB_URL in .env):
     uv run python -m backend.ingest                  # every company in corpus.py
     uv run python -m backend.ingest 005930 000660    # given stock codes
 
-Re-running replaces each filing's rows and reuses cached ZIPs in data/raw/.
+Re-running replaces each filing's rows and reuses cached downloads in data/raw/.
 Logs one JSON line per event on stderr; questions they answer:
   - Did every filing load? (`filing_ingested` / `filing_failed`, `run_finished`)
   - Why did one fail? (`error_type`, `error`, `traceback`)
@@ -26,15 +26,16 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 
-from backend.ingest import store
+from backend.ingest import financials, store
 from backend.ingest.chunker import Chunk, chunk_report
 from backend.ingest.corpus import COMPANIES
 from backend.ingest.dart_client import DartClient, Filing, pick_main_document
 from backend.ingest.dart_xml import parse_report
+from backend.ingest.financials import FinancialLine
 
 log = logging.getLogger("ingest")
 
-Writer = Callable[[Filing, list[Chunk]], None]
+Writer = Callable[[Filing, list[Chunk], list[FinancialLine]], None]
 
 
 class JsonFormatter(logging.Formatter):
@@ -78,6 +79,8 @@ class FilingStats:
     tables: int
     chunks: int
     pages: int
+    financial_lines: int
+    basis: str | None  # 연결 or 별도 statements; None when DART has none
     downloaded: bool  # False when the ZIP came from the cache
     seconds: float
 
@@ -96,7 +99,13 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
     _, xml_bytes, _ = pick_main_document(zip_path, filing.rcept_no)
     report = parse_report(xml_bytes)
     chunks = chunk_report(report, filing)
-    write(filing, chunks)
+    basis, items = financials.fetch_statements(client, filing)
+    lines = financials.financial_lines(filing, basis, items) if basis else []
+    if not lines:
+        _event(
+            logging.WARNING, "financials_missing", rcept_no=filing.rcept_no, report_name=filing.report_name
+        )
+    write(filing, chunks, lines)
     return FilingStats(
         rcept_no=filing.rcept_no,
         company=filing.corp_name,
@@ -105,6 +114,8 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
         tables=report.table_count,
         chunks=len(chunks),
         pages=max((c.page_end for c in chunks), default=0),
+        financial_lines=len(lines),
+        basis=basis,
         downloaded=downloaded,
         seconds=round(time.monotonic() - start, 2),
     )
@@ -145,6 +156,7 @@ def run(stock_codes: Iterable[str], client: DartClient, write: Writer) -> RunRes
         filings=len(result.ingested),
         failed=result.failed,
         chunks=sum(s.chunks for s in result.ingested),
+        financial_lines=sum(s.financial_lines for s in result.ingested),
         downloads=sum(s.downloaded for s in result.ingested),
         seconds=round(time.monotonic() - start, 1),
     )
@@ -173,7 +185,9 @@ def main(argv: list[str]) -> int:
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
-        result = run(codes, client, lambda filing, chunks: store.replace_filing(conn, filing, chunks))
+        result = run(
+            codes, client, lambda filing, chunks, lines: store.replace_filing(conn, filing, chunks, lines)
+        )
     return 1 if result.failed else 0
 
 

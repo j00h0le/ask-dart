@@ -109,13 +109,14 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: psycopg 3 direct connection (ADR 0022), one transaction per filing: delete old rows (same receipt or same period), insert, COPY chunks. JSON log lines with run id. 60 filings, 70,449 chunks, 0 failures; reruns download nothing. Two parser bugs it surfaced are fixed (text like `<기후변화>` read as tags; broken `ENG=""` quotes cut documents short). Open: page numbers only real for Samsung; 754 oversized single-row table chunks (`research/findings/corpus-stats.md`).
 
 ### Task 2.7: DART structured financials
-- [ ] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`
-- [ ] Stored in a `financials` table (migration approved by the owner) keyed by corp_code, fiscal year, period, statement, account, with three-month and year-to-date amounts in separate columns
-- [ ] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
+- [x] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`
+- [x] Stored in a `financials` table (migration approved by the owner) keyed by filing and line number (the real data repeats company/period/statement/account, ADR 0023), with three-month and year-to-date amounts (and balance-sheet balances) in separate columns
+- [x] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
 - Verify: `uv run pytest`; spot-check 3 companies in Supabase
-- Files: `backend/ingest/financials.py`, `supabase/migrations/*`, `tests/test_financials.py`
+- Files: `backend/ingest/financials.py`, `backend/ingest/dart_client.py`, `backend/ingest/store.py`, `backend/ingest/__main__.py`, `supabase/migrations/*`, `supabase/tests/*`, `tests/test_financials.py`, `tests/fixtures/financials/*`, `docs/adr/0023-*`
 - Skills: `agent-skills:source-driven-development` (DART financial statements API), `supabase`, `supabase-postgres-best-practices` (migration)
 - Depends on: 2.6 · Size: M
+- Done: `financials` table (ADR 0023): `three_month_amount` / `ytd_amount` / `balance`, translated from DART's fields per statement and period, linked to `filings` (cascade). Loaded by the ingest command in the same per-filing transaction. 60 filings → 15,293 lines, all consolidated. Spot checks: Samsung, SK하이닉스 (CIS only), KB금융 (bank, no revenue line). Account names drift; `account_id` is stable. DB tests now start from empty tables, so they pass with data loaded. Ratchet 92.4%.
 
 ### Task 2.8: Add 20 mid-cap companies
 - [ ] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list

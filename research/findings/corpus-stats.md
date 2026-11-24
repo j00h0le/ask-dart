@@ -81,3 +81,11 @@ Date: 2026-11-24 · Source: task 2.6, `uv run python -m backend.ingest` into loc
 | KB금융 | 분기보고서 (2026.03) | 20260515002888 | 69 | 1,506 | 1,837 | 15 | 0.36 |
 | KB금융 | 반기보고서 (2026.06) | 20260814004200 | 69 | 1,788 | 2,268 | 15 | 0.45 |
 | KB금융 | 분기보고서 (2026.09) | 20261116002225 | 69 | 1,601 | 2,003 | 15 | 0.41 |
+
+## Structured financials (task 2.7)
+- 15,293 statement lines for the 60 filings (171–425 per filing). Every filing has consolidated statements; each line's `rcept_no` is its filing's. 58 DART calls the first time (Samsung's FY2025 and Q3 were fetched earlier), cached in `data/raw/financials/`.
+- What DART's amount field means depends on the statement and report: the quarter alone in a quarterly or half-year income statement, year to date for cash flow, the period-end balance for the balance sheet. Stored as three separate columns (ADR 0023).
+- Account names drift between years and reports (Samsung 매출액 / 영업수익; 현대자동차 연결당기순이익; 반기순이익 in half-year reports), but the XBRL `account_id` stays the same. Every non-bank company has `ifrs-full_Revenue` in all 6 filings.
+- SK하이닉스, NAVER, POSCO홀딩스, 카카오 and KB금융 have no `IS`, so revenue and profit are in `CIS`.
+- KB금융 (bank) has no revenue line. Its income statement starts with 순이자이익; `dart_OperatingIncomeLoss` appears in only one of its six filings.
+- Spot checks: Samsung FY2025 revenue 333.61조 matches the report text (3,336,059억원). 2026 Q3 year to date 500.63조 = H1 305.37조 + Q3 alone 195.25조; SK하이닉스's adds up the same way.

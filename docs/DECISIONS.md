@@ -26,3 +26,4 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0020](adr/0020-test-set-writing-rules.md) | Test questions written blind to the system; ~20-question held-out set; event / cross-document type (amends 0015) | 2026-11-23 | accepted |
 | [0021](adr/0021-citation-link-to-dart.md) | Every citation links to the filing in DART's viewer (amends 0007) | 2026-11-23 | accepted |
 | [0022](adr/0022-direct-postgres-connection.md) | Python reaches the database through a direct Postgres connection (psycopg 3), one transaction per filing | 2026-11-24 | accepted |
+| [0023](adr/0023-financials-table.md) | Structured financials table: amount columns that each mean one thing (three-month, year-to-date, balance), linked to the filing | 2026-11-24 | accepted |

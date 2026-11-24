@@ -145,3 +145,57 @@ def test_dart_error_status_raises(tmp_path):
         client_answering([{"status": "020", "message": "limit"}], [], tmp_path).regular_reports(
             "x", date(2023, 1, 1)
         )
+
+
+# ---- fnlttSinglAcntAll.json (full financial statements), cached per request ----
+
+
+def client_serving(responses: dict[str, dict], seen: list, raw_dir: Path) -> DartClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json=responses[request.url.params["fs_div"]])
+
+    client = DartClient(api_key="test-key", raw_dir=raw_dir)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    return client
+
+
+def test_financial_statements_asks_for_one_report_and_caches_it(tmp_path):
+    rows = [{"sj_div": "IS", "account_nm": "매출액", "thstrm_amount": "100"}]
+    seen: list = []
+    client = client_serving({"CFS": {"status": "000", "list": rows}}, seen, tmp_path)
+
+    first = client.financial_statements("00126380", 2025, "FY", "CFS")
+    again = client.financial_statements("00126380", 2025, "FY", "CFS")
+
+    assert first == again == rows
+    assert len(seen) == 1
+    params = seen[0]
+    assert (params["corp_code"], params["bsns_year"], params["reprt_code"], params["fs_div"]) == (
+        "00126380",
+        "2025",
+        "11011",
+        "CFS",
+    )
+    assert (tmp_path / "financials" / "00126380_2025_11011_CFS.json").exists()
+
+
+@pytest.mark.parametrize(("period", "reprt_code"), [("Q1", "11013"), ("H1", "11012"), ("Q3", "11014")])
+def test_financial_statements_maps_each_period_to_its_report_code(tmp_path, period, reprt_code):
+    seen: list = []
+    client_serving({"OFS": {"status": "000", "list": []}}, seen, tmp_path).financial_statements(
+        "x", 2026, period, "OFS"
+    )
+    assert seen[0]["reprt_code"] == reprt_code
+
+
+def test_financial_statements_with_no_data_is_an_empty_list(tmp_path):
+    empty = {"status": "013", "message": "조회된 데이타가 없습니다."}
+    assert client_serving({"CFS": empty}, [], tmp_path).financial_statements("x", 2025, "FY", "CFS") == []
+
+
+def test_financial_statements_error_raises_and_is_not_cached(tmp_path):
+    client = client_serving({"CFS": {"status": "020", "message": "limit"}}, [], tmp_path)
+    with pytest.raises(DartError, match="020"):
+        client.financial_statements("x", 2025, "FY", "CFS")
+    assert not (tmp_path / "financials").exists() or not any((tmp_path / "financials").iterdir())

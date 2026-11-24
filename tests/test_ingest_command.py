@@ -36,6 +36,7 @@ class FakeClient:
         self.filings = filings  # stock code -> filings
         self.broken = broken  # receipt numbers whose download fails
         self.calls_made = 0
+        self.no_financials: set[str] = set()  # corp codes whose financials DART doesn't have
 
     def find_company_by_stock_code(self, stock_code):
         if stock_code not in self.filings:
@@ -44,6 +45,19 @@ class FakeClient:
 
     def corpus_filings(self, corp_code):
         return self.filings[corp_code.removeprefix("corp-")]
+
+    def financial_statements(self, corp_code, fiscal_year, period, fs_div):
+        if fs_div != "CFS" or corp_code in self.no_financials:
+            return []
+        item = {
+            "sj_div": "IS",
+            "account_id": "ifrs-full_Revenue",
+            "account_nm": "매출액",
+            "account_detail": "-",
+            "thstrm_amount": "100",
+            "currency": "KRW",
+        }
+        return [item]
 
     def download_filing(self, rcept_no):
         if rcept_no in self.broken:
@@ -59,9 +73,11 @@ class FakeClient:
 class Recorder:
     def __init__(self):
         self.written: dict[str, int] = {}
+        self.lines: dict[str, int] = {}
 
-    def __call__(self, filing, chunks):
+    def __call__(self, filing, chunks, lines):
         self.written[filing.rcept_no] = len(chunks)
+        self.lines[filing.rcept_no] = len(lines)
 
 
 def _events(caplog) -> list[dict]:
@@ -86,6 +102,8 @@ def test_ingests_every_filing_of_every_company(tmp_path, caplog):
     assert first["tables"] == 2
     assert first["pages"] >= 1
     assert first["downloaded"] is True
+    assert first["financial_lines"] == write.lines["1"] == 1
+    assert first["basis"] == "연결"
     assert "seconds" in first
 
 
@@ -168,3 +186,16 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
 
     assert ingest.main([]) == 1
     assert seen["codes"] == [c.stock_code for c in ingest.COMPANIES]
+
+
+def test_a_filing_without_financials_is_still_ingested_with_a_warning(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    client.no_financials.add("00126380")  # the filing's corp_code
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == []
+    assert write.lines["1"] == 0
+    assert any(e["event"] == "financials_missing" and e["rcept_no"] == "1" for e in _events(caplog))

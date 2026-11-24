@@ -3,18 +3,19 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.6 done; 2.6 = ingest command (`uv run python -m backend.ingest [stock codes]`, psycopg, ADR 0022). Local DB holds the first 10 companies: 60 filings, 70,449 chunks.
-- **Next:** `/build` task 2.7 (DART structured financials).
+- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.7 done; 2.7 = `financials` table (ADR 0023), loaded by the ingest command with each filing. Local DB: 60 filings, 70,449 chunks, 15,293 financial lines.
+- **Next:** `/build` task 2.8 (20 mid-caps): propose the list against ADR 0018's criteria; the owner approves it before anything is fetched.
 - **Corpus is growing (ADR 0018–0021):** task 2.8 adds 20 mid-caps (owner approves the list), task 2.9 adds 주요사항보고서 (owner approves its migration). Both land before the corpus snapshot (task 3.3). The 2.6 command takes any company list; 2.9 extends it to event filings.
 
-## From task 2.6 (`research/findings/corpus-stats.md`)
+## From tasks 2.6–2.7 (`research/findings/corpus-stats.md`)
 
 - **Oversized chunks:** 754 table chunks (1.1%) over 3,000 chars, up to 22,680 (one row = prose in a cell). Needs a split rule before embeddings (step 4); not yet a task.
+- **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
 - **Pages:** `PGBRK` breaks are per page only in Samsung's filings, so other filings' "page" numbers are coarse. Owner's call on the citation format (ADR 0007).
 
 ## Open questions
 
-- `step2/ingestion` pushed at c9b36ac; task 2.6 not pushed yet.
+- `step2/ingestion` pushed through task 2.7.
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
 - Before step 3: a monthly API spending limit (drives model choice and how often full evals run).
 - Before task 3.4: the owner's time block for hand-checking ~110 test answers.

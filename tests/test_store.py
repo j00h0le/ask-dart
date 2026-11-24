@@ -1,10 +1,11 @@
-"""Writing filings and chunks to Postgres.
+"""Writing filings, their chunks and their financial lines to Postgres.
 
 The `integration` tests need the local stack (`supabase start`) and SUPABASE_DB_URL in .env.
 They are deselected by default; run them with `uv run pytest -m integration`.
 """
 
 import dataclasses
+import json
 from pathlib import Path
 
 import psycopg
@@ -14,6 +15,7 @@ from backend.ingest import store
 from backend.ingest.chunker import chunk_report
 from backend.ingest.dart_client import Filing
 from backend.ingest.dart_xml import parse_report
+from backend.ingest.financials import financial_lines
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
 TEST_CORP = "TEST0000"  # not a real corp_code, so tests never touch ingested filings
@@ -29,6 +31,10 @@ FILING = Filing(
     period="FY",
 )
 CHUNKS = chunk_report(parse_report(FIXTURE.read_bytes()), FILING)
+DART_LINES = json.loads(
+    (FIXTURE.parent / "financials" / "00126380_2025_11011_CFS.json").read_text(encoding="utf-8")
+)["list"]
+LINES = financial_lines(FILING, "연결", DART_LINES)
 
 
 def test_chunk_row_follows_the_column_order():
@@ -42,6 +48,17 @@ def test_chunk_row_follows_the_column_order():
     assert row["header"] == table.header
     assert row["section_path"] == list(table.section_path)
     assert row["unit"] == table.unit
+
+
+def test_financial_row_follows_the_column_order():
+    revenue = next(x for x in LINES if x.account_name == "매출액")
+
+    row = dict(zip(store.FINANCIAL_COLUMNS, store.financial_row(revenue), strict=True))
+
+    assert row["rcept_no"] == FILING.rcept_no
+    assert row["statement"] == "IS"
+    assert row["ytd_amount"] == revenue.ytd_amount
+    assert row["three_month_amount"] is None
 
 
 def test_missing_db_url_explains_what_to_do(monkeypatch):
@@ -63,18 +80,21 @@ def conn():
         c.execute("delete from public.filings where corp_code = %s", (TEST_CORP,))
 
 
-def _counts(conn, rcept_no: str) -> tuple[int, int]:
-    filings = conn.execute("select count(*) from public.filings where rcept_no = %s", (rcept_no,))
-    n_filings = filings.fetchone()[0]
-    chunks = conn.execute("select count(*) from public.chunks where rcept_no = %s", (rcept_no,))
-    return n_filings, chunks.fetchone()[0]
+def _counts(conn, rcept_no: str) -> tuple[int, int, int]:
+    """(filings, chunks, financial lines) stored for one receipt number."""
+    queries = (
+        "select count(*) from public.filings where rcept_no = %s",
+        "select count(*) from public.chunks where rcept_no = %s",
+        "select count(*) from public.financials where rcept_no = %s",
+    )
+    return tuple(conn.execute(q, (rcept_no,)).fetchone()[0] for q in queries)
 
 
 @pytest.mark.integration
 def test_replace_filing_writes_the_filing_and_every_chunk(conn):
-    store.replace_filing(conn, FILING, CHUNKS)
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
 
-    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS))
+    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))
     table = next(c for c in CHUNKS if c.kind == "table")
     row = conn.execute(
         "select section_path, unit, header, content, basis from public.chunks"
@@ -85,32 +105,60 @@ def test_replace_filing_writes_the_filing_and_every_chunk(conn):
 
 
 @pytest.mark.integration
-def test_rerunning_replaces_rows_instead_of_duplicating(conn):
-    store.replace_filing(conn, FILING, CHUNKS)
-    store.replace_filing(conn, FILING, CHUNKS)
+def test_replace_filing_writes_the_financial_lines_with_their_columns(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
 
-    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS))
+    row = conn.execute(
+        "select basis, account_id, three_month_amount, ytd_amount, balance from public.financials"
+        " where rcept_no = %s and statement = 'IS' and account_name = '매출액'",
+        (FILING.rcept_no,),
+    ).fetchone()
+    assert row == ("연결", "ifrs-full_Revenue", None, 333_605_938_000_000, None)
+
+
+@pytest.mark.integration
+def test_a_failed_financials_write_leaves_the_previous_version_in_place(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    broken = [*LINES[:-1], dataclasses.replace(LINES[-1], basis="none")]
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        store.replace_filing(conn, FILING, CHUNKS, broken)
+
+    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))
+
+
+@pytest.mark.integration
+def test_rerunning_replaces_rows_instead_of_duplicating(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+
+    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))
 
 
 @pytest.mark.integration
 def test_a_newer_correction_replaces_the_filing_for_the_same_period(conn):
-    store.replace_filing(conn, FILING, CHUNKS)
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
     corrected = dataclasses.replace(
         FILING, rcept_no="20260610999992", report_name="[기재정정]사업보고서 (2025.12)"
     )
 
-    store.replace_filing(conn, corrected, chunk_report(parse_report(FIXTURE.read_bytes()), corrected))
+    store.replace_filing(
+        conn,
+        corrected,
+        chunk_report(parse_report(FIXTURE.read_bytes()), corrected),
+        financial_lines(corrected, "연결", DART_LINES),
+    )
 
-    assert _counts(conn, FILING.rcept_no) == (0, 0)
-    assert _counts(conn, corrected.rcept_no) == (1, len(CHUNKS))
+    assert _counts(conn, FILING.rcept_no) == (0, 0, 0)
+    assert _counts(conn, corrected.rcept_no) == (1, len(CHUNKS), len(LINES))
 
 
 @pytest.mark.integration
 def test_a_failed_write_leaves_the_previous_version_in_place(conn):
-    store.replace_filing(conn, FILING, CHUNKS)
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
     broken = [*CHUNKS[:-1], dataclasses.replace(CHUNKS[-1], kind="not-a-kind")]
 
     with pytest.raises(psycopg.errors.CheckViolation):
-        store.replace_filing(conn, FILING, broken)
+        store.replace_filing(conn, FILING, broken, LINES)
 
-    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS))
+    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))

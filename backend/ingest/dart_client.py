@@ -6,6 +6,7 @@ runs don't spend any of the 20,000-calls-per-day limit.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import zipfile
@@ -69,6 +70,9 @@ REPORT_PERIODS = {
     "분기보고서": {3: "Q1", 9: "Q3"},
 }
 PERIOD_RE = re.compile(r"\((\d{4})\.(\d{2})\)")
+
+# reprt_code for the structured financials of each period's report.
+REPRT_CODES = {"Q1": "11013", "H1": "11012", "Q3": "11014", "FY": "11011"}
 
 
 def parse_filing(item: dict) -> Filing | None:
@@ -201,6 +205,31 @@ class DartClient:
     def latest_annual_report(self, corp_code: str) -> Filing:
         """Most recent final 사업보고서 for one company (by fiscal year, not filing date)."""
         return self.corpus_filings(corp_code)[0]
+
+    def financial_statements(self, corp_code: str, fiscal_year: int, period: str, fs_div: str) -> list[dict]:
+        """Full financial statements of one report (`fs_div`: CFS consolidated, OFS separate).
+
+        Docs: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019020
+        Amounts are strings in won ("" when blank). Cached per request, "no data" included;
+        an error is raised and not cached.
+        """
+        reprt_code = REPRT_CODES[period]
+        path = self.raw_dir / "financials" / f"{corp_code}_{fiscal_year}_{reprt_code}_{fs_div}.json"
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            data = self._get(
+                "/fnlttSinglAcntAll.json",
+                corp_code=corp_code,
+                bsns_year=str(fiscal_year),
+                reprt_code=reprt_code,
+                fs_div=fs_div,
+            ).json()
+            if data.get("status") not in ("000", "013"):
+                raise DartError(data.get("status", "900"), data.get("message", ""))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return data.get("list", [])
 
     def download_filing(self, rcept_no: str) -> Path:
         """The original document: a ZIP of XML files (cached)."""

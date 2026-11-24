@@ -2,6 +2,8 @@
 -- Run: supabase test db   (local stack; the transaction rolls back at the end)
 begin;
 create extension if not exists pgtap with schema extensions;
+-- Start from empty tables, whatever the local stack holds (rolled back with the rest).
+delete from public.filings;
 select plan(20);
 
 -- Structure
