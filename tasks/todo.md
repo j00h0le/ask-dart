@@ -180,6 +180,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ### Task 3.4: Test set (~110 questions)
 - [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers and sources from the filing and the structured financials, never from our search results)
 - [ ] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
+- [ ] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
 - [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
 - [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note

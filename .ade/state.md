@@ -10,6 +10,8 @@ Current status only. Replace these lines when a step ends; don't append. History
 ## From tasks 2.6–2.8 (`research/findings/corpus-stats.md`)
 
 - **Oversized chunks:** 1,450 chunks (0.8%) over 3,000 chars, up to 22,680 (one row = prose in a cell). Needs a split rule before embeddings (step 4); not yet a task.
+- **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.
+- **Parser coverage check** in the ingest command: proposed before 2.9 (`tasks/plan.md` decisions); the owner hasn't decided.
 - **For query understanding (step 6):** company aliases (NC = 엔씨소프트, LIG디펜스앤에어로스페이스 = LIG넥스원, 리가켐바이오 = 레고켐); resolve by stock code.
 - **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
 - **Pages:** `PGBRK` breaks are per page only in some filings (Samsung, CJ CGV FY2023, JB금융, 휴젤 …), coarse in the rest; quality is per filing. Owner's call on the citation format (ADR 0007).
