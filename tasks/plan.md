@@ -9,13 +9,15 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - One agentic system, explicit LangGraph `StateGraph` with a step-capped research loop; no Deep Agents / `create_agent` (ADR 0014).
 - Evaluation on a frozen corpus snapshot, ~110 weighted questions (~90 development + ~20 held-out), layer table + ablation table (ADR 0015, 0020).
 - Retrieval layer written by us (no LangChain loaders / vector stores).
-- Citations = section path + page counted from `<PGBRK>` (ADR 0007); numbers-tool figures cite their report location.
+- Citations = section path + page counted from `<PGBRK>` (ADR 0007); numbers-tool figures cite their report location. Open: page breaks are per page only in Samsung's filings (task 2.6 finding), so the owner decides whether pages stay in citations.
 - DART rules: stock-code lookup, name filter for regular reports, final versions, cached downloads (ADR 0005, rule 4 amended by 0013).
 - Corpus: 30 companies (10 large + 20 mid-caps); 3 latest 사업보고서 + 분기·반기보고서 filed after the latest one + 주요사항보고서 since the oldest annual report's year; period (or event type and date), statement basis and unit on every chunk (ADR 0012, 0013, 0018, 0019). Tests and lint: pytest + ruff.
 - Test set written blind to the system, with a held-out set (ADR 0020); every citation links to the filing on DART (ADR 0021).
 
 ## Decisions this plan will ask for (each gets options + the owner's OK + an ADR)
 - ~~**Chunk table schema** (step 2, task 2.5)~~: decided, ADR 0016 (server-only access).
+- ~~**Database client** (task 2.6)~~: decided, ADR 0022 (psycopg 3, direct connection). ~~**Financials table** (task 2.7)~~: decided, ADR 0023.
+- **Oversized table rows** (before step 4): 754 chunks are single rows over the 3,000-char limit, up to ~22,000 chars; embedding inputs have limits, so the chunker needs a rule to split them (not yet a task).
 - **Korean keyword search in Postgres** (step 3, task 3.1 spike). Postgres' built-in full-text search has no Korean support and its ranking isn't BM25. Options to compare: Korean tokenising in Python (e.g. Kiwi) stored as Postgres text search; the PGroonga extension (Supabase ships it, supports Korean); BM25 in Python over the chunks.
 - **Embedding model** (step 4): keep vectors small (`halfvec`, no wider than needed) so ~120k chunks fit comfortably in the hosted database (ADR 0018). **Reranker** (step 5).
 - **Models per agent role** and **conversation-memory store** (step 6).
@@ -34,8 +36,8 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 2.3 Section- and table-aware chunker with metadata (incl. period, statement basis, unit).
 - 2.4 Contextual header per chunk.
 - 2.5 Local Supabase + first migration (filings, chunks); RLS on, server-only access (ADR 0016).
-- 2.6 Ingest command: corpus → chunks in local Supabase, logged, re-runnable without re-downloading.
-- 2.7 DART structured financials fetched, cached and stored (three-month and year-to-date apart).
+- 2.6 Ingest command: corpus → chunks in local Supabase, logged, re-runnable without re-downloading. (done)
+- 2.7 DART structured financials fetched, cached and stored (three-month, year-to-date and balance apart), loaded by the same command. (done)
 - 2.8 Add 20 mid-cap companies (ADR 0018): list proposed against the criteria, approved by the owner, ingested with their financials.
 - 2.9 Add 주요사항보고서 (ADR 0019): fetch and select, event metadata, migration (owner approves), event headers, ingest.
 - **Checkpoint 2:** corpus ingested (30 companies, regular + event filings); spot-check chunks, including a mid-cap and an event filing; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`.
@@ -78,7 +80,7 @@ Every checkpoint: `/review` first, then `/code-simplify` on flagged files if it 
 | Agent latency and cost on a public demo | Med | Router keeps simple questions to one round; per-question step/time/cost caps; daily cost cap; latency reported by route |
 | Financial-statement notes (~340k chars, ~1,400 tables per report) flood search results | Med | Chunk tables with their section path; section and basis metadata let search filter; measured by the eval |
 | Quarterly reports mix three-month and year-to-date figures | Med | Keep both labelled in chunks and the `financials` table; recent-quarter questions check it |
-| Report layouts differ across companies/years/report types (e.g. KB금융 bank statements, mid-caps, event filings) | Med | Ingest the whole corpus in step 2 and print per-filing stats; fixtures from more than one company and an event filing |
+| Report layouts differ across companies/years/report types (e.g. KB금융 bank statements, mid-caps, event filings) | Med | Ingest the whole corpus in step 2 and print per-filing stats; fixtures from more than one company and an event filing. Task 2.6 found two parser bugs this way (fixed) and checks every filing's raw sections and tables reach the parse tree |
 | The hosted database outgrows the free tier (~120k chunks with vectors and indexes) | Med | Small vectors in step 4 (`halfvec`); budget Supabase Pro ($25/month) for step 7 (ADR 0018) |
 | Test questions drift toward what the system already handles | Med | Written blind to the system; held-out set scored only at steps 7 and 9 (ADR 0020) |
 | Full eval runs (~110 questions, ablations) cost money | Med | Full runs only at checkpoints; CI uses a small subset; cost recorded per run |

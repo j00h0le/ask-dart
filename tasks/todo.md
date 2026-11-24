@@ -121,7 +121,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ### Task 2.8: Add 20 mid-cap companies
 - [ ] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list
 - [ ] `backend/ingest/corpus.py` lists all 30; `tests/test_corpus.py` updated to the new list (count, unique stock codes)
-- [ ] Their regular reports and structured financials ingested with the 2.6 command and the 2.7 fetch; per-filing stats added to `research/findings/corpus-stats.md` with anything odd
+- [ ] Their regular reports and structured financials ingested with the ingest command (`uv run python -m backend.ingest <codes>`, which loads both); per-filing stats added to `research/findings/corpus-stats.md` with anything odd, including a check that every raw section and table reaches the parse tree
 - Verify: `uv run pytest`; row counts in Supabase match the log
 - Files: `backend/ingest/corpus.py`, `tests/test_corpus.py`, `research/findings/corpus-stats.md`
 - Skills: `agent-skills:source-driven-development` (DART company and `list.json` lookups)
@@ -132,7 +132,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Tests on recorded type-B `list.json` responses: name filter, correction prefixes, event-type parse, window start
 - [ ] Migration shown to the owner and approved, then applied: report type 주요사항보고서, an event-type column, fiscal year and period only for regular reports, the one-report-per-period rule only for regular reports; pgTAP tests updated, ADR 0016's access rules kept
 - [ ] Event chunks get their header (`[회사 · 2026-08-21 주요사항보고서(자기주식취득결정) · 섹션]`) and basis "none"; tests on a trimmed event-filing fixture
-- [ ] All 30 companies' event filings ingested; counts and anything odd added to `research/findings/corpus-stats.md`
+- [ ] All 30 companies' event filings ingested with the ingest command (event filings have no structured financials: the command must skip that fetch for them); counts and anything odd added to `research/findings/corpus-stats.md`
 - Verify: `uv run pytest`; `supabase test db`; row counts in Supabase match the log
 - Files: `backend/ingest/dart_client.py`, `backend/ingest/corpus.py`, `backend/ingest/chunker.py`, `supabase/migrations/*`, `supabase/tests/*`, `tests/*`, `tests/fixtures/*`
 - Skills: `agent-skills:source-driven-development` (DART `list.json` type B), `supabase`, `supabase-postgres-best-practices` (migration), `agent-skills:api-and-interface-design` (the `Filing` and chunk interfaces other code depends on)

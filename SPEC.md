@@ -60,6 +60,7 @@ Numeric targets (e.g. minimum recall, maximum false-refusal rate, simple-questio
 |---|---|---|
 | Language / tooling | Python 3.13, uv (ADR 0001, 0002); pytest + ruff | in use / task 0.1 |
 | DART client | httpx, python-dotenv, lxml (ADR 0004) | in use |
+| Database client | psycopg 3, direct Postgres connection; one transaction per filing (ADR 0022) | in use |
 | Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
 | Embeddings | Solar or BGE-M3 (multilingual) | step 4 |
@@ -83,19 +84,22 @@ Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package
 Working today:
 
 ```
-Install / sync:   uv sync
-Add a dependency: uv add <pkg>          # with the owner's OK
-Step 1 script:    uv run python -m backend.ingest.step1_fetch_one [stock_code]   # default 005930
+Install / sync:    uv sync
+Add a dependency:  uv add <pkg>          # with the owner's OK
+Step 1 script:     uv run python -m backend.ingest.step1_fetch_one [stock_code]   # default 005930
+Tests:             uv run pytest                     # integration tests deselected by default
+Integration tests: uv run pytest -m integration      # needs the local stack
+Lint/format:       uv run ruff check . && uv run ruff format --check .
+Quality checks:    scripts/check.sh fast <file> | task | full   # CONSTRAINTS.md
+Local DB:          supabase start · supabase db reset · supabase test db · supabase db advisors
+Ingest:            uv run python -m backend.ingest [stock_code ...]   # default: every corpus company;
+                   # filings → chunks + structured financials, one transaction per filing; JSON logs on stderr
 ```
 
-Planned (become real when their task lands; the scaffold task and `/constraints` confirm the tools):
+Planned (become real when their task lands):
 
 ```
-Tests:        uv run pytest
-Lint/format:  uv run ruff check . && uv run ruff format --check .
-Ingest:       uv run python -m backend.ingest <stock_code> [...]       # step 2
 Evals:        uv run python -m evals.run [--subset fast] [--ablate <component>]   # step 3, ablations step 9
-Local DB:     supabase start                                            # step 2
 API:          uv run fastapi dev backend/api/main.py                    # step 6
 Frontend:     cd frontend && npm run dev                                # step 7
 Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 7
@@ -112,12 +116,12 @@ backend/            Python package (ADR 0003)
   memory/           chat history + follow-up rewriting
   agent/            query understanding, router, research loop, tools, verification (step 6)
   api/              FastAPI app with streaming (step 6)
-tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples
+tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples and recorded DART JSON
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
 supabase/migrations/  all schema changes
 supabase/tests/       pgTAP tests for the schema and access rules (`supabase test db`)
 frontend/           Next.js + Astryx (step 7)
-data/raw/           cached DART downloads (git-ignored, never re-downloaded)
+data/raw/           cached DART downloads: report ZIPs, list and financials JSON (git-ignored, never re-downloaded)
 data/processed/     parsed markdown (git-ignored)
 docs/adr/           one decision per file; docs/DECISIONS.md is the index
 research/findings/  short notes on APIs, data quirks, spikes
@@ -214,9 +218,9 @@ class DartClient:
 | ZIP contents | Can contain several files (main report plus attachments such as the audit report); pick the main report automatically |
 | Statement basis | Every report has both 연결 (consolidated, whole group) and 별도 (parent company only) statements; figures can differ by more than half. Tag every chunk with its basis |
 | Units | Tables use 원, 천원, 백만원 or 억원, varying by company and table; DART's structured financials use 원. Normalise before comparing |
-| Structured financials | Clean numeric financial statement data (`reprt_code` 11011 FY, 11012 H1, 11013 Q1, 11014 Q3), used for the numbers tool and for automatic test answer keys. Quarterly income statements give three-month and year-to-date (`*_add_amount`) figures separately |
+| Structured financials | Clean numeric financial statement data (`reprt_code` 11011 FY, 11012 H1, 11013 Q1, 11014 Q3), used for the numbers tool and for automatic test answer keys. Amounts in won, as strings. `thstrm_amount` means the quarter alone in a quarterly or half-year income statement, the full year in an annual one, year to date for cash flow, the period-end balance for the balance sheet; `thstrm_add_amount` is the year-to-date income-statement figure. Stored as `three_month_amount` / `ytd_amount` / `balance` (ADR 0023). Account names drift between years; the XBRL `account_id` is stable. Some companies have no `IS`, only `CIS`; banks have no revenue line |
 
-Build step 1 confirmed these and found more quirks (annual-report filter ignored, stray `&`, `<PGBRK>` pages): see ADR 0005, ADR 0006, ADR 0007 and `research/findings/dart-api.md`.
+Build step 1 confirmed these and found more quirks (annual-report filter ignored, stray `&`, `<PGBRK>` pages): see ADR 0005, ADR 0006, ADR 0007 and `research/findings/dart-api.md`. Ingesting the first 10 companies (task 2.6) found more: text labels like `<기후변화>` that parse as tags, broken quotes in `ENG="..."` attributes (both now handled by the parser), page breaks that are per page only in Samsung's filings, and single table rows of up to ~22,000 characters: see `research/findings/corpus-stats.md`.
 
 ---
 
@@ -231,7 +235,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3
-5. **Store:** Supabase with pgvector (vector search), keyword search, metadata, and the structured financials (three-month and year-to-date amounts kept apart)
+5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022)
 
 ### 10.2 Search layer (the agent's main tool)
 - **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win.
@@ -267,7 +271,7 @@ question (+ thread history)
 3. **Route:** simple lookups go straight to one research round; comparisons and trends are split into sub-questions, each with its own filters.
 4. **Research loop:** each sub-question gets its own loop, and the loops run in parallel (LangGraph `Send`), so a 2-company × 3-year question costs about the time of one. In each loop the model calls tools until it has evidence or hits a cap (max steps, wall-clock time, token cost). When a cap is hit, a dedicated **best-effort step** writes up only what was found and names what's missing, which feeds the partial outcome.
    - `search_filings(query, filters, k)`: the search layer above.
-   - `get_financials(company, period, account, basis)`: DART structured figures, normalised to one unit, each returned **with the report location** of that figure so it can be cited.
+   - `get_financials(company, period, account, basis)`: DART structured figures, normalised to one unit, each returned **with the report location** of that figure so it can be cited. Accounts are matched by XBRL `account_id` first (names drift between years), falling back to `CIS` when a company has no `IS`; banks need their own accounts (순이자이익, not 매출액); a Q4 figure is the annual year-to-date minus Q3's (ADR 0023).
    - `list_filings(company)`: which filings, periods and events (with dates and event types) are covered, so the agent can say what's missing.
 5. **Evidence check:** grades evidence per sub-question; weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
 6. **Generate:** answer in the question's language with numbered citations (section path + page, ADR 0007, and a link to the filing on DART, ADR 0021). Calculated figures (e.g. 영업이익률) show their inputs.

@@ -5,7 +5,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 - **Phase:** Build
 - **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.7 done; 2.7 = `financials` table (ADR 0023), loaded by the ingest command with each filing. Local DB: 60 filings, 70,449 chunks, 15,293 financial lines.
 - **Next:** `/build` task 2.8 (20 mid-caps): propose the list against ADR 0018's criteria; the owner approves it before anything is fetched.
-- **Corpus is growing (ADR 0018–0021):** task 2.8 adds 20 mid-caps (owner approves the list), task 2.9 adds 주요사항보고서 (owner approves its migration). Both land before the corpus snapshot (task 3.3). The 2.6 command takes any company list; 2.9 extends it to event filings.
+- **Corpus is growing (ADR 0018–0021):** task 2.8 adds 20 mid-caps (owner approves the list), task 2.9 adds 주요사항보고서 (owner approves its migration). Both land before the corpus snapshot (task 3.3). The ingest command takes any company list and loads chunks + financials; 2.9 extends it to event filings.
 
 ## From tasks 2.6–2.7 (`research/findings/corpus-stats.md`)
 

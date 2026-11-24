@@ -91,7 +91,7 @@ These skills load only when the work looks like their description, so use them e
 - **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
 - **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
 - **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
-- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend uses the service role key or a direct connection. Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
+- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
 - **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007), plus a link to the filing in DART's viewer (ADR 0021).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
@@ -106,7 +106,8 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Tests: `uv run pytest` · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
+- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks + structured financials)
+- Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
