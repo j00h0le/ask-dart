@@ -266,7 +266,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, done in tasks 3.6–3.7); numeric targets agreed with the owner (SPEC §15)
+- [x] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, tasks 3.6–3.8); numeric targets agreed with the owner (SPEC §2, ADR 0033: search targets set, answer targets drafted for step 6)
 - [x] `/review` run (one fix: task 3.8); `/code-simplify` not needed
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

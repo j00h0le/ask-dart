@@ -97,4 +97,4 @@ Every checkpoint: `/review` first, then `/code-simplify` on flagged files if it 
 ## Open questions
 - **Before step 3:** a monthly API spending limit (drives model choice and how often full evals run). (Pages in citations: decided, ADR 0025.)
 - **Before step 7:** Supabase Pro ($25/month).
-- Numeric targets and models per role are decided in steps 3 and 6 (SPEC §15).
+- Numeric targets: search targets set at checkpoint 3 (SPEC §2, ADR 0033); answer targets confirmed after the step 6 first run. Models per role are decided in step 6 (SPEC §15).

@@ -50,7 +50,35 @@ The project is done when all of these hold (checked at the step 9 checkpoint):
 9. **Deployed:** a public demo with the three-column UI and live step streaming, rate limits and a cost cap, and Langfuse traces for every query.
 10. **Write-up:** the 5 worst failures, why each happened, and the fix.
 
-Numeric targets (e.g. minimum recall, maximum false-refusal rate, simple-question latency) are set after the step 3 baseline and the step 6 first full run, not guessed now (see Open questions).
+### Numeric targets (ADR 0033)
+
+**Search (set after the step 3 baseline; checked at the step 4 and 5 checkpoints).** On the period-filtered rows of the layer table (`--periods`), which is what the agent searches with; company-only rows are still reported. Step 3 baseline, row 1p: R@10 0.28, R@20 0.41, R@50 0.57.
+
+| # | Target |
+|---|---|
+| S1 | A layer is kept only if recall@10 improves in the paired comparison against the previous layer, with the 95% interval's lower bound above 0 |
+| S2 | Step 4 (vector + RRF): R@20 ≥ 0.60 and R@50 ≥ 0.75 |
+| S3 | Step 5 (reranker): R@10 ≥ 0.60 |
+| S4 | From step 4: R@10 on the 15 English duplicates within 0.15 of the same questions in Korean |
+| S5 | Hybrid search in the database: median ≤ 150 ms, p95 ≤ 400 ms; the reranker step: p95 ≤ 1.5 s |
+
+No per-type targets (too few questions per type, ADR 0024); recent quarter and event are on a watch list in `evals/results/README.md`.
+
+**Answers (drafts; confirmed or moved after the step 6 first full run).** Development set:
+
+| # | Target | Draft |
+|---|---|---|
+| A1 | Citations point to stored passages | 100% |
+| A2 | Claims supported by the passage they cite (AI judge) | ≥ 95% |
+| A3 | Refusal rate on unanswerable questions | ≥ 90% |
+| A4 | False-refusal rate on answerable questions | ≤ 10% |
+| A5 | Number answers matching DART figures after unit normalisation | ≥ 80% |
+| A6 | Query understanding resolved correctly: company / period / basis | ≥ 95% / 90% / 90% |
+| A7 | Held-out set within 0.10 of the development set on A2–A5 | |
+| A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | |
+| A9 | Cost per question | once the monthly API spending limit is set |
+
+A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an ADR 0033 amendment.
 
 ---
 
@@ -427,7 +455,7 @@ Resolved:
 
 Still open:
 
-1. **Numeric targets** (e.g. minimum recall, maximum false-refusal rate, simple-question latency): set after the step 3 baseline and the step 6 first full run.
+1. **Numeric targets:** search targets set after the step 3 baseline (§2, ADR 0033); the answer targets in §2 are drafts, confirmed or moved after the step 6 first full run. Cost per question waits on the monthly API spending limit.
 2. **Models per role** (query understanding, research loop, verification): chosen in step 6 on cost vs. accuracy, with an ADR, including each role's fallback model (ADR 0029).
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
 4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Test against contextual headers alone in step 4 or 5, and adopt only if the eval shows a gain. Task 3.0's split pieces record their parent row, so the test needs no re-chunking.

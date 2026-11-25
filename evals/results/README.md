@@ -21,6 +21,10 @@ understanding), so each row measures search alone.
 
 Row 1 is the baseline later layers compare against; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
+### Targets for the next layers (ADR 0033, SPEC §2)
+
+On the period-filtered rows: S1 keep a layer only if paired recall@10 improves (95% interval above 0); S2 step 4 R@20 ≥ 0.60 and R@50 ≥ 0.75 (row 1p: 0.41, 0.57); S3 step 5 R@10 ≥ 0.60 (row 1p: 0.28); S4 English duplicates within 0.15 of Korean at R@10; S5 hybrid search median ≤ 150 ms, p95 ≤ 400 ms, reranker p95 ≤ 1.5 s. Keyword row 1p reaches R@100 0.66 (measured once for ADR 0033), so most expected passages are already candidates, ranked too low. Watch list (no target, too few questions): recent quarter and event, both 0 at R@10 for row 1.
+
 ### Layer 1, per type (recall@10, 95% interval, row 1 run)
 
 | Type | n | R@10 |
