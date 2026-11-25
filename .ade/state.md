@@ -3,15 +3,13 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) done: checkpoint 2 approved and merged to `main` (2026-11-25). Local DB: 30 companies, 486 filings, 175,639 chunks, 41,509 financial lines.
-- **Next:** Build step 3 on a new branch `step3/keyword-search`, starting with task 3.0 (split oversized rows, multi-row headers, in-table units; re-ingest from the cache).
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Task 3.0 done (2026-11-25): oversized rows split, every `<THEAD>` row repeated, wide tables split by column groups (ADR 0026). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
+- **Next:** task 3.1 (spike: Korean keyword search).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
 
-- **Oversized chunks:** 1,808 chunks over 3,000 chars, up to 23,976 (one row = prose in a cell; events: 358, mostly 회사분할결정). Task 3.0 (first in step 3) splits them.
 - **Pruning vs. the snapshot:** an ingest now deletes filings that left the corpus (rolling rule). Task 3.3 must keep the snapshot's filings queryable (box added there).
-- **Table fixes (checkpoint 2, owner's call 2026-11-24: folded into task 3.0):** split tables repeat only the first header row, so multi-row `<THEAD>` headers are lost in continuation chunks (~5,900); units written inside the table or with a prefix don't fill `unit`.
 - **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Owner's call (2026-11-24): wait for step 3, judge by the keyword-search eval.
 - **Event corrections on rerun:** an event has no period, so a later `[기재정정]` would sit beside the stored version. Fine for the frozen snapshot; the live app (step 7) needs a rule.
 - **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.

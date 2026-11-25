@@ -151,12 +151,173 @@ def test_huge_table_without_a_caption_repeats_its_header():
     assert all(c.text.startswith("| 구분 | 당기 | 전기 |\n| --- | --- | --- |\n| 항목") for c in chunks)
 
 
-def test_a_row_over_the_limit_stays_whole_in_its_own_chunk():
-    # Cutting inside a row would separate numbers from their labels.
-    big = "가" * TABLE_MAX_CHARS
+def test_a_row_that_fits_on_its_own_is_never_cut():
+    # Rows that don't fit together go to separate chunks, but a row that fits is kept whole.
+    big = "가" * (TABLE_MAX_CHARS // 3)
     chunks = chunk_report(_report(_table(3, cell=big)), FILING)
     assert len(chunks) == 3
     assert all(c.text.count("| 항목") == 1 for c in chunks)
+
+
+def test_rows_over_the_limit_are_split_and_every_piece_keeps_its_row_label():
+    # Replaces "a row over the limit stays whole": each piece now repeats the row's label
+    # cell, so a number never loses it, and no piece goes over the limit.
+    big = "가" * TABLE_MAX_CHARS
+    chunks = chunk_report(_report(_table(3, cell=big)), FILING)
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+    for i in range(3):
+        pieces = [c for c in chunks if f"| 항목 {i} |" in c.text]
+        assert len(pieces) > 1
+        assert {c.row_no for c in pieces} == {i}
+
+
+def _prose_table(cell: str, header_rows: int = 1) -> Block:
+    head = ["| 구분 | 내용 | 비고 |", "| --- | --- | --- |"]
+    head += ["| 구분 | 세부 | 비고 |"] * (header_rows - 1)
+    md = "\n".join([*head, "| 1. 분할방법 | " + cell + " | - |", "| 2. 분할기일 | 2025년 5월 31일 | - |"])
+    return Block("table", "(단위 : 원)\n\n" + md, SEC_A, 1, "원", header_rows=header_rows)
+
+
+SENTENCES = [
+    f"({i}) 분할회사는 분할신설회사의 채무 {i}번에 대하여 연대하여 변제할 책임을 부담하지 아니합니다."
+    for i in range(120)
+]
+
+
+def test_long_prose_cell_splits_at_sentence_ends_with_caption_header_and_labels():
+    chunks = chunk_report(_report(_prose_table(" ".join(SENTENCES))), FILING)
+    pieces = [c for c in chunks if c.row_no == 0]
+    assert len(pieces) > 1
+    head = "(단위 : 원)\n\n| 구분 | 내용 | 비고 |\n| --- | --- | --- |\n| 1. 분할방법 | "
+    for c in pieces:
+        assert len(c.text) <= TABLE_MAX_CHARS
+        assert c.text.startswith(head)
+        assert c.text.endswith(" | - |")
+    cells = [c.text[len(head) : -len(" | - |")] for c in pieces]
+    assert " ".join(cells) == " ".join(SENTENCES)  # every sentence once, in order, none cut
+    assert all(cell.endswith("아니합니다.") for cell in cells)
+
+
+def test_sentence_end_without_a_space_still_splits():
+    text = "".join(f"{s}①" for s in SENTENCES)  # "...아니합니다.①(1) ..." as in 회사분할결정
+    pieces = [c for c in chunk_report(_report(_prose_table(text)), FILING) if c.row_no == 0]
+    assert len(pieces) > 1
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in pieces)
+
+
+def test_a_single_sentence_over_the_limit_is_cut_hard():
+    sentence = "가" * (TABLE_MAX_CHARS * 2)
+    pieces = [c for c in chunk_report(_report(_prose_table(sentence)), FILING) if c.row_no == 0]
+    head = "(단위 : 원)\n\n| 구분 | 내용 | 비고 |\n| --- | --- | --- |\n| 1. 분할방법 | "
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in pieces)
+    assert "".join(c.text[len(head) : -len(" | - |")] for c in pieces) == sentence
+
+
+def test_a_row_just_under_the_limit_stays_whole():
+    table = _prose_table("")
+    room = TABLE_MAX_CHARS - len(table.text.split("\n| 2.")[0])
+    table = _prose_table("가" * (room - 1))
+    chunks = chunk_report(_report(table), FILING)
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+    assert [c.row_no for c in chunks] == [None] * len(chunks)
+    assert sum(c.text.count("| 1. 분할방법 |") for c in chunks) == 1
+
+
+def test_pieces_keep_their_order_and_their_parent_table():
+    chunks = chunk_report(
+        _report(
+            _text("앞 문단입니다."), _prose_table(" ".join(SENTENCES)), _text("사이 문단입니다."), _table(2)
+        ),
+        FILING,
+    )
+    assert [c.index for c in chunks] == list(range(len(chunks)))
+    assert [c.table_no for c in chunks if c.kind == "text"] == [None, None]
+    first = [c for c in chunks if c.table_no == 0]
+    assert [c.row_no for c in first] == [0] * (len(first) - 1) + [None]  # the 2. 분할기일 row
+    assert "| 2. 분할기일 |" in first[-1].text
+    [second] = [c for c in chunks if c.table_no == 1]
+    assert second.row_no is None
+
+
+def test_every_header_row_is_repeated_on_every_piece():
+    chunks = chunk_report(_report(_prose_table(" ".join(SENTENCES), header_rows=2)), FILING)
+    head = "| 구분 | 내용 | 비고 |\n| --- | --- | --- |\n| 구분 | 세부 | 비고 |\n"
+    assert len(chunks) > 2
+    assert all(head in c.text for c in chunks)
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+
+
+def test_multi_row_header_is_repeated_when_a_table_splits_by_rows():
+    table = _table(400)
+    lines = table.text.split("\n")
+    lines.insert(4, "| 구분 | 세부 | 세부 |")
+    table = replace(table, text="\n".join(lines), header_rows=2)
+    chunks = chunk_report(_report(table), FILING)
+    assert len(chunks) > 1
+    assert all("| --- | --- | --- |\n| 구분 | 세부 | 세부 |\n| 항목" in c.text for c in chunks)
+
+
+def _wide_table(cols: int, rows: int, labels: int = 1) -> Block:
+    """An XBRL-style notes table: three header rows over `cols` value columns."""
+    lab = ["구분", "세부"][:labels]
+    head = [
+        [*lab, *["측정 전체"] * cols],
+        [*lab, *[f"수준 {c % 3 + 1}" for c in range(cols)]],
+        [*lab, *[f"열{c}" for c in range(cols)]],
+    ]
+    body = [
+        [
+            *[f"항목{r}" if i == 0 else f"세부{r}" for i in range(labels)],
+            *[f"{r}{c:03},000" for c in range(cols)],
+        ]
+        for r in range(rows)
+    ]
+    md = [_render(head[0]), "|" + " --- |" * (labels + cols), *map(_render, head[1:]), *map(_render, body)]
+    return Block(
+        "table", "공정가치 서열체계 (단위 : 백만원)\n\n" + "\n".join(md), SEC_A, 1, "백만원", header_rows=3
+    )
+
+
+def _render(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _cells(line: str) -> list[str]:
+    return line[2:-2].split(" | ")
+
+
+def test_wide_table_splits_into_column_groups_that_keep_labels_and_every_header_row():
+    chunks = chunk_report(_report(_wide_table(cols=120, rows=4)), FILING)
+    assert len(chunks) > 1
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+    assert {c.table_no for c in chunks} == {0}
+    seen = set()
+    for c in chunks:
+        assert c.text.startswith("공정가치 서열체계 (단위 : 백만원)\n\n| 구분 | 측정 전체 |")
+        lines = c.text.split("\n")[2:]
+        top, level, names, rows = _cells(lines[0]), _cells(lines[2]), _cells(lines[3]), lines[4:]
+        assert top[0] == level[0] == names[0] == "구분"
+        for row in rows:
+            cells = _cells(row)
+            assert cells[0].startswith("항목")  # the row label travels with every group
+            for name, value in zip(names[1:], cells[1:], strict=True):
+                col = int(name[1:])
+                assert value == f"{cells[0][2:]}{col:03},000"  # each value under its own column labels
+                seen.add((cells[0], col))
+    assert len(seen) == 4 * 120  # every value exactly where it belongs, none lost
+
+
+def test_column_groups_keep_every_leading_label_column():
+    chunks = chunk_report(_report(_wide_table(cols=120, rows=2, labels=2)), FILING)
+    assert len(chunks) > 1
+    for c in chunks:
+        for row in c.text.split("\n")[6:]:
+            assert _cells(row)[:2] in (["항목0", "세부0"], ["항목1", "세부1"])
+
+
+def test_narrow_table_is_not_split_by_columns():
+    chunks = chunk_report(_report(_table(400)), FILING)
+    assert all(c.text.split("\n")[2] == "| 구분 | 당기 | 전기 |" for c in chunks)
 
 
 # --- Table titles ---
@@ -170,6 +331,18 @@ def test_short_title_right_before_a_table_goes_into_the_table_chunk():
     ]
     assert chunks[1].text.startswith("[자기주식 보유현황]\n\n(단위 : 백만원)\n\n| 구분 |")
     assert chunks[1].unit == "백만원"
+
+
+def test_unit_at_the_end_of_an_attached_title_fills_the_unit():
+    table = _table(2, caption="", unit=None)
+    [chunk] = chunk_report(_report(_text("나. 연결 손익계산서 (단위 : 백만원)"), table), FILING)
+    assert chunk.unit == "백만원"
+    assert chunk.text.startswith("나. 연결 손익계산서 (단위 : 백만원)\n\n| 구분 |")
+
+
+def test_caption_unit_wins_over_a_unit_in_an_attached_title():
+    [chunk] = chunk_report(_report(_text("나. 손익계산서 (단위 : 원)"), _table(2)), FILING)
+    assert chunk.unit == "백만원"
 
 
 def test_title_alone_leaves_no_tiny_text_chunk():

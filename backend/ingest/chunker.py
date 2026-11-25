@@ -7,9 +7,25 @@ Rules (SPEC 10.1, ADR 0007):
   than that is cut hard. Text is never merged across a table, so reading
   order and page numbers stay right.
 - Tables: one chunk per table (its unit caption on top). A table over
-  TABLE_MAX_CHARS is split by rows, with the caption and header row repeated
-  on every piece, so each number keeps its labels and unit. A single row is
-  never cut, even if it is over the limit on its own.
+  TABLE_MAX_CHARS is split by rows, with the caption and every header row
+  (Block.header_rows) repeated on every piece, so each number keeps its labels
+  and unit.
+- A row that doesn't fit on its own (with caption and header) is split inside
+  its long cells (over MERGE_REPEAT_MAX_CHARS), one long cell at a time, at
+  sentence ends; a hard cut only for a single sentence over the room left.
+  Every piece repeats the caption, header and the row's short cells (its
+  labels), so it still says which row it belongs to. A row of only short cells
+  can't be split this way and stays whole (task 3.0, ADR 0026).
+- A wide table (caption + header rows over HEAD_MAX_CHARS, or a row of short
+  values that can't fit beside them, as in the XBRL notes tables with 40+
+  columns and 3 header rows) is first cut into column groups. Each group keeps
+  the leading label columns (up to LABEL_MAX_COLUMNS) and a slice of the other
+  columns, with every header row sliced to match, so each value keeps its row
+  labels and all its column labels.
+- Every table chunk records its table (`table_no`, the table's order in the
+  filing) and, for pieces of a split row, the row (`row_no`, from 0 below the
+  header), so the whole row or table can be read back later ("search small,
+  read big", SPEC §15).
 - Table titles: a short line right before a table in the same section
   ("[자기주식 보유현황]", "7. 매출채권 및 미수금", or an intro ending in
   "다음과 같습니다.") goes on top of the table's chunk instead of staying a
@@ -37,14 +53,22 @@ import re
 from dataclasses import dataclass, replace
 
 from backend.ingest.dart_client import Filing, event_label
-from backend.ingest.dart_xml import Block, ParsedReport
+from backend.ingest.dart_xml import MERGE_REPEAT_MAX_CHARS, UNIT_RE, Block, ParsedReport
 
 TEXT_MAX_CHARS = 1500  # real paragraphs: p99 ≈ 670, max ≈ 1,300 (Samsung FY2025)
 TABLE_MAX_CHARS = 3000  # real tables: p90 ≈ 1,450; ~2% are larger and get split by rows
 
+HEAD_MAX_CHARS = TABLE_MAX_CHARS // 2  # caption + header rows; more and a table splits by columns
+LABEL_MAX_COLUMNS = 2  # leading label columns kept in every column group ("구분 | 세부")
+NUMBER_RE = re.compile(r"[-+(]?[\d,.]+%?\)?|-")  # a value cell, not a label: "1,000", "(3.5)", "-"
+
 TITLE_MAX_CHARS = 150  # titles are mostly under 40; intros up to ~150
 
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+# Inside a table cell, sentences also end in "다." with the next item glued on:
+# "...합니다.①", "...합니다.(2)". The separator is captured so the text joins back exactly.
+CELL_SENTENCE_END_RE = re.compile(r"((?<=[.!?])\s+|(?<=다\.)(?=[^\s.,)\d]))")
+CELL_SPLIT_RE = re.compile(r"(?<!\\) \| ")  # between markdown cells; "\|" is a pipe in the text
 TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다")
 
 
@@ -69,6 +93,8 @@ class Chunk:
     unit: str | None  # tables only
     header: str  # "[company · report · section path]", kept apart from `text`
     event_type: str | None = None  # 주요사항보고서 only, e.g. "자기주식취득결정"
+    table_no: int | None = None  # tables only: the table's order in the filing, from 0
+    row_no: int | None = None  # pieces of a split row only: the row, from 0 below the header
 
 
 # How each period's report is named in the header.
@@ -139,23 +165,134 @@ def _pack(pieces: list[_Piece], limit: int) -> list[_Piece]:
     return packed
 
 
-def _table_texts(block: Block) -> list[str]:
-    """The table as one text, or split by rows with caption + header repeated."""
-    if len(block.text) <= TABLE_MAX_CHARS:
-        return [block.text]
-    lines = block.text.split("\n")
-    first = next(i for i, line in enumerate(lines) if line.startswith("|"))
-    head = "\n".join(lines[: first + 2]) + "\n"  # caption, header row, separator
-    rows = lines[first + 2 :]
-    texts: list[str] = []
+def _cell_segments(text: str, room: int) -> list[str]:
+    """A cell's text in runs up to `room`, cut at sentence ends (hard only
+    inside a sentence that is longer than `room` on its own)."""
+    parts = CELL_SENTENCE_END_RE.split(text)  # sentence, separator, sentence, ...
+    segments: list[str] = []
+    for i in range(0, len(parts), 2):
+        sep = parts[i - 1] if i else ""
+        for j in range(0, len(parts[i]), room):
+            piece = parts[i][j : j + room]
+            if segments and len(segments[-1]) + len(sep) + len(piece) <= room:
+                segments[-1] += sep + piece
+            else:
+                segments.append(piece)
+            sep = ""  # hard-cut pieces of one sentence join with nothing
+    return segments
+
+
+def _render(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _split_row(cells: list[str], room: int) -> list[str]:
+    """Split a row that doesn't fit in `room`, one long cell at a time; the
+    other long cells are left empty in that piece and the short cells repeat.
+    A row with no long cell, or whose short cells fill the room, stays whole."""
+    long = [i for i, cell in enumerate(cells) if len(cell) > MERGE_REPEAT_MAX_CHARS]
+    base = ["" if i in long else cell for i, cell in enumerate(cells)]
+    space = room - len(_render(base))
+    if not long or space <= 0:
+        return [_render(cells)]
+    pieces = []
+    for i in long:
+        for segment in _cell_segments(cells[i], space):
+            piece = base.copy()
+            piece[i] = segment
+            pieces.append(_render(piece))
+    return pieces
+
+
+def _head(prefix: str, header: list[list[str]]) -> str:
+    """Caption lines, the header row, the separator and the other header rows."""
+    lines = [_render(header[0]), "|" + " --- |" * len(header[0]), *map(_render, header[1:])]
+    return prefix + "\n".join(lines) + "\n"
+
+
+def _short(cells: list[str]) -> list[str]:
+    return ["" if len(cell) > MERGE_REPEAT_MAX_CHARS else cell for cell in cells]
+
+
+def _row_texts(prefix: str, header: list[list[str]], rows: list[list[str]]) -> list[tuple[str, int | None]]:
+    """Rows packed under a repeated head; a row too big on its own is split (_split_row)."""
+    head = _head(prefix, header)
+    texts: list[tuple[str, int | None]] = []
     group: list[str] = []
-    for row in rows:
+    for row_no, cells in enumerate(rows):
+        row = _render(cells)
+        if len(head) + len(row) > TABLE_MAX_CHARS:
+            if group:
+                texts.append((head + "\n".join(group), None))
+                group = []
+            texts += [(head + piece, row_no) for piece in _split_row(cells, TABLE_MAX_CHARS - len(head))]
+            continue
         if group and len(head) + len("\n".join([*group, row])) > TABLE_MAX_CHARS:
-            texts.append(head + "\n".join(group))
+            texts.append((head + "\n".join(group), None))
             group = []
         group.append(row)
     if group:
-        texts.append(head + "\n".join(group))
+        texts.append((head + "\n".join(group), None))
+    return texts
+
+
+def _label_columns(rows: list[list[str]], width: int) -> int:
+    """Leading columns that hold labels, not values (at least the first)."""
+    n = 1
+    while n < min(LABEL_MAX_COLUMNS, width - 1):
+        column = [row[n] for row in rows if row[n]]
+        if not column or any(NUMBER_RE.fullmatch(cell) for cell in column):
+            break
+        n += 1
+    return n
+
+
+def _column_groups(
+    prefix: str, header: list[list[str]], rows: list[list[str]], labels: int
+) -> list[list[int]]:
+    """Value columns in groups whose head stays under HEAD_MAX_CHARS and whose
+    rows of short cells fit beside it; every group starts with the label columns."""
+
+    def fits(cols: list[int]) -> bool:
+        pick = [*range(labels), *cols]
+        head = len(_head(prefix, [[r[c] for c in pick] for r in header]))
+        row = max((len(_render(_short([r[c] for c in pick]))) for r in rows), default=0)
+        return head <= HEAD_MAX_CHARS and head + row <= TABLE_MAX_CHARS
+
+    groups: list[list[int]] = [[]]
+    for col in range(labels, len(header[0])):
+        if groups[-1] and not fits([*groups[-1], col]):
+            groups.append([])
+        groups[-1].append(col)
+    return groups
+
+
+def _table_texts(block: Block) -> list[tuple[str, int | None]]:
+    """The table as one text, or split: by column groups when it's wide, then
+    by rows with caption + header rows repeated. Each text comes with its row
+    number when it is a piece of a split row."""
+    if len(block.text) <= TABLE_MAX_CHARS:
+        return [(block.text, None)]
+    lines = block.text.split("\n")
+    first = next(i for i, line in enumerate(lines) if line.startswith("|"))
+    end = first + 1 + block.header_rows  # caption, header row, separator, other header rows
+    prefix = "".join(line + "\n" for line in lines[:first])
+    header = [CELL_SPLIT_RE.split(line[2:-2]) for line in [lines[first], *lines[first + 2 : end]]]
+    rows = [CELL_SPLIT_RE.split(line[2:-2]) for line in lines[end:]]
+    width = len(header[0])
+    if any(len(r) != width for r in [*header, *rows]):  # not a grid we laid out: rows only
+        return _row_texts(prefix, header, rows)
+    head = len(_head(prefix, header))
+    wide = head > HEAD_MAX_CHARS or any(head + len(_render(_short(r))) > TABLE_MAX_CHARS for r in rows)
+    labels = _label_columns(rows, width)
+    if not wide or width <= labels + 1:
+        return _row_texts(prefix, header, rows)
+    texts: list[tuple[str, int | None]] = []
+    for cols in _column_groups(prefix, header, rows, labels):
+        pick = [*range(labels), *cols]
+        texts += _row_texts(
+            prefix, [[r[c] for c in pick] for r in header], [[r[c] for c in pick] for r in rows]
+        )
     return texts
 
 
@@ -182,11 +319,15 @@ def _attach_titles(blocks: list[Block]) -> list[Block]:
             titles.insert(0, out.pop())
         if titles:
             start, end = titles[0].page, block.page_end or block.page
+            # A title ending in its unit ("나. 연결 손익계산서 (단위 : 백만원)") gives the table its
+            # unit when it has none from a caption.
+            units = [m.group(1) for t in titles if (m := UNIT_RE.search(t.text))]
             block = replace(
                 block,
                 text="\n\n".join([*(t.text for t in titles), block.text]),
                 page=start,
                 page_end=end if end != start else None,
+                unit=block.unit or (units[-1] if units else None),
             )
         out.append(block)
     return out
@@ -208,7 +349,9 @@ def _runs(blocks: list[Block]) -> list[list[Block]]:
 def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
     chunks: list[Chunk] = []
 
-    def add(kind: str, text: str, block: Block, start: int, end: int) -> None:
+    tables = 0
+
+    def add(kind: str, text: str, block: Block, start: int, end: int, row_no: int | None = None) -> None:
         chunks.append(
             Chunk(
                 corp_code=filing.corp_code,
@@ -228,14 +371,17 @@ def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
                 unit=block.unit if kind == "table" else None,
                 header=contextual_header(filing, block.section_path),
                 event_type=filing.event_type,
+                table_no=tables if kind == "table" else None,
+                row_no=row_no,
             )
         )
 
     for run in _runs(_attach_titles(report.blocks)):
         first = run[0]
         if first.kind == "table":
-            for text in _table_texts(first):
-                add("table", text, first, first.page, first.page_end or first.page)
+            for text, row_no in _table_texts(first):
+                add("table", text, first, first.page, first.page_end or first.page, row_no)
+            tables += 1
             continue
         pieces = [p for block in run for p in _text_pieces(block)]
         for piece in _pack(pieces, TEXT_MAX_CHARS):

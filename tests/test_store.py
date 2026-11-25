@@ -61,6 +61,7 @@ def test_chunk_row_follows_the_column_order():
     assert row["header"] == table.header
     assert row["section_path"] == list(table.section_path)
     assert row["unit"] == table.unit
+    assert (row["table_no"], row["row_no"]) == (table.table_no, table.row_no)
 
 
 def test_chunk_row_carries_an_event_type_and_no_period():
@@ -121,6 +122,11 @@ def test_replace_filing_writes_the_filing_and_every_chunk(conn):
         (FILING.rcept_no, table.index),
     ).fetchone()
     assert row == (list(table.section_path), table.unit, table.header, table.text, table.basis)
+    table_no = conn.execute(
+        "select table_no from public.chunks where rcept_no = %s and chunk_index = %s",
+        (FILING.rcept_no, table.index),
+    ).fetchone()
+    assert table_no == (table.table_no,)
 
 
 @pytest.mark.integration

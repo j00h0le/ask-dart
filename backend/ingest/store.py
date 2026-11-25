@@ -37,11 +37,13 @@ CHUNK_COLUMNS = (
     "header",
     "content",
     "event_type",
+    "table_no",
+    "row_no",
 )
 # Written out rather than built from CHUNK_COLUMNS, so no SQL is assembled at runtime.
 COPY_CHUNKS = (
     "copy public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,"
-    " page_start, page_end, basis, unit, header, content, event_type) from stdin"
+    " page_start, page_end, basis, unit, header, content, event_type, table_no, row_no) from stdin"
 )
 
 FINANCIAL_COLUMNS = (
@@ -103,6 +105,8 @@ def chunk_row(chunk: Chunk) -> tuple:
         chunk.header,
         chunk.text,
         chunk.event_type,
+        chunk.table_no,
+        chunk.row_no,
     )
 
 

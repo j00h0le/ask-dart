@@ -289,3 +289,22 @@ One random table chunk per company from its latest 사업보고서, plus a mid-c
 
 1. **Split tables lose their second header row.** DART marks header rows with `<THEAD>`, often two (`당기말` over `지분율 | 취득원가 | 장부금액`). The parser ignores `<THEAD>` and the splitter repeats only the first markdown row, so continuation chunks can't say which column is which (카카오 FY2025 사업보고서, chunks 830 → 831). Of 148,214 table chunks, 9,906 are continuation pieces and 5,886 of those have a merged first header row: a rough count of the affected chunks.
 2. **Units inside the table aren't captured.** When the unit is a merged row inside the table (`| (단위:천원) | (단위:천원) | … |`) or has a prefix (`(원화 단위: 백만원)`), the text keeps it but `unit` is empty. 65,894 table chunks have no unit; 8,008 of them hold 7+ digit amounts (not all for this reason).
+
+## Task 3.0: oversized rows, header rows and units (2026-11-25)
+
+Rule: ADR 0026 (amends 0017 and 0006). Re-ingested from the cache: 486 filings, 0 failures, 47 s. The 14 "downloads" in the log are the known `[첨부정정]` finals that ask DART again on every run; no new documents.
+
+| | Before (step 2) | After |
+|---|---|---|
+| Chunks | 175,639 | 175,503 (148,078 tables) |
+| Over 3,000 chars | 1,808 (358 events), largest 23,976 | **0**, largest 3,000 |
+| Rows split inside a cell | none (a row was never cut) | 215 rows → 731 pieces, each with `row_no` |
+| Continuation pieces of split tables | 9,906; ~5,886 missing a header row | 9,437, all repeating every `<THEAD>` row |
+| Table chunks without a unit | 65,894; 8,008 with 7+ digit amounts | 61,453; 4,768 with 7+ digit amounts |
+| Chunks under 40 chars | 10,564 | 10,564 (unchanged; one-cell heading tables still wait for the step 3 eval) |
+
+What the work turned up:
+1. **The oversized chunks weren't mostly long prose cells.** ~950 were a long first row repeated as the "header" of a table without `<THEAD>` (LIG디펜스앤에어로스페이스's 정관 row, 4,082 chars on every piece). ~550 were one genuinely long cell. Long merged cells were also written once per column they covered.
+2. **Repeating every `<THEAD>` row (the approved rule) first made things worse: 2,706 over, largest 39,262.** These were the XBRL notes tables (재무제표 주석): 25–316 columns and 3–4 header rows, so the header alone nearly filled the limit. Splitting wide tables into column groups (each keeps its label columns and every header row, sliced) brought it to 0 for +274 chunks in an offline run over the cache. ADR 0006 had deferred this ("very wide tables"). The owner left the call to Claude.
+3. **Still without a unit (4,768 table chunks with big numbers):** mostly tables whose unit is per row or per column (`발행주식수 (단위: 주)`, `총액 (원)`), or that have no unit text at all. Not a parser gap; the agent reads the unit from the row text (step 6).
+4. Kakao FY2025's 관계기업 table (the checkpoint 2 example) now shows `당기말` above `지분율(주10) | 취득원가 | 장부금액` on every piece.

@@ -233,7 +233,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 ### 10.1 Ingestion (offline, once per filing)
 1. **DART OpenAPI:** fetch the report ZIP and the structured financials
 2. **Parse:** XML → markdown with tables kept intact; unit tables attached to the table they describe (Upstage Document Parse only as a fallback for PDFs)
-3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017), plus:
+3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017). Big tables split by rows, wide ones by column groups, and rows too big on their own inside their long cells, always repeating caption, header rows and labels; each piece records its `table_no` and, for a split row, `row_no` (ADR 0026). Plus:
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3

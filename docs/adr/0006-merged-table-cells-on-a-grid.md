@@ -1,6 +1,6 @@
 # ADR 0006: Merged table cells are laid out on a grid, with their text repeated
 
-Date: 2026-11-23 · Status: accepted (build step 1)
+Date: 2026-11-23 · Status: accepted (build step 1) · Long merged cells amended by ADR 0026
 
 ## Context
 DART tables use `ROWSPAN`/`COLSPAN`. Ignoring them shifted numbers into the wrong year columns: Samsung's revenue total landed two columns left of its header.

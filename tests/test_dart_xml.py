@@ -312,3 +312,104 @@ def test_a_section_trapped_in_a_paragraph_is_reported():
 
 def test_a_table_trapped_in_a_paragraph_is_reported():
     assert parse_report(_doc(f"<P>본문{DATA_TABLE}</P>")).coverage_gaps == ["tables: 0 of 1 reached"]
+
+
+# --- Table headers, merged cells and in-table units (task 3.0) ---
+
+
+def _table_block(xml: str) -> Block:
+    [block] = [b for b in parse_report(_doc(xml)).blocks if b.kind == "table"]
+    return block
+
+
+def test_every_thead_row_counts_as_the_header():
+    table = (
+        '<TABLE BORDER="1"><THEAD>'
+        '<TR><TH ROWSPAN="2">회사명</TH><TH COLSPAN="3">당기말</TH></TR>'
+        "<TR><TH>지분율</TH><TH>취득원가</TH><TH>장부금액</TH></TR>"
+        "</THEAD><TBODY><TR><TD>가회사</TD><TD>50%</TD><TD>100</TD><TD>90</TD></TR></TBODY></TABLE>"
+    )
+    block = _table_block(table)
+    assert block.header_rows == 2
+    assert block.text.split("\n")[:3] == [
+        "| 회사명 | 당기말 | 당기말 | 당기말 |",
+        "| --- | --- | --- | --- |",
+        "| 회사명 | 지분율 | 취득원가 | 장부금액 |",
+    ]
+
+
+def test_table_without_thead_uses_its_first_row_as_the_header():
+    assert _table_block(DATA_TABLE).header_rows == 1
+    assert _table_block(DATA_TABLE).text.startswith("| 구분 | 금액 |\n| --- | --- |\n| 매출 | 100 |")
+
+
+def test_long_first_row_without_thead_is_a_row_not_the_header():
+    long = "정관 제9조 신주인수권 내용입니다. " * 20  # well over HEADER_MAX_CHARS
+    table = (
+        f'<TABLE BORDER="1"><TR><TD>정관</TD><TD>{long.strip()}</TD></TR>'
+        "<TR><TD>결산일</TD><TD>12월 31일</TD></TR></TABLE>"
+    )
+    block = _table_block(table)
+    lines = block.text.split("\n")
+    assert block.header_rows == 1
+    assert lines[0] == "|  |  |"  # an empty header row: nothing to repeat
+    assert lines[2].startswith("| 정관 | 정관 제9조")
+
+
+def test_long_merged_cell_is_written_once():
+    long = "분할회사는 상장법인으로 존속합니다. " * 10
+    table = (
+        '<TABLE BORDER="1"><TR><TD>구분</TD><TD>내용</TD><TD>비고</TD></TR>'
+        f'<TR><TD>1. 분할방법</TD><TD COLSPAN="2">{long.strip()}</TD></TR></TABLE>'
+    )
+    block = _table_block(table)
+    row = block.text.split("\n")[2]
+    assert row.count("분할회사는") == 10  # once, not twice
+    assert row.endswith(" |  |")
+
+
+def test_long_cell_spanning_rows_is_written_once():
+    long = "이 계약은 이사회 결의로 정합니다. " * 10
+    table = (
+        f'<TABLE BORDER="1"><TR><TD>구분</TD><TD>내용</TD></TR>'
+        f'<TR><TD>가</TD><TD ROWSPAN="2">{long.strip()}</TD></TR><TR><TD>나</TD></TR></TABLE>'
+    )
+    lines = _table_block(table).text.split("\n")
+    assert lines[2].count("이 계약은") == 10
+    assert lines[3] == "| 나 |  |"
+
+
+def test_unit_row_inside_the_table_fills_the_unit_and_is_not_the_header():
+    table = (
+        '<TABLE BORDER="1"><TR><TD COLSPAN="3">(단위:천원)</TD></TR>'
+        "<TR><TD>구분</TD><TD>당기</TD><TD>전기</TD></TR><TR><TD>매출</TD><TD>1</TD><TD>2</TD></TR></TABLE>"
+    )
+    block = _table_block(table)
+    assert block.unit == "천원"
+    assert block.text.startswith("(단위:천원)\n\n| 구분 | 당기 | 전기 |\n| --- | --- | --- |\n| 매출 |")
+
+
+def test_unit_row_at_the_top_of_a_thead_is_not_counted_as_a_header_row():
+    table = (
+        '<TABLE BORDER="1"><THEAD><TR><TD COLSPAN="2">(단위 : 백만원)</TD></TR>'
+        "<TR><TH>구분</TH><TH>금액</TH></TR></THEAD><TBODY><TR><TD>매출</TD><TD>1</TD></TR></TBODY></TABLE>"
+    )
+    block = _table_block(table)
+    assert (block.unit, block.header_rows) == ("백만원", 1)
+    assert block.text.startswith("(단위 : 백만원)\n\n| 구분 | 금액 |")
+
+
+def test_caption_unit_wins_over_a_unit_row_inside_the_table():
+    table = (
+        '<TABLE BORDER="1"><TR><TD COLSPAN="2">(단위:천원)</TD></TR>'
+        "<TR><TD>구분</TD><TD>금액</TD></TR></TABLE>"
+    )
+    block = _table_block(UNIT_TABLE + table)
+    assert block.unit == "억원"
+    assert block.text.startswith("(단위 : 억원) (단위:천원)\n\n| 구분 | 금액 |")
+
+
+def test_unit_with_a_prefix_is_a_caption():
+    block = _table_block("<P>(원화 단위: 백만원)</P>" + DATA_TABLE)
+    assert block.unit == "백만원"
+    assert block.text.startswith("(원화 단위: 백만원)\n\n| 구분 |")

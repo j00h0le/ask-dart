@@ -30,7 +30,16 @@ before it, e.g. "(단위 : 억원)", sometimes with a date or statement title
 caption of the next table: their text goes on top of that table's block and
 the unit is stored on it. One that isn't followed by a table in the same
 section stays as plain text, so nothing is lost. A paragraph that is only a
-unit ("(단위 : 백만원)") works the same way.
+unit ("(단위 : 백만원)", or with a prefix: "(원화 단위 : 백만원)") works the same way,
+and so does a row at the top of the table itself that only holds a unit
+("| (단위:천원) | (단위:천원) |"): it moves into the caption, so it can't become
+the header row.
+
+Header rows (task 3.0, ADR 0017): every <THEAD> row is the table's header, and
+the block records how many there are, so a split table can repeat all of them.
+A table without <THEAD> uses its first row, as markdown needs one, unless that
+row is over HEADER_MAX_CHARS: then it's prose, not labels, and the header row
+is left empty so nothing long gets repeated.
 """
 
 from __future__ import annotations
@@ -56,8 +65,14 @@ DART_TAG_LT_RE = re.compile(
     rb"<(?![!?]|/?(?:SECTION-\d+|" + b"|".join(t.encode() for t in DART_TAGS) + rb")[\s/>])"
 )
 UNIT_RE = re.compile(r"단위\s*[:：]\s*([^)]+?)\s*\)")
-UNIT_LINE_RE = re.compile(r"\(\s*단위\s*[:：]\s*([^)]+?)\s*\)")  # a paragraph that is only a unit
+# A paragraph or table row that is only a unit; a short prefix is allowed: "(원화 단위: 백만원)".
+UNIT_LINE_RE = re.compile(r"\(\s*[^()]{0,10}?단위\s*[:：]\s*([^)]+?)\s*\)")
 CAPTION_MAX_ROWS = 5  # unit/caption tables seen in real filings have 1-5 rows
+# A merged cell's text is repeated in every position it covers only up to this length
+# (labels and numbers). Longer prose is written once, so a split row doesn't carry it twice.
+MERGE_REPEAT_MAX_CHARS = 100
+# A first row longer than this, in a table without <THEAD>, is a data row, not a header.
+HEADER_MAX_CHARS = 300
 
 
 @dataclass
@@ -78,6 +93,9 @@ class Block:
     page: int  # page the block starts on (1 = cover page)
     unit: str | None = None  # tables only, from their unit caption, e.g. "억원"
     page_end: int | None = None  # page it ends on, when that's a later page
+    # Tables only: how many markdown rows form the header, counting the one above "| --- |"
+    # (a multi-row <THEAD> keeps its other rows right below it).
+    header_rows: int = 1
 
 
 @dataclass
@@ -118,11 +136,28 @@ def _caption_unit(table) -> str | None:
     return match.group(1) if match else None
 
 
-def _table_to_markdown(table) -> str:
+@dataclass
+class _Grid:
+    markdown: str
+    header_rows: int
+    unit: str | None = None  # from a unit row at the top of the table
+    unit_text: str | None = None  # that row's text, which goes into the caption
+
+
+def _unit_row(row: list[str]) -> re.Match | None:
+    """A row whose only text (repeated across merged cells) is a unit."""
+    values = {cell for cell in row if cell}
+    return UNIT_LINE_RE.fullmatch(values.pop()) if len(values) == 1 else None
+
+
+def _table_to_markdown(table) -> _Grid | None:
     """Lay cells out on a grid so merged cells (ROWSPAN/COLSPAN) don't shift
     values into the wrong column. A merged cell's text is repeated in every
-    position it covers, so each number keeps its row and column labels."""
+    position it covers, so each number keeps its row and column labels; text
+    over MERGE_REPEAT_MAX_CHARS is written once and the other positions stay
+    empty."""
     rows: list[list[str]] = []
+    in_head: list[bool] = []
     carry: dict[int, tuple[str, int]] = {}  # column -> (text, rows still to fill)
     for tr in table.iter("TR"):
         cells = [c for c in tr if isinstance(c.tag, str) and c.tag.upper() in CELL_TAGS]
@@ -147,23 +182,38 @@ def _table_to_markdown(table) -> str:
                 continue
             cell = queue.pop(0)
             text = _text(cell).replace("|", "\\|")
+            repeat = text if len(text) <= MERGE_REPEAT_MAX_CHARS else ""
             rspan, cspan = _span(cell, "ROWSPAN"), _span(cell, "COLSPAN")
             for i in range(cspan):
-                row.append(text)
+                row.append(text if i == 0 else repeat)
                 if rspan > 1:
-                    carry[col + i] = (text, rspan - 1)
+                    carry[col + i] = (repeat, rspan - 1)
             col += cspan
         while row and row[-1] == "" and len(row) > 1:
             row.pop()
         if any(row):
             rows.append(row)
+            parent = tr.getparent()
+            in_head.append(isinstance(parent.tag, str) and parent.tag.upper() == "THEAD")
     if not rows:
-        return ""
+        return None
+    grid = _Grid("", 1)
+    while len(rows) > 1 and (match := _unit_row(rows[0])):
+        if grid.unit is None:
+            grid.unit, grid.unit_text = match.group(1), match.group(0)
+        rows.pop(0)
+        in_head.pop(0)
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows]
+    thead = next((i for i, head in enumerate(in_head) if not head), len(in_head))
+    if thead:
+        grid.header_rows = thead
+    elif len(" | ".join(rows[0])) > HEADER_MAX_CHARS:
+        rows.insert(0, [""] * width)
     lines = ["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * width]
     lines += ["| " + " | ".join(r) + " |" for r in rows[1:]]
-    return "\n".join(lines)
+    grid.markdown = "\n".join(lines)
+    return grid
 
 
 def _to_markdown(blocks: list[Block], sections: list[Section]) -> str:
@@ -216,10 +266,12 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
     # A unit caption waiting for its table: (text, unit, page).
     pending: list[tuple[str, str, int]] = []
 
-    def add(kind: str, text: str, unit: str | None = None, page: int | None = None) -> None:
+    def add(
+        kind: str, text: str, unit: str | None = None, page: int | None = None, header_rows: int = 1
+    ) -> None:
         start = page or state["page"]
         end = state["page"] if state["page"] != start else None
-        blocks.append(Block(kind, text, tuple(path), start, unit, end))
+        blocks.append(Block(kind, text, tuple(path), start, unit, end, header_rows))
         if sections:
             sections[-1].chars += len(text)
 
@@ -267,16 +319,15 @@ def parse_report(xml_bytes: bytes) -> ParsedReport:
                 cells = (_text(c) for c in el.iter() if isinstance(c.tag, str) and c.tag.upper() in CELL_TAGS)
                 pending.append((" ".join(c for c in cells if c), unit, state["page"]))
                 return
-            md = _table_to_markdown(el)
-            if md:
+            grid = _table_to_markdown(el)
+            if grid:
                 state["tables"] += 1
                 if sections:
                     sections[-1].tables += 1
-                if pending:
-                    caption, unit, page = pending.pop()
-                    add("table", f"{caption}\n\n{md}", unit=unit, page=page)
-                else:
-                    add("table", md)
+                caption, unit, page = pending.pop() if pending else ("", None, None)
+                caption = " ".join(t for t in (caption, grid.unit_text) if t)
+                text = f"{caption}\n\n{grid.markdown}" if caption else grid.markdown
+                add("table", text, unit=unit or grid.unit, page=page, header_rows=grid.header_rows)
             return
         if tag in {"P", "TITLE"} or (len(el) == 0 and _text(el)):
             text = _text(el)
