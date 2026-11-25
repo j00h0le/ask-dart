@@ -31,3 +31,5 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0025](adr/0025-page-in-citations-only-where-reliable.md) | Citations show a page only for filings whose page breaks are per page (amends 0007, 0021) | 2026-11-24 | accepted |
 | [0026](adr/0026-splitting-oversized-table-rows.md) | Oversized rows split inside long cells, wide tables by column groups; every `<THEAD>` row repeated; long merged cells written once; in-table units; `table_no`/`row_no` on chunks (amends 0006, 0017) | 2026-11-25 | accepted |
 | [0027](adr/0027-korean-keyword-search-bm25-in-postgres.md) | Korean keyword search: Kiwi morphemes stored in Postgres (tsvector + GIN), BM25 scored in SQL with the metadata filters | 2026-11-25 | accepted |
+| [0028](adr/0028-embedding-model-recorded-per-vector.md) | Every vector records the model that made it; the active embedding model is a setting, so a model change runs side by side | 2026-11-25 | accepted |
+| [0029](adr/0029-model-call-timeouts-retries-fallback.md) | Model calls have timeouts, limited retries and a fallback model per role; fallback use is traced and counted | 2026-11-25 | accepted |

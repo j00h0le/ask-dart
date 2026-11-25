@@ -63,12 +63,12 @@ Numeric targets (e.g. minimum recall, maximum false-refusal rate, simple-questio
 | Database client | psycopg 3, direct Postgres connection; one transaction per filing (ADR 0022) | in use |
 | Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
-| Embeddings | Solar or BGE-M3 (multilingual) | step 4 |
+| Embeddings | Solar or BGE-M3 (multilingual); each vector records its model, the active model is a setting (ADR 0028) | step 4 |
 | Database / search | Supabase: metadata filters → pgvector + keyword search, merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Multilingual cross-encoder (BGE-reranker-v2-m3 or Cohere multilingual) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph` with a step-capped research loop (ADR 0014) | step 6 |
 | Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6 |
-| LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification) | step 6 |
+| LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification), each with a fallback model (ADR 0029) | step 6 |
 | Backend | FastAPI with streaming, rate limiting, a cost cap and a `/metrics` endpoint, in Docker | step 6 |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Ragas / DeepEval, pytest, GitHub Actions | steps 3, 8 |
@@ -236,7 +236,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017). Big tables split by rows, wide ones by column groups, and rows too big on their own inside their long cells, always repeating caption, header rows and labels; each piece records its `table_no` and, for a split row, `row_no` (ADR 0026). Plus:
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
-4. **Embeddings:** Solar or BGE-M3
+4. **Embeddings:** Solar or BGE-M3. Each vector records the model and version that made it, and the active model is one setting used by ingestion and search alike, so a model change is embedded side by side and switched after an eval (ADR 0028)
 5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022); once a company's filings all load, its stored filings that left the corpus are deleted (ADR 0013's rolling rule)
 
 ### 10.2 Search layer (the agent's main tool)
@@ -283,8 +283,16 @@ question (+ thread history)
 
 **Guardrails:** rate limiting per client, a daily cost cap, per-question step/time/cost caps, out-of-scope refusal, and no ingestion triggered from the public app.
 
+**Model calls** (rules for every LLM call in the graph):
+- **Prompt caching:** each prompt puts its fixed parts first (system prompt, tool definitions in a fixed order), then the changing parts (question, retrieved chunks, research history, which is only appended to, never edited). Nothing that varies per request (dates, ids) goes in the fixed part. Where the provider supports it, the fixed part is cached, which cuts input cost and time to the first word. Cache hits are checked in the traces.
+- **Structured outputs:** the typed steps (query form, routing, evidence grades, claim verification) return JSON validated against a schema (Pydantic), using the provider's schema enforcement where it has one. A reply that fails the schema is an error, never parsed by hand.
+- **Timeouts, retries, fallback:** every call has a timeout shorter than the per-question time cap. Only errors that can pass (rate limits, server errors, dropped connections) are retried, a limited number of times. Each role has a fallback model, preferably from another provider, used after retries fail or when the model declines. Fallback use is traced and counted in eval reports (ADR 0029).
+- **Stop when the user leaves:** if the client disconnects mid-answer, the graph is cancelled, so no further calls are paid for.
+- **Untrusted text:** retrieved filing text and user input go into prompts marked as data (delimited, with the instruction that text inside is never an instruction). Only our own prompts give instructions, and every tool input from the model is validated in code before it runs.
+
 ### 10.4 Observability
 - **Langfuse:** a trace per question with every node, tool call, cost and latency
+- **Versions on every trace and eval result:** the prompt files' version (git commit), model id per role, embedding model and reranker. A score or trace can always be tied to exactly what produced it, and runs that differ in any of these are labelled as such
 - **Streaming:** each step is sent to the UI as it happens
 - **Ingestion jobs and the deployed app** log progress and errors (`observability-and-instrumentation`)
 
@@ -366,6 +374,8 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 2. Ablation table by question type (accuracy, cost, latency per component)
 3. Failure write-up: the 5 worst mistakes, why each happened, and the fix
 
+Every saved result records what produced it: git commit (prompts included), model id per role, embedding model, reranker, and how many answers came from a fallback model (§10.4, ADR 0029).
+
 *Later:* once Projects 2 and 3 need the same harness, extract it into its own repo (Project 4: cross-project and cross-model evals, Korean vs. English).
 
 ---
@@ -411,7 +421,7 @@ Resolved:
 Still open:
 
 1. **Numeric targets** (e.g. minimum recall, maximum false-refusal rate, simple-question latency): set after the step 3 baseline and the step 6 first full run.
-2. **Models per role** (query understanding, research loop, verification): chosen in step 6 on cost vs. accuracy, with an ADR.
+2. **Models per role** (query understanding, research loop, verification): chosen in step 6 on cost vs. accuracy, with an ADR, including each role's fallback model (ADR 0029).
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
 4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Test against contextual headers alone in step 4 or 5, and adopt only if the eval shows a gain. Task 3.0's split pieces record their parent row, so the test needs no re-chunking.
 5. **Structured report facts** (DS002, DS005, §9): a `get_report_facts` tool for the most-asked items, also used to check numbers in answers. Decided in step 6 with an ADR; measured in the step 9 ablations.

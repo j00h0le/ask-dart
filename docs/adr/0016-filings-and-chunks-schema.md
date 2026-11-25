@@ -1,6 +1,6 @@
 # ADR 0016: Filings and chunks schema, server-only access
 
-Date: 2026-11-23 · Status: accepted (owner, task 2.5)
+Date: 2026-11-23 · Status: accepted (owner, task 2.5) · Embedding storage amended by ADR 0028 (model recorded per vector; may be its own table, not a column)
 
 ## Context
 Ingestion (task 2.6) needs somewhere to store each report and its chunks, and search (steps 3–5) needs to filter by company, year and period before ranking. The chunker already gives every chunk its metadata (corp_code, fiscal year, period, section path, pages, statement basis, unit, contextual header). Two things aren't chosen yet: the embedding model (step 4) and how Korean keyword search works (task 3.1).
