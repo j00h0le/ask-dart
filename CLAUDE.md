@@ -38,7 +38,7 @@ When `/plan` writes or extends `tasks/plan.md`, include these as tasks, in this 
 - **Scaffold first**, so build, test and lint commands exist. (Backend scaffold exists: uv project; the frontend scaffold comes in build step 7.)
 - **"User runs `/constraints`"** right after the scaffold. When it's done, check that its fast check runs as a post-edit hook in `.claude/settings.json` and its task check at the end of every `/build` task. Add whichever is missing.
 - **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 8 later adds the eval gate to this same workflow.
-- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6, 7 and 9 it includes the full eval run on the corpus snapshot, with scores saved to `evals/results/` (layer-by-layer and, in step 9, ablation tables).
+- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6a, 6b, 7 and 9 it includes the full eval run on the corpus snapshot, with scores saved to `evals/results/` (layer-by-layer and, in step 9, ablation tables).
 - **`/review`** at every checkpoint, before the owner's own review.
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
@@ -67,10 +67,10 @@ These skills load only when the work looks like their description, so use them e
 ## Architecture in one screen
 
 - **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3; each vector records its model, ADR 0028) → Supabase (pgvector + keyword search + metadata + financials).
-- **Search (the agent's main tool):** metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 20 → top k, score cutoff).
-- **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI. Model calls: prompts laid out for caching, structured outputs, timeouts, limited retries and a fallback model per role (ADR 0029), untrusted text marked as data; versions recorded on every trace and eval result.
+- **Search (the agent's main tool):** one search per sub-question: metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 50 → top k, score cutoff).
+- **Agent (one system, LangGraph, ADR 0014, 0035):** query understanding in one call (follow-ups made standalone, typed form, 1–3 search queries in report terms; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions; figures batched) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`, `list_sections`, `read_section`) → evidence check, rules first, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Built as a plain pipeline first (6a, the baseline), then the agent (6b), which must beat it. Every step streams to the UI. Model calls: prompts laid out for caching, structured outputs, timeouts, limited retries and a fallback model per role (ADR 0029), untrusted text marked as data; versions recorded on every trace and eval result.
 - **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
-- **Eval:** locked test set of 123 questions (103 development incl. 15 English duplicates + 20 held-out, written blind to the system; `evals/README.md`) on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
+- **Eval:** locked test set of 123 questions (103 development incl. 15 English duplicates + 20 held-out, written blind to the system; `evals/README.md`) plus a refusal/clarify probe set (step 6a) on a frozen corpus snapshot, retrieval scored per sub-question (ADR 0034), Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
 
 ## Build order (follow it; don't skip ahead)
 
@@ -79,7 +79,9 @@ These skills load only when the work looks like their description, so use them e
 3. ~~Keyword search + eval harness + corpus snapshot + test set + baseline scores~~ (done)
 4. Vector search + RRF → re-score
 5. Reranker → re-score
-6. The agent: query understanding, router + planner, research loop with tools, evidence check + retry, generation, claim verification (answer / partial / refuse), conversation memory; FastAPI with streaming and guardrails
+6. The agent, in two steps (ADR 0035):
+   - 6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval
+   - 6b. The agent: router + planner, research loops with tools, evidence check + retry; FastAPI with streaming and guardrails → must beat 6a
 7. Next.js UI with live agent steps; security pass; `/ship`; deployment
 8. GitHub Actions eval gate
 9. Ablations + judge check + failure write-up + portfolio deliverables
@@ -89,7 +91,7 @@ These skills load only when the work looks like their description, so use them e
 
 - **Secrets:** API keys live only in `.env` (git-ignored). Never hardcode, print or commit them. Keep `.env.example` with empty values.
 - **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
-- **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
+- **The agent is an explicit LangGraph `StateGraph`** (understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify; 6a runs understand → search → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
 - **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
 - **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
 - **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); the page in DART XML only for filings whose page breaks are per page (ADR 0025).
@@ -109,7 +111,7 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks with keyword tokens + structured financials, keyword statistics refreshed at the end; once all of a company's filings load, its filings that left the corpus are deleted, except eval snapshot filings)
 - Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
-- Evals (local stack up): `uv run python -m evals.run [--periods]` (development set; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json` (paired comparison) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
+- Evals (local stack up): `uv run python -m evals.run [--periods] [--split]` (development set; `--periods --split` is the targets row; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json` (paired comparison) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills

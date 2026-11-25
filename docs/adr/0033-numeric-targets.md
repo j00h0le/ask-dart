@@ -1,6 +1,6 @@
 # ADR 0033: Numeric targets: search targets set now, answer targets drafted for step 6
 
-Date: 2026-11-25 · Status: accepted (owner, checkpoint 3) · Resolves half of SPEC §15 item 1
+Date: 2026-11-25 · Status: accepted (owner, checkpoint 3); **search targets restated by ADR 0034** (per-sub-question rows, reranker over the top 50; S4 and A7 made descriptive) · Resolves half of SPEC §15 item 1
 
 ## Context
 SPEC §2 deferred numeric targets until there were real scores: search targets after the step 3 baseline, answer targets after the step 6 first full run. The step 3 baseline is now in (`evals/results/README.md`, 81 Korean development questions with sources):

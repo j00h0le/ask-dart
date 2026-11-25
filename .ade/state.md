@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 done and merged to `main` (2026-11-25). Keyword search (Kiwi + BM25 in Postgres, ADR 0027; `backend/search/keyword.py`, median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, `evals/README.md`). Baseline (`evals/results/README.md`): row 1 R@10 0.16, row 1p (period filters) 0.28, R@100 0.66. Numeric targets set (SPEC §2, ADR 0033): S1–S5 for steps 4–5 on the period-filtered rows; answer targets A1–A9 drafted for step 6. Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
-- **Next:** build step 4 (vector search + RRF): branch `step4/vector-search`, then `/plan` writes its tasks (embedding model ADR first, `halfvec`, ADR 0028); targets S1, S2, S4, S5.
+- **Step:** Build step 4 (vector search + RRF) on branch `step4/vector-search`. Tasks 4.0–4.1 done (2026-11-25), from an outside review after checkpoint 3: retrieval scored per sub-question (`evals.run --split`), recall@50, quote guard; row 1ps (period filters, per sub-question) R@10 0.37, R@50 0.65 is the targets baseline. Targets restated (ADR 0034): S2 R@50 ≥ 0.80, R@20 ≥ 0.65; S3 reranked top 50 R@10 ≥ 0.65 and ≥ 0.80 × R@50. Agent plan changed (ADR 0035): step 6 is 6a plain pipeline then 6b agent (must beat 6a), leaner graph, section tools, figure-to-chunk citations. Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
+- **Next:** `/plan` writes the step 4 vector-search tasks (embedding model ADR first; table-embedding variants, pgvector iterative scans, query-rewrite row per `tasks/plan.md` Phase 3). The query-rewrite row needs a model and the owner's OK on its spend.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
@@ -22,7 +22,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 ## Open questions
 
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
-- Now (step 3 has started): a monthly API spending limit (drives model choice and how often full evals run).
+- Now (step 4): a monthly API spending limit; drives model choice, the step 4 query-rewrite row and how often full evals run.
 
 ## Environment
 

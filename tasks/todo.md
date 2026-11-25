@@ -288,6 +288,17 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Depends on: checkpoint 3 · Size: S
 - Done: row 1ps (period filters, per sub-question) R@10 0.37 [0.27–0.47], R@50 0.65; against row 1p +0.070 [+0.034, +0.113], 13 better, 0 worse (comparison and multi-year); row 1s against row 1 +0.022. Rows 1 and 1p unchanged.
 
+### Task 4.1: Design changes from the outside review
+- [x] Targets restated on the per-sub-question rows, reranker over the top 50, English and held-out made descriptive, refusal/clarify probe set planned (ADR 0034)
+- [x] Agent built as 6a plain pipeline then 6b agent (A10: must beat 6a); understand absorbs contextualise and writes report-term queries; rule-first evidence check; batched financials; section tools; figure-to-chunk number citations; table-embedding and filtered-scan options for step 4 (ADR 0035)
+- [x] SPEC (§2, §3, §4, §5, §7, §10.2–§10.3, §11–§13, §15), CLAUDE.md, plan and results notes updated; OpenDART terms researched (`research/findings/opendart-terms.md`) with the demo must-dos planned for step 7; one-page `README.md`
+- Why here: an independent reviewer read the project cold after checkpoint 3; the owner asked for its high, medium and low findings to be acted on before step 4, and for SPEC to change where it was wrong
+- Verify: docs only; `scripts/check.sh task`
+- Files: `SPEC.md`, `CLAUDE.md`, `README.md`, `docs/adr/0033-*`, `docs/adr/0034-*`, `docs/adr/0035-*`, `docs/DECISIONS.md`, `tasks/plan.md`, `evals/results/README.md`, `research/findings/opendart-terms.md`
+- Skills: `agent-skills:documentation-and-adrs`
+- Depends on: 4.0 · Size: M
+- Done: two ADRs, SPEC and plan updated; step 6 is now 6a and 6b, each with a checkpoint; step 4 gains two measured options and a query-rewrite row (needs a model and the owner's OK on spend).
+
 ---
 
 Later build steps (5–10): tasks are added here from `tasks/plan.md` when each step starts.
