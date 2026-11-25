@@ -54,6 +54,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 3.4 Test set (~110 questions: ~90 development + ~20 held-out, ten types incl. event / cross-document, ~15 English duplicates), written by ADR 0020's rules (the owner picks the templates and writes the held-out questions, ADR 0024), with some questions on topics DART's structured report data also covers (dividends, shareholders, employees, buybacks) so step 9 can measure a structured lookup → the owner checks every answer → locked.
 - 3.5 Baseline run: keyword layer, plus how often the top k repeats one passage across filings (SPEC §15 item 6).
 - 3.6 Caption-only chunks: join table captions cut off from their table to that table's chunk, re-ingest from the cache, rerun the baseline (added after 3.5: 26% of top-10 slots were such pieces).
+- 3.7 Period-filtered eval row: `evals.run --periods` limits search to the expected periods (events: filing dates), reported beside each layer's company-only row (added after 3.6, owner's call).
 - **Checkpoint 3:** full eval run (layer table row 1); `/review`; the owner's review; merge.
 
 ### Phase 3 = Build step 4: Vector search + RRF (tasks written when the step starts)

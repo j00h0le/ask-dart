@@ -243,6 +243,16 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 3.5 · Size: M
 - Done: one-row caption tables join their neighbour table, notes under and titles on top (ADR 0032); viewer links dropped. Re-ingest: 151,753 chunks (was 175,503), under 150 chars 27,401 (was 50,831), every test-set quote still found. Baseline rerun: R@10 0.16, paired +0.014 [0.000, +0.034], 3 better, 0 worse; short chunks in the top 10 26% → 17%.
 
+### Task 3.7: Period-filtered eval row
+- [x] `evals.run --periods`: search also limited to the question's expected periods (regular reports) or filing dates (event questions); a question with both keeps the company filter only; the result file and its settings say which filters ran
+- [x] Keyword layer run with it; row 1p in the layer table with the paired comparison against row 1
+- Why here: about a third of the keyword misses were the wrong year; later layers' gains should not be confused with what step 6's period filters add (owner's call after 3.6)
+- Verify: `uv run pytest tests/test_evals.py`; `uv run python -m evals.compare <row 1> <row 1p>`
+- Files: `evals/run.py`, `tests/test_evals.py`, `evals/README.md`, `evals/results/*`, `docs/adr/0030-*` (amendment), `docs/DECISIONS.md`
+- Skills: `agent-skills:api-and-interface-design` (the test set's query form drives the search filters)
+- Depends on: 3.6 · Size: S
+- Done: keyword + period filters R@10 0.27 [0.19–0.37] (row 1: 0.16), paired +0.098 [+0.046, +0.155], 13 better, 0 worse; event, partial, text and follow-up gain most, recent quarter and number barely move (wording, not the year).
+
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
 - [ ] Full eval run (development set) saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)

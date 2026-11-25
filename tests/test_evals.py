@@ -12,7 +12,7 @@ from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
 from evals import compare, run
 from evals import snapshot as snapshot_module
-from evals.run import filters_for, score_questions, search_text, summaries
+from evals.run import filters_for, keyword_settings, score_questions, search_text, summaries
 from evals.scoring import (
     Retrieved,
     bootstrap_ci,
@@ -386,6 +386,52 @@ def test_search_is_limited_to_the_snapshot_and_the_expected_companies():
     assert filters.corp_codes == ("00126380",)  # 999999 is not covered: it narrows nothing
 
 
+def _with_query(**query):
+    base = {"companies": ["005930"], "periods": [], "date_range": None, "basis": None}
+    return parse_question(_line(query={**base, **query}), "t")
+
+
+def test_period_filters_narrow_regular_reports_to_the_expected_periods():
+    filters = filters_for(_with_query(periods=["2025FY", "2024FY"]), SNAPSHOT, periods=True)
+
+    assert (filters.fiscal_years, filters.periods) == ((2024, 2025), ("FY",))
+    assert filters.rcept_nos == (FILING, OTHER)
+    assert filters.corp_codes == ("00126380",)
+
+
+def test_period_filters_narrow_event_questions_to_their_filing_dates():
+    filters = filters_for(_with_query(date_range=["2023-10-01", "2023-10-31"]), SNAPSHOT, periods=True)
+
+    assert filters.report_types == ("주요사항보고서",)
+    assert (filters.filed_from, filters.filed_to) == (date(2023, 10, 1), date(2023, 10, 31))
+    assert (filters.fiscal_years, filters.periods) == ((), ())
+
+
+def test_a_question_with_both_a_period_and_a_date_range_keeps_the_company_filter_only():
+    q = _with_query(periods=["2025FY"], date_range=["2024-11-25", "2026-11-25"])
+
+    assert filters_for(q, SNAPSHOT, periods=True) == filters_for(q, SNAPSHOT)
+
+
+def test_period_filters_change_nothing_without_a_period():
+    q = _with_query()
+
+    assert filters_for(q, SNAPSHOT, periods=True) == filters_for(q, SNAPSHOT)
+
+
+def test_period_filters_are_off_by_default():
+    filters = filters_for(_with_query(periods=["2025FY"]), SNAPSHOT)
+
+    assert (filters.fiscal_years, filters.periods) == ((), ())
+
+
+def test_settings_record_which_filters_the_run_used():
+    assert keyword_settings()["filters"] == "snapshot filings + expected companies"
+    assert keyword_settings(periods=True)["filters"] == (
+        "snapshot filings + expected companies + expected periods (events: filing dates)"
+    )
+
+
 def test_each_question_gets_ranks_recall_and_its_top_chunks():
     found = parse_question(_line(), "t")
     refused = parse_question(_line(id="un-1", type="unanswerable", outcome="refuse", sources=[]), "t")
@@ -427,7 +473,7 @@ class FakeConn:
         return False
 
 
-def _run_main(tmp_path, monkeypatch, missing=()):
+def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
     testset = tmp_path / "set.jsonl"
     testset.write_text(
         json.dumps(_line()) + "\n" + json.dumps(_line(id="held-1", set="held_out")) + "\n", encoding="utf-8"
@@ -444,8 +490,18 @@ def _run_main(tmp_path, monkeypatch, missing=()):
         return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
 
     monkeypatch.setattr(run.keyword, "search_keyword", fake_search)
-    code = run.main(["--testset", str(testset), "--out", str(tmp_path / "results")])
+    code = run.main(["--testset", str(testset), "--out", str(tmp_path / "results"), *extra])
     return code, seen
+
+
+def test_a_period_filtered_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    code, seen = _run_main(tmp_path, monkeypatch, extra=["--periods"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_periods_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["filters"].endswith("+ expected periods (events: filing dates)")
+    assert (seen["filters"].fiscal_years, seen["filters"].periods) == ((2025,), ("FY",))
 
 
 def test_a_run_writes_a_dated_result_recording_what_produced_it(tmp_path, monkeypatch, capsys):

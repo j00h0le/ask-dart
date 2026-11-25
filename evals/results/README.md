@@ -14,9 +14,10 @@ understanding), so each row measures search alone.
 | Layer | Run | n | R@5 | R@10 | R@20 | English duplicates R@10 (n=16) | Median ms |
 |---|---|---|---|---|---|---|---|
 | 1. Keyword (BM25, Kiwi) | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | **0.16** [0.09–0.24] | 0.22 [0.14–0.31] | 0.00 | 55 |
+| 1p. Keyword + period filters | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | **0.27** [0.19–0.37] | 0.39 [0.30–0.49] | 0.03 | 15 |
 | *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | 0.00 | 54 |
 
-Row 1 is the baseline later layers compare against. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. The row 1 run's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it.
+Row 1 is the baseline later layers compare against; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.098 [+0.046, +0.155], 13 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. The row 1 run's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it.
 
 ### Layer 1, per type (recall@10, 95% interval, row 1 run)
 

@@ -4,10 +4,15 @@ quote containment, and save a dated result to `evals/results/` (SPEC §12.3, §1
     uv run python -m evals.run                       # development set, evals/testset.jsonl
     uv run python -m evals.run --set held_out        # only at the step 7 and step 9 runs (ADR 0020)
     uv run python -m evals.run --testset evals/sample_questions.jsonl
+    uv run python -m evals.run --periods             # also limit search to the expected periods
 
 Each question is searched as written; a follow-up is searched with its earlier user turns in
 front. Search is limited to the snapshot's filings and the question's expected companies
-(perfect query understanding, so the layer table measures search alone). English duplicates
+(perfect query understanding, so the layer table measures search alone). With --periods, search
+is also limited to the expected periods (regular reports) or filing dates (event questions): what
+step 6's query understanding will supply, reported as its own row so a layer's gain is not mixed
+with the filter's. A question with both a period and a date range keeps the company filter only,
+since one search can't ask for "this report or that event". English duplicates
 are summarised separately from the Korean questions. Compare two runs with `evals.compare`.
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
@@ -23,7 +28,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -49,24 +54,44 @@ def search_text(question: Question) -> str:
     return " ".join([t.text for t in question.turns if t.role == "user"] + [question.question])
 
 
-def filters_for(question: Question, snapshot: Snapshot) -> SearchFilters:
+def filters_for(question: Question, snapshot: Snapshot, periods: bool = False) -> SearchFilters:
     """The snapshot's filings, narrowed to the expected companies that are in it (an uncovered
-    company in a partial question narrows nothing)."""
+    company in a partial question narrows nothing). With `periods`, also to the expected periods,
+    or for an event question to its filing dates; a question with both keeps companies only."""
     codes = snapshot.corp_codes
-    return SearchFilters(
+    filters = SearchFilters(
         rcept_nos=snapshot.rcept_nos,
         corp_codes=tuple(codes[c] for c in question.query.companies if c in codes),
     )
+    query = question.query
+    if not periods or (query.periods and query.date_range):
+        return filters
+    if query.periods:
+        return replace(
+            filters,
+            fiscal_years=tuple(sorted({int(p[:4]) for p in query.periods})),
+            periods=tuple(sorted({p[4:] for p in query.periods})),
+        )
+    if query.date_range:
+        start, end = query.date_range
+        return replace(filters, report_types=("주요사항보고서",), filed_from=start, filed_to=end)
+    return filters
 
 
 def score_questions(
-    questions: Sequence[Question], snapshot: Snapshot, search: Search, k_values: Sequence[int] = K_VALUES
+    questions: Sequence[Question],
+    snapshot: Snapshot,
+    search: Search,
+    k_values: Sequence[int] = K_VALUES,
+    periods: bool = False,
 ) -> list[dict]:
     """One record per question: each source's rank, recall at each k, the top chunks, latency."""
     records = []
     for q in questions:
         start = time.monotonic()
-        retrieved = search(search_text(q), filters_for(q, snapshot), max(k_values)) if q.sources else []
+        retrieved = (
+            search(search_text(q), filters_for(q, snapshot, periods), max(k_values)) if q.sources else []
+        )
         ms = round((time.monotonic() - start) * 1000, 1)
         ranks = question_ranks(q, retrieved)
         records.append(
@@ -129,11 +154,12 @@ def corpus_size(conn: psycopg.Connection, snapshot: Snapshot) -> dict:
     return {"snapshot_chunks": in_snapshot, "stored_chunks_for_bm25": stored}
 
 
-def keyword_settings() -> dict:
+def keyword_settings(periods: bool = False) -> dict:
+    filters = "snapshot filings + expected companies"
     return {
         "layer": "keyword",
         "bm25": {"k1": keyword.K1, "b": keyword.B},
-        "filters": "snapshot filings + expected companies",
+        "filters": filters + (" + expected periods (events: filing dates)" if periods else ""),
         "follow_up_query": "earlier user turns + question",
         "quote_match": "same filing, whitespace collapsed, may span two consecutive chunks",
         "k": list(K_VALUES),
@@ -159,6 +185,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--set", choices=["development", "held_out", "all"], default="development")
     parser.add_argument("--testset", type=Path, default=TESTSET_PATH)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
+    parser.add_argument("--periods", action="store_true", help="also filter by the expected periods")
     args = parser.parse_args(argv)
 
     questions = [q for q in load_testset(args.testset) if args.set in ("all", q.set)]
@@ -174,7 +201,7 @@ def main(argv: list[str]) -> int:
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             return keyword.search_keyword(conn, query, filters, k)
 
-        records = score_questions(questions, snapshot, search)
+        records = score_questions(questions, snapshot, search, periods=args.periods)
         corpus = corpus_size(conn, snapshot)
 
     created = datetime.now().astimezone()
@@ -189,12 +216,13 @@ def main(argv: list[str]) -> int:
             "sha256": _sha256(SNAPSHOT_PATH),
         },
         "corpus": corpus,
-        "settings": keyword_settings(),
+        "settings": keyword_settings(args.periods),
         "summary": summaries(records),
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{created:%Y-%m-%dT%H%M%S}_keyword_{args.set}.json"
+    layer = "keyword_periods" if args.periods else "keyword"
+    path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{args.set}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print_table(result)
     print(f"\nSaved {_shown(path)}")

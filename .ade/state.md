@@ -3,7 +3,7 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.6 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, rules in `evals/README.md`), keyword baseline R@10 0.16 (`evals/results/README.md`), caption-only tables joined to their table (ADR 0032). Local DB: 486 filings, 151,753 chunks, 41,509 financial lines.
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.7 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, rules in `evals/README.md`), keyword baseline R@10 0.16, 0.27 with period filters (`evals.run --periods`, ADR 0030 amendment; `evals/results/README.md`), caption-only tables joined to their table (ADR 0032). Local DB: 486 filings, 151,753 chunks, 41,509 financial lines.
 - **Next:** checkpoint 3: the owner runs `/review` (then `/code-simplify` if it flags complexity), agrees numeric targets (SPEC §15), reviews, and merges `step3/keyword-search` to `main`.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
