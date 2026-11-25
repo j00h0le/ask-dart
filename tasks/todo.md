@@ -211,7 +211,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Task 3.4: Test set (~110 questions)
 - [x] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers, sources and quotes from the filing and the structured financials, never from our search results) and ADR 0024's reading rules (headline claims from paired comparisons on the whole development set; per-type numbers are description)
-- [x] The owner picks or approves the question templates per type, then writes the ~20 held-out questions; the agent drafts development questions only from those templates (ADR 0024)
+- [x] The owner picks or approves the question templates per type; the agent drafts development questions only from those templates; the ~20 held-out questions come from a fresh agent blind to the system, at the owner's request (ADR 0024 amendment)
 - [x] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
 - [x] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
 - [x] Number answers taken from the `financials` table; every answer, source location and quote checked by the owner
@@ -220,7 +220,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Files: `evals/testset.jsonl`, `evals/README.md`
 - Skills: none beyond the `/build` pair
 - Depends on: 3.0, 3.3 · Size: M
-- Done: 123 questions (88 Korean + 15 English duplicates + 1 English development; 20 held-out), every quote script-checked in its own filing. Owner approved templates v2; development set drafted by subagents, independently reviewed, fixed. Held-out slots picked and written by a fresh blind drafter at the owner's request (ADR 0024 amendment). Owner signed off both sets (2026-11-25). Format additions: ADR 0031.
+- Done: 123 questions (103 development: 87 Korean, 1 English, 15 English duplicates; 20 held-out), every quote script-checked in its own filing. Owner approved templates v2; development set drafted by subagents, independently reviewed, fixed. Held-out slots picked and written by a fresh blind drafter at the owner's request (ADR 0024 amendment). Owner signed off both sets (2026-11-25). Format additions: ADR 0031.
 
 ### Task 3.5: Baseline run (keyword layer)
 - [x] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
@@ -255,7 +255,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] Full eval run (development set) saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
+- [ ] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, done in tasks 3.6–3.7); numeric targets agreed with the owner (SPEC §15)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

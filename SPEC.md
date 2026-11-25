@@ -96,13 +96,17 @@ Local DB:          supabase start · supabase db reset · supabase test db · su
 Ingest:            uv run python -m backend.ingest [stock_code ...]   # default: every corpus company;
                    # filings → chunks (with Kiwi tokens) + structured financials, one transaction per filing;
                    # JSON logs on stderr; then each fully loaded company's filings that left the corpus
-                   # are deleted, and the keyword-search statistics are refreshed
+                   # are deleted (never an eval snapshot filing, ADR 0030), and the keyword-search
+                   # statistics are refreshed
+Evals:             uv run python -m evals.run [--periods] [--set held_out]   # saves to evals/results/
+                   uv run python -m evals.compare A.json B.json            # paired comparison, B minus A
+                   # held_out only at the step 7 and step 9 runs (ADR 0020)
 ```
 
 Planned (become real when their task lands):
 
 ```
-Evals:        uv run python -m evals.run [--subset fast] [--ablate <component>]   # step 3, ablations step 9
+Evals:        uv run python -m evals.run [--subset fast] [--ablate <component>]   # fast subset step 8, ablations step 9
 API:          uv run fastapi dev backend/api/main.py                    # step 6
 Frontend:     cd frontend && npm run dev                                # step 7
 Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 7
@@ -239,7 +243,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3. Each vector records the model and version that made it, and the active model is one setting used by ingestion and search alike, so a model change is embedded side by side and switched after an eval (ADR 0028)
-5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022); once a company's filings all load, its stored filings that left the corpus are deleted (ADR 0013's rolling rule)
+5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022); once a company's filings all load, its stored filings that left the corpus are deleted (ADR 0013's rolling rule), except the eval snapshot's (ADR 0030)
 
 ### 10.2 Search layer (the agent's main tool)
 - **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win.
@@ -343,11 +347,12 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 | Event / cross-document | 8 | "Why did A decide to buy back shares in 2026, and how did its treasury stock change?" | An event filing plus a regular report |
 
 - The counts cover both sets; the held-out questions (~20, spread over the types) are scored only at the step 7 and step 9 runs and reported separately (ADR 0020).
-- **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020). The owner picks the templates and writes the ~20 held-out questions (ADR 0024).
+- **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020). The owner approves the templates; a fresh agent, blind to the search code and the development questions, picks and writes the held-out questions, and the owner checks every answer (ADR 0024 amendment).
 - **Sources carry a verbatim quote** (a sentence, or a figure with its row label) next to the filing, section and page; a retrieved chunk is a hit when it contains the quote, so scores don't depend on the chunking (ADR 0024).
 - About 15 development questions also appear in English (scored separately, not counted twice).
 - AI may draft questions, but **every answer is checked by hand**.
-- Answers to number questions come automatically from DART's structured financial data.
+- Answers to number questions come from DART's structured financial data (the `financials` table) or the filing's own tables.
+- **Written (task 3.4):** 123 questions in `evals/testset.jsonl`: 103 development (87 Korean, 1 English, 15 English duplicates of Korean ones) and 20 held-out (Korean); rules in `evals/README.md`, format additions in ADR 0031.
 
 ### 12.3 Metrics
 - **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions
@@ -365,14 +370,14 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 **Tools:** Ragas / DeepEval, pytest
 
 ### 12.4 When it runs
-- **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker
+- **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer twice, with company filters only and with the expected periods too (`--periods`, ADR 0030 amendment)
 - **After the agent** (step 6) and **after deployment** (step 7): full set, full system
 - **Ablations** (step 9): full system vs. one component off at a time
 - **On every code change** (small fast subset, via GitHub Actions, from step 8): blocks the change if scores drop
 - **Full set by hand** otherwise, since each run costs money in API calls
 
 ### 12.5 Outputs
-1. Layer-by-layer retrieval table
+1. Layer-by-layer retrieval table (`evals/results/README.md`), one company-only row and one period-filtered row per layer
 2. Ablation table by question type (accuracy, cost, latency per component)
 3. Failure write-up: the 5 worst mistakes, why each happened, and the fix
 

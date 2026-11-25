@@ -17,7 +17,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 - **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
 - **Pages:** decided (ADR 0025): citations show the page only for filings whose page breaks are per page (about 30 of 180, under ~6,000 chars per break); flag and threshold set in step 6.
 - **Eval design (ADR 0024):** sources carry a verbatim quote (recall by containment); layers compared on the same questions; held-out set is scored only at steps 7 and 9.
-- **Near-duplicates:** 22% of regular chunks repeat word for word across a company's filings; measured in the step 3 baseline (task 3.5), then decided.
+- **Near-duplicates:** 8% of top-10 slots repeat a listed passage from another filing (after task 3.6); owner's call: no change now, measure again after step 5 (SPEC §15 item 6).
 
 ## Open questions
 
