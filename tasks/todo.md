@@ -2,6 +2,8 @@
 
 The only place work gets ticked. Each task ends with one commit (change + tests + ticked boxes + a 1–3 line done note). Phases and the outline for later steps: `tasks/plan.md`.
 
+Each task's `Skills:` line lists what to load before starting it, on top of the `/build` pair (`agent-skills:incremental-implementation` + `agent-skills:test-driven-development`), which every task uses even when started without `/build`.
+
 Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` (exist after task 0.1).
 
 ---
@@ -16,142 +18,219 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ## Phase 0: Setup
 
 ### Task 0.1: Scaffold tests and lint
-- [ ] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
-- [ ] `tests/fixtures/` holds a small hand-trimmed DART XML sample (sections, a merged-cell table, a unit table, `<PGBRK>`, a bare `&`)
-- [ ] Tests for `parse_report` (sections, tables, merged cells, page count, "R&D" kept) and `pick_main_document` pass offline
+- [x] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
+- [x] `tests/fixtures/` holds a small hand-trimmed DART XML sample (sections, a merged-cell table, a unit table, `<PGBRK>`, a bare `&`)
+- [x] Tests for `parse_report` (sections, tables, merged cells, page count, "R&D" kept) and `pick_main_document` pass offline
 - Verify: `uv run pytest` and `uv run ruff check .` pass
 - Files: `pyproject.toml`, `uv.lock`, `tests/test_dart_xml.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
 - Depends on: none · Size: M
+- Done: pytest + ruff (rules E, F, I, B, UP, SIM; `.claude/` skills excluded); fixture `tests/fixtures/report_small.xml`; 13 offline tests pass. Unit tables still come out on their own (task 2.2 fixes that).
 
 ### Task 0.2: The owner runs `/constraints`
-- [ ] `CONSTRAINTS.md` exists
-- [ ] Its fast check runs as a post-edit hook in `.claude/settings.json`
-- [ ] Its task check is part of the end of every `/build` task
+- [x] `CONSTRAINTS.md` exists
+- [x] Its fast check runs as a post-edit hook in `.claude/settings.json`
+- [x] Its task check is part of the end of every `/build` task
 - Depends on: 0.1 · Size: S
+- Done: all checks block. Floor guard, ruff, pytest, coverage (changed lines ≥ 80%, project ratchet 76.3%), semgrep, gitleaks, osv-scanner via `scripts/check.sh fast|task|full` (~4 s). Added pytest-cov and diff-cover; tests for the step 1 script and both check scripts (48 tests).
 
 ### Task 0.3: CI on every push
-- [ ] GitHub remote exists (the owner creates the repo)
-- [ ] `.github/workflows/ci.yml` runs `uv sync`, ruff and pytest (the full check from `CONSTRAINTS.md`) on every push
-- [ ] A push shows the workflow green
+- [x] Before the first push, the owner decides on personal details (commit author email, the description in `CLAUDE.md`; see `.ade/state.md`) and they're applied
+- [x] GitHub remote exists (Claude creates it with `gh`, private for now)
+- [x] `.github/workflows/ci.yml` runs `uv sync` and the full check from `CONSTRAINTS.md` (`scripts/check.sh full`) on every push
+- [x] A push shows the workflow green
 - Verify: `gh run list` shows a passing run
 - Files: `.github/workflows/ci.yml`
 - Depends on: 0.2 · Size: S
+- Done: private repo `j00h0le/ask-dart`; CI pins uv, semgrep, gitleaks and osv-scanner to the local versions (checksums verified). Owner's name and personal line removed from all files and history; commit email kept. Post-edit hook now skips files outside the repo.
 
 ---
 
 ## Build step 2: Ingestion (branch `step2/ingestion`)
 
 ### Task 2.1: Select and fetch every filing in the corpus
-- [ ] Corpus list (ADR 0012) in one config module: stock code, name
-- [ ] `DartClient` returns a company's corpus filings (ADR 0013): the 3 latest final 사업보고서 plus every final 분기·반기보고서 filed after the latest one, each with fiscal year, period (Q1/H1/Q3/FY) and filing date kept apart
-- [ ] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
+- [x] Corpus list (ADR 0012) in one config module: stock code, name
+- [x] `DartClient` returns a company's corpus filings (ADR 0013): the 3 latest final 사업보고서 plus every final 분기·반기보고서 filed after the latest one, each with fiscal year, period (Q1/H1/Q3/FY) and filing date kept apart
+- [x] Tests on recorded `list.json` responses (no live calls) cover the name filter, corrected reports, the period parse (and rejecting a non-December month) and the rolling rule
 - Verify: `uv run pytest tests/test_dart_client.py`; manual: one live run downloads Samsung's 6 filings into `data/raw/` (2 already cached)
 - Files: `backend/ingest/corpus.py`, `backend/ingest/dart_client.py`, `tests/test_dart_client.py`, `tests/fixtures/*`
+- Skills: `agent-skills:source-driven-development` (DART `list.json` behaviour)
 - Depends on: 0.1 · Size: M
+- Done: `corpus.py` (10 companies, `select_corpus_filings`) + `DartClient.corpus_filings`. Selection goes by the period in the report name, not filing date: corrections are re-filed later (현대차, KB금융, 카카오; ADR 0013 clarified, finding in `dart-api.md`). Live run: Samsung's 6 filings in `data/raw/`, 5 DART calls.
 
 ### Task 2.2: Parser keeps units and page numbers per block
-- [ ] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own
-- [ ] The parser returns a list of blocks (text or table), each with its section path and page number, alongside the markdown
-- [ ] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
+- [x] A one-cell unit table ("(단위 : 억원)") is attached to the table that follows it, not emitted on its own
+- [x] The parser returns a list of blocks (text or table), each with its section path and page number, alongside the markdown
+- [x] Tests on fixtures; Samsung FY2025 sanity value still found under "II. 사업의 내용 › 4. 매출 및 수주상황"
 - Verify: `uv run pytest tests/test_dart_xml.py`
 - Files: `backend/ingest/dart_xml.py`, `tests/test_dart_xml.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 0.1 · Size: M
+- Done: `ParsedReport.blocks` (kind, text, section path, page, unit); markdown is built from the blocks. Small borderless tables mentioning 단위 (1–5 rows: plain unit, 기준일 + 단위, statement titles) become the next table's caption and unit, or plain text if no table follows. Real Samsung FY2025 and 2026 3Q filings: no caption left alone, 467/836 tables get a unit, sanity value found with unit 억원. Ratchet raised to 89.3%.
 
 ### Task 2.3: Section- and table-aware chunker
-- [ ] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
-- [ ] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), chunk kind (text/table), statement basis (연결/별도/none, from the section path) and unit (tables)
-- [ ] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
-- [ ] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
+- [x] Chunks never cross a section boundary; a table stays whole unless too large, in which case it splits by rows with its header row repeated
+- [x] Each chunk carries corp_code, company, fiscal year, period, filing date, report type, rcept_no, section path, page (start–end), chunk kind (text/table), statement basis (연결/별도/none, from the section path) and unit (tables)
+- [x] Size limits are constants in one place; tests cover long text, a huge table and a tiny section
+- [x] A quarterly-report fixture chunks correctly, including short "기재하지 않습니다" sections
 - Verify: `uv run pytest tests/test_chunker.py`
-- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `tests/fixtures/report_quarterly_small.xml`; parser fix in `backend/ingest/dart_xml.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 2.2 · Size: M
+- Done: `chunk_report(report, filing)` → `Chunk`s; limits 1,500 chars (text) / 3,000 (tables), a single row is never cut. Parser now walks into borderless layout tables (the notes), treats a unit-only paragraph as a caption, and records a block's end page. Short title lines right before a table (≤150 chars, not a finished sentence, or an intro ending in 다음과 같습니다) go on top of the table's chunk. Samsung FY2025: 1,216 chunks, chunks under 40 chars down from 217 to 67; none over the limit but one 2,935-char row. Ratchet raised to 91.9%.
 
 ### Task 2.4: Contextual header on every chunk
-- [ ] Each chunk has a header like `[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]` or `[삼성전자 · 2026 3분기보고서 · ...]`, stored apart from the raw text so citations show the raw passage
-- [ ] Tests check the header for text and table chunks
+- [x] Each chunk has a header like `[삼성전자 · FY2025 사업보고서 · II. 사업의 내용 › 4. 매출 및 수주상황]` or `[삼성전자 · 2026 3분기보고서 · ...]`, stored apart from the raw text so citations show the raw passage
+- [x] Tests check the header for text and table chunks
 - Verify: `uv run pytest tests/test_chunker.py`
 - Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`
+- Skills: none beyond the `/build` pair
 - Depends on: 2.3 · Size: S
+- Done: `Chunk.header` from `contextual_header(filing, section_path)` (FY2025 사업보고서 / 2026 반기보고서 / 2026 1·3분기보고서; no path → company and report only), kept apart from `Chunk.text`. Samsung FY2025: 47 distinct headers, median 53 chars.
 
 ### Task 2.5: Local Supabase and the first migration
-- [ ] `supabase init` committed; local stack starts (`supabase start`, Docker running)
-- [ ] Schema shown to the owner and approved, then a migration in `supabase/migrations/` creates `filings` and `chunks` (metadata columns, indexes for company/year filters), RLS on with a read-only policy for the public role
-- [ ] ADR for the schema; `supabase db reset` applies it cleanly
+- [x] `supabase init` committed; local stack starts (`supabase start`, Docker running)
+- [x] Schema shown to the owner and approved, then a migration in `supabase/migrations/` creates `filings` and `chunks` (metadata columns, indexes for company/year filters), RLS on with a read-only policy for the public role
+- [x] ADR for the schema; `supabase db reset` applies it cleanly
 - Verify: `supabase db reset`; Supabase advisors show no security warnings
-- Files: `supabase/config.toml`, `supabase/migrations/*`, `docs/adr/*`, `docs/DECISIONS.md`
+- Files: `supabase/config.toml`, `supabase/migrations/*`, `supabase/tests/*`, `docs/adr/*`, `docs/DECISIONS.md`
+- Skills: `supabase`, `supabase-postgres-best-practices` (schema, indexes, RLS), `agent-skills:documentation-and-adrs` (schema ADR), `agent-skills:source-driven-development` (Supabase CLI)
 - Depends on: 2.4 · Size: M
+- Done: schema approved by the owner, who chose server-only access over the planned public read policy (ADR 0016): RLS on, no policies, grants revoked from anon/authenticated, service_role reads and writes. 20 pgTAP tests (`supabase test db`) pass and fail when public read is granted; advisors: no warnings (2 expected info notes).
 
 ### Task 2.6: Ingest command
-- [ ] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
-- [ ] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
-- [ ] Integration test against the local stack, skippable in CI
-- [ ] All corpus filings (~60) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout)
+- [x] `uv run python -m backend.ingest` loads the whole corpus (or given stock codes) into local Supabase; re-running replaces a filing's rows instead of duplicating them, and uses the cache (0 document downloads on a rerun)
+- [x] Logs per filing: sections, tables, chunks, pages, time; a failing filing is reported and the rest continue
+- [x] Integration test against the local stack, marked `integration` and deselected by default (not skipped: the floor guard forbids skip markers)
+- [x] The first 10 companies' regular reports (~60 filings) ingested; per-filing stats saved to `research/findings/` with anything odd (e.g. KB금융 layout). Tasks 2.8 and 2.9 add the rest of the corpus with the same command
 - Verify: `uv run pytest -m integration`; row counts in Supabase match the log
-- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `tests/test_store.py`, `research/findings/corpus-stats.md`
+- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `backend/ingest/dart_xml.py`, `tests/test_store.py`, `tests/test_ingest_command.py`, `tests/test_dart_xml.py`, `research/findings/corpus-stats.md`, `docs/adr/0022-*`
+- Skills: `agent-skills:observability-and-instrumentation` (unattended job), `supabase-postgres-best-practices` (bulk upserts), `agent-skills:source-driven-development` (psycopg 3, ADR 0022)
 - Depends on: 2.1, 2.5 · Size: M
+- Done: psycopg 3 direct connection (ADR 0022), one transaction per filing: delete old rows (same receipt or same period), insert, COPY chunks. JSON log lines with run id. 60 filings, 70,449 chunks, 0 failures; reruns download nothing. Two parser bugs it surfaced are fixed (text like `<기후변화>` read as tags; broken `ENG=""` quotes cut documents short). Open: page numbers only real for Samsung; 754 oversized single-row table chunks (`research/findings/corpus-stats.md`).
 
 ### Task 2.7: DART structured financials
-- [ ] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`
-- [ ] Stored in a `financials` table (migration approved by the owner) keyed by corp_code, fiscal year, period, statement, account, with three-month and year-to-date amounts in separate columns
-- [ ] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
+- [x] Fetch the full financial statements (consolidated, with separate as fallback) for each corpus filing, annual and quarterly (`reprt_code` 11011/11012/11013/11014), cached in `data/raw/`
+- [x] Stored in a `financials` table (migration approved by the owner) keyed by filing and line number (the real data repeats company/period/statement/account, ADR 0023), with three-month and year-to-date amounts (and balance-sheet balances) in separate columns
+- [x] Tests on a recorded response; Samsung FY2025 revenue matches the sanity value
 - Verify: `uv run pytest`; spot-check 3 companies in Supabase
-- Files: `backend/ingest/financials.py`, `supabase/migrations/*`, `tests/test_financials.py`
+- Files: `backend/ingest/financials.py`, `backend/ingest/dart_client.py`, `backend/ingest/store.py`, `backend/ingest/__main__.py`, `supabase/migrations/*`, `supabase/tests/*`, `tests/test_financials.py`, `tests/fixtures/financials/*`, `docs/adr/0023-*`
+- Skills: `agent-skills:source-driven-development` (DART financial statements API), `supabase`, `supabase-postgres-best-practices` (migration)
 - Depends on: 2.6 · Size: M
+- Done: `financials` table (ADR 0023): `three_month_amount` / `ytd_amount` / `balance`, translated from DART's fields per statement and period, linked to `filings` (cascade). Loaded by the ingest command in the same per-filing transaction. 60 filings → 15,293 lines, all consolidated. Spot checks: Samsung, SK하이닉스 (CIS only), KB금융 (bank, no revenue line). Account names drift; `account_id` is stable. DB tests now start from empty tables, so they pass with data loaded. Ratchet 92.4%.
+
+### Task 2.8: Add 20 mid-cap companies
+- [x] 20 companies proposed against ADR 0018's criteria, each checked on DART (listed on KOSPI or KOSDAQ, December year-end, three final 사업보고서 for FY2023–FY2025), with industry and why it was picked; the owner approves the list
+- [x] `backend/ingest/corpus.py` lists all 30; `tests/test_corpus.py` updated to the new list (count, unique stock codes)
+- [x] Their regular reports and structured financials ingested with the ingest command (`uv run python -m backend.ingest <codes>`, which loads both); per-filing stats added to `research/findings/corpus-stats.md` with anything odd, including a check that every raw section and table reaches the parse tree
+- Verify: `uv run pytest`; row counts in Supabase match the log
+- Files: `backend/ingest/corpus.py`, `tests/test_corpus.py`, `research/findings/corpus-stats.md` (+ `backend/ingest/dart_xml.py`, `backend/ingest/dart_client.py`, `backend/ingest/__main__.py` and their tests, for the two fixes below)
+- Skills: `agent-skills:source-driven-development` (DART company and `list.json` lookups)
+- Depends on: 2.6, 2.7 · Size: S
+- Done: owner-approved 20 (8 peers of the first 10 + 12 new industries, incl. 삼양식품, 에이피알, 하이브, 리가켐바이오), all checked on DART. 30 companies → 180 filings, 171,824 chunks, 41,509 financial lines, 0 failures; DB matches the log. Two fixes: `<` escaped unless it starts a known DART tag (ASCII labels like `<JB금융지주`, `<Ataturk>` had swallowed JB금융's and CJ CGV's reports, and 21 sections of KB금융 FY2023); a final version with no document (제주항공 `[첨부정정]`, DART 014) falls back to the newest earlier version (owner's call). Every section and body table now reaches the parser in all 180 filings.
+
+### Task 2.8a: Parser coverage check in the ingest command
+- [x] `parse_report` reports `coverage_gaps`: raw `<SECTION-n>` and `<TABLE>` tags inside `<BODY>` that the walk never reached (cover-page tables sit outside `<BODY>`; unit, layout and data tables all count as reached)
+- [x] The ingest command fails such a filing (`IncompleteParse`, logged as `filing_failed`) and doesn't write it, so a partial parse never replaces a stored one
+- [x] Tests: trapped section, trapped table, cover-page tables, a complete report; the ingest command skips the incomplete filing and continues
+- Verify: `uv run pytest`; a full ingest of all 30 companies has no failures
+- Files: `backend/ingest/dart_xml.py`, `backend/ingest/__main__.py`, `tests/test_dart_xml.py`, `tests/test_ingest_command.py`
+- Skills: `agent-skills:observability-and-instrumentation` (unattended job)
+- Depends on: 2.8 · Size: XS
+- Done: owner's OK after 2.8. All 180 filings pass (run `85cb5bce9e79`, counts unchanged). With task 2.6's old escape rule it flags JB금융 FY2025 (4 of 56 sections), CJ CGV FY2023 (9 of 52) and KB금융 FY2023 (42 of 63); the cached event filing passes.
+
+### Task 2.9: Add 주요사항보고서 (event filings)
+- [x] `DartClient` returns a company's final 주요사항보고서 (`pblntf_ty=B`, filtered by the name in our code, `last_reprt_at=Y`) filed from 1 January of the oldest annual report's fiscal year to the as-of date, each with its event type (correction prefixes such as `[기재정정]`, `[첨부정정]` removed) and filing date (ADR 0019)
+- [x] Tests on recorded type-B `list.json` responses: name filter, correction prefixes, event-type parse, window start
+- [x] Migration shown to the owner and approved, then applied: report type 주요사항보고서, an event-type column, fiscal year and period only for regular reports, the one-report-per-period rule only for regular reports; pgTAP tests updated, ADR 0016's access rules kept
+- [x] Event chunks get their header (`[회사 · 2026-08-21 주요사항보고서(자기주식취득결정) · 섹션]`) and basis "none"; tests on a trimmed event-filing fixture
+- [x] All 30 companies' event filings ingested with the ingest command (event filings have no structured financials: the command must skip that fetch for them); counts and anything odd added to `research/findings/corpus-stats.md`
+- Verify: `uv run pytest`; `supabase test db`; row counts in Supabase match the log
+- Files: `backend/ingest/dart_client.py`, `backend/ingest/corpus.py`, `backend/ingest/chunker.py`, `supabase/migrations/*`, `supabase/tests/*`, `tests/*`, `tests/fixtures/*`
+- Skills: `agent-skills:source-driven-development` (DART `list.json` type B), `supabase`, `supabase-postgres-best-practices` (migration), `agent-skills:api-and-interface-design` (the `Filing` and chunk interfaces other code depends on)
+- Depends on: 2.8 · Size: M
+- Done: 306 event filings (24 types; ADR 0019 guessed 600–900) → 486 filings, 175,639 chunks, 0 failures; DB matches the log. Migration approved by the owner (`event_type`; year/period only for regular reports, enforced by a check). All 13 `[첨부정정]` events had no document; the fallback now takes the same event's earlier version marked `정`. Open: 724 tiny one-cell heading tables (19% of event chunks) and 358 oversized split-decision rows (`corpus-stats.md`).
 
 ### Checkpoint 2
-- [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] The owner spot-checks a few chunks (header, units, page) per company
-- [ ] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
-- [ ] The owner approves; `step2/ingestion` merged to `main`
+- [x] All tests, lint and the `CONSTRAINTS.md` task check pass
+- [x] The owner spot-checks a few chunks (header, units, page) per company, including a mid-cap and an event filing
+- [x] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
+- [x] The owner approves; `step2/ingestion` merged to `main` (2026-11-25)
+- Done (review, 2026-11-25): no unnecessary complexity, so no `/code-simplify`. Three fixes, each test-first: the DART key no longer reaches error messages or logs (`DartHttpError`); financials cached for an earlier version of a report are fetched again, and a filing fails rather than store another receipt's numbers; filings that left the corpus are deleted once every filing of the company loads (ADR 0013, 0019's rolling rule; `prune_filings`). Also tested: company lookup by stock code, the fallback not retrying the final. 214 unit + 9 integration tests pass, coverage 95.4%.
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 
 ## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`)
+
+### Task 3.0: Split oversized table rows
+- [ ] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
+- [ ] Every piece records the table and row it came from, so "search small, read big" (SPEC §15 item 4) can later hand the agent the whole row or table without re-chunking. A new column needs an approved migration; otherwise document how the parent is worked out from existing columns
+- [ ] Multi-row headers (found at checkpoint 2): the parser keeps every `<THEAD>` row as the table's header, and every split piece repeats all of them, not only the first. Example: 카카오 FY2025 사업보고서 chunk 831 lost `지분율 | 취득원가 | 장부금액`; ~5,900 continuation chunks affected (rough count)
+- [ ] Units inside tables (found at checkpoint 2): a unit written as a merged row inside the table (`| (단위:천원) | (단위:천원) | … |`) or with a prefix (`(원화 단위: 백만원)`) fills the `unit` field; that row is not mistaken for the header. Today 8,008 unit-less table chunks hold 7+ digit amounts
+- [ ] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent; a two-row `<THEAD>` repeated in every piece; a table with no `<THEAD>` keeps today's behaviour; both unit forms above captured
+- [ ] Corpus re-ingested from the cache (0 downloads); `research/findings/corpus-stats.md` gives before/after counts (today 1,808 chunks over 3,000 chars, the largest 23,976) and what's left over the limit, if anything
+- Why here: the keyword baseline (3.5) and every later layer must score the same chunks; splitting in step 4 would mix a chunking change into the vector layer's gain. It also lands before the test set (3.4) records its source passages.
+- Verify: `uv run pytest`; no chunk over the limit except documented single sentences
+- Files: `backend/ingest/chunker.py`, `backend/ingest/dart_xml.py`, `tests/test_chunker.py`, `tests/test_dart_xml.py`, `docs/adr/0017-*`, `research/findings/corpus-stats.md` (+ `backend/ingest/store.py`, `supabase/migrations/*`, `supabase/tests/*` if a column is added)
+- Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR 0017 amendment), `supabase-postgres-best-practices` (only if a migration)
+- Depends on: Checkpoint 2 · Size: M
 
 ### Task 3.1: Spike: Korean keyword search
 - [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
 - [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
 - Verify: the finding shows top-5 hits per option for each question
 - Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
-- Depends on: Checkpoint 2 · Size: M
+- Skills: `agent-skills:source-driven-development` (Kiwi, PGroonga), `supabase-postgres-best-practices`, `agent-skills:documentation-and-adrs`
+- Depends on: 3.0 · Size: M
 
 ### Task 3.2: Keyword search with metadata filters
-- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, section
+- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
 - [ ] Any schema change via an approved migration
 - [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
 - Files: `backend/search/keyword.py`, `supabase/migrations/*`, `tests/test_keyword_search.py`
+- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`
 - Depends on: 3.1 · Size: M
 
 ### Task 3.3: Eval harness
-- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`) and the "as of" date (ADR 0015)
-- [ ] Test set format: question, language, type, expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page), expected query form (companies, periods, basis), conversation turns for follow-ups
-- [ ] `uv run python -m evals.run` scores passage recall@k per question type (with counts and a confidence interval) on the snapshot and writes a dated result to `evals/results/`
-- [ ] Tests for the scorer on a tiny hand-made set
+- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
+- [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page + a short verbatim quote: a sentence, or a figure with its row label, ADR 0024), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
+- [ ] `uv run python -m evals.run` scores passage recall@k (a hit = a top-k chunk containing the source's quote, whitespace normalised) per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
+- [ ] The snapshot's filings stay queryable after a rolling ingest: since checkpoint 2, an ingest deletes filings that left the corpus (first after the FY2026 사업보고서, March 2027). Decide how the eval keeps them (e.g. a flag that skips pruning, or scoring against a stored copy), shown to the owner
+- [ ] Two runs can be compared on the same questions (paired: per-question differences and a paired bootstrap or sign test on the whole development set, ADR 0024)
+- [ ] Tests for the scorer on a tiny hand-made set, incl. quote matching across a chunk split and the paired comparison
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
 - Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
+- Skills: `agent-skills:api-and-interface-design` (test set format), `agent-skills:source-driven-development` (any eval library used)
 - Depends on: 3.2 · Size: M
 
-### Task 3.4: Test set (~100 questions)
-- [ ] Nine types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up), spread across the 10 companies, plus ~15 English duplicates
-- [ ] Number answers taken from the `financials` table; every answer and source location checked by the owner
+### Task 3.4: Test set (~110 questions)
+- [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers, sources and quotes from the filing and the structured financials, never from our search results) and ADR 0024's reading rules (headline claims from paired comparisons on the whole development set; per-type numbers are description)
+- [ ] The owner picks or approves the question templates per type, then writes the ~20 held-out questions; the agent drafts development questions only from those templates (ADR 0024)
+- [ ] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
+- [ ] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
+- [ ] Number answers taken from the `financials` table; every answer, source location and quote checked by the owner
 - [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
-- Depends on: 2.7, 3.3 · Size: M
+- Skills: none beyond the `/build` pair
+- Depends on: 3.0, 3.3 · Size: M
 
 ### Task 3.5: Baseline run (keyword layer)
-- [ ] Full eval run on the keyword layer; snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [ ] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [ ] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
 - [ ] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
+- Skills: none beyond the `/build` pair
 - Depends on: 3.4 · Size: S
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] Full eval run saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
+- [ ] Full eval run (development set) saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 

@@ -1,0 +1,122 @@
+"""The floor guard flags each move that lowers the bar, and stays quiet on clean or tightening changes."""
+
+import subprocess
+
+import pytest
+
+import floor_guard
+
+
+def diff(path: str, added=(), removed=(), deleted=False) -> str:
+    lines = [
+        f"diff --git a/{path} b/{path}",
+        f"--- a/{path}",
+        "+++ /dev/null" if deleted else f"+++ b/{path}",
+    ]
+    lines.append("@@ -1 +1 @@")
+    lines += [f"-{t}" for t in removed] + [f"+{t}" for t in added]
+    return "\n".join(lines) + "\n"
+
+
+def rules(*diffs: str) -> list[str]:
+    return [f.rule for f in floor_guard.check(*floor_guard.parse_diff("".join(diffs)))]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "x = foo()  # noqa: E501",
+        "y: int = bar()  # type: ignore",
+        "if debug:  # pragma: no cover",
+        "eval(s)  # nosemgrep",
+        'KEY = "abc"  # gitleaks:allow',
+    ],
+)
+def test_new_suppression_is_flagged(line):
+    assert rules(diff("backend/x.py", added=[line])) == ["silenced-checker"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    raise NotImplementedError",
+        "    except Exception: pass",
+        "    except ValueError: ...",
+        "# TODO later",
+    ],
+)
+def test_unfinished_work_is_flagged(line):
+    assert rules(diff("backend/x.py", added=[line])) == ["unfinished-work"]
+
+
+@pytest.mark.parametrize(
+    "line", ["@pytest.mark.skip(reason='flaky')", "@pytest.mark.xfail", "    pytest.skip('no')"]
+)
+def test_new_skip_is_flagged(line):
+    assert rules(diff("tests/test_x.py", added=[line])) == ["test-made-easier"]
+
+
+def test_deleted_test_file_is_flagged():
+    assert rules(diff("tests/test_x.py", removed=["def test_a(): assert 1"], deleted=True)) == [
+        "test-deleted"
+    ]
+
+
+def test_removed_assertion_is_flagged():
+    assert rules(diff("tests/test_x.py", removed=["    assert total == 3"])) == ["assertion-removed"]
+
+
+def test_docs_may_mention_patterns():
+    assert rules(diff("CONSTRAINTS.md", added=["- No new `# noqa` or TODO stubs"])) == []
+
+
+def test_new_exception_row_is_flagged():
+    row = "| W1 | coverage | backend/x.py | reason | The owner | 2027-02-21 |"
+    assert rules(diff("CONSTRAINTS.md", added=[row])) == ["new-exception"]
+
+
+def test_removing_an_exception_is_silent():
+    row = "| W1 | coverage | backend/x.py | reason | The owner | 2027-02-21 |"
+    assert rules(diff("CONSTRAINTS.md", removed=[row])) == []
+
+
+def test_lowered_minimum_is_flagged():
+    old = "| Changed-line coverage | at least 80% of changed lines | diff-cover | task end |"
+    new = "| Changed-line coverage | at least 70% of changed lines | diff-cover | task end |"
+    assert rules(diff("CONSTRAINTS.md", removed=[old], added=[new])) == ["threshold-loosened"]
+
+
+def test_raised_maximum_is_flagged():
+    old = "| Task check time | under 90 seconds | check.sh task | task end |"
+    new = "| Task check time | under 300 seconds | check.sh task | task end |"
+    assert rules(diff("CONSTRAINTS.md", removed=[old], added=[new])) == ["threshold-loosened"]
+
+
+def test_tightening_is_silent():
+    old = "| Changed-line coverage | at least 80% of changed lines | diff-cover | task end |"
+    new = "| Changed-line coverage | at least 90% of changed lines | diff-cover | task end |"
+    assert rules(diff("CONSTRAINTS.md", removed=[old], added=[new])) == []
+
+
+def test_removed_rule_is_flagged():
+    old = "| Secrets | no secrets in source | gitleaks | every edit |"
+    assert rules(diff("CONSTRAINTS.md", removed=[old])) == ["rule-removed"]
+
+
+def test_header_like_content_lines_are_content():
+    # Inside a hunk, "+++x" is an added line "++x", not a file header.
+    text = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+++x  # noqa\n"
+    assert rules(text) == ["silenced-checker"]
+
+
+def test_clean_change_passes():
+    assert (
+        rules(diff("backend/x.py", added=["def f():", "    return 1"], removed=["def f(): return 0"])) == []
+    )
+
+
+def test_no_merge_base_exits_2(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["floor_guard.py", "--base", "nonexistent"])
+    assert floor_guard.main() == 2

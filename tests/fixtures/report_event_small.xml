@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+
+<DOCUMENT-NAME ACODE="11332">주요사항보고서(자기주식 취득 결정)</DOCUMENT-NAME>
+<FORMULA-VERSION ADATE="20260723">6.3</FORMULA-VERSION>
+<COMPANY-NAME AREGCIK="00126380">삼성전자</COMPANY-NAME>
+
+
+<BODY ATOCID="2">
+
+<LIBRARY>
+<SECTION-1 ACLASS="MANDATORY" APARTSOURCE="SOURCE">
+<TITLE ATOC="Y" AASSOCNOTE="D-0-0-0-0" ENG="Report on Major Issues／Reporting Obligations to the KRX" ATOCID="2">주요사항보고서 / 거래소 신고의무 사항</TITLE>
+
+<TABLE ACLASS="NORMAL" AFIXTABLE="Y" WIDTH="600" BORDER="0">
+
+<COLGROUP WIDTH="600">
+<COL WIDTH="141"></COL>
+<COL WIDTH="183"></COL>
+<COL WIDTH="276"></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="23"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="53">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="46"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD COLSPAN="2" VALIGN="MIDDLE" WIDTH="315" HEIGHT="23">금융위원회 / 한국거래소 귀중</TD>
+<TD ALIGN="RIGHT" VALIGN="MIDDLE" WIDTH="267" HEIGHT="23">  2026년     8월     21일</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="53">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="46"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23">회     사     명  :</TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">삼성전자주식회사</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23">대  표   이  사  :</TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">전 영 현</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23">본 점  소 재 지 :</TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">경기도 수원시 영통구 삼성로 129(매탄동)</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23"></TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">(전  화) 031-200-1114</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23"></TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">(홈페이지)http://www.samsung.com/sec</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23"></TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="23"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="23"></TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23">작 성 책 임 자 :</TD>
+<TD WIDTH="174" HEIGHT="23">(직  책) 재경팀장</TD>
+<TD WIDTH="267" HEIGHT="23">(성  명) 김동욱</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD WIDTH="132" HEIGHT="23"></TD>
+<TD COLSPAN="2" WIDTH="450" HEIGHT="23">(전  화) 031-277-7218</TD>
+</TR>
+
+<TR ACOPY="Y" ADELETE="Y" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="591" HEIGHT="23"></TD>
+</TR>
+</TBODY>
+</TABLE>
+<P></P>
+<PGBRK></PGBRK>
+</SECTION-1>
+</LIBRARY>
+
+
+<SECTION-1 ACLASS="MANDATORY" APARTSOURCE="SOURCE">
+<TITLE ATOC="Y" AASSOCNOTE="D-0-1-0-0" ENG="Decision on Acquisition of Treasury Stock" ATOCID="1">자기주식 취득 결정</TITLE>
+<P></P>
+
+<TABLE-GROUP ACLASS="TBL_ACQ_STK" ADELETETABLE="N">
+
+<TABLE ACLASS="EXTRACTION" AFIXTABLE="Y" WIDTH="625" BORDER="1">
+
+<COLGROUP WIDTH="625">
+<COL WIDTH="100"></COL>
+<COL WIDTH="127"></COL>
+<COL WIDTH="90"></COL>
+<COL WIDTH="104"></COL>
+<COL WIDTH="80"></COL>
+<COL WIDTH="124"></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="1. Number of shares to be acquired (shrs.)">1. 취득예정주식(주)</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Common stock">보통주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="ACQ_OSTK">53,285,968</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Different classes of stocks">기타주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="ACQ_ESTK">-</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="2. Estimated acquisition amount (KRW)">2. 취득예정금액(원)</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Common stock">보통주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="ACQ_OSTK_PRC">14,999,999,992,000</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Different classes of stocks">기타주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="ACQ_ESTK_PRC">-</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="3. Scheduled acquisition period">3. 취득예상기간</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Start date">시작일</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="23" AUNIT="ACQ_BGN" AUNITVALUE="20260824">2026년 08월 24일</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="End date">종료일</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="23" AUNIT="ACQ_END" AUNITVALUE="20261121">2026년 11월 21일</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="4. Expected holding period">4. 보유예상기간</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Start date">시작일</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="23" AUNIT="HLD_BGN" AUNITVALUE="-">-</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="End date">종료일</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="23" AUNIT="HLD_END" AUNITVALUE="-">-</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="308" HEIGHT="23" AUPDATECONT="N" ENG="5. Purpose of acquisition">5. 취득목적</TD>
+<TE COLSPAN="3" WIDTH="299" HEIGHT="23" ACODE="ACQ_PPS" VALIGN="MIDDLE" ALIGN="CENTER">임직원 주식보상</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="308" HEIGHT="23" AUPDATECONT="N" ENG="6. Acquisition method">6. 취득방법</TD>
+<TE COLSPAN="3" WIDTH="299" HEIGHT="23" ACODE="ACQ_MTH" VALIGN="MIDDLE" ALIGN="CENTER">유가증권시장을 통한 장내 매수</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="76">
+<TD COLSPAN="3" WIDTH="308" HEIGHT="69" AUPDATECONT="N" ENG="7. Entrusted brokerage company">7. 위탁투자중개업자</TD>
+
+<TE COLSPAN="3" WIDTH="299" HEIGHT="69" ACODE="CI_BRK" VALIGN="MIDDLE" ALIGN="CENTER">
+<P USERMARK="A-C">삼성증권 (Samsung Securities Co., Ltd.),</P>
+<P USERMARK="A-C">신한투자증권 (Shinhan Securities Co., Ltd.),</P>
+<P>KB증권 (KB Securities Co., Ltd.)</P>
+</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="4" VALIGN="MIDDLE" WIDTH="91" HEIGHT="113" AUPDATECONT="N" ENG="8. Treasury stock holding before acquisition">8. 취득 전  자기주식  보유현황</TD>
+<TD ROWSPAN="2" VALIGN="MIDDLE" WIDTH="118" HEIGHT="53" AUPDATECONT="N" ALIGN="CENTER" ENG="Acquisition within profits available for dividends (shrs.)">배당가능이익범위 내 취득(주)</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Common stock">보통주식</TD>
+<TE ALIGN="RIGHT" WIDTH="95" HEIGHT="23" ACODE="HLD_OSTK">79,870,794</TE>
+<TD ALIGN="CENTER" WIDTH="71" HEIGHT="23" AUPDATECONT="N" ENG="Ratio (%)">비율(%)</TD>
+<TE ALIGN="RIGHT" WIDTH="115" HEIGHT="23" ACODE="HLD_OSTK_RT">1.4</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Different classes of stocks">기타주식</TD>
+<TE ALIGN="RIGHT" WIDTH="95" HEIGHT="23" ACODE="HLD_ESTK">-</TE>
+<TD ALIGN="CENTER" WIDTH="71" HEIGHT="23" AUPDATECONT="N" ENG="Ratio (%)">비율(%)</TD>
+<TE ALIGN="RIGHT" WIDTH="115" HEIGHT="23" ACODE="HLD_ESTK_RT">-</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" VALIGN="MIDDLE" WIDTH="118" HEIGHT="53" AUPDATECONT="N" ALIGN="CENTER" ENG="Other acquisition (shrs.)">기타취득(주)</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Common stock">보통주식</TD>
+<TE ALIGN="RIGHT" WIDTH="95" HEIGHT="23" ACODE="EG_OSTK">-</TE>
+<TD ALIGN="CENTER" WIDTH="71" HEIGHT="23" AUPDATECONT="N" ENG="Ratio (%)">비율(%)</TD>
+<TE ALIGN="RIGHT" WIDTH="115" HEIGHT="23" ACODE="EG_OSTK_RT">-</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Different classes of stocks">기타주식</TD>
+<TE ALIGN="RIGHT" WIDTH="95" HEIGHT="23" ACODE="EG_ESTK">-</TE>
+<TD ALIGN="CENTER" WIDTH="71" HEIGHT="23" AUPDATECONT="N" ENG="Ratio (%)">비율(%)</TD>
+<TE ALIGN="RIGHT" WIDTH="115" HEIGHT="23" ACODE="EG_ESTK_RT">-</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD COLSPAN="3" WIDTH="308" HEIGHT="23" AUPDATECONT="N" ENG="9. Date of board resolution (decision date)">9. 취득결정일</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="23" AUNIT="ACQ_DATE" AUNITVALUE="20260821">2026년 08월 21일</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="- Attendance of outside directors">   - 독립(사외)이사* 참석여부</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Present (No.)">참석(명)</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="ATD_CNT">5</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Absent (No.)">불참(명)</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="NATD_CNT">0</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="53">
+<TD COLSPAN="3" WIDTH="308" HEIGHT="46" AUPDATECONT="N" ENG="- Attendance of auditors (members of Audit Committee who are not outside directors)">   - 감사(독립(사외)이사*가 아닌 감사위원)참석여부</TD>
+<TU COLSPAN="3" ALIGN="CENTER" WIDTH="299" HEIGHT="46" AUNIT="ADT_ATD_YN" AUNITVALUE="-" ENG="-">-</TU>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ROWSPAN="2" COLSPAN="2" VALIGN="MIDDLE" WIDTH="218" HEIGHT="53" AUPDATECONT="N" ENG="10. Limit of buying order per day">10. 1일 매수 주문수량 한도</TD>
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Common stock">보통주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="BUY_OSTK_LMT">7,321,653</TE>
+</TR>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD ALIGN="CENTER" WIDTH="81" HEIGHT="23" AUPDATECONT="N" ENG="Different classes of stocks">기타주식</TD>
+<TE COLSPAN="3" ALIGN="RIGHT" WIDTH="299" HEIGHT="23" ACODE="BUY_ESTK_LMT">-</TE>
+</TR>
+</TBODY>
+</TABLE>
+</TABLE-GROUP>
+<P USERMARK="F-GL10 ">* 상장회사는 독립이사, 비상장회사는 사외이사에 해당</P>
+
+<TABLE ACLASS="NORMAL" AFIXTABLE="Y" WIDTH="600" BORDER="0">
+
+<COLGROUP WIDTH="600">
+<COL WIDTH="600"></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR ACOPY="N" ADELETE="N" HEIGHT="30">
+<TD WIDTH="591" HEIGHT="23" AUPDATECONT="N" ENG="11. Other matters to be factored into investment decisions">11. 기타 투자판단에 참고할 사항</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P USERMARK="F-11 ">- 기타주식은 우선주임.</P>
+<P USERMARK="F-11 ">- 상기1. 취득예정주식은 이사회 결의일 당일 종가('26.8.21)를 기준으로 산정하였음.</P>
+<P USERMARK="F-11 ">  (보통주 281,500원)</P>
+<P USERMARK="F-11 ">- 당사는 상기2. 취득예정금액에 기재한 금액을 기준으로 자기주식을 취득할 예정이며, 향후 주가 변동에 따라 실제 취득주식수량은 변동될 수 있음.</P>
+<P USERMARK="F-11 ">- 상기4. 및 5.와 관련하여 당사는 성과 창출을 위한 임직원 동기부여를 위하여 운영 중인 주식기준보상(성과인센티브, 특별경영성과급 등)에 사용할 목적으로 자기주식을 취득하는 것임.</P>
+<P USERMARK="F-11 ">- 상기9. 당사의 감사위원은 전원 독립이사로 구성되어 있음. (감사위원 전원 참석)</P>
+<P USERMARK="F-11 ">- 상기10. 1일 매수 주문 수량한도 : 보통주  7,321,653주</P>
+<P USERMARK="F-11  0X0000FF"> </P>
+<P USERMARK="F-11 ">※ 산출근거 : [①과 ② 중 많은 수량]과 ③ 중 적은 수량</P>
+<P USERMARK="F-11 ">① 취득 신고 주식수의 10%</P>
+<P USERMARK="F-11 ">   : 보통주 5,328,596주</P>
+<P USERMARK="F-11 ">② 이사회 결의일 전일로부터의 1개월간 일평균거래량의 25%</P>
+<P USERMARK="F-11 ">   : 보통주 7,321,653주</P>
+<P USERMARK="F-11 ">③ 발행주식총수의 1%</P>
+<P USERMARK="F-11 ">   : 보통주 58,462,786주</P>
+<P USERMARK="F-11 "></P>
+
+</SECTION-1>
+</LIBRARY>
+</BODY>
+</DOCUMENT>

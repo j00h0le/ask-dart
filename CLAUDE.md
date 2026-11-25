@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings (DART 사업보고서 plus the current year's 분기·반기보고서). One agentic RAG system: it plans its own research, cites every claim, states what it couldn't find, and refuses when the filings don't support an answer. A portfolio project to prove production-grade agentic RAG, with each component's value measured.
+Question answering over Korean company filings for 30 companies (DART 사업보고서, the current year's 분기·반기보고서, and 주요사항보고서 major-event reports). One agentic RAG system: it plans its own research, cites every claim, states what it couldn't find, and refuses when the filings don't support an answer. A portfolio project to prove production-grade agentic RAG, with each component's value measured.
 
 Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
@@ -17,7 +17,7 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 - `.ade/project.yaml`: type, stack, add-ons, plugins, project-only skills.
 - `SPEC.md`: the source of truth for architecture, evaluation and build order. Read it before starting any build step.
 - `tasks/plan.md`: phases (= build steps) and checkpoints. `tasks/todo.md`: tasks with acceptance boxes. **`todo.md` is the only place work gets ticked.**
-- `CONSTRAINTS.md`: the quality bar (created by `/constraints`).
+- `CONSTRAINTS.md`: the quality bar. **Read it before writing code. Do not weaken it to make a change pass.**
 - `docs/adr/`: one decision record per choice. `docs/DECISIONS.md`: one-line index of the ADRs (a portfolio deliverable). Add both whenever a meaningful technology or design choice is made.
 - `research/findings/`: short notes on what we discovered (APIs, data quirks, spikes).
 - `evals/`: test set, scoring scripts, and `evals/results/` score snapshots.
@@ -43,14 +43,22 @@ When `/plan` writes or extends `tasks/plan.md`, include these as tasks, in this 
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
 - **`/ship`** before every deployment or public demo.
+- **A `Skills:` line on every task** in `tasks/todo.md`, naming each skill from "Skill moments" below that applies (or "none beyond the `/build` pair"). A skill named anywhere in this file for a kind of work goes on the task that does that work.
 
 ### Skill moments
 
-These skills load only when the work looks like their description, so use them explicitly at these moments:
+These skills load only when the work looks like their description, so use them explicitly at these moments.
+
+**Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first.
+
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
-- **End of every `/build` task, once `CONSTRAINTS.md` exists:** run its guard on the diff (weakened thresholds, skipped tests, new suppressions, stubs). Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
+- **End of every task** (however it was started): run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
+- **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
+- **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
+- **An interface other code depends on** (search functions the agent calls, agent tools, FastAPI endpoints, the test set format): `agent-skills:api-and-interface-design`.
+- **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
 
@@ -58,16 +66,16 @@ These skills load only when the work looks like their description, so use them e
 
 ## Architecture in one screen
 
-- **Ingestion (offline):** DART OpenAPI → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
+- **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
 - **Search (the agent's main tool):** metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 20 → top k, score cutoff).
 - **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI.
 - **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
-- **Eval:** ~100-question locked test set on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015).
+- **Eval:** ~110-question locked test set (~90 development + ~20 held-out, written blind to the system) on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
 
 ## Build order (follow it; don't skip ahead)
 
 1. ~~DART key + test script: one company's latest 사업보고서 → readable sections~~ (done)
-2. Ingestion: corpus selection → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials
+2. Ingestion: corpus selection (30 companies, regular + event filings) → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials
 3. Keyword search + eval harness + corpus snapshot + test set + baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score
@@ -83,7 +91,8 @@ These skills load only when the work looks like their description, so use them e
 - **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
 - **The agent is an explicit LangGraph `StateGraph`** (contextualise → understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
 - **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
-- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path + page in DART XML (ADR 0007).
+- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
+- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); the page in DART XML only for filings whose page breaks are per page (ADR 0025).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
 - **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set or corpus snapshot needs the owner's OK, with the reason recorded.
@@ -97,7 +106,10 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Tests, lint and the constraint checks are added by `/constraints`.
+- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks + structured financials)
+- Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
+- Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
+- Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills
 

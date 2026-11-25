@@ -1,0 +1,360 @@
+"""The ingest command with a fake DART client and an in-memory writer (no network, no database)."""
+
+import json
+import logging
+import zipfile
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from backend.ingest import __main__ as ingest
+from backend.ingest.dart_client import Company, Filing
+
+FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
+
+
+def _filing(rcept_no: str, year: int, corp_code: str = "00126380") -> Filing:
+    return Filing(
+        rcept_no,
+        f"사업보고서 ({year}.12)",
+        f"{year + 1}-03-10",
+        year,
+        corp_code,
+        "테스트전자",
+        "사업보고서",
+        "FY",
+    )
+
+
+class FakeClient:
+    """Serves the fixture report for every filing; a ZIP not yet "cached" costs one call."""
+
+    def __init__(
+        self, tmp_path: Path, filings: dict[str, list[Filing]], broken: frozenset[str] = frozenset()
+    ):
+        self.tmp_path = tmp_path
+        self.filings = filings  # stock code -> filings
+        self.broken = broken  # receipt numbers whose download fails
+        self.calls_made = 0
+        self.no_financials: set[str] = set()  # corp codes whose financials DART doesn't have
+        self.fallbacks: dict[str, Filing] = {}  # receipt number -> the earlier version DART serves instead
+        self.documents: dict[str, bytes] = {}  # receipt number -> XML to serve instead of the fixture
+
+    def find_company_by_stock_code(self, stock_code):
+        if stock_code not in self.filings:
+            raise LookupError(f"No listed company with stock code {stock_code}")
+        return Company(corp_code=f"corp-{stock_code}", corp_name="테스트전자", stock_code=stock_code)
+
+    def corpus_filings(self, corp_code):
+        return self.filings[corp_code.removeprefix("corp-")]
+
+    def financial_statements(self, corp_code, fiscal_year, period, fs_div, refresh=False):
+        if fs_div != "CFS" or corp_code in self.no_financials:
+            return []
+        filing = next(
+            f
+            for filings in self.filings.values()
+            for f in filings
+            if (f.corp_code, f.fiscal_year, f.period) == (corp_code, fiscal_year, period)
+        )
+        item = {
+            # DART's lines name the version that has a document
+            "rcept_no": self.fallbacks.get(filing.rcept_no, filing).rcept_no,
+            "sj_div": "IS",
+            "account_id": "ifrs-full_Revenue",
+            "account_nm": "매출액",
+            "account_detail": "-",
+            "thstrm_amount": "100",
+            "currency": "KRW",
+        }
+        return [item]
+
+    def download_document(self, filing):
+        filing = self.fallbacks.get(filing.rcept_no, filing)
+        rcept_no = filing.rcept_no
+        if rcept_no in self.broken:
+            raise ConnectionError("DART timed out")
+        path = self.tmp_path / f"{rcept_no}.zip"
+        if not path.exists():
+            self.calls_made += 1
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr(f"{rcept_no}.xml", self.documents.get(rcept_no, FIXTURE.read_bytes()))
+        return filing, path
+
+
+class Recorder:
+    """An in-memory sink: what was written, and which filings each prune kept."""
+
+    def __init__(self, stored: dict[str, list[str]] | None = None):
+        self.written: dict[str, int] = {}
+        self.lines: dict[str, int] = {}
+        self.stored = stored or {}  # corp code -> receipt numbers already in the "database"
+        self.pruned: list[tuple[str, list[str]]] = []
+
+    def write(self, filing, chunks, lines):
+        self.written[filing.rcept_no] = len(chunks)
+        self.lines[filing.rcept_no] = len(lines)
+
+    def prune(self, corp_code, keep):
+        self.pruned.append((corp_code, list(keep)))
+        return [r for r in self.stored.get(corp_code, []) if r not in keep]
+
+
+def _events(caplog) -> list[dict]:
+    return [r.fields | {"event": r.getMessage()} for r in caplog.records if hasattr(r, "fields")]
+
+
+def test_ingests_every_filing_of_every_company(tmp_path, caplog):
+    client = FakeClient(
+        tmp_path,
+        {
+            "005930": [_filing("1", 2025), _filing("2", 2024)],
+            "000660": [_filing("3", 2025, corp_code="00164779")],
+        },
+    )
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930", "000660"], client, write)
+
+    assert [s.rcept_no for s in result.ingested] == ["1", "2", "3"]
+    assert result.failed == []
+    assert set(write.written) == {"1", "2", "3"}
+    first = next(e for e in _events(caplog) if e["event"] == "filing_ingested")
+    assert first["chunks"] == write.written["1"] > 0
+    assert first["sections"] == 4
+    assert first["tables"] == 2
+    assert first["pages"] >= 1
+    assert first["downloaded"] is True
+    assert first["financial_lines"] == write.lines["1"] == 1
+    assert first["basis"] == "연결"
+    assert "seconds" in first
+
+
+def test_a_rerun_uses_the_cache(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    ingest.run(["005930"], client, Recorder())
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        ingest.run(["005930"], client, Recorder())
+
+    filing = next(e for e in _events(caplog) if e["event"] == "filing_ingested")
+    assert filing["downloaded"] is False
+    finished = next(e for e in _events(caplog) if e["event"] == "run_finished")
+    assert finished["downloads"] == 0
+
+
+def test_a_failing_filing_is_reported_and_the_rest_continue(tmp_path, caplog):
+    client = FakeClient(
+        tmp_path, {"005930": [_filing("1", 2025), _filing("2", 2024)]}, broken=frozenset({"1"})
+    )
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == ["1"]
+    assert set(write.written) == {"2"}
+    failed = next(e for e in _events(caplog) if e["event"] == "filing_failed")
+    assert failed["rcept_no"] == "1"
+    assert failed["error_type"] == "ConnectionError"
+
+
+def test_a_failing_company_is_reported_and_the_rest_continue(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"000660": [_filing("3", 2025, corp_code="00164779")]})
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["999999", "000660"], client, Recorder())
+
+    assert result.failed == ["999999"]
+    assert [s.rcept_no for s in result.ingested] == ["3"]
+    assert any(e["event"] == "company_failed" and e["stock_code"] == "999999" for e in _events(caplog))
+
+
+def test_log_lines_are_json_with_run_id_and_entry_point():
+    formatter = ingest.JsonFormatter(run_id="run-1", entry_point="cli")
+    record = logging.LogRecord("ingest", logging.INFO, __file__, 1, "filing_ingested", None, None)
+    record.fields = {"rcept_no": "1", "chunks": 5}
+
+    line = json.loads(formatter.format(record))
+
+    assert line["event"] == "filing_ingested"
+    assert line["level"] == "info"
+    assert line["run_id"] == "run-1"
+    assert line["entry_point"] == "cli"
+    assert line["chunks"] == 5
+
+
+def test_rejects_a_stock_code_that_is_not_six_digits():
+    with pytest.raises(SystemExit):
+        ingest.parse_args(["5930"])
+
+
+def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path, monkeypatch):
+    seen: dict = {}
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_run(codes, client, sink):
+        seen["codes"] = codes
+        return ingest.RunResult(ingested=[], failed=["x"])
+
+    monkeypatch.setattr(ingest, "DartClient", lambda: object())
+    monkeypatch.setattr(ingest.store, "connect", FakeConn)
+    monkeypatch.setattr(ingest, "run", fake_run)
+
+    assert ingest.main([]) == 1
+    assert seen["codes"] == [c.stock_code for c in ingest.COMPANIES]
+
+
+def test_a_filing_without_financials_is_still_ingested_with_a_warning(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    client.no_financials.add("00126380")  # the filing's corp_code
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == []
+    assert write.lines["1"] == 0
+    assert any(e["event"] == "financials_missing" and e["rcept_no"] == "1" for e in _events(caplog))
+
+
+def test_a_filing_served_by_an_earlier_version_is_stored_under_that_version(tmp_path, caplog):
+    final = replace(_filing("20260515002339", 2025), report_name="[첨부정정]사업보고서 (2025.12)")
+    original = replace(_filing("20260318001439", 2025), filing_date="2026-03-18")
+    client = FakeClient(tmp_path, {"089590": [final]})
+    client.fallbacks[final.rcept_no] = original
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["089590"], client, writer)
+
+    assert list(writer.written) == ["20260318001439"]
+    assert [s.rcept_no for s in result.ingested] == ["20260318001439"]
+    assert not result.failed
+
+
+def test_a_filing_whose_parse_misses_sections_fails_and_is_not_written(tmp_path, caplog):
+    trapped = (
+        "<DOCUMENT><BODY><SECTION-1><TITLE>I. 개요</TITLE><P>본문"
+        "<SECTION-2><TITLE>2. 사업</TITLE><P>내용</P></SECTION-2></P></SECTION-1></BODY></DOCUMENT>"
+    )
+    client = FakeClient(tmp_path, {"005930": [_filing("R2025", 2025), _filing("R2024", 2024)]})
+    client.documents["R2025"] = trapped.encode()
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, writer)
+
+    assert list(writer.written) == ["R2024"]
+    assert result.failed == ["R2025"]
+    failed = [e for e in _events(caplog) if e["event"] == "filing_failed"]
+    assert failed[0]["error_type"] == "IncompleteParse"
+    assert "sections: 1 of 2 reached" in failed[0]["error"]
+
+
+def test_an_event_filing_is_ingested_without_asking_for_financials(tmp_path, caplog):
+    # 주요사항보고서 have no structured financials (ADR 0019): no fetch, no warning.
+    event = Filing(
+        "20260821000616",
+        "주요사항보고서(자기주식취득결정)",
+        "2026-08-21",
+        None,
+        "corp-005930",
+        "삼성전자",
+        "주요사항보고서",
+        None,
+        event_type="자기주식취득결정",
+    )
+    client = FakeClient(tmp_path, {"005930": [event]})
+    client.documents[event.rcept_no] = (FIXTURE.parent / "report_event_small.xml").read_bytes()
+    asked: list = []
+    client.financial_statements = lambda *args: asked.append(args) or []
+    write = Recorder()
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        result = ingest.run(["005930"], client, write)
+
+    assert result.failed == []
+    assert asked == []
+    assert write.written[event.rcept_no] > 0
+    assert write.lines[event.rcept_no] == 0
+    assert "financials_missing" not in [e["event"] for e in _events(caplog)]
+    stats = result.ingested[0]
+    assert (stats.basis, stats.financial_lines, stats.sections) == (None, 0, 2)
+
+
+# ---- the rolling rule: filings that left the corpus are removed (ADR 0013, 0019) ----
+
+
+def test_a_company_whose_filings_all_loaded_is_pruned_to_them(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("2", 2025), _filing("3", 2024)]})
+    sink = Recorder(stored={"corp-005930": ["1", "2", "3"]})  # "1": FY2022, out of the window now
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930"], client, sink)
+
+    assert sink.pruned == [("corp-005930", ["2", "3"])]
+    pruned = next(e for e in _events(caplog) if e["event"] == "filings_pruned")
+    assert (pruned["stock_code"], pruned["removed"]) == ("005930", ["1"])
+
+
+def test_a_company_with_a_failed_filing_is_not_pruned(tmp_path, caplog):
+    # The failed filing's stored version must survive, and so must everything else of that company.
+    client = FakeClient(
+        tmp_path,
+        {"005930": [_filing("1", 2025), _filing("2", 2024)], "000660": [_filing("3", 2025, "00164779")]},
+        broken=frozenset({"2"}),
+    )
+    sink = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930", "000660"], client, sink)
+
+    assert sink.pruned == [("corp-000660", ["3"])]
+
+
+def test_pruning_keeps_the_earlier_version_that_was_stored(tmp_path):
+    final = replace(_filing("20260515002339", 2025), report_name="[첨부정정]사업보고서 (2025.12)")
+    original = replace(_filing("20260318001439", 2025), filing_date="2026-03-18")
+    client = FakeClient(tmp_path, {"089590": [final]})
+    client.fallbacks[final.rcept_no] = original
+    sink = Recorder()
+
+    ingest.run(["089590"], client, sink)
+
+    assert sink.pruned == [("corp-089590", ["20260318001439"])]
+
+
+def test_a_failed_prune_is_reported_and_the_run_fails(tmp_path, caplog):
+    class BrokenPrune(Recorder):
+        def prune(self, corp_code, keep):
+            raise RuntimeError("database went away")
+
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, BrokenPrune())
+
+    assert result.failed == ["005930"]
+    failed = next(e for e in _events(caplog) if e["event"] == "prune_failed")
+    assert failed["error"] == "database went away"
+
+
+def test_the_database_sink_hands_writes_and_prunes_to_the_store(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.store, "replace_filing", lambda *args: calls.append(("replace", *args)))
+    monkeypatch.setattr(ingest.store, "prune_filings", lambda *args: calls.append(("prune", *args)) or ["9"])
+    sink = ingest.DbSink(conn="conn")
+    filing = _filing("1", 2025)
+
+    sink.write(filing, [], [])
+    assert sink.prune("corp", ["1"]) == ["9"]
+    assert calls == [("replace", "conn", filing, [], []), ("prune", "conn", "corp", ["1"])]

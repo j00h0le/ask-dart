@@ -10,12 +10,22 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0004](adr/0004-step1-http-env-xml-libraries.md) | httpx, python-dotenv and lxml for the DART client | 2026-11-23 | accepted |
 | [0005](adr/0005-dart-ingestion-rules.md) | How we read DART filings (stock-code lookup, annual filter, main document, caching) | 2026-11-23 | accepted |
 | [0006](adr/0006-merged-table-cells-on-a-grid.md) | Merged table cells laid out on a grid, text repeated | 2026-11-23 | accepted |
-| [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted |
+| [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted; amended by 0021, 0025 |
 | [0008](adr/0008-astryx-frontend.md) | Astryx (Meta) for the frontend design system | 2026-11-23 | accepted |
 | [0009](adr/0009-langchain-skill-and-explicit-graph.md) | `langchain-build-agent` skill; v2 stays an explicit LangGraph graph | 2026-11-23 | superseded by 0014 |
 | [0010](adr/0010-development-workflow.md) | Development workflow: ADE playbook adapted for an ongoing personal project | 2026-11-23 | accepted |
 | [0011](adr/0011-spec-in-agent-skills-format.md) | SPEC.md restructured into the agent-skills format; architecture unchanged | 2026-11-23 | accepted |
-| [0012](adr/0012-corpus-scope.md) | Corpus: 10 large KOSPI companies, FY2023–FY2025 사업보고서 | 2026-11-23 | accepted |
-| [0013](adr/0013-quarterly-and-half-year-reports.md) | Add current-year quarterly and half-year reports; period metadata on every chunk (amends 0005, 0012) | 2026-11-23 | accepted |
+| [0012](adr/0012-corpus-scope.md) | Corpus: 10 large KOSPI companies, FY2023–FY2025 사업보고서 | 2026-11-23 | accepted; amended by 0013, 0018 |
+| [0013](adr/0013-quarterly-and-half-year-reports.md) | Add current-year quarterly and half-year reports; period metadata on every chunk (amends 0005, 0012) | 2026-11-23 | accepted; amended by 0019 |
 | [0014](adr/0014-one-agentic-system.md) | One agentic system (query understanding, router, bounded research loop, three outcomes) instead of v1 + v2 | 2026-11-23 | accepted |
-| [0015](adr/0015-evaluation-design.md) | Evaluation on a frozen corpus snapshot, ~100 weighted questions, ablations | 2026-11-23 | accepted |
+| [0015](adr/0015-evaluation-design.md) | Evaluation on a frozen corpus snapshot, ~100 weighted questions, ablations | 2026-11-23 | accepted; amended by 0020, 0024 |
+| [0016](adr/0016-filings-and-chunks-schema.md) | `filings` and `chunks` tables; RLS on, server-only access (no public grants) | 2026-11-23 | accepted |
+| [0017](adr/0017-chunking-rules.md) | Chunking rules: sections and tables as boundaries, character limits, unit captions and titles on tables, contextual header | 2026-11-23 | accepted |
+| [0018](adr/0018-corpus-thirty-companies.md) | Corpus widened to 30 companies: the 10 large + 20 mid-caps (amends 0012) | 2026-11-23 | accepted |
+| [0019](adr/0019-event-filings.md) | Add 주요사항보고서 (major-event reports, type B) to the corpus (amends 0005, 0013) | 2026-11-23 | accepted; task 2.9 notes |
+| [0020](adr/0020-test-set-writing-rules.md) | Test questions written blind to the system; ~20-question held-out set; event / cross-document type (amends 0015) | 2026-11-23 | accepted; amended by 0024 |
+| [0021](adr/0021-citation-link-to-dart.md) | Every citation links to the filing in DART's viewer (amends 0007) | 2026-11-23 | accepted; amended by 0025 |
+| [0022](adr/0022-direct-postgres-connection.md) | Python reaches the database through a direct Postgres connection (psycopg 3), one transaction per filing | 2026-11-24 | accepted |
+| [0023](adr/0023-financials-table.md) | Structured financials table: amount columns that each mean one thing (three-month, year-to-date, balance), linked to the filing | 2026-11-24 | accepted |
+| [0024](adr/0024-test-set-sources-and-reading-results.md) | Test-set sources carry a verbatim quote (recall by containment); layers compared on the same questions; the owner writes the held-out set (amends 0015, 0020) | 2026-11-24 | accepted |
+| [0025](adr/0025-page-in-citations-only-where-reliable.md) | Citations show a page only for filings whose page breaks are per page (amends 0007, 0021) | 2026-11-24 | accepted |

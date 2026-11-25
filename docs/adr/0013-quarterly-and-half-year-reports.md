@@ -1,6 +1,6 @@
 # ADR 0013: Add quarterly and half-year reports for the current year
 
-Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0005 (rule 4) and ADR 0012 (scope)
+Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0005 (rule 4) and ADR 0012 (scope) · Out-of-scope list amended by ADR 0019 (주요사항보고서 added)
 
 ## Context
 DART has ten disclosure types (`pblntf_ty` A–J). Type A, 정기공시 (regular reports), holds the 사업보고서 (A001), 반기보고서 (A002) and 분기보고서 (A003). The corpus in ADR 0012 used annual reports only, so on 2026-11-23 the newest data was FY2025 and the 2026 Q1, half-year and Q3 filings were missing. Questions about "the latest" figures would get answers almost a year old.
@@ -8,6 +8,7 @@ DART has ten disclosure types (`pblntf_ty` A–J). Type A, 정기공시 (regular
 ## Decision
 - **Corpus per company:** the 3 latest final 사업보고서 (FY2023–FY2025), plus every final 분기보고서 / 반기보고서 filed after the latest 사업보고서 (today: 2026 Q1, H1, Q3). About 60 filings for the 10 companies.
 - **Rolling rule:** when a new 사업보고서 covers a year, that year's quarterly and half-year reports drop out at the next ingest.
+- **"Latest" and "after" go by the period a report covers, never its filing date** (clarified in task 2.1): the 3 annual reports with the newest fiscal years, plus quarterly and half-year reports for a later fiscal year. A corrected report (`[기재정정]`) is re-filed under its correction date, sometimes years later, so filing dates would pick the wrong reports (examples in `research/findings/dart-api.md`).
 - **Period metadata:** every filing and chunk gets `fiscal_year` and `period` (`Q1`, `H1`, `Q3`, `FY`), taken from the report name's month, e.g. "(2026.09)" → Q3. This assumes December year-ends, which all 10 companies have; ingestion rejects a filing whose month doesn't match.
 - **ADR 0005 rule 4 becomes:** keep reports whose name contains 사업보고서, 반기보고서 or 분기보고서, still filtered by name in our code.
 - **Structured financials** are fetched for every filing in the corpus (`reprt_code` 11013 Q1, 11012 H1, 11014 Q3, 11011 FY).
