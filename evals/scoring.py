@@ -2,7 +2,8 @@
 comparisons between two runs (SPEC §12.3, ADR 0024). Pure functions: no database, no files.
 
 - A source is found at rank r when the r-th retrieved chunk of the source's filing contains its
-  quote, after whitespace is collapsed. A quote cut by a chunk boundary is found when both
+  quote, after whitespace is collapsed. A source with alternatives (`also`: the same fact in
+  another filing) takes the best rank among them. A quote cut by a chunk boundary is found when both
   neighbouring chunks (consecutive `chunk_index` in the same filing) were retrieved; its rank is
   the lower of the two (the later one).
 - A question's recall@k is the share of its sources found within the top k. Questions without
@@ -42,7 +43,13 @@ def normalise(text: str) -> str:
 
 
 def source_rank(source: Source, retrieved: Sequence[Retrieved]) -> int | None:
-    """The 1-based rank at which `source`'s quote is found in `retrieved`, or None."""
+    """The 1-based rank at which `source`'s quote, or one of its alternatives (`also`), is first
+    found in `retrieved`; None when none is."""
+    ranks = [r for loc in (source, *source.also) if (r := _location_rank(loc, retrieved)) is not None]
+    return min(ranks, default=None)
+
+
+def _location_rank(source: Source, retrieved: Sequence[Retrieved]) -> int | None:
     quote = normalise(source.quote)
     texts: dict[int, tuple[int, str]] = {}  # chunk_index -> (rank, normalised content)
     for rank, chunk in enumerate(retrieved, start=1):

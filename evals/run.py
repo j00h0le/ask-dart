@@ -74,6 +74,8 @@ def score_questions(
                 "id": q.id,
                 "type": q.type,
                 "language": q.language,
+                "title_overlap": q.title_overlap,
+                "tags": sorted(q.tags),
                 "sources": len(q.sources),
                 "ranks": ranks,
                 "recall": {str(k): recall_at_k(ranks, k) for k in k_values},

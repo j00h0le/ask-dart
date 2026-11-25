@@ -44,6 +44,7 @@ def _line(**overrides) -> dict:
             {"rcept_no": FILING, "section": ["II. 사업의 내용"], "page": None, "quote": "총 계 | 3,336,059"}
         ],
         "query": {"companies": ["005930"], "periods": ["2025FY"], "date_range": None, "basis": "연결"},
+        "title_overlap": "high",
     }
     return line | overrides
 
@@ -162,6 +163,82 @@ def test_loading_a_file_checks_ids_and_duplicates(tmp_path):
         load_testset(path)
 
 
+def test_the_optional_fields_parse_into_typed_values():
+    alt = {
+        "rcept_no": OTHER,
+        "section": ["III. 재무에 관한 사항"],
+        "page": None,
+        "quote": "매출액 | 3,336,059",
+    }
+    source = _line()["sources"][0] | {"also": [alt]}
+    q = parse_question(
+        _line(
+            sources=[source],
+            figures=[{"label": "매출액", "value": 3336059, "unit": "억원"}],
+            tags=["ds002", "no_period"],
+        ),
+        "t",
+    )
+
+    assert q.sources[0].also == (Source(OTHER, ("III. 재무에 관한 사항",), None, "매출액 | 3,336,059"),)
+    assert q.figures[0].value == 3336059
+    assert q.tags == frozenset({"ds002", "no_period"})
+    assert q.title_overlap == "high"
+
+
+def test_partial_and_clarify_questions_carry_what_they_need():
+    partial = parse_question(_line(type="partial", outcome="partial", missing=["LG전자 매출액"]), "t")
+    clarify = parse_question(
+        _line(
+            type="query_understanding",
+            outcome="clarify",
+            sources=[],
+            title_overlap=None,
+            clarify_options=["LG에너지솔루션", "LG화학"],
+        ),
+        "t",
+    )
+
+    assert partial.missing == ("LG전자 매출액",)
+    assert clarify.clarify_options == ("LG에너지솔루션", "LG화학")
+    assert clarify.title_overlap is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"title_overlap": "medium"}, "title_overlap 'medium'"),
+        ({"type": "partial", "outcome": "partial"}, "missing is required for partial only"),
+        ({"missing": ["x"]}, "missing is required for partial only"),
+        ({"outcome": "clarify", "sources": [], "clarify_options": ["LG화학"]}, "two or more clarify_options"),
+        ({"clarify_options": ["a", "b"]}, "for clarify questions only"),
+        ({"figures": [{"label": "매출액", "value": "3,336,059", "unit": "억원"}]}, "figure value"),
+        ({"figures": [{"label": "매출액", "value": True, "unit": "억원"}]}, "figure value"),
+        ({"figures": [{"label": "매출액", "value": 1}]}, "figure is"),
+        ({"tags": ["dS002"]}, "tag 'dS002'"),
+        (
+            {
+                "sources": [
+                    {
+                        "rcept_no": FILING,
+                        "section": ["x"],
+                        "page": None,
+                        "quote": "q",
+                        "also": [
+                            {"rcept_no": OTHER, "section": ["x"], "page": None, "quote": "q", "also": []}
+                        ],
+                    }
+                ]
+            },
+            "source keys",
+        ),
+    ],
+)
+def test_malformed_optional_fields_are_refused(overrides, message):
+    with pytest.raises(InvalidTestset, match=message):
+        parse_question(_line(**overrides), "t")
+
+
 # ---- quote matching ----------------------------------------------------------------------
 
 
@@ -210,6 +287,16 @@ def test_a_quote_cut_by_a_split_is_missed_when_only_one_half_is_retrieved():
         source_rank(quote, [Retrieved(FILING, 10, "위험은"), Retrieved(FILING, 12, "파생상품으로 관리")])
         is None
     )
+
+
+def test_a_source_is_found_through_any_of_its_alternatives():
+    restated = Source(OTHER, ("III. 재무에 관한 사항",), None, "매출액 | 2,589,355")
+    source = Source(FILING, ("III. 재무에 관한 사항",), None, "매출액 | 2,589,355", also=(restated,))
+    retrieved = [Retrieved(FILING, 1, "x"), Retrieved(OTHER, 4, "| 매출액 | 2,589,355 | 3,022,314 |")]
+
+    assert source_rank(source, retrieved) == 2
+    assert source_rank(source, [Retrieved(FILING, 2, "| 매출액 | 2,589,355 |"), *retrieved]) == 1
+    assert source_rank(source, [Retrieved(FILING, 1, "x")]) is None
 
 
 def test_recall_at_k_is_the_share_of_sources_within_k():
@@ -291,7 +378,7 @@ def test_a_follow_up_is_searched_with_its_earlier_user_turns():
 
 def test_search_is_limited_to_the_snapshot_and_the_expected_companies():
     query = {"companies": ["005930", "999999"], "periods": [], "date_range": None, "basis": None}
-    q = parse_question(_line(type="partial", outcome="partial", query=query), "t")
+    q = parse_question(_line(type="partial", outcome="partial", missing=["999999 매출액"], query=query), "t")
 
     filters = filters_for(q, SNAPSHOT)
 
@@ -316,6 +403,7 @@ def test_each_question_gets_ranks_recall_and_its_top_chunks():
     assert records[0]["ranks"] == [7]
     assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0}
     assert records[0]["top"][0] == f"{OTHER}#1"
+    assert (records[0]["title_overlap"], records[0]["tags"]) == ("high", [])
     assert records[1]["recall"] == {"5": None, "10": None, "20": None}
 
 

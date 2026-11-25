@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.3 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (`evals/`: test set format, `evals.run`, `evals.compare`, ADR 0030). Local DB: 486 filings, 175,503 chunks, 41,509 financial lines.
-- **Next:** task 3.4 (test set): `evals/README.md` with the writing and reading rules first; then the owner picks the question templates and writes the ~20 held-out questions. Format: `evals/testset.py`.
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.4 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, rules in `evals/README.md`). Local DB: 486 filings, 175,503 chunks, 41,509 financial lines.
+- **Next:** task 3.5 (baseline run): `uv run python -m evals.run` on the keyword layer, snapshot in `evals/results/`; measure near-duplicates in the top k, then the owner decides collapse vs MMR.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
@@ -16,14 +16,13 @@ Current status only. Replace these lines when a step ends; don't append. History
 - **For query understanding (step 6):** company aliases (NC = 엔씨소프트, LIG디펜스앤에어로스페이스 = LIG넥스원, 리가켐바이오 = 레고켐); resolve by stock code.
 - **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
 - **Pages:** decided (ADR 0025): citations show the page only for filings whose page breaks are per page (about 30 of 180, under ~6,000 chars per break); flag and threshold set in step 6.
-- **Eval design (ADR 0024):** sources carry a verbatim quote (recall by containment); layers compared on the same questions; the owner picks the templates and writes the ~20 held-out questions (task 3.4).
+- **Eval design (ADR 0024):** sources carry a verbatim quote (recall by containment); layers compared on the same questions; held-out set is scored only at steps 7 and 9.
 - **Near-duplicates:** 22% of regular chunks repeat word for word across a company's filings; measured in the step 3 baseline (task 3.5), then decided.
 
 ## Open questions
 
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
 - Now (step 3 has started): a monthly API spending limit (drives model choice and how often full evals run).
-- Before task 3.4: the owner's time block for writing ~20 held-out questions and checking ~110 answers with their quotes.
 
 ## Environment
 

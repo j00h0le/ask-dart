@@ -1,0 +1,102 @@
+# Evals
+
+The locked test set, the frozen corpus snapshot, and the scripts that score search (later the
+whole agent) against them. SPEC §12 is the design; this file holds the rules for writing the
+test set and for reading its scores. **These rules were written before any question or score
+existed** (ADR 0020, 0024), so neither can be bent to fit the numbers.
+
+| File | What |
+|---|---|
+| `testset.jsonl` | The test set: one question per line, format in `testset.py` (task 3.4) |
+| `corpus_snapshot.json` | The 486 filings every eval runs on, as of 2026-11-25 (ADR 0015, 0030) |
+| `templates.md` | The question templates per type, approved by the owner before drafting |
+| `sample_questions.jsonl` | Three smoke-test questions for the harness. Not part of the test set |
+| `results/` | One dated JSON per run, recording what produced it (SPEC §12.5) |
+
+```bash
+uv run python -m evals.run                    # development set
+uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
+```
+
+## The lock
+
+The test set and the snapshot are **locked**. Any edit to either (a question, an answer, a
+quote, a filing) needs the owner's OK, with the reason recorded in the commit message and in the
+change log below. Never edit them to make scores look better: fix the system, and log the failure
+for the write-up. A new snapshot starts a new results series. The floor guard flags any changed
+or removed line in either file (`locked-eval-edited`).
+
+### Change log
+
+| Date | File | Change | Reason | Owner's OK |
+|---|---|---|---|---|
+
+## Writing rules (ADR 0020, 0024)
+
+1. **Blind to the system.** Questions come from each report's table of contents (사업보고서
+   sections I–XII, event filing titles) and from the templates in `templates.md`, **before any
+   search runs on them**. Nobody looks at what our search returns while writing.
+2. **Answers and sources come from the filing,** read in DART's viewer or the parsed report, and
+   from the `financials` table for numbers. Never from our search results.
+3. **Every source carries a verbatim quote** copied from the filing: a sentence, or a figure with
+   its row label as it appears in the table (e.g. `총 계 | 3,336,059`). Keep it short (one fact).
+   The source names the filing (`rcept_no`), its section path and, where known, its page. A quote
+   is matched only within its own filing, so:
+   - **The same fact in another filing goes in `also`.** A multi-year figure's gold is the
+     filing for that year; the comparative column of a later report is an alternative.
+   - **Restated figures:** the gold is the figure as first reported, in its own year's report. A
+     later report's restated figure is an alternative only if it is the same number; if it
+     differs, the answer states which report it uses.
+   - **Corrected event filings:** the gold is the final version (`[기재정정]`); the original,
+     when it is in the snapshot, is an alternative.
+   - **Ratios:** cite the ratio where the filing states it; otherwise cite both inputs, one
+     source each, and put the computed value in `figures`.
+   - **A label and its figure must sit side by side.** For a column that isn't next to its label
+     (year-to-date, prior year), quote the figure with its neighbouring cell, or a sentence.
+   - **Quotes that repeat** ("해당사항 없음", a figure repeated in summary and statements) are
+     still fine: the match is per filing, and any chunk of that filing holding the quote is a hit.
+4. **The owner approves the templates; a fresh drafter picks and writes the ~20 held-out
+   questions:** a new agent with only this file, `templates.md`, the format, the slot sheet and the
+   type × company pairs the development set uses, never the search code, the development
+   questions or the build conversation (ADR 0024 amendment). The agent drafts development
+   questions only from approved templates. The owner checks **every** answer, source and quote,
+   development and held-out alike.
+5. **The held-out set is kept apart:** never used while building or tuning anything; scored only
+   at the step 7 run (deployed system) and the step 9 final run, reported separately.
+6. **Mix (SPEC §12.2), both sets together:** text 10, number 12, comparison 20, multi-year 15,
+   recent quarter 10, query understanding 8, partial 7, unanswerable 10, follow-up 8, event /
+   cross-document 8. Spread across the 30 companies; the held-out ~20 spread over the types.
+   About 15 development questions are repeated in English (`duplicate_of`), scored separately.
+   About 8 questions are on topics DART's structured report data also covers (dividends, share
+   counts, largest shareholders, employees, buybacks), written from the filing like the rest.
+7. **Dates resolve against the snapshot's "as of" date (2026-11-25):** "작년" = FY2025, "재작년"
+   = FY2024, "최근 분기" = 2026 Q3. A question that gives no period means the latest filing in
+   the snapshot (2026 Q3; for a flow figure, the three months alone, with the year to date beside
+   it), tagged `no_period`. Quarterly reports leave some sections blank (board, share counts,
+   headcount, sanctions): for those, no period means the latest filing that reports it. The
+   expected query form records the resolved values.
+8. **Questions with no answer** (unanswerable, clarify) have no sources; partial questions list
+   sources for the part that can be answered, and `missing` names the rest. Clarify questions
+   list the readings in `clarify_options`.
+9. **Wording:** at least half of each type in everyday words rather than the section's title
+   words. Every question with sources records `title_overlap`, so a search layer's gain can be
+   split by it: **high** when the question (or an earlier user turn) contains a word of a
+   source's deepest section title, or shares three consecutive characters with one (generic
+   words such as 사항, 관한, 주요, 개요 don't count); otherwise **low**.
+10. **Spread:** every company in at least 2 questions and at most about 6; no event type or
+    company dominates its type (e.g. 셀트리온 holds 26 of 54 buyback decisions: at most one).
+    `tags` mark the slices: `ds002` (count about 8), `tempting`, `false_premise`, `injection`,
+    `unit_trap`, `negation`, `bank`, `separate_basis`, `no_period`.
+
+## Reading rules (ADR 0024)
+
+1. **Headline claims come only from paired comparisons** (`evals.compare`) on the **whole
+   development set**: the mean difference with its 95% interval, and the sign test. A layer
+   "helps" when the interval stays above zero.
+2. **Per-type numbers are description, not proof.** They are reported with their question counts
+   and intervals; with 8–20 questions per type, one question moves recall by 5–12 points.
+3. **Recall@10 is the headline k** for retrieval layers; @5 and @20 are reported beside it.
+4. **Runs compare only on the same test set and snapshot** (`evals.compare` warns otherwise).
+5. **Held-out scores are reported separately,** never merged into development numbers; a gap
+   between the two is read as overfitting.
+6. **Notable failures are logged for the write-up** (SPEC §12.5), not fixed by editing questions.
