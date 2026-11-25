@@ -13,16 +13,19 @@ understanding), so each row measures search alone.
 
 | Layer | Run | n | R@5 | R@10 | R@20 | English duplicates R@10 (n=16) | Median ms |
 |---|---|---|---|---|---|---|---|
-| 1. Keyword (BM25, Kiwi) | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | **0.15** [0.08–0.22] | 0.22 [0.13–0.30] | 0.00 | 54 |
+| 1. Keyword (BM25, Kiwi) | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | **0.16** [0.09–0.24] | 0.22 [0.14–0.31] | 0.00 | 55 |
+| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | 0.00 | 54 |
 
-### Layer 1, per type (recall@10, 95% interval)
+Row 1 is the baseline later layers compare against. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. The row 1 run's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it.
+
+### Layer 1, per type (recall@10, 95% interval, row 1 run)
 
 | Type | n | R@10 |
 |---|---|---|
 | text | 8 | 0.19 [0.00–0.44] |
 | number | 10 | 0.30 [0.00–0.60] |
-| comparison | 17 | 0.11 [0.02–0.21] |
-| multi_year | 13 | 0.20 [0.06–0.36] |
+| comparison | 17 | 0.14 [0.04–0.25] |
+| multi_year | 13 | 0.26 [0.10–0.45] |
 | recent_quarter | 8 | 0.00 |
 | query_understanding | 4 | 0.50 [0.00–1.00] |
 | partial | 5 | 0.00 |
@@ -31,11 +34,11 @@ understanding), so each row measures search alone.
 | unanswerable (sources only for answerable parts) | 3 | 0.00 |
 
 By wording: questions that share words with the section title (`title_overlap` high, n=12)
-reach 0.37 at R@10; everyday wording (low, n=69) 0.11.
+reach 0.41 at R@10; everyday wording (low, n=69) 0.12 (row 1 run; 0.37 and 0.11 before task 3.6).
 
 ## Notable failures, layer 1 (for the write-up)
 
-Measured on the 81 Korean development questions with sources (171 sources), top 20:
+Measured on the row 1a run (before task 3.6), 81 Korean development questions with sources (171 sources), top 20:
 
 - **Wrong words, right filing (most misses).** 110 of 171 sources: the right filing is in the top
   20 but not the passage holding the quote. Searched inside the gold filing alone, only 63 of 171
@@ -45,6 +48,7 @@ Measured on the 81 Korean development questions with sources (171 sources), top 
 - **Tiny chunks crowd the top.** 26% of top-10 slots are chunks under 150 characters, mostly
   table captions cut off from their table (`[△는 부(-)의 값임]`, `(단위 : 백만원)`). BM25's
   length normalisation rewards them. Same cause as the step 2 note on one-cell event headings.
+  After task 3.6: 17% (the rest are mostly real short answers such as `해당사항 없습니다.`).
 - **Near-duplicates are modest.** 10% of top-10 slots repeat word for word a passage already
   listed from another filing of the same company; 42% of questions have at least one such repeat
   (11% of slots, 51% of questions at top 20). Highest for follow-ups and multi-year.
@@ -60,5 +64,5 @@ Measured on the 81 Korean development questions with sources (171 sources), top 
 
 - **Near-duplicates:** no change now. Step 6's period filters will remove most cross-year copies;
   measured again after step 5 (SPEC §15 item 6).
-- **Caption-only chunks:** fixed in the chunker before the vector layer (task 3.6), then the
-  baseline is rerun so every layer scores the same chunks.
+- **Caption-only chunks:** fixed in the chunker before the vector layer (task 3.6, ADR 0032); the
+  baseline was rerun (row 1) so every layer scores the same chunks.

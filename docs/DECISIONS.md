@@ -20,7 +20,7 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0014](adr/0014-one-agentic-system.md) | One agentic system (query understanding, router, bounded research loop, three outcomes) instead of v1 + v2 | 2026-11-23 | accepted |
 | [0015](adr/0015-evaluation-design.md) | Evaluation on a frozen corpus snapshot, ~100 weighted questions, ablations | 2026-11-23 | accepted; amended by 0020, 0024 |
 | [0016](adr/0016-filings-and-chunks-schema.md) | `filings` and `chunks` tables; RLS on, server-only access (no public grants) | 2026-11-23 | accepted |
-| [0017](adr/0017-chunking-rules.md) | Chunking rules: sections and tables as boundaries, character limits, unit captions and titles on tables, contextual header | 2026-11-23 | accepted; amended by 0026 |
+| [0017](adr/0017-chunking-rules.md) | Chunking rules: sections and tables as boundaries, character limits, unit captions and titles on tables, contextual header | 2026-11-23 | accepted; amended by 0026, 0032 |
 | [0018](adr/0018-corpus-thirty-companies.md) | Corpus widened to 30 companies: the 10 large + 20 mid-caps (amends 0012) | 2026-11-23 | accepted |
 | [0019](adr/0019-event-filings.md) | Add 주요사항보고서 (major-event reports, type B) to the corpus (amends 0005, 0013) | 2026-11-23 | accepted; task 2.9 and checkpoint 2 notes |
 | [0020](adr/0020-test-set-writing-rules.md) | Test questions written blind to the system; ~20-question held-out set; event / cross-document type (amends 0015) | 2026-11-23 | accepted; amended by 0024 |
@@ -35,3 +35,4 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0029](adr/0029-model-call-timeouts-retries-fallback.md) | Model calls have timeouts, limited retries and a fallback model per role; fallback use is traced and counted | 2026-11-25 | accepted |
 | [0030](adr/0030-eval-snapshot-kept-by-protecting-and-filtering.md) | The eval snapshot stays queryable: ingest never prunes its filings, eval searches are limited to them; a quote counts only in its own filing | 2026-11-25 | accepted |
 | [0031](adr/0031-test-set-format-alternatives-and-answer-fields.md) | Test-set sources may list alternatives (same fact elsewhere); questions carry expected figures, missing parts, clarify options, tags and title overlap (amends 0024, 0030) | 2026-11-25 | accepted |
+| [0032](adr/0032-caption-only-tables-join-their-table.md) | One-row caption tables (titles, notes) join the table beside them; viewer links dropped (amends 0017) | 2026-11-25 | accepted |

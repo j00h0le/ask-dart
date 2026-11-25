@@ -31,6 +31,14 @@ Rules (SPEC 10.1, ADR 0007):
   "다음과 같습니다.") goes on top of the table's chunk instead of staying a
   tiny text chunk, so searching for the title finds the table. A finished
   sentence ("해당사항 없습니다.") stays text.
+- Caption-only tables: DART often lays out a title ("[주요 사업장 현황]",
+  "【자기주식 취득금액 한도】", "전기") or a note ("※ 연결 기준입니다.",
+  "(*) ...", "[△는 부(-)의 값임]") as a <TABLE> of one row. Alone they make
+  tiny chunks that crowd the top of keyword search (task 3.6: 26% of the
+  baseline's top-10 slots). A note joins the table right before it, a title
+  the table right after it, each falling back to the other side; one with no
+  table beside it in its section stays its own chunk. The viewer's
+  "☞ 본문 위치로 이동" link is dropped.
 - Every chunk carries the filing's metadata, its section path, the pages it
   spans, its statement basis (연결/별도/none, from the section path; always
   none for a 주요사항보고서) and, for tables, its unit.
@@ -70,6 +78,9 @@ SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
 CELL_SENTENCE_END_RE = re.compile(r"((?<=[.!?])\s+|(?<=다\.)(?=[^\s.,)\d]))")
 CELL_SPLIT_RE = re.compile(r"(?<!\\) \| ")  # between markdown cells; "\|" is a pipe in the text
 TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다")
+CAPTION_MAX_CHARS = 300  # a one-row table this short is a title or a note, not data
+NOTE_STARTS = ("※", "*", "(*", "주)", "(주)", "[△")
+VIEWER_LINKS = {"☞ 본문 위치로 이동"}
 
 
 @dataclass(frozen=True)
@@ -274,6 +285,14 @@ def _table_texts(block: Block) -> list[tuple[str, int | None]]:
     if len(block.text) <= TABLE_MAX_CHARS:
         return [(block.text, None)]
     lines = block.text.split("\n")
+    last = max(i for i, line in enumerate(lines) if line.startswith("|"))
+    notes = "\n".join(line for line in lines[last + 1 :] if line.strip())
+    if notes:  # notes under the table (task 3.6) ride on its last piece
+        texts = _table_texts(replace(block, text="\n".join(lines[: last + 1])))
+        text, row_no = texts[-1]
+        if len(text) + 2 + len(notes) <= TABLE_MAX_CHARS:
+            return [*texts[:-1], (f"{text}\n\n{notes}", row_no)]
+        return [*texts, (notes, None)]
     first = next(i for i, line in enumerate(lines) if line.startswith("|"))
     end = first + 1 + block.header_rows  # caption, header row, separator, other header rows
     prefix = "".join(line + "\n" for line in lines[:first])
@@ -303,6 +322,83 @@ def _is_title(block: Block) -> bool:
     return text.endswith(TABLE_INTRO_ENDINGS) or not text.endswith(".")
 
 
+def _with_titles(titles: list[str], start_page: int, block: Block) -> Block:
+    """`block` (a table) with title lines on top, starting on the first title's page; a title
+    ending in its unit ("나. 연결 손익계산서 (단위 : 백만원)") gives the table its unit when it has
+    none from a caption."""
+    end = block.page_end or block.page
+    units = [m.group(1) for t in titles if (m := UNIT_RE.search(t))]
+    return replace(
+        block,
+        text="\n\n".join([*titles, block.text]),
+        page=start_page,
+        page_end=end if end != start_page else None,
+        unit=block.unit or (units[-1] if units else None),
+    )
+
+
+def _with_note(block: Block, note: str, page: int) -> Block:
+    """`block` (a table) with a note line under it, ending on the note's page."""
+    end = max(page, block.page_end or block.page)
+    return replace(block, text=f"{block.text}\n\n{note}", page_end=end if end != block.page else None)
+
+
+def _caption_text(block: Block) -> str | None:
+    """The text of a one-row table short enough to be a title or a note, on one line; None for
+    any other block."""
+    if block.kind != "table":
+        return None
+    lines = [line for line in block.text.split("\n") if line.strip()]
+    rows = [line for line in lines if line.startswith("|")]
+    if len(rows) != 2:  # the row and its "| --- |" line
+        return None
+    cells = [c.strip() for c in CELL_SPLIT_RE.split(rows[0][2:-2])]
+    prefix = [line.strip() for line in lines if not line.startswith("|")]
+    text = " ".join([*prefix, *(c for c in cells if c)]).replace("\\|", "|")
+    return text if 0 < len(text) <= CAPTION_MAX_CHARS else None
+
+
+def _is_note(text: str) -> bool:
+    return text.startswith(NOTE_STARTS) or (
+        text.endswith((".", "다")) and not text.endswith(TABLE_INTRO_ENDINGS)
+    )
+
+
+def _absorb_captions(blocks: list[Block]) -> list[Block]:
+    """Join each caption-only table to the table beside it in its section: a note to the one
+    before, a title to the one after, else the other side. Consecutive captions travel together."""
+    captions = [_caption_text(b) for b in blocks]
+    out: list[Block] = []
+    waiting: list[tuple[str, Block]] = []  # captions bound for the next table, with their block
+    for i, block in enumerate(blocks):
+        text = captions[i]
+        if text in VIEWER_LINKS:
+            continue
+        if text is None:
+            if waiting:
+                if block.kind == "table" and block.section_path == waiting[0][1].section_path:
+                    block = _with_titles([t for t, _ in waiting], waiting[0][1].page, block)
+                else:
+                    out += [b for _, b in waiting]
+                waiting = []
+            out.append(block)
+            continue
+        same = block.section_path
+        before = not waiting and out and out[-1].kind == "table" and out[-1].section_path == same
+        j = next((k for k in range(i + 1, len(blocks)) if captions[k] is None), None)
+        after = j is not None and blocks[j].kind == "table" and blocks[j].section_path == same
+        if before and (_is_note(text) or not after):
+            out[-1] = _with_note(out[-1], text, block.page_end or block.page)
+        elif after and all(b.section_path == same for b in blocks[i + 1 : j]):
+            waiting.append((text, block))
+        else:
+            out += [b for _, b in waiting]
+            waiting = []
+            out.append(block)
+    out += [b for _, b in waiting]
+    return out
+
+
 def _attach_titles(blocks: list[Block]) -> list[Block]:
     """Move the title lines right before a table (same section) into it:
     one line, or several ("31. 특수관계자와의 거래", "가. 당기 거래내역") while
@@ -318,17 +414,7 @@ def _attach_titles(blocks: list[Block]) -> list[Block]:
                 break
             titles.insert(0, out.pop())
         if titles:
-            start, end = titles[0].page, block.page_end or block.page
-            # A title ending in its unit ("나. 연결 손익계산서 (단위 : 백만원)") gives the table its
-            # unit when it has none from a caption.
-            units = [m.group(1) for t in titles if (m := UNIT_RE.search(t.text))]
-            block = replace(
-                block,
-                text="\n\n".join([*(t.text for t in titles), block.text]),
-                page=start,
-                page_end=end if end != start else None,
-                unit=block.unit or (units[-1] if units else None),
-            )
+            block = _with_titles([t.text for t in titles], titles[0].page, block)
         out.append(block)
     return out
 
@@ -376,7 +462,7 @@ def chunk_report(report: ParsedReport, filing: Filing) -> list[Chunk]:
             )
         )
 
-    for run in _runs(_attach_titles(report.blocks)):
+    for run in _runs(_attach_titles(_absorb_captions(report.blocks))):
         first = run[0]
         if first.kind == "table":
             for text, row_no in _table_texts(first):

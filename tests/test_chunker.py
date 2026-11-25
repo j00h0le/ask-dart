@@ -403,6 +403,104 @@ def test_table_chunk_starts_on_its_titles_page():
     assert (chunk.page_start, chunk.page_end) == (6, 7)
 
 
+# --- Caption-only tables (task 3.6) ---
+
+
+def _caption(*cells: str, path=SEC_A, page: int = 1, prefix: str = "") -> Block:
+    """A one-row table, the way DART lays out a title or a note as its own <TABLE>."""
+    md = "| " + " | ".join(cells) + " |\n|" + " --- |" * len(cells)
+    return Block("table", f"{prefix}\n\n{md}" if prefix else md, path, page)
+
+
+def test_one_row_title_table_goes_on_top_of_the_next_table():
+    chunks = chunk_report(_report(_text("본문입니다."), _caption("[주요 사업장 현황]"), _table(2)), FILING)
+    assert [c.kind for c in chunks] == ["text", "table"]
+    assert chunks[1].text.startswith("[주요 사업장 현황]\n\n(단위 : 백만원)\n\n| 구분 |")
+
+
+def test_one_row_note_table_goes_under_the_table_before_it():
+    chunks = chunk_report(_report(_table(2), _caption("※ 연결 기준입니다."), _text("본문입니다.")), FILING)
+    assert [c.kind for c in chunks] == ["table", "text"]
+    assert chunks[0].text.endswith("| 항목 1 | 1,000 | 1,000 |\n\n※ 연결 기준입니다.")
+
+
+def test_note_with_no_table_before_it_goes_on_top_of_the_next_table():
+    chunks = chunk_report(
+        _report(_text("본문입니다."), _caption("(*) 지분율 기준입니다."), _table(2)), FILING
+    )
+    assert [c.kind for c in chunks] == ["text", "table"]
+    assert chunks[1].text.startswith("(*) 지분율 기준입니다.\n\n(단위 : 백만원)")
+
+
+def test_title_with_no_table_after_it_goes_under_the_table_before_it():
+    chunks = chunk_report(_report(_table(2), _caption("[△는 부(-)의 값임]"), _text("본문입니다.")), FILING)
+    assert [c.kind for c in chunks] == ["table", "text"]
+    assert chunks[0].text.endswith("\n\n[△는 부(-)의 값임]")
+
+
+def test_heading_and_period_captions_attach_together_to_the_next_table():
+    chunks = chunk_report(
+        _report(_text("본문입니다."), _caption("【자기주식 취득금액 한도】"), _caption("전기"), _table(2)),
+        FILING,
+    )
+    assert [c.kind for c in chunks] == ["text", "table"]
+    assert chunks[1].text.startswith("【자기주식 취득금액 한도】\n\n전기\n\n(단위 : 백만원)")
+
+
+def test_caption_with_its_unit_line_gives_the_next_table_its_unit():
+    caption = _caption("", "[△는 부(-)의 값임]", prefix="(단위 : 억원)")
+    [chunk] = chunk_report(_report(caption, _table(2, caption="", unit=None)), FILING)
+    assert chunk.text.startswith("(단위 : 억원) [△는 부(-)의 값임]\n\n| 구분 |")
+    assert chunk.unit == "억원"
+
+
+def test_viewer_navigation_link_is_dropped():
+    chunks = chunk_report(_report(_table(2), _caption("☞ 본문 위치로 이동"), _text("본문입니다.")), FILING)
+    assert all("본문 위치로 이동" not in c.text for c in chunks)
+
+
+def test_caption_between_texts_stays_its_own_chunk():
+    chunks = chunk_report(_report(_text("가."), _caption("[참고]"), _text("나.")), FILING)
+    assert [c.kind for c in chunks] == ["text", "table", "text"]
+
+
+def test_caption_in_another_section_is_not_attached():
+    chunks = chunk_report(_report(_table(2), _caption("※ 기준입니다.", path=SEC_B)), FILING)
+    assert [(c.kind, c.section_path) for c in chunks] == [("table", SEC_A), ("table", SEC_B)]
+
+
+def test_table_with_two_rows_is_not_a_caption():
+    two_rows = Block("table", "| 구분 | 값 |\n| --- | --- |\n| 유형 | 상장 |", SEC_A, 1)
+    chunks = chunk_report(_report(_table(2), two_rows), FILING)
+    assert len(chunks) == 2
+
+
+def test_note_under_a_split_table_rides_on_its_last_piece():
+    chunks = chunk_report(_report(_table(400), _caption("※ 연결 기준입니다.")), FILING)
+    assert len(chunks) > 1
+    assert chunks[-1].text.endswith("\n\n※ 연결 기준입니다.")
+    assert all("※" not in c.text for c in chunks[:-1])
+    assert all(c.text.split("\n")[-1].startswith("|") for c in chunks[:-1])
+    assert all(len(c.text) <= TABLE_MAX_CHARS for c in chunks)
+
+
+def test_note_that_does_not_fit_the_last_piece_becomes_its_own_chunk():
+    note = "※ " + "가" * 250 + "."
+    for rows in range(40, 400):  # find a table whose last piece is too full for the note
+        pieces = chunk_report(_report(_table(rows)), FILING)
+        if len(pieces) > 1 and len(pieces[-1].text) + 2 + len(note) > TABLE_MAX_CHARS:
+            break
+    chunks = chunk_report(_report(_table(rows), _caption(note)), FILING)
+    assert [c.text for c in chunks[:-1]] == [c.text for c in pieces]
+    assert chunks[-1].text == note
+
+
+def test_note_extends_the_table_chunk_to_its_page():
+    table = Block("table", "| 구분 |\n| --- |\n| 보통주 |", SEC_A, 6)
+    [chunk] = chunk_report(_report(table, _caption("※ 기준입니다.", page=7)), FILING)
+    assert (chunk.page_start, chunk.page_end) == (6, 7)
+
+
 # --- Metadata ---
 
 
