@@ -60,11 +60,12 @@ Numeric targets (e.g. minimum recall, maximum false-refusal rate, simple-questio
 |---|---|---|
 | Language / tooling | Python 3.13, uv (ADR 0001, 0002); pytest + ruff | in use / task 0.1 |
 | DART client | httpx, python-dotenv, lxml (ADR 0004) | in use |
+| Korean words | Kiwi (`kiwipiepy`) morphemes for keyword search, at ingest and query time (ADR 0027) | in use |
 | Database client | psycopg 3, direct Postgres connection; one transaction per filing (ADR 0022) | in use |
 | Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
 | Embeddings | Solar or BGE-M3 (multilingual); each vector records its model, the active model is a setting (ADR 0028) | step 4 |
-| Database / search | Supabase: metadata filters → pgvector + keyword search, merged with RRF (written by us, not LangChain) | steps 2–4 |
+| Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Multilingual cross-encoder (BGE-reranker-v2-m3 or Cohere multilingual) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph` with a step-capped research loop (ADR 0014) | step 6 |
 | Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6 |
@@ -93,8 +94,9 @@ Lint/format:       uv run ruff check . && uv run ruff format --check .
 Quality checks:    scripts/check.sh fast <file> | task | full   # CONSTRAINTS.md
 Local DB:          supabase start · supabase db reset · supabase test db · supabase db advisors
 Ingest:            uv run python -m backend.ingest [stock_code ...]   # default: every corpus company;
-                   # filings → chunks + structured financials, one transaction per filing; JSON logs on stderr;
-                   # then each fully loaded company's filings that left the corpus are deleted
+                   # filings → chunks (with Kiwi tokens) + structured financials, one transaction per filing;
+                   # JSON logs on stderr; then each fully loaded company's filings that left the corpus
+                   # are deleted, and the keyword-search statistics are refreshed
 ```
 
 Planned (become real when their task lands):
