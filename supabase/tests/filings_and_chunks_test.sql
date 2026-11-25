@@ -4,7 +4,10 @@ begin;
 create extension if not exists pgtap with schema extensions;
 -- Start from empty tables, whatever the local stack holds (rolled back with the rest).
 delete from public.filings;
-select plan(27);
+-- The keyword-search columns (task 3.2) are required on real rows and tested in
+-- keyword_search_test.sql; here they default to empty so these inserts stay about their own columns.
+alter table public.chunks alter column tokens set default '', alter column token_count set default 0;
+select plan(31);
 
 -- Structure
 select has_table('public', 'filings', 'filings table exists');
@@ -138,6 +141,22 @@ select throws_ok(
   $$insert into public.chunks (rcept_no, chunk_index, corp_code, kind, section_path, page_start, page_end, basis, header, content)
     values ('20260821000616', 1, '00126380', 'text', '{}', 1, 1, 'none', 'h', 'c')$$,
   '23514', null, 'a chunk has either a fiscal period or an event type'
+);
+
+-- Table and row of a split table (task 3.0): stored on tables, refused on text.
+select has_column('public', 'chunks', 'table_no', 'chunks record their table');
+select has_column('public', 'chunks', 'row_no', 'chunks record the row they split');
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content, table_no)
+    values ('20260310002820', 9, '00126380', 2025, 'FY', 'text', '{}', 1, 1, 'none', 'h', 'c', 0)$$,
+  '23514', null, 'a text chunk has no table number'
+);
+select throws_ok(
+  $$insert into public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,
+                               page_start, page_end, basis, header, content, row_no)
+    values ('20260310002820', 9, '00126380', 2025, 'FY', 'table', '{}', 1, 1, 'none', 'h', 'c', 0)$$,
+  '23514', null, 'a row number needs a table number'
 );
 
 -- Re-ingesting a filing deletes it, and its chunks go with it.

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from backend.ingest import __main__ as ingest
+from backend.ingest.corpus import snapshot_receipts
 from backend.ingest.dart_client import Company, Filing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
@@ -91,6 +92,7 @@ class Recorder:
         self.lines: dict[str, int] = {}
         self.stored = stored or {}  # corp code -> receipt numbers already in the "database"
         self.pruned: list[tuple[str, list[str]]] = []
+        self.refreshes = 0
 
     def write(self, filing, chunks, lines):
         self.written[filing.rcept_no] = len(chunks)
@@ -99,6 +101,9 @@ class Recorder:
     def prune(self, corp_code, keep):
         self.pruned.append((corp_code, list(keep)))
         return [r for r in self.stored.get(corp_code, []) if r not in keep]
+
+    def refresh_search_stats(self):
+        self.refreshes += 1
 
 
 def _events(caplog) -> list[dict]:
@@ -201,8 +206,9 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
         def __exit__(self, *exc):
             return False
 
-    def fake_run(codes, client, sink):
+    def fake_run(codes, client, sink, protected):
         seen["codes"] = codes
+        seen["protected"] = protected
         return ingest.RunResult(ingested=[], failed=["x"])
 
     monkeypatch.setattr(ingest, "DartClient", lambda: object())
@@ -211,6 +217,7 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
 
     assert ingest.main([]) == 1
     assert seen["codes"] == [c.stock_code for c in ingest.COMPANIES]
+    assert seen["protected"] == ingest.snapshot_receipts()
 
 
 def test_a_filing_without_financials_is_still_ingested_with_a_warning(tmp_path, caplog):
@@ -306,6 +313,26 @@ def test_a_company_whose_filings_all_loaded_is_pruned_to_them(tmp_path, caplog):
     assert (pruned["stock_code"], pruned["removed"]) == ("005930", ["1"])
 
 
+def test_filings_in_the_eval_snapshot_are_never_pruned(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("2", 2025), _filing("3", 2024)]})
+    sink = Recorder(stored={"corp-005930": ["1", "2", "3"]})  # "1" left the corpus, but the eval uses it
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930"], client, sink, protected=frozenset({"1", "2"}))
+
+    assert sink.pruned == [("corp-005930", ["2", "3", "1"])]
+    assert not [e for e in _events(caplog) if e["event"] == "filings_pruned"]
+
+
+def test_snapshot_receipts_come_from_the_snapshot_file(tmp_path):
+    path = tmp_path / "corpus_snapshot.json"
+    assert snapshot_receipts(path) == frozenset()
+
+    path.write_text(json.dumps({"as_of": "2026-11-25", "filings": [{"rcept_no": "1"}, {"rcept_no": "2"}]}))
+
+    assert snapshot_receipts(path) == frozenset({"1", "2"})
+
+
 def test_a_company_with_a_failed_filing_is_not_pruned(tmp_path, caplog):
     # The failed filing's stored version must survive, and so must everything else of that company.
     client = FakeClient(
@@ -358,3 +385,47 @@ def test_the_database_sink_hands_writes_and_prunes_to_the_store(monkeypatch):
     sink.write(filing, [], [])
     assert sink.prune("corp", ["1"]) == ["9"]
     assert calls == [("replace", "conn", filing, [], []), ("prune", "conn", "corp", ["1"])]
+
+
+def test_search_statistics_are_refreshed_once_after_the_run(tmp_path):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)], "000660": [_filing("2", 2025)]})
+    sink = Recorder()
+
+    ingest.run(["005930", "000660"], client, sink)
+
+    assert sink.refreshes == 1
+
+
+def test_search_statistics_are_refreshed_even_when_a_filing_failed(tmp_path):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    client.documents["1"] = b"<not a report"
+    sink = Recorder()
+
+    result = ingest.run(["005930"], client, sink)
+
+    assert result.failed == ["1"]
+    assert sink.refreshes == 1
+
+
+def test_a_failed_statistics_refresh_is_reported_and_the_run_fails(tmp_path, caplog):
+    class BrokenRefresh(Recorder):
+        def refresh_search_stats(self):
+            raise RuntimeError("database went away")
+
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, BrokenRefresh())
+
+    assert result.failed == ["search_stats"]
+    failed = next(e for e in _events(caplog) if e["event"] == "search_stats_failed")
+    assert failed["error"] == "database went away"
+
+
+def test_the_database_sink_refreshes_the_keyword_statistics(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.store, "refresh_keyword_stats", lambda conn: calls.append(conn))
+
+    ingest.DbSink(conn="conn").refresh_search_stats()
+
+    assert calls == ["conn"]

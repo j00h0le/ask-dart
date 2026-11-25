@@ -163,72 +163,111 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`)
 
 ### Task 3.0: Split oversized table rows
-- [ ] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
-- [ ] Every piece records the table and row it came from, so "search small, read big" (SPEC §15 item 4) can later hand the agent the whole row or table without re-chunking. A new column needs an approved migration; otherwise document how the parent is worked out from existing columns
-- [ ] Multi-row headers (found at checkpoint 2): the parser keeps every `<THEAD>` row as the table's header, and every split piece repeats all of them, not only the first. Example: 카카오 FY2025 사업보고서 chunk 831 lost `지분율 | 취득원가 | 장부금액`; ~5,900 continuation chunks affected (rough count)
-- [ ] Units inside tables (found at checkpoint 2): a unit written as a merged row inside the table (`| (단위:천원) | (단위:천원) | … |`) or with a prefix (`(원화 단위: 백만원)`) fills the `unit` field; that row is not mistaken for the header. Today 8,008 unit-less table chunks hold 7+ digit amounts
-- [ ] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent; a two-row `<THEAD>` repeated in every piece; a table with no `<THEAD>` keeps today's behaviour; both unit forms above captured
-- [ ] Corpus re-ingested from the cache (0 downloads); `research/findings/corpus-stats.md` gives before/after counts (today 1,808 chunks over 3,000 chars, the largest 23,976) and what's left over the limit, if anything
+- [x] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
+- [x] Every piece records the table and row it came from, so "search small, read big" (SPEC §15 item 4) can later hand the agent the whole row or table without re-chunking. A new column needs an approved migration; otherwise document how the parent is worked out from existing columns
+- [x] Multi-row headers (found at checkpoint 2): the parser keeps every `<THEAD>` row as the table's header, and every split piece repeats all of them, not only the first. Example: 카카오 FY2025 사업보고서 chunk 831 lost `지분율 | 취득원가 | 장부금액`; ~5,900 continuation chunks affected (rough count)
+- [x] Units inside tables (found at checkpoint 2): a unit written as a merged row inside the table (`| (단위:천원) | (단위:천원) | … |`) or with a prefix (`(원화 단위: 백만원)`) fills the `unit` field; that row is not mistaken for the header. Today 8,008 unit-less table chunks hold 7+ digit amounts
+- [x] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent; a two-row `<THEAD>` repeated in every piece; a table with no `<THEAD>` keeps today's behaviour; both unit forms above captured
+- [x] Corpus re-ingested from the cache (0 downloads); `research/findings/corpus-stats.md` gives before/after counts (today 1,808 chunks over 3,000 chars, the largest 23,976) and what's left over the limit, if anything
 - Why here: the keyword baseline (3.5) and every later layer must score the same chunks; splitting in step 4 would mix a chunking change into the vector layer's gain. It also lands before the test set (3.4) records its source passages.
 - Verify: `uv run pytest`; no chunk over the limit except documented single sentences
 - Files: `backend/ingest/chunker.py`, `backend/ingest/dart_xml.py`, `tests/test_chunker.py`, `tests/test_dart_xml.py`, `docs/adr/0017-*`, `research/findings/corpus-stats.md` (+ `backend/ingest/store.py`, `supabase/migrations/*`, `supabase/tests/*` if a column is added)
 - Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR 0017 amendment), `supabase-postgres-best-practices` (only if a migration)
 - Depends on: Checkpoint 2 · Size: M
+- Done: ADR 0026 (amends 0017, 0006). Rule approved by the owner, plus column-group splitting for wide XBRL notes tables (owner left that call to Claude) and new `chunks.table_no`/`row_no` (migration + pgTAP). Re-ingest from the cache: 0 chunks over 3,000 (was 1,808, largest 23,976); 215 rows split into 731 pieces; unit-less big-number table chunks 8,008 → 4,768. The 14 `[첨부정정]` re-asks are the only DART document calls, as before.
 
 ### Task 3.1: Spike: Korean keyword search
-- [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
-- [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
+- [x] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
+- [x] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
 - Verify: the finding shows top-5 hits per option for each question
 - Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
 - Skills: `agent-skills:source-driven-development` (Kiwi, PGroonga), `supabase-postgres-best-practices`, `agent-skills:documentation-and-adrs`
 - Depends on: 3.0 · Size: M
+- Done: five options on 10 questions over the full corpus (finding + `research/spikes/`). BM25 found a useful passage for 8/10 questions, Postgres ranking and PGroonga 1–2/10. Owner chose D: Kiwi morphemes in Postgres, BM25 in SQL (ADR 0027), and approved `kiwipiepy` (added in 3.2). Kiwi needs ~600 MB in the API server.
 
 ### Task 3.2: Keyword search with metadata filters
-- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
-- [ ] Any schema change via an approved migration
-- [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
+- [x] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
+- [x] Any schema change via an approved migration
+- [x] ADR 0027: `uv add kiwipiepy` (approved); Kiwi morphemes written at ingest (tsvector + GIN), term statistics refreshed after each ingest, BM25 scored in SQL in the same query as the filters; query time measured (spike: ~240 ms untuned)
+- [x] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
-- Files: `backend/search/keyword.py`, `supabase/migrations/*`, `tests/test_keyword_search.py`
-- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`
+- Files: `backend/search/keyword.py`, `backend/ingest/store.py` (tokens, stats refresh), `supabase/migrations/*`, `supabase/tests/*`, `tests/test_keyword_search.py`
+- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (Kiwi)
 - Depends on: 3.1 · Size: M
+- Done: migration `20261125100000_keyword_search` (owner approved: `tokens` text + generated `tsv` + GIN, `token_count`; stats as materialized views refreshed at the end of every ingest; a basis filter keeps basis-neutral chunks). `backend/search/keyword.py`: `SearchFilters`, `Hit`, `search_keyword`; one SQL query, ties to the newer filing. Re-ingest: 486 filings in 124 s, refresh 1.9 s. Spike questions within their company: median 16 ms, max 44 ms (each candidate's tsvector cut to the question's words first). 280 tests pass.
 
 ### Task 3.3: Eval harness
-- [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
-- [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page + a short verbatim quote: a sentence, or a figure with its row label, ADR 0024), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
-- [ ] `uv run python -m evals.run` scores passage recall@k (a hit = a top-k chunk containing the source's quote, whitespace normalised) per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
-- [ ] The snapshot's filings stay queryable after a rolling ingest: since checkpoint 2, an ingest deletes filings that left the corpus (first after the FY2026 사업보고서, March 2027). Decide how the eval keeps them (e.g. a flag that skips pruning, or scoring against a stored copy), shown to the owner
-- [ ] Two runs can be compared on the same questions (paired: per-question differences and a paired bootstrap or sign test on the whole development set, ADR 0024)
-- [ ] Tests for the scorer on a tiny hand-made set, incl. quote matching across a chunk split and the paired comparison
+- [x] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
+- [x] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page + a short verbatim quote: a sentence, or a figure with its row label, ADR 0024), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
+- [x] `uv run python -m evals.run` scores passage recall@k (a hit = a top-k chunk containing the source's quote, whitespace normalised) per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/` that records what produced it: git commit and search settings (later also models, embedding model, reranker; SPEC §12.5)
+- [x] The snapshot's filings stay queryable after a rolling ingest: since checkpoint 2, an ingest deletes filings that left the corpus (first after the FY2026 사업보고서, March 2027). Decide how the eval keeps them (e.g. a flag that skips pruning, or scoring against a stored copy), shown to the owner
+- [x] Two runs can be compared on the same questions (paired: per-question differences and a paired bootstrap or sign test on the whole development set, ADR 0024)
+- [x] Tests for the scorer on a tiny hand-made set, incl. quote matching across a chunk split and the paired comparison
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot
 - Files: `evals/run.py`, `evals/scoring.py`, `evals/corpus_snapshot.json`, `tests/test_evals.py`
 - Skills: `agent-skills:api-and-interface-design` (test set format), `agent-skills:source-driven-development` (any eval library used)
 - Depends on: 3.2 · Size: M
+- Done 2026-11-25: `evals/` (testset format, scoring, snapshot of 486 filings, `evals.run`, `evals.compare`); snapshot kept by never pruning it and filtering eval search to it (owner's pick, ADR 0030). Smoke run on `evals/sample_questions.jsonl` (3 questions): recall@20 1.00. Floor guard flags edits to the locked files; coverage now includes `evals/`.
 
 ### Task 3.4: Test set (~110 questions)
-- [ ] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers, sources and quotes from the filing and the structured financials, never from our search results) and ADR 0024's reading rules (headline claims from paired comparisons on the whole development set; per-type numbers are description)
-- [ ] The owner picks or approves the question templates per type, then writes the ~20 held-out questions; the agent drafts development questions only from those templates (ADR 0024)
-- [ ] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
-- [ ] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
-- [ ] Number answers taken from the `financials` table; every answer, source location and quote checked by the owner
-- [ ] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
+- [x] Before drafting: `evals/README.md` states ADR 0020's writing rules (questions from each report's table of contents and analyst-style templates, before any search runs on them; answers, sources and quotes from the filing and the structured financials, never from our search results) and ADR 0024's reading rules (headline claims from paired comparisons on the whole development set; per-type numbers are description)
+- [x] The owner picks or approves the question templates per type; the agent drafts development questions only from those templates; the ~20 held-out questions come from a fresh agent blind to the system, at the owner's request (ADR 0024 amendment)
+- [x] Ten types in the SPEC §12.2 mix (text, number, comparison ~20, multi-year ~15, recent quarter, query understanding, partial, unanswerable, follow-up, event / cross-document ~8), spread across the 30 companies; ~90 development + ~20 held-out (spread over the types); ~15 English duplicates of development questions
+- [x] ~8 of them on topics DART's structured report data (DS002) also covers: dividends, share counts, largest shareholders, employees, buybacks. Still written from the filing like the rest, so step 9 can compare a structured lookup with search over the text (`research/findings/dart-api.md`)
+- [x] Number answers taken from the `financials` table; every answer, source location and quote checked by the owner
+- [x] Locked: `evals/README.md` states edits to the test set or snapshot need the owner's OK, with the reason recorded
 - Verify: the owner's sign-off noted in the done note
 - Files: `evals/testset.jsonl`, `evals/README.md`
 - Skills: none beyond the `/build` pair
 - Depends on: 3.0, 3.3 · Size: M
+- Done: 123 questions (103 development: 87 Korean, 1 English, 15 English duplicates; 20 held-out), every quote script-checked in its own filing. Owner approved templates v2; development set drafted by subagents, independently reviewed, fixed. Held-out slots picked and written by a fresh blind drafter at the owner's request (ADR 0024 amendment). Owner signed off both sets (2026-11-25). Format additions: ADR 0031.
 
 ### Task 3.5: Baseline run (keyword layer)
-- [ ] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
-- [ ] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
-- [ ] Notable failures logged for the write-up
+- [x] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [x] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
+- [x] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
 - Skills: none beyond the `/build` pair
 - Depends on: 3.4 · Size: S
+- Done: keyword baseline R@10 0.15 [0.08–0.22] on 81 Korean development questions (R@5 0.07, R@20 0.22; English 0), table and failures in `evals/results/README.md`. Near-duplicates: 10% of top-10 slots, 42% of questions; owner's call: no change now, re-measure after step 5. Caption-only chunks (26% of top-10 slots) → task 3.6, owner's call.
+
+### Task 3.6: Caption-only chunks join their table
+- [x] A chunk that is only a table caption or unit line cut off from its table (e.g. `(단위 : 백만원)`, `[△는 부(-)의 값임]`, one-cell `【...】` headings in event filings) is joined to the chunk of the table it belongs to; a test per pattern
+- [x] Re-ingest from the cache (no new DART document calls beyond the 14 `[첨부정정]` re-asks); every test-set quote still found in its filing; snapshot filings unchanged
+- [x] Baseline rerun saved to `evals/results/`; layer table row 1 updated with the paired comparison against the 3.5 run; share of top-10 slots under 150 characters reported
+- Why here: every later layer must score the same chunks (as in task 3.0); the 3.5 baseline found 26% of top-10 slots were such pieces
+- Verify: `uv run pytest`; `uv run python -m evals.compare <3.5 run> <new run>`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `evals/results/*`, `research/findings/corpus-stats.md`, `docs/adr/0032-*`, `docs/DECISIONS.md`, `SPEC.md`
+- Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR 0032)
+- Depends on: 3.5 · Size: M
+- Done: one-row caption tables join their neighbour table, notes under and titles on top (ADR 0032); viewer links dropped. Re-ingest: 151,753 chunks (was 175,503), under 150 chars 27,401 (was 50,831), every test-set quote still found. Baseline rerun: R@10 0.16, paired +0.014 [0.000, +0.034], 3 better, 0 worse; short chunks in the top 10 26% → 17%.
+
+### Task 3.7: Period-filtered eval row
+- [x] `evals.run --periods`: search also limited to the question's expected periods (regular reports) or filing dates (event questions); a question with both keeps the company filter only; the result file and its settings say which filters ran
+- [x] Keyword layer run with it; row 1p in the layer table with the paired comparison against row 1
+- Why here: about a third of the keyword misses were the wrong year; later layers' gains should not be confused with what step 6's period filters add (owner's call after 3.6)
+- Verify: `uv run pytest tests/test_evals.py`; `uv run python -m evals.compare <row 1> <row 1p>`
+- Files: `evals/run.py`, `tests/test_evals.py`, `evals/README.md`, `evals/results/*`, `docs/adr/0030-*` (amendment), `docs/DECISIONS.md`
+- Skills: `agent-skills:api-and-interface-design` (the test set's query form drives the search filters)
+- Depends on: 3.6 · Size: S
+- Done: keyword + period filters R@10 0.27 [0.19–0.37] (row 1: 0.16), paired +0.098 [+0.046, +0.155], 13 better, 0 worse; event, partial, text and follow-up gain most, recent quarter and number barely move (wording, not the year).
+
+### Task 3.8: Table intros go with the table they introduce
+- [x] An intro ending in "아래와 같습니다" (as well as "다음과 같습니다") goes on top of the next table, as a caption-only table or as a text line before it
+- [x] An intro wins over a note marker: "(\*) …계산내용은 다음과 같습니다." goes to the next table, not under the one before
+- [x] Re-ingest from the cache; rerun rows 1 and 1p with paired comparisons against the task 3.6/3.7 runs
+- Why here: found by the checkpoint 3 `/review`: 114 table chunks ended in an intro that belonged to the next table (70 "아래와 같습니다.", 44 note-marked "다음과 같습니다.")
+- Verify: `uv run pytest tests/test_chunker.py`; `uv run python -m evals.compare <before> <after>`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `evals/results/*`, `docs/adr/0032-*` (amendment)
+- Skills: none beyond the `/build` pair
+- Depends on: 3.7 · Size: S
+- Done: 114 misplaced intros moved to the table after them (ADR 0032 amendment); re-ingest 151,413 chunks, all 290 test-set quotes found. Row 1 R@10 0.16 (+0.000), row 1p 0.28 (+0.008, my-010 better, 0 worse); 1p vs 1: +0.106 [+0.052, +0.163], 14 better.
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] Full eval run (development set) saved to `evals/results/` (layer table row 1); numeric targets agreed with the owner (SPEC §15)
-- [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
+- [x] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, tasks 3.6–3.8); numeric targets agreed with the owner (SPEC §2, ADR 0033: search targets set, answer targets drafted for step 6)
+- [x] `/review` run (one fix: task 3.8); `/code-simplify` not needed
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 

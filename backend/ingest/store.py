@@ -16,6 +16,7 @@ import psycopg
 from dotenv import load_dotenv
 
 from backend.ingest.dart_client import REPO_ROOT
+from backend.search.morphemes import morphemes_many, token_text
 
 if TYPE_CHECKING:
     from backend.ingest.chunker import Chunk
@@ -37,11 +38,16 @@ CHUNK_COLUMNS = (
     "header",
     "content",
     "event_type",
+    "table_no",
+    "row_no",
+    "tokens",
+    "token_count",
 )
 # Written out rather than built from CHUNK_COLUMNS, so no SQL is assembled at runtime.
 COPY_CHUNKS = (
     "copy public.chunks (rcept_no, chunk_index, corp_code, fiscal_year, period, kind, section_path,"
-    " page_start, page_end, basis, unit, header, content, event_type) from stdin"
+    " page_start, page_end, basis, unit, header, content, event_type, table_no, row_no, tokens, token_count)"
+    " from stdin"
 )
 
 FINANCIAL_COLUMNS = (
@@ -86,8 +92,14 @@ def connect(db_url: str | None = None) -> psycopg.Connection:
     return psycopg.connect(db_url or get_db_url(), autocommit=True)
 
 
-def chunk_row(chunk: Chunk) -> tuple:
-    """One chunk as a `chunks` row, in CHUNK_COLUMNS order."""
+def search_text(chunk: Chunk) -> str:
+    """What keyword search matches a chunk on: its contextual header and its content (ADR 0017)."""
+    return f"{chunk.header}\n{chunk.text}"
+
+
+def chunk_row(chunk: Chunk, words: list[str]) -> tuple:
+    """One chunk as a `chunks` row, in CHUNK_COLUMNS order. `words` are the Kiwi morphemes of
+    `search_text(chunk)` (ADR 0027), cut for the whole filing at once by the caller."""
     return (
         chunk.rcept_no,
         chunk.index,
@@ -103,6 +115,10 @@ def chunk_row(chunk: Chunk) -> tuple:
         chunk.header,
         chunk.text,
         chunk.event_type,
+        chunk.table_no,
+        chunk.row_no,
+        token_text(words),
+        len(words),
     )
 
 
@@ -121,6 +137,7 @@ def replace_filing(
     receipt is replaced (a null period never equals another). Chunks and financial lines go with their filing
     (on delete cascade).
     """
+    words = morphemes_many(search_text(c) for c in chunks)  # before the transaction: ~0.3 s a filing
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             "delete from public.filings"
@@ -146,8 +163,8 @@ def replace_filing(
         )
         # Docs: https://www.psycopg.org/psycopg3/docs/basic/copy.html#writing-data-row-by-row
         with cur.copy(COPY_CHUNKS) as copy:
-            for chunk in chunks:
-                copy.write_row(chunk_row(chunk))
+            for chunk, chunk_words in zip(chunks, words, strict=True):
+                copy.write_row(chunk_row(chunk, chunk_words))
         with cur.copy(COPY_FINANCIALS) as copy:
             for line in lines:
                 copy.write_row(financial_row(line))
@@ -165,3 +182,9 @@ def prune_filings(conn: psycopg.Connection, corp_code: str, keep: Sequence[str])
         (corp_code, list(keep)),
     ).fetchall()
     return sorted(r[0] for r in rows)
+
+
+def refresh_keyword_stats(conn: psycopg.Connection) -> None:
+    """Recount the BM25 statistics (document frequency per word, chunk count, average length)
+    after an ingest, so keyword search ranks against what is stored now (ADR 0027)."""
+    conn.execute("select public.refresh_keyword_stats()")

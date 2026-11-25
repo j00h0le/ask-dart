@@ -66,11 +66,11 @@ These skills load only when the work looks like their description, so use them e
 
 ## Architecture in one screen
 
-- **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3) → Supabase (pgvector + keyword search + metadata + financials).
+- **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (Solar or BGE-M3; each vector records its model, ADR 0028) → Supabase (pgvector + keyword search + metadata + financials).
 - **Search (the agent's main tool):** metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 20 → top k, score cutoff).
-- **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI.
+- **Agent (one system, LangGraph, ADR 0014):** contextualise follow-ups → query understanding (typed form; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`) → evidence check, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Every step streams to the UI. Model calls: prompts laid out for caching, structured outputs, timeouts, limited retries and a fallback model per role (ADR 0029), untrusted text marked as data; versions recorded on every trace and eval result.
 - **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
-- **Eval:** ~110-question locked test set (~90 development + ~20 held-out, written blind to the system) on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
+- **Eval:** locked test set of 123 questions (103 development incl. 15 English duplicates + 20 held-out, written blind to the system; `evals/README.md`) on a frozen corpus snapshot, Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
 
 ## Build order (follow it; don't skip ahead)
 
@@ -106,9 +106,10 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks + structured financials; once all of a company's filings load, its filings that left the corpus are deleted)
+- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks with keyword tokens + structured financials, keyword statistics refreshed at the end; once all of a company's filings load, its filings that left the corpus are deleted, except eval snapshot filings)
 - Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
+- Evals (local stack up): `uv run python -m evals.run [--periods]` (development set; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json` (paired comparison) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills

@@ -11,6 +11,8 @@ files) and flags:
   test-deleted       a test file deleted
   assertion-removed  an assert removed from a test file that still exists
   new-exception      a new row in the CONSTRAINTS.md Exceptions table
+  locked-eval-edited a line changed or removed in the locked eval test set or corpus snapshot
+                     (adding the file is fine; editing it needs the owner's OK, CLAUDE.md)
   rule-removed / threshold-loosened / threshold-removed / threshold-changed
                      a rule in CONSTRAINTS.md weakened or dropped
 
@@ -45,6 +47,7 @@ SKIPS = re.compile(
     r"pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|\bunittest\.skip|\.(skip|todo)\(|\bxit\("
 )
 ASSERTION = re.compile(r"\bassert\b|pytest\.raises|pytest\.approx|\bexpect\(")
+LOCKED_EVAL = {"evals/testset.jsonl", "evals/corpus_snapshot.json"}
 EXCEPTION_ROW = re.compile(r"^\|\s*[WE]\d+\s*\|")
 
 MIN_BEFORE = re.compile(r"(>=|>|≥|at least|minimum|\bmin\b|no less than|not fall|not drop)\s*$")
@@ -209,6 +212,13 @@ def check(added: list[Line], removed: list[Line], deleted: list[str]) -> list[Fi
     for ln in removed:
         if is_test(ln.file) and ln.file not in deleted and ln.file not in SELF and ASSERTION.search(ln.text):
             flag("assertion-removed", ln.file, ln.text)
+
+    for f in sorted({ln.file for ln in removed if ln.file in LOCKED_EVAL}):
+        flag(
+            "locked-eval-edited",
+            f,
+            "changed or removed lines: needs the owner's OK, with the reason recorded",
+        )
 
     removed_rules = [ln for ln in removed if is_constraints(ln.file) and rule_key(ln.text) is not None]
     added_rules = [ln for ln in added if is_constraints(ln.file) and rule_key(ln.text) is not None]

@@ -1,6 +1,6 @@
 # ADR 0017: Chunking rules (sizes, tables, titles, unit captions)
 
-Date: 2026-11-23 · Status: accepted (owner, tasks 2.2–2.4)
+Date: 2026-11-23 · Status: accepted (owner, tasks 2.2–2.4) · Table splitting amended by ADR 0026
 
 ## Context
 Search quality depends on what a chunk holds. DART reports mix short paragraphs, small and very large tables (Samsung FY2025: 919 tables, the largest ~119k characters), unit captions in separate tiny tables, table titles in separate paragraphs, and notes wrapped in borderless layout tables. Citations need an exact section path and page (ADR 0007), and every number needs its unit (SPEC §10.1). The embedding model isn't chosen yet (step 4).

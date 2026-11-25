@@ -1,6 +1,6 @@
 # ADR 0024: Test-set sources carry a verbatim quote; results read as paired comparisons; the owner writes the held-out set
 
-Date: 2026-11-24 · Status: accepted (owner) · Amends ADR 0015 and ADR 0020
+Date: 2026-11-24 · Status: accepted (owner) · Amends ADR 0015 and ADR 0020 · Amended 2026-11-25 (held-out drafting, below)
 
 ## Context
 A design review before step 3 found three weak spots in how the test set and its scores were planned.
@@ -29,3 +29,6 @@ A design review before step 3 found three weak spots in how the test set and its
 - Task 3.3's test-set format and scorer change: quote containment, paired comparison output. Task 3.4 adds the owner's held-out questions and template sign-off.
 - Recall stays comparable when the chunking changes, because the gold is text, not a location or an id.
 - Writing a quote per source adds a few minutes per question to the owner's checking block.
+
+## Amendment (2026-11-25, owner)
+A fresh drafter both chooses the held-out slots (type fixed by the mix; company and topic or template its own pick, steered toward under-used companies and unused templates) and writes the questions. It is a new agent given only `evals/README.md`, `evals/templates.md`, the format, the slot sheet and the list of type × company pairs the development set uses: never the search code, the development questions or the build conversation. The owner checks every held-out answer, source and quote as before. Reason: the owner asked for it to save their time. The agent that built the system still neither picks nor writes a held-out question, so the set stays blind to the system. What is given up: the owner's own judgement in choosing the slots.

@@ -9,12 +9,14 @@ Run (local stack up, SUPABASE_DB_URL in .env):
 
 Re-running replaces each filing's rows and reuses cached downloads in data/raw/. Once every
 filing of a company has loaded, its stored filings that left the corpus are deleted (the rolling
-rule, ADR 0013, 0019); a company with a failed filing keeps everything until a clean run.
+rule, ADR 0013, 0019); a company with a failed filing keeps everything until a clean run. Filings
+in the eval's corpus snapshot (evals/corpus_snapshot.json) are never deleted (task 3.3).
 Logs one JSON line per event on stderr; questions they answer:
   - Did every filing load? (`filing_ingested` / `filing_failed`, `run_finished`)
   - Why did one fail? (`error_type`, `error`, `traceback`)
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
   - Which filings rolled out of the corpus? (`filings_pruned`)
+  - Is keyword search ranking against the stored corpus? (`search_stats_refreshed` / `search_stats_failed`)
 Exits 1 when any company or filing failed.
 """
 
@@ -37,7 +39,7 @@ import psycopg
 
 from backend.ingest import financials, store
 from backend.ingest.chunker import Chunk, chunk_report
-from backend.ingest.corpus import COMPANIES
+from backend.ingest.corpus import COMPANIES, snapshot_receipts
 from backend.ingest.dart_client import DartClient, Filing, pick_main_document
 from backend.ingest.dart_xml import parse_report
 from backend.ingest.financials import FinancialLine
@@ -54,6 +56,10 @@ class Sink(Protocol):
         """Delete the company's stored filings not in `keep`; return the receipts removed."""
         ...
 
+    def refresh_search_stats(self) -> None:
+        """Recount the keyword-search statistics over what is stored now (ADR 0027)."""
+        ...
+
 
 @dataclass
 class DbSink:
@@ -64,6 +70,9 @@ class DbSink:
 
     def prune(self, corp_code: str, keep: Sequence[str]) -> list[str]:
         return store.prune_filings(self.conn, corp_code, keep)
+
+    def refresh_search_stats(self) -> None:
+        store.refresh_keyword_stats(self.conn)
 
 
 class JsonFormatter(logging.Formatter):
@@ -157,9 +166,12 @@ def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats
     )
 
 
-def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult:
+def run(
+    stock_codes: Iterable[str], client: DartClient, sink: Sink, protected: frozenset[str] = frozenset()
+) -> RunResult:
     """Ingest every corpus filing of each company, then prune the company's filings that left
-    the corpus if all of them loaded. A failure is logged and the rest continue."""
+    the corpus if all of them loaded, except `protected` ones (the eval snapshot's). A failure is
+    logged and the rest continue."""
     result = RunResult()
     start = time.monotonic()
     for stock_code in stock_codes:
@@ -192,7 +204,9 @@ def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult
             result.ingested.append(stats)
             stored.append(stats.rcept_no)
         if complete and stored:
-            _prune(sink, company.corp_code, stored, stock_code, result)
+            keep = stored + sorted(protected - set(stored))
+            _prune(sink, company.corp_code, keep, stock_code, result)
+    _refresh_search_stats(sink, result)
     _event(
         logging.INFO,
         "run_finished",
@@ -217,6 +231,18 @@ def _prune(sink: Sink, corp_code: str, keep: list[str], stock_code: str, result:
         _event(logging.INFO, "filings_pruned", stock_code=stock_code, removed=removed)
 
 
+def _refresh_search_stats(sink: Sink, result: RunResult) -> None:
+    """Always runs, even after failures: whatever is stored now is what search ranks against."""
+    start = time.monotonic()
+    try:
+        sink.refresh_search_stats()
+    except Exception as exc:
+        _event(logging.ERROR, "search_stats_failed", **_error_fields(exc))
+        result.failed.append("search_stats")
+        return
+    _event(logging.INFO, "search_stats_refreshed", seconds=round(time.monotonic() - start, 1))
+
+
 def _stock_code(value: str) -> str:
     if not re.fullmatch(r"\d{6}", value):
         raise argparse.ArgumentTypeError(f"{value!r} is not a 6-digit stock code")
@@ -239,7 +265,7 @@ def main(argv: list[str]) -> int:
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
-        result = run(codes, client, DbSink(conn))
+        result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
     return 1 if result.failed else 0
 
 
