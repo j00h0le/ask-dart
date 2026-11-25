@@ -63,7 +63,7 @@ feed each check a deliberate violation and a clean control.
 Not set up, and why:
 - **Accessibility and page speed**: need a running website (build step 7). Add axe-core and Lighthouse rows then.
 - **Architecture boundaries**: not picked. The "no LangChain in the retrieval layer" rule stays a written rule in CLAUDE.md, checked at `/review`.
-- **Type checking (mypy)**: not picked; revisit when the agent code (step 6) adds typed state.
+- **Type checking (mypy)**: not picked; revisit when the agent code (step 6a) adds typed state.
 
 ## Exceptions
 

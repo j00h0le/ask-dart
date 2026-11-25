@@ -16,8 +16,13 @@ existed** (ADR 0020, 0024), so neither can be bent to fit the numbers.
 ```bash
 uv run python -m evals.run                    # development set
 uv run python -m evals.run --periods          # same, search also limited to the expected periods
+uv run python -m evals.run --periods --split  # one search per company × period: the targets row (ADR 0034)
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 ```
+
+Every run first checks that each test-set quote is still in its stored filing and stops if one
+is missing (the quote guard); `uv run pytest -m integration tests/test_testset_quotes.py` runs the
+same check after a parser or chunker change.
 
 ## The lock
 
