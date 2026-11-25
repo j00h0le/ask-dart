@@ -306,7 +306,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Why first: the riskiest unknown (does any model help on Korean tables, at what cost) is settled before any schema or spend; the table's vector size depends on it
 - Verify: `research/findings/embedding-spike.md` holds the numbers; ADR 0036 accepted
 - Files: `research/findings/embedding-spike.md`, `docs/adr/0036-*`, `docs/DECISIONS.md` (spike script kept in the scratchpad)
-- Skills: `agent-skills:source-driven-development` (embedding APIs), `agent-skills:documentation-and-adrs`
+- Skills: `agent-skills:source-driven-development` (embedding APIs), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the model choice is costly to undo once the corpus is embedded)
 - Depends on: 4.1 · Size: M
 
 ### Task 4.3: Slice gets vectors (migration, the owner approves)
@@ -315,7 +315,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - [ ] Run on a three-company slice (one large, one mid-cap, one bank, with their event filings): every slice chunk has one vector
 - Verify: `supabase db reset`; `supabase test db` (RLS pgTAP); `supabase db advisors --local`; `uv run pytest tests/test_embed.py` (fake embedder: batching, resume, retry)
 - Files: `supabase/migrations/*_chunk_embeddings.sql`, `supabase/tests/chunk_embeddings_test.sql`, `backend/search/embed.py`, `backend/ingest/embed.py`, `tests/test_embed.py`
-- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (pgvector `halfvec`/HNSW, the model's API), `agent-skills:observability-and-instrumentation` (unattended job)
+- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (pgvector `halfvec`/HNSW, the model's API), `agent-skills:observability-and-instrumentation` (unattended job), `agent-skills:doubt-driven-development` (table design before the migration)
 - Depends on: 4.2 · Size: M
 
 ### Task 4.4: Vector search on the slice
@@ -365,7 +365,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - [ ] Row 2ps per variant with paired comparisons against `full`; a variant becomes active only if it passes S1's rule; ADR 0037 (or an ADR 0035 amendment)
 - Verify: `uv run pytest tests/test_embed.py` (variant text); `uv run python -m evals.compare <full> <variant>`
 - Files: `backend/search/embed.py`, `backend/ingest/embed.py`, `tests/test_embed.py`, `evals/results/*`, `docs/adr/*`
-- Skills: `agent-skills:documentation-and-adrs`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (which variant becomes active)
 - Depends on: checkpoint 4b · Size: M
 
 ### Task 4.9: Query-rewrite row (needs a model and the owner's OK on spend)

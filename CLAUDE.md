@@ -61,6 +61,7 @@ These skills load only when the work looks like their description, so use them e
 - **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
 - **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
 - **An interface other code depends on** (search functions the agent calls, agent tools, FastAPI endpoints, the test set format): `agent-skills:api-and-interface-design`.
+- **A high-stakes or hard-to-undo decision** (choosing a model, a schema change or migration, eval and scoring design, answer/partial/refuse and number-check logic, agent caps, security, anything that deletes data): before it stands, a fresh-context reviewer tries to disprove it (`agent-skills:doubt-driven-development`). Note what it found in the ADR or done note.
 - **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.

@@ -45,4 +45,5 @@ An audit against skills.addy.ie found three gaps. Claude Code picks skills from 
 - **Hook:** `scripts/skill_reminder.sh` runs on every message (`UserPromptSubmit`) and, when a message starts with `/build`, `/plan` or `continue`, reminds Claude which skills to load and what ends a task.
 - **`/test`** joins each checkpoint from build step 7, before `/review`, once there is a UI to check in a browser. Its test-first part is already covered by the `/build` pair.
 - **Docs-freshness sweep** is a standing rule at the end of every task, every checkpoint and every session that changed files (CLAUDE.md).
+- **Doubt-driven development** (`agent-skills:doubt-driven-development`) for high-stakes or hard-to-undo decisions: a fresh-context reviewer tries to disprove them before they stand. It was never used before; the only automatic route to it was `/build auto`, which this project doesn't use.
 - **Kept:** one commit per task, not the skills' ~100-line commits (the owner's call).
