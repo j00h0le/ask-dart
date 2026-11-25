@@ -253,10 +253,21 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Depends on: 3.6 · Size: S
 - Done: keyword + period filters R@10 0.27 [0.19–0.37] (row 1: 0.16), paired +0.098 [+0.046, +0.155], 13 better, 0 worse; event, partial, text and follow-up gain most, recent quarter and number barely move (wording, not the year).
 
+### Task 3.8: Table intros go with the table they introduce
+- [x] An intro ending in "아래와 같습니다" (as well as "다음과 같습니다") goes on top of the next table, as a caption-only table or as a text line before it
+- [x] An intro wins over a note marker: "(\*) …계산내용은 다음과 같습니다." goes to the next table, not under the one before
+- [x] Re-ingest from the cache; rerun rows 1 and 1p with paired comparisons against the task 3.6/3.7 runs
+- Why here: found by the checkpoint 3 `/review`: 114 table chunks ended in an intro that belonged to the next table (70 "아래와 같습니다.", 44 note-marked "다음과 같습니다.")
+- Verify: `uv run pytest tests/test_chunker.py`; `uv run python -m evals.compare <before> <after>`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `evals/results/*`, `docs/adr/0032-*` (amendment)
+- Skills: none beyond the `/build` pair
+- Depends on: 3.7 · Size: S
+- Done: 114 misplaced intros moved to the table after them (ADR 0032 amendment); re-ingest 151,413 chunks, all 290 test-set quotes found. Row 1 R@10 0.16 (+0.000), row 1p 0.28 (+0.008, my-010 better, 0 worse); 1p vs 1: +0.106 [+0.052, +0.163], 14 better.
+
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
 - [ ] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, done in tasks 3.6–3.7); numeric targets agreed with the owner (SPEC §15)
-- [ ] `/review` run; `/code-simplify` on flagged files if needed, then the full test suite
+- [x] `/review` run (one fix: task 3.8); `/code-simplify` not needed
 - [ ] The owner approves; `step3/keyword-search` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 

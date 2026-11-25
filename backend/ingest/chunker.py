@@ -77,7 +77,8 @@ SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
 # "...합니다.①", "...합니다.(2)". The separator is captured so the text joins back exactly.
 CELL_SENTENCE_END_RE = re.compile(r"((?<=[.!?])\s+|(?<=다\.)(?=[^\s.,)\d]))")
 CELL_SPLIT_RE = re.compile(r"(?<!\\) \| ")  # between markdown cells; "\|" is a pipe in the text
-TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다")
+# "…은 다음과/아래와 같습니다.": a line that introduces the table after it (task 3.8).
+TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다", "아래와 같습니다.", "아래와 같습니다")
 CAPTION_MAX_CHARS = 300  # a one-row table this short is a title or a note, not data
 NOTE_STARTS = ("※", "*", "(*", "주)", "(주)", "[△")
 VIEWER_LINKS = {"☞ 본문 위치로 이동"}
@@ -359,9 +360,11 @@ def _caption_text(block: Block) -> str | None:
 
 
 def _is_note(text: str) -> bool:
-    return text.startswith(NOTE_STARTS) or (
-        text.endswith((".", "다")) and not text.endswith(TABLE_INTRO_ENDINGS)
-    )
+    """A note on the table before it; an intro to the next table never is, even when it starts
+    with a note marker ("(*) …계산내용은 다음과 같습니다.")."""
+    if text.endswith(TABLE_INTRO_ENDINGS):
+        return False
+    return text.startswith(NOTE_STARTS) or text.endswith((".", "다"))
 
 
 def _absorb_captions(blocks: list[Block]) -> list[Block]:

@@ -432,6 +432,32 @@ def test_note_with_no_table_before_it_goes_on_top_of_the_next_table():
     assert chunks[1].text.startswith("(*) 지분율 기준입니다.\n\n(단위 : 백만원)")
 
 
+def test_intro_caption_between_two_tables_goes_on_top_of_the_next_one():
+    intro = "연금 급여지급액의 만기 분석은 다음과 같습니다."
+    chunks = chunk_report(_report(_table(2), _caption(intro), _table(2)), FILING)
+    assert [c.kind for c in chunks] == ["table", "table"]
+    assert not chunks[0].text.endswith(intro)
+    assert chunks[1].text.startswith(intro + "\n\n(단위 : 백만원)")
+
+
+def test_intro_caption_ending_in_araewa_gatseumnida_goes_on_top_of_the_next_table():
+    intro = "연금 급여지급액의 만기 분석은 아래와 같습니다."
+    chunks = chunk_report(_report(_table(2), _caption(intro), _table(2)), FILING)
+    assert chunks[1].text.startswith(intro + "\n\n(단위 : 백만원)")
+
+
+def test_note_marked_intro_caption_goes_on_top_of_the_next_table():
+    intro = "(*) 가중평균유통보통주식수의 계산내용은 다음과 같습니다."
+    chunks = chunk_report(_report(_table(2), _caption(intro), _table(2)), FILING)
+    assert chunks[1].text.startswith(intro + "\n\n(단위 : 백만원)")
+
+
+def test_intro_text_line_ending_in_araewa_gatseumnida_goes_with_the_table():
+    intro = "당기말 현재 만기 분석은 아래와 같습니다."
+    [chunk] = chunk_report(_report(_text(intro), _table(2)), FILING)
+    assert chunk.text.startswith(intro + "\n\n(단위 : 백만원)")
+
+
 def test_title_with_no_table_after_it_goes_under_the_table_before_it():
     chunks = chunk_report(_report(_table(2), _caption("[△는 부(-)의 값임]"), _text("본문입니다.")), FILING)
     assert [c.kind for c in chunks] == ["table", "text"]
