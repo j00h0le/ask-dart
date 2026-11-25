@@ -20,4 +20,5 @@ Keyword search is the first search layer (SPEC §10.2) and the baseline for ever
 - The retrieval layer stays ours and in one SQL query (CLAUDE.md rule; SPEC §10.2).
 - Ingest gains a Kiwi pass (~50 s for the whole corpus on all cores) and a statistics refresh. The API server loads Kiwi to cut questions: ~600 MB of memory, so the hosted API needs about 1 GB (step 7 budget).
 - The spike's SQL took ~240 ms per query, untuned (it recounts corpus statistics on every query). Task 3.2 caches them and tunes the query.
+- Built in task 3.2: `chunks.tokens` (83 MB) + generated `tsv` with a GIN index (49 MB), `token_count`; statistics in materialized views (`keyword_terms`, 69,574 terms; `keyword_corpus`), refreshed at the end of every ingest (1.9 s). Query: median 16 ms, max 44 ms on the spike's 10 questions within their company; ~260 ms with no filter at all. A basis filter keeps basis-neutral (`none`) chunks (owner, task 3.2).
 - Known keyword-search misses that later layers are measured on: different words with the same meaning (운용 vs 운영대수, step 4) and a table outranked by its own footnotes (step 5).

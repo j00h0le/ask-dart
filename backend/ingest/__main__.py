@@ -15,6 +15,7 @@ Logs one JSON line per event on stderr; questions they answer:
   - Why did one fail? (`error_type`, `error`, `traceback`)
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
   - Which filings rolled out of the corpus? (`filings_pruned`)
+  - Is keyword search ranking against the stored corpus? (`search_stats_refreshed` / `search_stats_failed`)
 Exits 1 when any company or filing failed.
 """
 
@@ -54,6 +55,10 @@ class Sink(Protocol):
         """Delete the company's stored filings not in `keep`; return the receipts removed."""
         ...
 
+    def refresh_search_stats(self) -> None:
+        """Recount the keyword-search statistics over what is stored now (ADR 0027)."""
+        ...
+
 
 @dataclass
 class DbSink:
@@ -64,6 +69,9 @@ class DbSink:
 
     def prune(self, corp_code: str, keep: Sequence[str]) -> list[str]:
         return store.prune_filings(self.conn, corp_code, keep)
+
+    def refresh_search_stats(self) -> None:
+        store.refresh_keyword_stats(self.conn)
 
 
 class JsonFormatter(logging.Formatter):
@@ -193,6 +201,7 @@ def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult
             stored.append(stats.rcept_no)
         if complete and stored:
             _prune(sink, company.corp_code, stored, stock_code, result)
+    _refresh_search_stats(sink, result)
     _event(
         logging.INFO,
         "run_finished",
@@ -215,6 +224,18 @@ def _prune(sink: Sink, corp_code: str, keep: list[str], stock_code: str, result:
         return
     if removed:
         _event(logging.INFO, "filings_pruned", stock_code=stock_code, removed=removed)
+
+
+def _refresh_search_stats(sink: Sink, result: RunResult) -> None:
+    """Always runs, even after failures: whatever is stored now is what search ranks against."""
+    start = time.monotonic()
+    try:
+        sink.refresh_search_stats()
+    except Exception as exc:
+        _event(logging.ERROR, "search_stats_failed", **_error_fields(exc))
+        result.failed.append("search_stats")
+        return
+    _event(logging.INFO, "search_stats_refreshed", seconds=round(time.monotonic() - start, 1))
 
 
 def _stock_code(value: str) -> str:

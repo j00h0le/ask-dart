@@ -4,6 +4,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 -- Start from empty tables, whatever the local stack holds (rolled back with the rest).
 delete from public.filings;
+-- The keyword-search columns (task 3.2) are required on real rows and tested in
+-- keyword_search_test.sql; here they default to empty so these inserts stay about their own columns.
+alter table public.chunks alter column tokens set default '', alter column token_count set default 0;
 select plan(31);
 
 -- Structure

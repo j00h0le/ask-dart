@@ -16,6 +16,7 @@ from backend.ingest.chunker import chunk_report
 from backend.ingest.dart_client import Filing
 from backend.ingest.dart_xml import parse_report
 from backend.ingest.financials import financial_lines
+from backend.search.morphemes import morphemes, token_text
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
 TEST_CORP = "TEST0000"  # not a real corp_code, so tests never touch ingested filings
@@ -53,7 +54,7 @@ EVENT_CHUNKS = chunk_report(parse_report((FIXTURE.parent / "report_event_small.x
 def test_chunk_row_follows_the_column_order():
     table = next(c for c in CHUNKS if c.kind == "table")
 
-    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(table), strict=True))
+    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(table, ["삼성전자", "매출액"]), strict=True))
 
     assert row["rcept_no"] == FILING.rcept_no
     assert row["chunk_index"] == table.index
@@ -64,8 +65,22 @@ def test_chunk_row_follows_the_column_order():
     assert (row["table_no"], row["row_no"]) == (table.table_no, table.row_no)
 
 
+def test_chunk_row_stores_the_words_and_their_count():
+    table = next(c for c in CHUNKS if c.kind == "table")
+
+    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(table, ["매출액", "매출액", "증가"]), strict=True))
+
+    assert (row["tokens"], row["token_count"]) == ("매출액 매출액 증가", 3)
+
+
+def test_search_text_is_the_header_then_the_content():
+    table = next(c for c in CHUNKS if c.kind == "table")
+
+    assert store.search_text(table) == f"{table.header}\n{table.text}"
+
+
 def test_chunk_row_carries_an_event_type_and_no_period():
-    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(EVENT_CHUNKS[0]), strict=True))
+    row = dict(zip(store.CHUNK_COLUMNS, store.chunk_row(EVENT_CHUNKS[0], []), strict=True))
 
     assert (row["fiscal_year"], row["period"], row["event_type"]) == (None, None, "자기주식취득결정")
 
@@ -127,6 +142,31 @@ def test_replace_filing_writes_the_filing_and_every_chunk(conn):
         (FILING.rcept_no, table.index),
     ).fetchone()
     assert table_no == (table.table_no,)
+
+
+@pytest.mark.integration
+def test_replace_filing_stores_each_chunks_morphemes_for_keyword_search(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+
+    first = CHUNKS[0]
+    tokens, count, found = conn.execute(
+        "select tokens, token_count, tsv @@ to_tsquery('simple', %s) from public.chunks"
+        " where rcept_no = %s and chunk_index = %s",
+        (morphemes(first.header)[0], FILING.rcept_no, first.index),
+    ).fetchone()
+    assert tokens == token_text(morphemes(store.search_text(first)))
+    assert count == len(morphemes(store.search_text(first)))
+    assert found
+
+
+@pytest.mark.integration
+def test_refresh_keyword_stats_counts_the_stored_chunks(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+
+    store.refresh_keyword_stats(conn)
+
+    stored = conn.execute("select count(*) from public.chunks").fetchone()[0]
+    assert conn.execute("select n from public.keyword_corpus").fetchone()[0] == stored
 
 
 @pytest.mark.integration

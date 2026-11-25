@@ -106,7 +106,7 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Install / sync: `uv sync`
 - Add a dependency (with the owner's OK): `uv add <pkg>`
 - Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks + structured financials; once all of a company's filings load, its filings that left the corpus are deleted)
+- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run python -m backend.ingest [stock_code ...]` (default: every corpus company; chunks with keyword tokens + structured financials, keyword statistics refreshed at the end; once all of a company's filings load, its filings that left the corpus are deleted)
 - Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)

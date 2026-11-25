@@ -91,6 +91,7 @@ class Recorder:
         self.lines: dict[str, int] = {}
         self.stored = stored or {}  # corp code -> receipt numbers already in the "database"
         self.pruned: list[tuple[str, list[str]]] = []
+        self.refreshes = 0
 
     def write(self, filing, chunks, lines):
         self.written[filing.rcept_no] = len(chunks)
@@ -99,6 +100,9 @@ class Recorder:
     def prune(self, corp_code, keep):
         self.pruned.append((corp_code, list(keep)))
         return [r for r in self.stored.get(corp_code, []) if r not in keep]
+
+    def refresh_search_stats(self):
+        self.refreshes += 1
 
 
 def _events(caplog) -> list[dict]:
@@ -358,3 +362,47 @@ def test_the_database_sink_hands_writes_and_prunes_to_the_store(monkeypatch):
     sink.write(filing, [], [])
     assert sink.prune("corp", ["1"]) == ["9"]
     assert calls == [("replace", "conn", filing, [], []), ("prune", "conn", "corp", ["1"])]
+
+
+def test_search_statistics_are_refreshed_once_after_the_run(tmp_path):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)], "000660": [_filing("2", 2025)]})
+    sink = Recorder()
+
+    ingest.run(["005930", "000660"], client, sink)
+
+    assert sink.refreshes == 1
+
+
+def test_search_statistics_are_refreshed_even_when_a_filing_failed(tmp_path):
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+    client.documents["1"] = b"<not a report"
+    sink = Recorder()
+
+    result = ingest.run(["005930"], client, sink)
+
+    assert result.failed == ["1"]
+    assert sink.refreshes == 1
+
+
+def test_a_failed_statistics_refresh_is_reported_and_the_run_fails(tmp_path, caplog):
+    class BrokenRefresh(Recorder):
+        def refresh_search_stats(self):
+            raise RuntimeError("database went away")
+
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, BrokenRefresh())
+
+    assert result.failed == ["search_stats"]
+    failed = next(e for e in _events(caplog) if e["event"] == "search_stats_failed")
+    assert failed["error"] == "database went away"
+
+
+def test_the_database_sink_refreshes_the_keyword_statistics(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.store, "refresh_keyword_stats", lambda conn: calls.append(conn))
+
+    ingest.DbSink(conn="conn").refresh_search_stats()
+
+    assert calls == ["conn"]

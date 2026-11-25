@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0 (oversized rows, ADR 0026) and 3.1 (keyword search spike: Kiwi + BM25 in Postgres, ADR 0027) done (2026-11-25). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
-- **Next:** task 3.2 (keyword search with metadata filters, ADR 0027): `uv add kiwipiepy` (owner approved), migration for tokens + GIN + term stats, tune the BM25 query (spike: ~240 ms).
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0 (oversized rows, ADR 0026), 3.1 (keyword search spike, ADR 0027) and 3.2 (keyword search: `backend/search/keyword.py`, median 16 ms) done (2026-11-25). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
+- **Next:** task 3.3 (eval harness + corpus snapshot, ADR 0024): results record the git commit and search settings (SPEC §12.5).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)

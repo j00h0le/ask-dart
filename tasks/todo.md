@@ -186,14 +186,15 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: five options on 10 questions over the full corpus (finding + `research/spikes/`). BM25 found a useful passage for 8/10 questions, Postgres ranking and PGroonga 1–2/10. Owner chose D: Kiwi morphemes in Postgres, BM25 in SQL (ADR 0027), and approved `kiwipiepy` (added in 3.2). Kiwi needs ~600 MB in the API server.
 
 ### Task 3.2: Keyword search with metadata filters
-- [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
-- [ ] Any schema change via an approved migration
-- [ ] ADR 0027: `uv add kiwipiepy` (approved); Kiwi morphemes written at ingest (tsvector + GIN), term statistics refreshed after each ingest, BM25 scored in SQL in the same query as the filters; query time measured (spike: ~240 ms untuned)
-- [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
+- [x] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
+- [x] Any schema change via an approved migration
+- [x] ADR 0027: `uv add kiwipiepy` (approved); Kiwi morphemes written at ingest (tsvector + GIN), term statistics refreshed after each ingest, BM25 scored in SQL in the same query as the filters; query time measured (spike: ~240 ms untuned)
+- [x] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
 - Files: `backend/search/keyword.py`, `backend/ingest/store.py` (tokens, stats refresh), `supabase/migrations/*`, `supabase/tests/*`, `tests/test_keyword_search.py`
 - Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (Kiwi)
 - Depends on: 3.1 · Size: M
+- Done: migration `20261125100000_keyword_search` (owner approved: `tokens` text + generated `tsv` + GIN, `token_count`; stats as materialized views refreshed at the end of every ingest; a basis filter keeps basis-neutral chunks). `backend/search/keyword.py`: `SearchFilters`, `Hit`, `search_keyword`; one SQL query, ties to the newer filing. Re-ingest: 486 filings in 124 s, refresh 1.9 s. Spike questions within their company: median 16 ms, max 44 ms (each candidate's tsvector cut to the question's words first). 280 tests pass.
 
 ### Task 3.3: Eval harness
 - [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
