@@ -3,13 +3,13 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.4 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, rules in `evals/README.md`). Local DB: 486 filings, 175,503 chunks, 41,509 financial lines.
-- **Next:** task 3.5 (baseline run): `uv run python -m evals.run` on the keyword layer, snapshot in `evals/results/`; measure near-duplicates in the top k, then the owner decides collapse vs MMR.
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.5 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, rules in `evals/README.md`), keyword baseline R@10 0.15 (`evals/results/README.md`). Local DB: 486 filings, 175,503 chunks, 41,509 financial lines.
+- **Next:** task 3.6: join caption-only chunks (table captions, unit lines, one-cell event headings) to their table's chunk, re-ingest from the cache, rerun the baseline and compare with the 3.5 run. Then checkpoint 3.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
 
-- **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Owner's call (2026-11-24): wait for step 3, judge by the keyword-search eval.
+- **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. The 3.5 baseline confirmed the harm (26% of top-10 slots are caption-only pieces); fixed in task 3.6.
 - **Event corrections on rerun:** an event has no period, so a later `[기재정정]` would sit beside the stored version. Fine for the frozen snapshot; the live app (step 7) needs a rule.
 - **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.
 - **Parser coverage check:** built in (task 2.8a). The ingest command fails any filing where raw sections or body tables never reach the parser; all 486 filings pass.

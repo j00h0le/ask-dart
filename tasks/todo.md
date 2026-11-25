@@ -223,13 +223,24 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: 123 questions (88 Korean + 15 English duplicates + 1 English development; 20 held-out), every quote script-checked in its own filing. Owner approved templates v2; development set drafted by subagents, independently reviewed, fixed. Held-out slots picked and written by a fresh blind drafter at the owner's request (ADR 0024 amendment). Owner signed off both sets (2026-11-25). Format additions: ADR 0031.
 
 ### Task 3.5: Baseline run (keyword layer)
-- [ ] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
-- [ ] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
-- [ ] Notable failures logged for the write-up
+- [x] Full eval run on the keyword layer (development set); snapshot in `evals/results/` and the first row of the layer-by-layer table
+- [x] Near-duplicates measured: how often the top k holds the same passage from several filings, per question type; the owner decides whether to collapse to the newest filing or use MMR (SPEC §15 item 6)
+- [x] Notable failures logged for the write-up
 - Verify: the result file exists and the table shows recall@k per question type
 - Files: `evals/results/*`, `evals/results/README.md`
 - Skills: none beyond the `/build` pair
 - Depends on: 3.4 · Size: S
+- Done: keyword baseline R@10 0.15 [0.08–0.22] on 81 Korean development questions (R@5 0.07, R@20 0.22; English 0), table and failures in `evals/results/README.md`. Near-duplicates: 10% of top-10 slots, 42% of questions; owner's call: no change now, re-measure after step 5. Caption-only chunks (26% of top-10 slots) → task 3.6, owner's call.
+
+### Task 3.6: Caption-only chunks join their table
+- [ ] A chunk that is only a table caption or unit line cut off from its table (e.g. `(단위 : 백만원)`, `[△는 부(-)의 값임]`, one-cell `【...】` headings in event filings) is joined to the chunk of the table it belongs to; a test per pattern
+- [ ] Re-ingest from the cache (no new DART document calls beyond the 14 `[첨부정정]` re-asks); every test-set quote still found in its filing; snapshot filings unchanged
+- [ ] Baseline rerun saved to `evals/results/`; layer table row 1 updated with the paired comparison against the 3.5 run; share of top-10 slots under 150 characters reported
+- Why here: every later layer must score the same chunks (as in task 3.0); the 3.5 baseline found 26% of top-10 slots were such pieces
+- Verify: `uv run pytest`; `uv run python -m evals.compare <3.5 run> <new run>`
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `evals/results/*`, `research/findings/corpus-stats.md`, `docs/adr/0026-*` (amendment)
+- Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR amendment)
+- Depends on: 3.5 · Size: M
 
 ### Checkpoint 3
 - [ ] All tests, lint and the `CONSTRAINTS.md` task check pass

@@ -1,0 +1,64 @@
+# Eval results
+
+One dated JSON per run from `uv run python -m evals.run`, recording what produced it (git commit,
+test set and snapshot hashes, corpus size, settings). Compare two runs with
+`uv run python -m evals.compare A.json B.json`. Read the numbers by the reading rules in
+`evals/README.md`: claims come from paired comparisons on the whole development set; per-type
+numbers are description.
+
+## Layer by layer (development set, Korean questions with sources, recall@k)
+
+Search is limited to the snapshot's filings and the question's expected companies (perfect query
+understanding), so each row measures search alone.
+
+| Layer | Run | n | R@5 | R@10 | R@20 | English duplicates R@10 (n=16) | Median ms |
+|---|---|---|---|---|---|---|---|
+| 1. Keyword (BM25, Kiwi) | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | **0.15** [0.08–0.22] | 0.22 [0.13–0.30] | 0.00 | 54 |
+
+### Layer 1, per type (recall@10, 95% interval)
+
+| Type | n | R@10 |
+|---|---|---|
+| text | 8 | 0.19 [0.00–0.44] |
+| number | 10 | 0.30 [0.00–0.60] |
+| comparison | 17 | 0.11 [0.02–0.21] |
+| multi_year | 13 | 0.20 [0.06–0.36] |
+| recent_quarter | 8 | 0.00 |
+| query_understanding | 4 | 0.50 [0.00–1.00] |
+| partial | 5 | 0.00 |
+| follow_up | 6 | 0.17 [0.00–0.50] |
+| event | 7 | 0.00 |
+| unanswerable (sources only for answerable parts) | 3 | 0.00 |
+
+By wording: questions that share words with the section title (`title_overlap` high, n=12)
+reach 0.37 at R@10; everyday wording (low, n=69) 0.11.
+
+## Notable failures, layer 1 (for the write-up)
+
+Measured on the 81 Korean development questions with sources (171 sources), top 20:
+
+- **Wrong words, right filing (most misses).** 110 of 171 sources: the right filing is in the top
+  20 but not the passage holding the quote. Searched inside the gold filing alone, only 63 of 171
+  quotes reach the top 10. Everyday words (번 돈, 남긴 이익, 1~9월) don't match the report's
+  terms (매출액, 영업이익, 누적). Expected for a keyword layer; the vector layer (step 4) is aimed here.
+- **English questions score 0.** The corpus is Korean; BM25 has no shared words to match.
+- **Tiny chunks crowd the top.** 26% of top-10 slots are chunks under 150 characters, mostly
+  table captions cut off from their table (`[△는 부(-)의 값임]`, `(단위 : 백만원)`). BM25's
+  length normalisation rewards them. Same cause as the step 2 note on one-cell event headings.
+- **Near-duplicates are modest.** 10% of top-10 slots repeat word for word a passage already
+  listed from another filing of the same company; 42% of questions have at least one such repeat
+  (11% of slots, 51% of questions at top 20). Highest for follow-ups and multi-year.
+- **One quote per fact undercounts.** A source counts only when its exact quote is retrieved. The
+  same fact stated elsewhere in the filing (num-001: the summary table's `매출액 | 336,820` is the
+  gold; the management discussion's "3,368억원을 기록" was retrieved at rank 2) is a miss. Every
+  layer is scored the same way, so paired comparisons stay fair, but absolute recall reads low.
+  Not fixed by adding alternatives now: they would come from search results (README rule 2).
+- **Recent quarter and event: 0.** Recent-quarter quotes sit in the 2026 Q3 report's tables, which
+  look like the five other reports' tables; event questions use words the decision forms don't.
+
+### Decisions from the layer 1 baseline (owner, 2026-11-25)
+
+- **Near-duplicates:** no change now. Step 6's period filters will remove most cross-year copies;
+  measured again after step 5 (SPEC §15 item 6).
+- **Caption-only chunks:** fixed in the chunker before the vector layer (task 3.6), then the
+  baseline is rerun so every layer scores the same chunks.
