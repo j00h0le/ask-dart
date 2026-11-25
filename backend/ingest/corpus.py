@@ -5,8 +5,10 @@ Change the company list here; nothing else needs editing.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -55,6 +57,10 @@ COMPANIES: tuple[CorpusCompany, ...] = (
     CorpusCompany("141080", "리가켐바이오"),
 )
 
+# The eval's frozen corpus (SPEC §12.1, task 3.3). Ingest never prunes a filing listed there, so
+# the eval keeps its filings after they roll out of the live corpus.
+EVAL_SNAPSHOT = Path(__file__).resolve().parents[2] / "evals" / "corpus_snapshot.json"
+
 ANNUAL_REPORTS = 3  # the latest 사업보고서 per company
 PERIOD_ORDER = {"Q1": 1, "H1": 2, "Q3": 3, "FY": 4}
 
@@ -95,3 +101,10 @@ def event_window_start(regular: list[Filing]) -> date:
     if not years:
         raise LookupError("No 사업보고서 among the filings")
     return date(min(years), 1, 1)
+
+
+def snapshot_receipts(path: Path = EVAL_SNAPSHOT) -> frozenset[str]:
+    """Receipt numbers in the eval's corpus snapshot; empty when there is no snapshot file."""
+    if not path.exists():
+        return frozenset()
+    return frozenset(f["rcept_no"] for f in json.loads(path.read_text(encoding="utf-8"))["filings"])

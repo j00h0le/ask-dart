@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from backend.ingest import __main__ as ingest
+from backend.ingest.corpus import snapshot_receipts
 from backend.ingest.dart_client import Company, Filing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_small.xml"
@@ -205,8 +206,9 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
         def __exit__(self, *exc):
             return False
 
-    def fake_run(codes, client, sink):
+    def fake_run(codes, client, sink, protected):
         seen["codes"] = codes
+        seen["protected"] = protected
         return ingest.RunResult(ingested=[], failed=["x"])
 
     monkeypatch.setattr(ingest, "DartClient", lambda: object())
@@ -215,6 +217,7 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
 
     assert ingest.main([]) == 1
     assert seen["codes"] == [c.stock_code for c in ingest.COMPANIES]
+    assert seen["protected"] == ingest.snapshot_receipts()
 
 
 def test_a_filing_without_financials_is_still_ingested_with_a_warning(tmp_path, caplog):
@@ -308,6 +311,26 @@ def test_a_company_whose_filings_all_loaded_is_pruned_to_them(tmp_path, caplog):
     assert sink.pruned == [("corp-005930", ["2", "3"])]
     pruned = next(e for e in _events(caplog) if e["event"] == "filings_pruned")
     assert (pruned["stock_code"], pruned["removed"]) == ("005930", ["1"])
+
+
+def test_filings_in_the_eval_snapshot_are_never_pruned(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("2", 2025), _filing("3", 2024)]})
+    sink = Recorder(stored={"corp-005930": ["1", "2", "3"]})  # "1" left the corpus, but the eval uses it
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930"], client, sink, protected=frozenset({"1", "2"}))
+
+    assert sink.pruned == [("corp-005930", ["2", "3", "1"])]
+    assert not [e for e in _events(caplog) if e["event"] == "filings_pruned"]
+
+
+def test_snapshot_receipts_come_from_the_snapshot_file(tmp_path):
+    path = tmp_path / "corpus_snapshot.json"
+    assert snapshot_receipts(path) == frozenset()
+
+    path.write_text(json.dumps({"as_of": "2026-11-25", "filings": [{"rcept_no": "1"}, {"rcept_no": "2"}]}))
+
+    assert snapshot_receipts(path) == frozenset({"1", "2"})
 
 
 def test_a_company_with_a_failed_filing_is_not_pruned(tmp_path, caplog):

@@ -32,7 +32,7 @@ the bar, so each one fails the check.
 - No deleted test files, and no assertions removed from tests that stay. Replacing an assertion with an equal or stricter one is fine: say so in the commit message
 - No secrets in source (gitleaks, below)
 - This file does not get weakened: a lowered number, a removed rule or a new Exceptions row is flagged
-- Written, checked by review: the eval test set and corpus snapshot are locked (CLAUDE.md). The guard gets a rule for them when they exist (build step 3)
+- Written, checked by review: the eval test set (`evals/testset.jsonl`) and corpus snapshot (`evals/corpus_snapshot.json`) are locked (CLAUDE.md). The guard also flags any changed or removed line in either (`locked-eval-edited`); creating them and appending questions stay with review (rule added in build step 3)
 
 ## Enforced with numbers
 

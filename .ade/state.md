@@ -3,13 +3,12 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0 (oversized rows, ADR 0026), 3.1 (keyword search spike, ADR 0027) and 3.2 (keyword search: `backend/search/keyword.py`, median 16 ms) done (2026-11-25). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
-- **Next:** task 3.3 (eval harness + corpus snapshot, ADR 0024): results record the git commit and search settings (SPEC §12.5).
-- **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0–3.3 done (2026-11-25): oversized rows (ADR 0026), keyword search spike (ADR 0027) and `backend/search/keyword.py` (median 16 ms), eval harness (`evals/`: test set format, `evals.run`, `evals.compare`, ADR 0030). Local DB: 486 filings, 175,503 chunks, 41,509 financial lines.
+- **Next:** task 3.4 (test set): `evals/README.md` with the writing and reading rules first; then the owner picks the question templates and writes the ~20 held-out questions. Format: `evals/testset.py`.
+- **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
 
-- **Pruning vs. the snapshot:** an ingest now deletes filings that left the corpus (rolling rule). Task 3.3 must keep the snapshot's filings queryable (box added there).
 - **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Owner's call (2026-11-24): wait for step 3, judge by the keyword-search eval.
 - **Event corrections on rerun:** an event has no period, so a later `[기재정정]` would sit beside the stored version. Fine for the frozen snapshot; the live app (step 7) needs a rule.
 - **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.

@@ -103,6 +103,17 @@ def test_removed_rule_is_flagged():
     assert rules(diff("CONSTRAINTS.md", removed=[old])) == ["rule-removed"]
 
 
+@pytest.mark.parametrize("path", ["evals/testset.jsonl", "evals/corpus_snapshot.json"])
+def test_editing_the_locked_eval_files_is_flagged(path):
+    edit = diff(path, added=['{"id": "q1", "answer": "new"}'], removed=['{"id": "q1", "answer": "old"}'])
+    assert rules(edit) == ["locked-eval-edited"]
+    assert rules(diff(path, removed=['{"id": "q1"}'], deleted=True)) == ["locked-eval-edited"]
+
+
+def test_creating_the_locked_eval_files_is_silent():
+    assert rules(diff("evals/testset.jsonl", added=['{"id": "q1"}'])) == []
+
+
 def test_header_like_content_lines_are_content():
     # Inside a hunk, "+++x" is an added line "++x", not a file header.
     text = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+++x  # noqa\n"

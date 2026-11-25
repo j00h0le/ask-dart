@@ -33,3 +33,4 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0027](adr/0027-korean-keyword-search-bm25-in-postgres.md) | Korean keyword search: Kiwi morphemes stored in Postgres (tsvector + GIN), BM25 scored in SQL with the metadata filters | 2026-11-25 | accepted |
 | [0028](adr/0028-embedding-model-recorded-per-vector.md) | Every vector records the model that made it; the active embedding model is a setting, so a model change runs side by side | 2026-11-25 | accepted |
 | [0029](adr/0029-model-call-timeouts-retries-fallback.md) | Model calls have timeouts, limited retries and a fallback model per role; fallback use is traced and counted | 2026-11-25 | accepted |
+| [0030](adr/0030-eval-snapshot-kept-by-protecting-and-filtering.md) | The eval snapshot stays queryable: ingest never prunes its filings, eval searches are limited to them; a quote counts only in its own filing | 2026-11-25 | accepted |

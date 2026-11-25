@@ -44,6 +44,7 @@ class SearchFilters:
     - section_prefix: the leading section titles, e.g. ("II. 사업의 내용",) keeps that section and
       everything below it.
     - report_types, filed_from, filed_to (inclusive): from the filing; the way to pick event filings.
+    - rcept_nos: only these filings; the eval passes its corpus snapshot (ADR 0024, task 3.3).
     """
 
     corp_codes: tuple[str, ...] = ()
@@ -54,6 +55,7 @@ class SearchFilters:
     report_types: tuple[str, ...] = ()
     filed_from: date | None = None
     filed_to: date | None = None
+    rcept_nos: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for f in fields(self):  # a bare string would silently become a tuple of characters
@@ -109,6 +111,7 @@ _FILTERS = {
     "report_types": "f.report_type = any(%(report_types)s)",
     "filed_from": "f.filing_date >= %(filed_from)s",
     "filed_to": "f.filing_date <= %(filed_to)s",
+    "rcept_nos": "c.rcept_no = any(%(rcept_nos)s)",
 }
 
 

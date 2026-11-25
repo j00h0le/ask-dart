@@ -9,7 +9,8 @@ Run (local stack up, SUPABASE_DB_URL in .env):
 
 Re-running replaces each filing's rows and reuses cached downloads in data/raw/. Once every
 filing of a company has loaded, its stored filings that left the corpus are deleted (the rolling
-rule, ADR 0013, 0019); a company with a failed filing keeps everything until a clean run.
+rule, ADR 0013, 0019); a company with a failed filing keeps everything until a clean run. Filings
+in the eval's corpus snapshot (evals/corpus_snapshot.json) are never deleted (task 3.3).
 Logs one JSON line per event on stderr; questions they answer:
   - Did every filing load? (`filing_ingested` / `filing_failed`, `run_finished`)
   - Why did one fail? (`error_type`, `error`, `traceback`)
@@ -38,7 +39,7 @@ import psycopg
 
 from backend.ingest import financials, store
 from backend.ingest.chunker import Chunk, chunk_report
-from backend.ingest.corpus import COMPANIES
+from backend.ingest.corpus import COMPANIES, snapshot_receipts
 from backend.ingest.dart_client import DartClient, Filing, pick_main_document
 from backend.ingest.dart_xml import parse_report
 from backend.ingest.financials import FinancialLine
@@ -165,9 +166,12 @@ def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats
     )
 
 
-def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult:
+def run(
+    stock_codes: Iterable[str], client: DartClient, sink: Sink, protected: frozenset[str] = frozenset()
+) -> RunResult:
     """Ingest every corpus filing of each company, then prune the company's filings that left
-    the corpus if all of them loaded. A failure is logged and the rest continue."""
+    the corpus if all of them loaded, except `protected` ones (the eval snapshot's). A failure is
+    logged and the rest continue."""
     result = RunResult()
     start = time.monotonic()
     for stock_code in stock_codes:
@@ -200,7 +204,8 @@ def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult
             result.ingested.append(stats)
             stored.append(stats.rcept_no)
         if complete and stored:
-            _prune(sink, company.corp_code, stored, stock_code, result)
+            keep = stored + sorted(protected - set(stored))
+            _prune(sink, company.corp_code, keep, stock_code, result)
     _refresh_search_stats(sink, result)
     _event(
         logging.INFO,
@@ -260,7 +265,7 @@ def main(argv: list[str]) -> int:
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
-        result = run(codes, client, DbSink(conn))
+        result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
     return 1 if result.failed else 0
 
 

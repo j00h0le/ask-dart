@@ -1,0 +1,508 @@
+"""The eval harness: test set format, quote scoring, summaries, paired comparisons, the snapshot
+and the run command, on tiny hand-made data (no database)."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+
+from backend.ingest import store
+from backend.ingest.corpus import snapshot_receipts
+from evals import compare, run
+from evals import snapshot as snapshot_module
+from evals.run import filters_for, score_questions, search_text, summaries
+from evals.scoring import (
+    Retrieved,
+    bootstrap_ci,
+    normalise,
+    paired,
+    recall_at_k,
+    sign_test,
+    source_rank,
+    summarise_by_type,
+)
+from evals.snapshot import Snapshot, SnapshotFiling, build_snapshot, load_snapshot
+from evals.testset import InvalidTestset, Source, load_testset, parse_question
+
+FILING = "20260310000123"
+OTHER = "20250311000456"
+SAMSUNG = "00126380"
+
+
+def _line(**overrides) -> dict:
+    line = {
+        "id": "num-001",
+        "question": "삼성전자의 2025년 연결 매출액은?",
+        "language": "ko",
+        "type": "number",
+        "set": "development",
+        "outcome": "answer",
+        "answer": "333조 6,059억원",
+        "sources": [
+            {"rcept_no": FILING, "section": ["II. 사업의 내용"], "page": None, "quote": "총 계 | 3,336,059"}
+        ],
+        "query": {"companies": ["005930"], "periods": ["2025FY"], "date_range": None, "basis": "연결"},
+    }
+    return line | overrides
+
+
+# ---- test set format ---------------------------------------------------------------------
+
+
+def test_a_full_line_parses_into_typed_fields():
+    q = parse_question(_line(turns=[{"role": "user", "text": "매출액은?"}]), "t")
+
+    assert q.sources == (Source(FILING, ("II. 사업의 내용",), None, "총 계 | 3,336,059"),)
+    assert q.query.companies == ("005930",)
+    assert q.query.periods == ("2025FY",)
+    assert q.turns[0].role == "user"
+    assert q.duplicate_of is None
+
+
+def test_a_date_range_is_read_as_dates():
+    query = {
+        "companies": ["005930"],
+        "periods": [],
+        "date_range": ["2026-01-01", "2026-06-30"],
+        "basis": None,
+    }
+
+    q = parse_question(_line(query=query), "t")
+
+    assert q.query.date_range == (date(2026, 1, 1), date(2026, 6, 30))
+
+
+def test_an_unanswerable_question_needs_no_source():
+    q = parse_question(_line(type="unanswerable", outcome="refuse", sources=[]), "t")
+
+    assert q.sources == ()
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"type": "numbers"}, "type 'numbers'"),
+        ({"set": "test"}, "set 'test'"),
+        ({"outcome": "answer", "sources": []}, "needs at least one source"),
+        ({"language": "jp"}, "language"),
+        ({"answer": ""}, "answer must be non-empty"),
+        ({"extra": 1}, "unknown fields"),
+        ({"sources": [{"rcept_no": "123", "section": ["x"], "page": None, "quote": "q"}]}, "rcept_no"),
+        ({"sources": [{"rcept_no": FILING, "section": ["x"], "page": None, "quote": " "}]}, "quote"),
+        ({"sources": [{"rcept_no": FILING, "section": [], "page": None, "quote": "q"}]}, "section"),
+        ({"sources": [{"rcept_no": FILING, "section": ["x"], "page": 0, "quote": "q"}]}, "page 0"),
+        (
+            {"query": {"companies": ["삼성전자"], "periods": [], "date_range": None, "basis": None}},
+            "not a stock code",
+        ),
+        (
+            {"query": {"companies": [], "periods": ["FY2025"], "date_range": None, "basis": None}},
+            "period 'FY2025'",
+        ),
+        (
+            {
+                "query": {
+                    "companies": [],
+                    "periods": [],
+                    "date_range": ["2026-06-30", "2026-01-01"],
+                    "basis": None,
+                }
+            },
+            "starts after",
+        ),
+        (
+            {
+                "query": {
+                    "companies": [],
+                    "periods": [],
+                    "date_range": ["2026-13-01", "2026-12-31"],
+                    "basis": None,
+                }
+            },
+            "date_range",
+        ),
+        ({"query": {"companies": [], "periods": [], "date_range": None, "basis": "consolidated"}}, "basis"),
+        ({"turns": [{"role": "system", "text": "x"}]}, "role 'system'"),
+    ],
+)
+def test_a_malformed_line_is_refused_naming_the_field(overrides, message):
+    with pytest.raises(InvalidTestset, match=message):
+        parse_question(_line(**overrides), "t")
+
+
+def test_a_missing_field_is_named():
+    line = _line()
+    del line["query"]
+
+    with pytest.raises(InvalidTestset, match=r"missing \['query'\]"):
+        parse_question(line, "t")
+
+
+def test_loading_a_file_checks_ids_and_duplicates(tmp_path):
+    path = tmp_path / "set.jsonl"
+    english = _line(
+        id="num-001-en", language="en", question="Samsung's 2025 revenue?", duplicate_of="num-001"
+    )
+    path.write_text(f"{json.dumps(_line())}\n\n{json.dumps(english)}\n", encoding="utf-8")
+
+    assert [q.id for q in load_testset(path)] == ["num-001", "num-001-en"]
+
+    path.write_text(f"{json.dumps(_line())}\n{json.dumps(_line())}\n", encoding="utf-8")
+    with pytest.raises(InvalidTestset, match="duplicate ids"):
+        load_testset(path)
+
+    path.write_text(json.dumps(_line(duplicate_of="nope")) + "\n", encoding="utf-8")
+    with pytest.raises(InvalidTestset, match="unknown id 'nope'"):
+        load_testset(path)
+
+    path.write_text("{not json\n", encoding="utf-8")
+    with pytest.raises(InvalidTestset, match="line 1: not valid JSON"):
+        load_testset(path)
+
+
+# ---- quote matching ----------------------------------------------------------------------
+
+
+def _source(quote: str, rcept_no: str = FILING) -> Source:
+    return Source(rcept_no, ("II. 사업의 내용",), None, quote)
+
+
+def test_whitespace_is_collapsed_before_matching():
+    assert normalise("총  계 |\n 3,336,059 ") == "총 계 | 3,336,059"
+    chunk = Retrieved(FILING, 4, "| 총 계 | 총 계 |\n| 총   계 |   3,336,059 | 100.00% |")
+
+    assert source_rank(_source("총 계 | 3,336,059"), [chunk]) == 1
+
+
+def test_the_rank_is_the_first_chunk_containing_the_quote():
+    retrieved = [
+        Retrieved(FILING, 1, "매출액은 증가하였습니다."),
+        Retrieved(FILING, 7, "당사의 매출액은 333조원입니다."),
+        Retrieved(FILING, 9, "당사의 매출액은 333조원입니다. 또한"),
+    ]
+
+    assert source_rank(_source("매출액은 333조원"), retrieved) == 2
+
+
+def test_the_same_text_in_another_filing_is_not_a_hit():
+    retrieved = [Retrieved(OTHER, 7, "당사의 매출액은 333조원입니다.")]
+
+    assert source_rank(_source("매출액은 333조원"), retrieved) is None
+
+
+def test_a_quote_cut_by_a_chunk_split_is_found_when_both_halves_are_retrieved():
+    first_half = Retrieved(FILING, 10, "환율 변동에 따른 위험은")
+    second_half = Retrieved(FILING, 11, "파생상품으로 관리합니다.")
+    quote = _source("위험은 파생상품으로 관리")
+
+    assert source_rank(quote, [first_half, Retrieved(FILING, 3, "x"), second_half]) == 3
+    assert source_rank(quote, [second_half, first_half]) == 2
+
+
+def test_a_quote_cut_by_a_split_is_missed_when_only_one_half_is_retrieved():
+    quote = _source("위험은 파생상품으로 관리")
+
+    assert source_rank(quote, [Retrieved(FILING, 10, "환율 변동에 따른 위험은")]) is None
+    # Neighbours only: chunks 10 and 12 are not consecutive.
+    assert (
+        source_rank(quote, [Retrieved(FILING, 10, "위험은"), Retrieved(FILING, 12, "파생상품으로 관리")])
+        is None
+    )
+
+
+def test_recall_at_k_is_the_share_of_sources_within_k():
+    assert recall_at_k([1, 6, None], 5) == pytest.approx(1 / 3)
+    assert recall_at_k([1, 6, None], 10) == pytest.approx(2 / 3)
+    assert recall_at_k([], 5) is None
+
+
+# ---- summaries and paired comparisons ----------------------------------------------------
+
+
+def test_summaries_are_per_type_and_overall_and_skip_unscored_questions():
+    summary = summarise_by_type([("number", 1.0), ("number", 0.0), ("text", 1.0), ("unanswerable", None)])
+
+    assert set(summary) == {"all", "number", "text"}
+    assert (summary["number"].n, summary["number"].mean) == (2, 0.5)
+    assert summary["all"].n == 3
+    assert summary["text"].ci_low == summary["text"].ci_high == 1.0
+    assert 0.0 <= summary["number"].ci_low <= 0.5 <= summary["number"].ci_high <= 1.0
+
+
+def test_the_bootstrap_is_seeded_and_refuses_no_values():
+    values = [0.0, 0.5, 1.0, 1.0, 0.0]
+
+    assert bootstrap_ci(values) == bootstrap_ci(values)
+    with pytest.raises(ValueError):
+        bootstrap_ci([])
+
+
+def test_the_sign_test_matches_hand_computed_values():
+    assert sign_test(0, 0) == 1.0
+    assert sign_test(5, 0) == pytest.approx(2 / 32)
+    assert sign_test(3, 3) == 1.0
+    assert sign_test(9, 1) == pytest.approx(2 * 11 / 1024)
+
+
+def test_a_paired_comparison_reports_per_question_differences():
+    a = {"q1": 0.0, "q2": 0.5, "q3": 1.0, "q4": 1.0, "q5": None, "q6": 0.0}
+    b = {"q1": 1.0, "q2": 1.0, "q3": 1.0, "q4": 0.0, "q5": None, "q7": 1.0}
+
+    result = paired(a, b)
+
+    assert result.n == 4
+    assert result.better == ["q1", "q2"]
+    assert result.worse == ["q4"]
+    assert result.same == 1
+    assert result.mean_difference == pytest.approx((1 + 0.5 + 0 - 1) / 4)
+    assert result.ci_low <= result.mean_difference <= result.ci_high
+    assert result.sign_test_p == pytest.approx(sign_test(2, 1))
+    assert result.only_in_one == ["q6", "q7"]
+
+
+def test_a_paired_comparison_needs_shared_questions():
+    with pytest.raises(ValueError, match="share no scored questions"):
+        paired({"q1": 1.0}, {"q2": 1.0})
+
+
+# ---- the run command (search faked: no database) -----------------------------------------
+
+SNAPSHOT = Snapshot(
+    date(2026, 11, 25),
+    (
+        SnapshotFiling(
+            FILING, "00126380", "005930", "삼성전자", "사업보고서 (2025.12)", "사업보고서", "2026-03-10"
+        ),
+        SnapshotFiling(
+            OTHER, "00126380", "005930", "삼성전자", "사업보고서 (2024.12)", "사업보고서", "2025-03-11"
+        ),
+    ),
+)
+
+
+def test_a_follow_up_is_searched_with_its_earlier_user_turns():
+    turns = [{"role": "user", "text": "삼성전자 매출액은?"}, {"role": "assistant", "text": "333조원입니다."}]
+    q = parse_question(_line(type="follow_up", question="작년은?", turns=turns), "t")
+
+    assert search_text(q) == "삼성전자 매출액은? 작년은?"
+
+
+def test_search_is_limited_to_the_snapshot_and_the_expected_companies():
+    query = {"companies": ["005930", "999999"], "periods": [], "date_range": None, "basis": None}
+    q = parse_question(_line(type="partial", outcome="partial", query=query), "t")
+
+    filters = filters_for(q, SNAPSHOT)
+
+    assert filters.rcept_nos == (FILING, OTHER)
+    assert filters.corp_codes == ("00126380",)  # 999999 is not covered: it narrows nothing
+
+
+def test_each_question_gets_ranks_recall_and_its_top_chunks():
+    found = parse_question(_line(), "t")
+    refused = parse_question(_line(id="un-1", type="unanswerable", outcome="refuse", sources=[]), "t")
+    calls = []
+
+    def search(query, filters, k):
+        calls.append((query, k))
+        return [Retrieved(OTHER, 1, "총 계 | 3,336,059"), *[Retrieved(FILING, i, "x") for i in range(5)]] + [
+            Retrieved(FILING, 9, "| 총 계 | 3,336,059 | 100% |")
+        ]
+
+    records = score_questions([found, refused], SNAPSHOT, search)
+
+    assert calls == [(found.question, 20)]  # nothing to find for the refused question: no search
+    assert records[0]["ranks"] == [7]
+    assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0}
+    assert records[0]["top"][0] == f"{OTHER}#1"
+    assert records[1]["recall"] == {"5": None, "10": None, "20": None}
+
+
+def test_english_duplicates_are_summarised_apart_from_korean_questions():
+    records = [
+        {"type": "number", "language": "ko", "recall": {"5": 1.0}},
+        {"type": "number", "language": "en", "recall": {"5": 0.0}},
+    ]
+
+    out = summaries(records, k_values=(5,))
+
+    assert out["ko"]["5"]["number"]["mean"] == 1.0
+    assert out["en"]["5"]["all"]["mean"] == 0.0
+
+
+class FakeConn:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _run_main(tmp_path, monkeypatch, missing=()):
+    testset = tmp_path / "set.jsonl"
+    testset.write_text(
+        json.dumps(_line()) + "\n" + json.dumps(_line(id="held-1", set="held_out")) + "\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(run, "load_snapshot", lambda: SNAPSHOT)
+    monkeypatch.setattr(run.store, "connect", FakeConn)
+    monkeypatch.setattr(run, "missing_filings", lambda conn, snapshot: list(missing))
+    monkeypatch.setattr(run, "corpus_size", lambda conn, snapshot: {"snapshot_chunks": 2})
+    monkeypatch.setattr(run, "git_state", lambda: {"commit": "abc123", "dirty": False})
+    seen = {}
+
+    def fake_search(conn, query, filters, k):
+        seen["filters"] = filters
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.keyword, "search_keyword", fake_search)
+    code = run.main(["--testset", str(testset), "--out", str(tmp_path / "results")])
+    return code, seen
+
+
+def test_a_run_writes_a_dated_result_recording_what_produced_it(tmp_path, monkeypatch, capsys):
+    code, seen = _run_main(tmp_path, monkeypatch)
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["git"] == {"commit": "abc123", "dirty": False}
+    assert result["settings"]["bm25"] == {"k1": 1.5, "b": 0.75}
+    assert result["snapshot"]["as_of"] == "2026-11-25"
+    assert len(result["testset"]["sha256"]) == 64
+    assert [q["id"] for q in result["questions"]] == ["num-001"]  # development set only by default
+    assert result["summary"]["ko"]["5"]["all"]["mean"] == 1.0
+    assert seen["filters"].rcept_nos == (FILING, OTHER)
+    assert "number" in capsys.readouterr().out
+
+
+def test_a_run_stops_when_a_snapshot_filing_is_missing(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, missing=[FILING])
+
+    assert code == 1
+    assert "not stored" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_run_with_no_questions_in_the_chosen_set_fails(tmp_path, capsys):
+    testset = tmp_path / "set.jsonl"
+    testset.write_text(json.dumps(_line()) + "\n", encoding="utf-8")
+
+    assert run.main(["--testset", str(testset), "--set", "held_out"]) == 1
+    assert "No held_out questions" in capsys.readouterr().err
+
+
+# ---- comparing two runs ------------------------------------------------------------------
+
+
+def _result(recalls: dict, testset_sha: str = "t1") -> dict:
+    return {
+        "testset": {"sha256": testset_sha},
+        "snapshot": {"sha256": "s1"},
+        "questions": [{"id": q, "recall": {"10": r}} for q, r in recalls.items()],
+    }
+
+
+def test_two_runs_are_compared_question_by_question():
+    result, warnings = compare.compare(_result({"q1": 0.0, "q2": 1.0}), _result({"q1": 1.0, "q2": 1.0}), 10)
+
+    assert (result.n, result.better, result.same) == (2, ["q1"], 1)
+    assert warnings == []
+    text = compare.report(result, 10)
+    assert "mean difference +0.500" in text
+    assert "better: q1" in text
+
+
+def test_runs_on_different_test_sets_are_compared_with_a_warning():
+    _, warnings = compare.compare(_result({"q1": 0.0}), _result({"q1": 1.0}, testset_sha="t2"), 10)
+
+    assert warnings == ["the runs used different testset; only shared question ids are compared"]
+
+
+def test_an_unscored_k_is_refused():
+    with pytest.raises(ValueError, match="recall@5 was not scored"):
+        compare.recalls(_result({"q1": 1.0}), 5)
+
+
+def test_the_compare_command_prints_the_report(tmp_path, capsys):
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(json.dumps(_result({"q1": 0.0, "q2": 1.0})))
+    b.write_text(json.dumps(_result({"q1": 1.0, "q2": 0.0, "q3": 1.0}, testset_sha="t2")))
+
+    assert compare.main([str(a), str(b)]) == 0
+    out = capsys.readouterr()
+    assert "worse:  q2" in out.out
+    assert "left out (scored in one run only): q3" in out.out
+    assert "different testset" in out.err
+
+
+# ---- the corpus snapshot -----------------------------------------------------------------
+
+
+def test_a_snapshot_is_built_from_stored_filings_sorted_by_company():
+    rows = [
+        (OTHER, "00164779", "SK하이닉스", "사업보고서 (2024.12)", "사업보고서", date(2025, 3, 11)),
+        (FILING, "00126380", "삼성전자", "사업보고서 (2025.12)", "사업보고서", date(2026, 3, 10)),
+    ]
+
+    snapshot = build_snapshot(rows, {"00126380": "005930", "00164779": "000660"}, date(2026, 11, 25))
+
+    assert snapshot.rcept_nos == (OTHER, FILING)  # 000660 before 005930
+    assert snapshot.corp_codes == {"000660": "00164779", "005930": "00126380"}
+    assert snapshot.filings[1].filing_date == "2026-03-10"
+
+
+def test_a_snapshot_refuses_unknown_companies_and_an_empty_store():
+    row = (FILING, "00000000", "누구", "사업보고서 (2025.12)", "사업보고서", date(2026, 3, 10))
+
+    with pytest.raises(ValueError, match="No stock code for 누구"):
+        build_snapshot([row], {}, date(2026, 11, 25))
+    with pytest.raises(ValueError, match="No filings stored"):
+        build_snapshot([], {}, date(2026, 11, 25))
+
+
+def test_a_snapshot_round_trips_one_filing_per_line(tmp_path):
+    path = tmp_path / "corpus_snapshot.json"
+
+    path.write_text(snapshot_module.to_json(SNAPSHOT), encoding="utf-8")
+
+    assert load_snapshot(path) == SNAPSHOT
+    assert (
+        path.read_text(encoding="utf-8").count("\n") == 7
+    )  # braces, as_of, list open/close, one line per filing
+    assert snapshot_receipts(path) == frozenset({FILING, OTHER})  # what ingest protects
+
+
+def test_writing_the_snapshot_never_overwrites_it_silently(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "corpus_snapshot.json"
+    path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(snapshot_module, "SNAPSHOT_PATH", path)
+
+    assert snapshot_module.main(["--as-of", "2026-11-25"]) == 1
+    assert "owner's OK" in capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == "{}"
+
+
+def test_writing_the_snapshot_uses_what_is_stored(tmp_path, monkeypatch):
+    path = tmp_path / "corpus_snapshot.json"
+    rows = [(FILING, "00126380", "삼성전자", "사업보고서 (2025.12)", "사업보고서", date(2026, 3, 10))]
+    monkeypatch.setattr(snapshot_module, "SNAPSHOT_PATH", path)
+    monkeypatch.setattr(snapshot_module.store, "connect", FakeConn)
+    monkeypatch.setattr(snapshot_module, "_stored_rows", lambda conn: rows)
+    monkeypatch.setattr(snapshot_module, "_stock_codes", lambda: {"00126380": "005930"})
+
+    assert snapshot_module.main(["--as-of", "2026-11-25"]) == 0
+    assert load_snapshot(path).rcept_nos == (FILING,)
+
+
+# ---- integration: the committed snapshot against the local stack --------------------------
+
+
+@pytest.mark.integration
+def test_every_committed_snapshot_filing_is_stored():
+    snapshot = load_snapshot()
+    with store.connect() as conn:
+        assert snapshot_module.missing_filings(conn, snapshot) == []
+        size = run.corpus_size(conn, snapshot)
+    assert size["snapshot_chunks"] > 0
+    assert run.git_state()["commit"]

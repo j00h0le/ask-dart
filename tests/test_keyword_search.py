@@ -62,6 +62,13 @@ def test_filing_level_filters_use_the_filing():
     assert params["filed_to"] == date(2026, 6, 30)
 
 
+def test_a_filing_list_limits_search_to_those_filings():
+    where, params = build_filters(SearchFilters(rcept_nos=("20260310000123", "20250311000456")))
+
+    assert where.as_string(None) == "c.rcept_no = any(%(rcept_nos)s)"
+    assert params == {"rcept_nos": ["20260310000123", "20250311000456"]}
+
+
 def test_section_prefix_is_passed_as_a_list():
     _, params = build_filters(SearchFilters(section_prefix=("II. 사업의 내용",)))
 

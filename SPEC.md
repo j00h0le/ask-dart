@@ -324,7 +324,7 @@ Three-column web app:
 ## 12. Evaluation
 
 ### 12.1 Corpus snapshot
-Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`, regular and event filings) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series.
+Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`, regular and event filings) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series. Ingest never deletes a snapshot filing, and every eval search is limited to the snapshot's filings (ADR 0030).
 
 ### 12.2 Test set
 About 110 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations: about 90 for development and about 20 held out (ADR 0020). **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
