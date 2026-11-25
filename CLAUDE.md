@@ -24,13 +24,15 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
 ## Workflow
 
-**Build (agent-skills):** `/spec` → `/plan` → `/build` task by task → `/review` at each checkpoint (then `/code-simplify` if it flagged complexity) → `/ship` before each deployment or public demo. Research was done before this repo existed; the spec is its result.
+**Build (agent-skills):** `/spec` → `/plan` → `/build` task by task → `/review` at each checkpoint (then `/code-simplify` if it flagged complexity) → `/ship` before each deployment or public demo. From build step 7 (once there is a UI), `/test` comes before `/review` at each checkpoint: real browser checks of the changed flows (`browser-testing-with-devtools`). Research was done before this repo existed; the spec is its result.
+
+**Hooks wire the skills in:** Claude Code picks skills from their descriptions only, and the plugin leaves its session-start router off on Claude Code. So `scripts/skill_reminder.sh` (a `UserPromptSubmit` hook) reminds Claude which skills to load when a message starts with `/build`, `/plan` or `continue`. The post-edit hook runs the fast check.
 
 The user drives: never move past a checkpoint without the owner's approval. Commands marked as the owner's (`/constraints`, `/review`, `/code-simplify`, `/ship`) are the owner's to start: when one is due, say so and suggest it, don't skip it.
 
 **Branches:** each build step runs on its own branch (`stepN/<name>`) and merges to `main` at its checkpoint, after the owner's review. Commit or push only when the owner asks.
 
-**Every task ends with one commit** that contains the change, its tests, the ticked task in `tasks/todo.md` (acceptance boxes + a 1–3 line done note), and `.ade/state.md` updated if the next step changed. No separate bookkeeping commits.
+**Every task ends with one commit** (not smaller per-slice commits; the owner's choice, ADR 0010) that contains the change, its tests, the ticked task in `tasks/todo.md` (acceptance boxes + a 1–3 line done note), `.ade/state.md` updated if the next step changed, and any doc the change made stale (the docs-freshness sweep below). No separate bookkeeping commits.
 
 ### What every plan includes
 
@@ -54,6 +56,7 @@ These skills load only when the work looks like their description, so use them e
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
+- **Docs-freshness sweep, without being asked** (end of every task, every checkpoint, and before the last message of any session that changed files): check every doc the work touches for stale facts (numbers, counts, status, next step, commands, file names): `.ade/state.md`, `tasks/plan.md`, `tasks/todo.md`, `SPEC.md`, `README.md`, `CLAUDE.md`, `docs/DECISIONS.md`, `evals/README.md`, `evals/results/README.md`, `research/findings/`. Fix them in the same commit, or list them for the owner if no commit is due. Say in the end-of-turn summary which docs were checked and what changed. The owner shouldn't have to ask.
 - **End of every task** (however it was started): run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
 - **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
 - **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.

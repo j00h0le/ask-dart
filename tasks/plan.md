@@ -58,7 +58,22 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - **Checkpoint 3:** full eval run (layer table rows 1 and 1p); `/review`; the owner's review; merge.
 
 ### Phase 3 = Build step 4: Vector search + RRF
-Tasks 4.0–4.1 first (from the outside review after checkpoint 3, ADR 0034, 0035): retrieval scored per sub-question with recall@50 and a quote guard (4.0, done); SPEC, targets and agent plan updated (4.1). Then: embedding model choice (ADR) → embeddings migration with the model and version recorded on every vector and the active model as a setting (ADR 0028), `halfvec` → embed the corpus → vector search with the same filters, using pgvector iterative scans or an exact scan for filtered slices (checked against S5) → RRF merge → **table embedding text measured** (full text vs. caption, header and row labels without number cells; with and without XBRL notes tables) → **query-rewrite row**: an LLM writes 1–3 report-term queries per question, rewrites cached to a file (model and spend need the owner's OK) → **checkpoint 4** with full eval run (rows 2, 2p, 2s, 2ps; targets S1, S2, S5 on row 2ps; English reported). Skills: `source-driven-development` (embedding API, pgvector), `supabase-postgres-best-practices` (vector index, iterative scans), `documentation-and-adrs`, `performance-optimization` if search gets slow.
+Tasks 4.0–4.1 first (from the outside review after checkpoint 3, ADR 0034, 0035): retrieval scored per sub-question with recall@50 and a quote guard (4.0, done); SPEC, targets and agent plan updated (4.1, done). Then tasks 4.2–4.9 in `tasks/todo.md`, sliced vertically so one complete path works on a small slice before the full corpus is embedded:
+
+```
+4.2 model test → ADR 0036 (owner picks)
+ └─ 4.3 embeddings table + embed job, run on a 3-company slice (migration: owner approves)
+     └─ 4.4 vector search + eval --layer vector on the slice
+         └─ 4.5 RRF hybrid on the slice
+             └─ checkpoint 4a: slice rows + full-corpus cost → owner OKs the full embed
+                 └─ 4.6 full corpus embedded; rows 2, 2p, 2s, 2ps
+                     └─ 4.7 filtered-scan setting + latency (S5)
+                         └─ checkpoint 4b
+                             ├─ 4.8 table embedding text variants (measured)
+                             └─ 4.9 query-rewrite row (model + spend: owner's OK; after 4.8, same eval file)
+                                 └─ checkpoint 4: full eval, /review, owner, merge
+```
+Rows 2, 2p, 2s, 2ps; targets S1, S2, S5 on row 2ps; English reported. Skills: `source-driven-development` (embedding API, pgvector), `supabase` + `supabase-postgres-best-practices` (migration, vector index, iterative scans), `documentation-and-adrs`, `observability-and-instrumentation` (embed job), `performance-optimization` (S5).
 
 ### Phase 4 = Build step 5: Reranker
 Reranker choice (multilingual; test two, ADR) → reorders the top 50 of hybrid search (100 tested) → top k with score cutoff → cutoff calibration on answerable vs. unanswerable questions → **checkpoint 5** with full eval run (rows 3, 3p, 3s, 3ps; targets S1, S3, S5). Skills: `source-driven-development` (rerankers), `documentation-and-adrs`, `performance-optimization` (reranker latency).

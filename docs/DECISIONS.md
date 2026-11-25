@@ -13,7 +13,7 @@ Every meaningful technology or design choice in Ask DART, one line each. The ful
 | [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted; amended by 0021, 0025 |
 | [0008](adr/0008-astryx-frontend.md) | Astryx (Meta) for the frontend design system | 2026-11-23 | accepted |
 | [0009](adr/0009-langchain-skill-and-explicit-graph.md) | `langchain-build-agent` skill; v2 stays an explicit LangGraph graph | 2026-11-23 | superseded by 0014 |
-| [0010](adr/0010-development-workflow.md) | Development workflow: ADE playbook adapted for an ongoing personal project | 2026-11-23 | accepted |
+| [0010](adr/0010-development-workflow.md) | Development workflow: ADE playbook adapted for an ongoing personal project (amended: skill-reminder hook, `/test` from step 7, docs sweep every task) | 2026-11-23 | accepted |
 | [0011](adr/0011-spec-in-agent-skills-format.md) | SPEC.md restructured into the agent-skills format; architecture unchanged | 2026-11-23 | accepted |
 | [0012](adr/0012-corpus-scope.md) | Corpus: 10 large KOSPI companies, FY2023–FY2025 사업보고서 | 2026-11-23 | accepted; amended by 0013, 0018 |
 | [0013](adr/0013-quarterly-and-half-year-reports.md) | Add current-year quarterly and half-year reports; period metadata on every chunk (amends 0005, 0012) | 2026-11-23 | accepted; amended by 0019; checkpoint 2 notes |

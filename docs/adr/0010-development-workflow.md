@@ -39,3 +39,10 @@ The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skil
 - Less to read at session start, and fewer bookkeeping commits.
 - The plugin's agent-skills (0.6.15) is a little older than the upstream repo, so upgrades are deliberate.
 - Build steps run on their own branch and merge to `main` at the checkpoint.
+
+## Amendment (2026-11-25): skills wired in by a hook; `/test` from step 7; docs swept every task
+An audit against skills.addy.ie found three gaps. Claude Code picks skills from their descriptions only, and the plugin's session-start router is off on Claude Code on purpose, so CLAUDE.md's "Skill moments" relied on Claude remembering them (the step 4 plan was first written without the planning skill). The site's Verify phase (`/test`) was missing from the workflow. And the owner had to ask for stale docs to be fixed at the end of most sessions.
+- **Hook:** `scripts/skill_reminder.sh` runs on every message (`UserPromptSubmit`) and, when a message starts with `/build`, `/plan` or `continue`, reminds Claude which skills to load and what ends a task.
+- **`/test`** joins each checkpoint from build step 7, before `/review`, once there is a UI to check in a browser. Its test-first part is already covered by the `/build` pair.
+- **Docs-freshness sweep** is a standing rule at the end of every task, every checkpoint and every session that changed files (CLAUDE.md).
+- **Kept:** one commit per task, not the skills' ~100-line commits (the owner's call).

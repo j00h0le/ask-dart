@@ -4,7 +4,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 
 - **Phase:** Build
 - **Step:** Build step 4 (vector search + RRF) on branch `step4/vector-search`. Tasks 4.0–4.1 done (2026-11-25), from an outside review after checkpoint 3: retrieval scored per sub-question (`evals.run --split`), recall@50, quote guard; row 1ps (period filters, per sub-question) R@10 0.37, R@50 0.65 is the targets baseline. Targets restated (ADR 0034): S2 R@50 ≥ 0.80, R@20 ≥ 0.65; S3 reranked top 50 R@10 ≥ 0.65 and ≥ 0.80 × R@50. Agent plan changed (ADR 0035): step 6 is 6a plain pipeline then 6b agent (must beat 6a), leaner graph, section tools, figure-to-chunk citations. Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
-- **Next:** `/plan` writes the step 4 vector-search tasks (embedding model ADR first; table-embedding variants, pgvector iterative scans, query-rewrite row per `tasks/plan.md` Phase 3). The query-rewrite row needs a model and the owner's OK on its spend.
+- **Next:** owner reviews the step 4 plan (tasks 4.2–4.9, checkpoints 4a, 4b, 4 in `tasks/todo.md`), then task 4.2: embedding model test → ADR 0036 → owner picks. Full-corpus embedding waits for checkpoint 4a; task 4.9 (query rewrites) needs a model and the owner's OK on spend.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
