@@ -98,10 +98,30 @@ def financial_lines(filing: Filing, basis: str, items: list[dict]) -> list[Finan
     return lines
 
 
+class FinancialsMismatch(ValueError):
+    """DART's statements belong to another receipt than the filing being stored."""
+
+
+def _other_receipts(items: list[dict], filing: Filing) -> set[str]:
+    return {item.get("rcept_no") for item in items} - {filing.rcept_no}
+
+
 def fetch_statements(client: DartClient, filing: Filing) -> tuple[str | None, list[dict]]:
-    """(basis, DART lines) for one filing: consolidated, else separate, else (None, [])."""
+    """(basis, DART lines) for one filing: consolidated, else separate, else (None, []).
+
+    Every line names the receipt it comes from. A cached answer for an earlier version of the
+    report (before a correction) is fetched again; one that still doesn't match is an error,
+    so the filing fails instead of storing another version's numbers under its receipt.
+    """
     for fs_div, basis in BASES:
-        items = client.financial_statements(filing.corp_code, filing.fiscal_year, filing.period, fs_div)
+        args = (filing.corp_code, filing.fiscal_year, filing.period, fs_div)
+        items = client.financial_statements(*args)
+        if items and _other_receipts(items, filing):
+            items = client.financial_statements(*args, refresh=True)
+            if items and (others := _other_receipts(items, filing)):
+                raise FinancialsMismatch(
+                    f"{filing.report_name} ({filing.rcept_no}): {fs_div} statements are from {sorted(others)}"
+                )
         if items:
             return basis, items
     return None, []

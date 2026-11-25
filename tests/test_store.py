@@ -202,3 +202,31 @@ def test_event_filings_are_stored_with_their_event_type_beside_each_other(conn):
     assert conn.execute(
         "select distinct event_type, basis from public.chunks where rcept_no = %s", (EVENT.rcept_no,)
     ).fetchall() == [("자기주식취득결정", "none")]
+
+
+@pytest.mark.integration
+def test_prune_removes_only_that_companys_filings_not_kept(conn):
+    older = dataclasses.replace(
+        FILING, rcept_no="20230310999990", fiscal_year=2022, report_name="사업보고서 (2022.12)"
+    )
+    other_company = dataclasses.replace(FILING, rcept_no="20260310999992", corp_code="TEST0001")
+    for filing in (FILING, older, EVENT, other_company):
+        store.replace_filing(conn, filing, chunk_report(parse_report(FIXTURE.read_bytes()), filing), [])
+    try:
+        removed = store.prune_filings(conn, TEST_CORP, keep=[FILING.rcept_no, EVENT.rcept_no])
+
+        assert removed == [older.rcept_no]
+        assert _counts(conn, older.rcept_no) == (0, 0, 0)  # its chunks went with it
+        assert _counts(conn, FILING.rcept_no)[0] == _counts(conn, EVENT.rcept_no)[0] == 1
+        assert _counts(conn, other_company.rcept_no)[0] == 1
+    finally:
+        conn.execute("delete from public.filings where corp_code = %s", ("TEST0001",))
+
+
+@pytest.mark.integration
+def test_prune_refuses_to_keep_nothing(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+
+    with pytest.raises(ValueError):
+        store.prune_filings(conn, TEST_CORP, keep=[])
+    assert _counts(conn, FILING.rcept_no)[0] == 1

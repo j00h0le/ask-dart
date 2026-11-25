@@ -1,6 +1,7 @@
 """Offline tests for DART client helpers (no network calls)."""
 
 import json
+import traceback
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -12,6 +13,7 @@ from backend.ingest.dart_client import (
     BASE_URL,
     DartClient,
     DartError,
+    DartHttpError,
     event_label,
     parse_event_filing,
     parse_filing,
@@ -202,6 +204,19 @@ def test_financial_statements_with_no_data_is_an_empty_list(tmp_path):
     assert client_serving({"CFS": empty}, [], tmp_path).financial_statements("x", 2025, "FY", "CFS") == []
 
 
+def test_financial_statements_refresh_skips_the_cache_and_replaces_it(tmp_path):
+    seen: list = []
+    client = client_serving({"CFS": {"status": "000", "list": [{"rcept_no": "new"}]}}, seen, tmp_path)
+    cached = tmp_path / "financials" / "00126380_2025_11011_CFS.json"
+    cached.parent.mkdir()
+    cached.write_text(json.dumps({"status": "000", "list": [{"rcept_no": "old"}]}), encoding="utf-8")
+
+    assert client.financial_statements("00126380", 2025, "FY", "CFS") == [{"rcept_no": "old"}]
+    assert client.financial_statements("00126380", 2025, "FY", "CFS", refresh=True) == [{"rcept_no": "new"}]
+    assert len(seen) == 1
+    assert json.loads(cached.read_text(encoding="utf-8"))["list"] == [{"rcept_no": "new"}]
+
+
 def test_financial_statements_error_raises_and_is_not_cached(tmp_path):
     client = client_serving({"CFS": {"status": "020", "message": "limit"}}, [], tmp_path)
     with pytest.raises(DartError, match="020"):
@@ -268,6 +283,8 @@ def test_a_final_version_without_a_document_falls_back_to_the_newest_earlier_ver
     versions = next(params for p, params in seen if p.endswith("/list.json"))
     assert (versions["last_reprt_at"], versions["pblntf_ty"]) == ("N", "A")
     assert (versions["bgn_de"], versions["end_de"]) == ("20250101", "20260515")
+    documents = [params["rcept_no"] for p, params in seen if p.endswith("/document.xml")]
+    assert documents == ["20260515002339", "20260318001439"]  # the final isn't retried as "earlier"
 
 
 def test_a_document_that_exists_is_used_as_is_with_no_extra_call(tmp_path):
@@ -409,3 +426,65 @@ def test_an_event_fallback_ignores_versions_never_marked_corrected(tmp_path):
     client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
     with pytest.raises(DartError, match="014"):
         client.download_document(parse_event_filing(HYBE_FINAL))
+
+
+# ---- the API key never reaches an error message (checkpoint 2 review) ----
+# The key travels in the query string, and httpx puts the full URL in its errors; the ingest
+# command logs error messages and tracebacks.
+
+
+def client_failing_with(handler, raw_dir: Path) -> DartClient:
+    client = DartClient(api_key="SECRET-KEY-123", raw_dir=raw_dir)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    return client
+
+
+def _everything_logged(exc: BaseException) -> str:
+    return str(exc) + "".join(traceback.format_exception(exc))
+
+
+def test_an_http_error_status_hides_the_api_key(tmp_path):
+    client = client_failing_with(lambda request: httpx.Response(500, request=request), tmp_path)
+
+    with pytest.raises(DartHttpError) as caught:
+        client.regular_reports("00126380", date(2025, 1, 1))
+
+    assert "500" in str(caught.value)
+    assert "SECRET-KEY-123" not in _everything_logged(caught.value)
+
+
+def test_a_connection_error_hides_the_api_key(tmp_path):
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"cannot reach {request.url}", request=request)
+
+    with pytest.raises(DartHttpError) as caught:
+        client_failing_with(refuse, tmp_path).regular_reports("00126380", date(2025, 1, 1))
+
+    assert "ConnectError" in str(caught.value)
+    assert "SECRET-KEY-123" not in _everything_logged(caught.value)
+
+
+# ---- company lookup by stock code, never by name (ADR 0005) ----
+
+CORP_CODES = """<?xml version="1.0" encoding="UTF-8"?>
+<result>
+  <list><corp_code>00999999</corp_code><corp_name>삼성전자</corp_name><stock_code> </stock_code></list>
+  <list><corp_code>00126380</corp_code><corp_name>삼성전자</corp_name><stock_code>005930</stock_code></list>
+</result>""".encode()
+
+
+def test_a_company_is_found_by_stock_code_not_by_a_shared_name(tmp_path):
+    make_zip(tmp_path / "corpCode.zip", {"CORPCODE.xml": CORP_CODES})  # cached: no call made
+    client = DartClient(api_key="test-key", raw_dir=tmp_path)
+
+    company = client.find_company_by_stock_code("005930")
+
+    assert (company.corp_code, company.corp_name, company.stock_code) == ("00126380", "삼성전자", "005930")
+    assert client.calls_made == 0
+
+
+def test_an_unknown_stock_code_is_a_lookup_error(tmp_path):
+    make_zip(tmp_path / "corpCode.zip", {"CORPCODE.xml": CORP_CODES})
+    with pytest.raises(LookupError, match="000000"):
+        DartClient(api_key="test-key", raw_dir=tmp_path).find_company_by_stock_code("000000")

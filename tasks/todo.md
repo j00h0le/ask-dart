@@ -151,10 +151,11 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: 306 event filings (24 types; ADR 0019 guessed 600–900) → 486 filings, 175,639 chunks, 0 failures; DB matches the log. Migration approved by the owner (`event_type`; year/period only for regular reports, enforced by a check). All 13 `[첨부정정]` events had no document; the fallback now takes the same event's earlier version marked `정`. Open: 724 tiny one-cell heading tables (19% of event chunks) and 358 oversized split-decision rows (`corpus-stats.md`).
 
 ### Checkpoint 2
-- [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
-- [ ] The owner spot-checks a few chunks (header, units, page) per company, including a mid-cap and an event filing
-- [ ] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
+- [x] All tests, lint and the `CONSTRAINTS.md` task check pass
+- [x] The owner spot-checks a few chunks (header, units, page) per company, including a mid-cap and an event filing
+- [x] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
 - [ ] The owner approves; `step2/ingestion` merged to `main`
+- Done (review, 2026-11-25): no unnecessary complexity, so no `/code-simplify`. Three fixes, each test-first: the DART key no longer reaches error messages or logs (`DartHttpError`); financials cached for an earlier version of a report are fetched again, and a filing fails rather than store another receipt's numbers; filings that left the corpus are deleted once every filing of the company loads (ADR 0013, 0019's rolling rule; `prune_filings`). Also tested: company lookup by stock code, the fallback not retrying the final. 214 unit + 9 integration tests pass, coverage 95.4%.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
@@ -164,11 +165,13 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 ### Task 3.0: Split oversized table rows
 - [ ] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
 - [ ] Every piece records the table and row it came from, so "search small, read big" (SPEC §15 item 4) can later hand the agent the whole row or table without re-chunking. A new column needs an approved migration; otherwise document how the parent is worked out from existing columns
-- [ ] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent
+- [ ] Multi-row headers (found at checkpoint 2): the parser keeps every `<THEAD>` row as the table's header, and every split piece repeats all of them, not only the first. Example: 카카오 FY2025 사업보고서 chunk 831 lost `지분율 | 취득원가 | 장부금액`; ~5,900 continuation chunks affected (rough count)
+- [ ] Units inside tables (found at checkpoint 2): a unit written as a merged row inside the table (`| (단위:천원) | (단위:천원) | … |`) or with a prefix (`(원화 단위: 백만원)`) fills the `unit` field; that row is not mistaken for the header. Today 8,008 unit-less table chunks hold 7+ digit amounts
+- [ ] Tests: a long prose cell split by sentences with labels repeated; a single over-long sentence; a row just under the limit left whole; pieces keep their order and parent; a two-row `<THEAD>` repeated in every piece; a table with no `<THEAD>` keeps today's behaviour; both unit forms above captured
 - [ ] Corpus re-ingested from the cache (0 downloads); `research/findings/corpus-stats.md` gives before/after counts (today 1,808 chunks over 3,000 chars, the largest 23,976) and what's left over the limit, if anything
 - Why here: the keyword baseline (3.5) and every later layer must score the same chunks; splitting in step 4 would mix a chunking change into the vector layer's gain. It also lands before the test set (3.4) records its source passages.
 - Verify: `uv run pytest`; no chunk over the limit except documented single sentences
-- Files: `backend/ingest/chunker.py`, `tests/test_chunker.py`, `docs/adr/0017-*`, `research/findings/corpus-stats.md` (+ `backend/ingest/store.py`, `supabase/migrations/*`, `supabase/tests/*` if a column is added)
+- Files: `backend/ingest/chunker.py`, `backend/ingest/dart_xml.py`, `tests/test_chunker.py`, `tests/test_dart_xml.py`, `docs/adr/0017-*`, `research/findings/corpus-stats.md` (+ `backend/ingest/store.py`, `supabase/migrations/*`, `supabase/tests/*` if a column is added)
 - Skills: `agent-skills:api-and-interface-design` (the chunk interface search depends on), `agent-skills:documentation-and-adrs` (ADR 0017 amendment), `supabase-postgres-best-practices` (only if a migration)
 - Depends on: Checkpoint 2 · Size: M
 
@@ -193,6 +196,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [ ] Corpus snapshot committed: `evals/corpus_snapshot.json` lists the filing IDs (`rcept_no`, all 30 companies' regular and event filings) and the "as of" date (ADR 0015)
 - [ ] Test set format: question, language, type, set (development / held-out, ADR 0020), expected outcome (answer / partial / refuse / clarify), expected answer, one or more source passages (filing + section + page + a short verbatim quote: a sentence, or a figure with its row label, ADR 0024), expected query form (companies, periods or date range, basis), conversation turns for follow-ups
 - [ ] `uv run python -m evals.run` scores passage recall@k (a hit = a top-k chunk containing the source's quote, whitespace normalised) per question type (with counts and a confidence interval) on the snapshot, for the development set by default (the held-out set only when asked), and writes a dated result to `evals/results/`
+- [ ] The snapshot's filings stay queryable after a rolling ingest: since checkpoint 2, an ingest deletes filings that left the corpus (first after the FY2026 사업보고서, March 2027). Decide how the eval keeps them (e.g. a flag that skips pruning, or scoring against a stored copy), shown to the owner
 - [ ] Two runs can be compared on the same questions (paired: per-question differences and a paired bootstrap or sign test on the whole development set, ADR 0024)
 - [ ] Tests for the scorer on a tiny hand-made set, incl. quote matching across a chunk split and the paired comparison
 - Verify: `uv run pytest tests/test_evals.py`; a run on 3 sample questions writes a snapshot

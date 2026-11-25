@@ -99,24 +99,44 @@ def test_an_unknown_statement_type_is_an_error():
 
 
 class FakeClient:
-    def __init__(self, answers: dict[str, list[dict]]):
+    """Answers per fs_div; `fresh` holds what a refresh (cache skipped) answers instead."""
+
+    def __init__(self, answers: dict[str, list[dict]], fresh: dict[str, list[dict]] | None = None):
         self.answers = answers
+        self.fresh = fresh or {}
         self.asked: list[str] = []
 
-    def financial_statements(self, corp_code, fiscal_year, period, fs_div):
-        self.asked.append(fs_div)
-        return self.answers.get(fs_div, [])
+    def financial_statements(self, corp_code, fiscal_year, period, fs_div, refresh=False):
+        self.asked.append(fs_div + (" refresh" if refresh else ""))
+        return (self.fresh if refresh else self.answers).get(fs_div, [])
+
+
+OWN = FY2025.rcept_no
+OLD = "20260301000001"  # an earlier version of the same report, still in the cache
 
 
 def test_consolidated_statements_come_first():
-    client = FakeClient({"CFS": [{"x": 1}], "OFS": [{"y": 2}]})
-    assert financials.fetch_statements(client, FY2025) == ("연결", [{"x": 1}])
+    client = FakeClient({"CFS": [{"rcept_no": OWN, "x": 1}], "OFS": [{"rcept_no": OWN, "y": 2}]})
+    assert financials.fetch_statements(client, FY2025) == ("연결", [{"rcept_no": OWN, "x": 1}])
     assert client.asked == ["CFS"]
 
 
 def test_separate_statements_are_the_fallback():
-    client = FakeClient({"OFS": [{"y": 2}]})
-    assert financials.fetch_statements(client, FY2025) == ("별도", [{"y": 2}])
+    client = FakeClient({"OFS": [{"rcept_no": OWN, "y": 2}]})
+    assert financials.fetch_statements(client, FY2025) == ("별도", [{"rcept_no": OWN, "y": 2}])
+
+
+def test_statements_cached_for_another_receipt_are_fetched_again():
+    # A correction re-files the report under a new receipt number; the cache still holds the old one.
+    client = FakeClient({"CFS": [{"rcept_no": OLD, "x": 1}]}, fresh={"CFS": [{"rcept_no": OWN, "x": 2}]})
+    assert financials.fetch_statements(client, FY2025) == ("연결", [{"rcept_no": OWN, "x": 2}])
+    assert client.asked == ["CFS", "CFS refresh"]
+
+
+def test_statements_still_for_another_receipt_after_a_refresh_are_an_error():
+    client = FakeClient({"CFS": [{"rcept_no": OLD}]}, fresh={"CFS": [{"rcept_no": OLD}]})
+    with pytest.raises(financials.FinancialsMismatch, match=OLD):
+        financials.fetch_statements(client, FY2025)
 
 
 def test_no_statements_at_all_is_an_empty_list():

@@ -151,3 +151,17 @@ def replace_filing(
         with cur.copy(COPY_FINANCIALS) as copy:
             for line in lines:
                 copy.write_row(financial_row(line))
+
+
+def prune_filings(conn: psycopg.Connection, corp_code: str, keep: Sequence[str]) -> list[str]:
+    """Delete the company's filings not in `keep` (they left the corpus: ADR 0013, 0019's rolling
+    rule), with their chunks and financial lines. Returns the receipt numbers removed.
+
+    An empty `keep` is refused: it would wipe the company, and only a bug produces one."""
+    if not keep:
+        raise ValueError(f"Refusing to prune every filing of {corp_code}")
+    rows = conn.execute(
+        "delete from public.filings where corp_code = %s and rcept_no <> all(%s) returning rcept_no",
+        (corp_code, list(keep)),
+    ).fetchall()
+    return sorted(r[0] for r in rows)

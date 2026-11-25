@@ -43,6 +43,11 @@ class DartError(RuntimeError):
         super().__init__(f"DART error {status}: {STATUS_MESSAGES.get(status, message)}")
 
 
+class DartHttpError(RuntimeError):
+    """A request to DART failed (HTTP status or connection). Its message never holds the
+    URL: the API key travels in the query string, and failures are logged."""
+
+
 @dataclass
 class Company:
     corp_code: str  # DART's own 8-digit ID
@@ -163,8 +168,14 @@ class DartClient:
     # ---- low-level ----------------------------------------------------
     def _get(self, path: str, **params) -> httpx.Response:
         self.calls_made += 1
-        resp = self.http.get(path, params={"crtfc_key": self.api_key, **params})
-        resp.raise_for_status()
+        try:
+            resp = self.http.get(path, params={"crtfc_key": self.api_key, **params})
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            # `from None`: httpx's own error names the full URL, key included.
+            raise DartHttpError(f"DART {path} answered HTTP {exc.response.status_code}") from None
+        except httpx.HTTPError as exc:
+            raise DartHttpError(f"DART {path} request failed: {type(exc).__name__}") from None
         return resp
 
     def _download_zip(self, path: str, dest: Path, **params) -> Path:
@@ -255,16 +266,19 @@ class DartClient:
         """Most recent final 사업보고서 for one company (by fiscal year, not filing date)."""
         return self._annual_and_later(corp_code)[0]
 
-    def financial_statements(self, corp_code: str, fiscal_year: int, period: str, fs_div: str) -> list[dict]:
+    def financial_statements(
+        self, corp_code: str, fiscal_year: int, period: str, fs_div: str, refresh: bool = False
+    ) -> list[dict]:
         """Full financial statements of one report (`fs_div`: CFS consolidated, OFS separate).
 
         Docs: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019020
         Amounts are strings in won ("" when blank). Cached per request, "no data" included;
-        an error is raised and not cached.
+        an error is raised and not cached. `refresh` asks DART again and replaces the cached
+        answer (the cache is keyed by period, so a corrected report can find its original's).
         """
         reprt_code = REPRT_CODES[period]
         path = self.raw_dir / "financials" / f"{corp_code}_{fiscal_year}_{reprt_code}_{fs_div}.json"
-        if path.exists():
+        if path.exists() and not refresh:
             data = json.loads(path.read_text(encoding="utf-8"))
         else:
             data = self._get(

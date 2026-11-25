@@ -49,10 +49,18 @@ class FakeClient:
     def corpus_filings(self, corp_code):
         return self.filings[corp_code.removeprefix("corp-")]
 
-    def financial_statements(self, corp_code, fiscal_year, period, fs_div):
+    def financial_statements(self, corp_code, fiscal_year, period, fs_div, refresh=False):
         if fs_div != "CFS" or corp_code in self.no_financials:
             return []
+        filing = next(
+            f
+            for filings in self.filings.values()
+            for f in filings
+            if (f.corp_code, f.fiscal_year, f.period) == (corp_code, fiscal_year, period)
+        )
         item = {
+            # DART's lines name the version that has a document
+            "rcept_no": self.fallbacks.get(filing.rcept_no, filing).rcept_no,
             "sj_div": "IS",
             "account_id": "ifrs-full_Revenue",
             "account_nm": "매출액",
@@ -76,13 +84,21 @@ class FakeClient:
 
 
 class Recorder:
-    def __init__(self):
+    """An in-memory sink: what was written, and which filings each prune kept."""
+
+    def __init__(self, stored: dict[str, list[str]] | None = None):
         self.written: dict[str, int] = {}
         self.lines: dict[str, int] = {}
+        self.stored = stored or {}  # corp code -> receipt numbers already in the "database"
+        self.pruned: list[tuple[str, list[str]]] = []
 
-    def __call__(self, filing, chunks, lines):
+    def write(self, filing, chunks, lines):
         self.written[filing.rcept_no] = len(chunks)
         self.lines[filing.rcept_no] = len(lines)
+
+    def prune(self, corp_code, keep):
+        self.pruned.append((corp_code, list(keep)))
+        return [r for r in self.stored.get(corp_code, []) if r not in keep]
 
 
 def _events(caplog) -> list[dict]:
@@ -91,7 +107,11 @@ def _events(caplog) -> list[dict]:
 
 def test_ingests_every_filing_of_every_company(tmp_path, caplog):
     client = FakeClient(
-        tmp_path, {"005930": [_filing("1", 2025), _filing("2", 2024)], "000660": [_filing("3", 2025)]}
+        tmp_path,
+        {
+            "005930": [_filing("1", 2025), _filing("2", 2024)],
+            "000660": [_filing("3", 2025, corp_code="00164779")],
+        },
     )
     write = Recorder()
 
@@ -142,7 +162,7 @@ def test_a_failing_filing_is_reported_and_the_rest_continue(tmp_path, caplog):
 
 
 def test_a_failing_company_is_reported_and_the_rest_continue(tmp_path, caplog):
-    client = FakeClient(tmp_path, {"000660": [_filing("3", 2025)]})
+    client = FakeClient(tmp_path, {"000660": [_filing("3", 2025, corp_code="00164779")]})
 
     with caplog.at_level(logging.INFO, logger="ingest"):
         result = ingest.run(["999999", "000660"], client, Recorder())
@@ -181,7 +201,7 @@ def test_main_defaults_to_the_whole_corpus_and_exits_nonzero_on_failure(tmp_path
         def __exit__(self, *exc):
             return False
 
-    def fake_run(codes, client, write):
+    def fake_run(codes, client, sink):
         seen["codes"] = codes
         return ingest.RunResult(ingested=[], failed=["x"])
 
@@ -269,3 +289,72 @@ def test_an_event_filing_is_ingested_without_asking_for_financials(tmp_path, cap
     assert "financials_missing" not in [e["event"] for e in _events(caplog)]
     stats = result.ingested[0]
     assert (stats.basis, stats.financial_lines, stats.sections) == (None, 0, 2)
+
+
+# ---- the rolling rule: filings that left the corpus are removed (ADR 0013, 0019) ----
+
+
+def test_a_company_whose_filings_all_loaded_is_pruned_to_them(tmp_path, caplog):
+    client = FakeClient(tmp_path, {"005930": [_filing("2", 2025), _filing("3", 2024)]})
+    sink = Recorder(stored={"corp-005930": ["1", "2", "3"]})  # "1": FY2022, out of the window now
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930"], client, sink)
+
+    assert sink.pruned == [("corp-005930", ["2", "3"])]
+    pruned = next(e for e in _events(caplog) if e["event"] == "filings_pruned")
+    assert (pruned["stock_code"], pruned["removed"]) == ("005930", ["1"])
+
+
+def test_a_company_with_a_failed_filing_is_not_pruned(tmp_path, caplog):
+    # The failed filing's stored version must survive, and so must everything else of that company.
+    client = FakeClient(
+        tmp_path,
+        {"005930": [_filing("1", 2025), _filing("2", 2024)], "000660": [_filing("3", 2025, "00164779")]},
+        broken=frozenset({"2"}),
+    )
+    sink = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        ingest.run(["005930", "000660"], client, sink)
+
+    assert sink.pruned == [("corp-000660", ["3"])]
+
+
+def test_pruning_keeps_the_earlier_version_that_was_stored(tmp_path):
+    final = replace(_filing("20260515002339", 2025), report_name="[첨부정정]사업보고서 (2025.12)")
+    original = replace(_filing("20260318001439", 2025), filing_date="2026-03-18")
+    client = FakeClient(tmp_path, {"089590": [final]})
+    client.fallbacks[final.rcept_no] = original
+    sink = Recorder()
+
+    ingest.run(["089590"], client, sink)
+
+    assert sink.pruned == [("corp-089590", ["20260318001439"])]
+
+
+def test_a_failed_prune_is_reported_and_the_run_fails(tmp_path, caplog):
+    class BrokenPrune(Recorder):
+        def prune(self, corp_code, keep):
+            raise RuntimeError("database went away")
+
+    client = FakeClient(tmp_path, {"005930": [_filing("1", 2025)]})
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.run(["005930"], client, BrokenPrune())
+
+    assert result.failed == ["005930"]
+    failed = next(e for e in _events(caplog) if e["event"] == "prune_failed")
+    assert failed["error"] == "database went away"
+
+
+def test_the_database_sink_hands_writes_and_prunes_to_the_store(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.store, "replace_filing", lambda *args: calls.append(("replace", *args)))
+    monkeypatch.setattr(ingest.store, "prune_filings", lambda *args: calls.append(("prune", *args)) or ["9"])
+    sink = ingest.DbSink(conn="conn")
+    filing = _filing("1", 2025)
+
+    sink.write(filing, [], [])
+    assert sink.prune("corp", ["1"]) == ["9"]
+    assert calls == [("replace", "conn", filing, [], []), ("prune", "conn", "corp", ["1"])]

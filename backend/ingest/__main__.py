@@ -7,11 +7,14 @@ Run (local stack up, SUPABASE_DB_URL in .env):
     uv run python -m backend.ingest                  # every company in corpus.py
     uv run python -m backend.ingest 005930 000660    # given stock codes
 
-Re-running replaces each filing's rows and reuses cached downloads in data/raw/.
+Re-running replaces each filing's rows and reuses cached downloads in data/raw/. Once every
+filing of a company has loaded, its stored filings that left the corpus are deleted (the rolling
+rule, ADR 0013, 0019); a company with a failed filing keeps everything until a clean run.
 Logs one JSON line per event on stderr; questions they answer:
   - Did every filing load? (`filing_ingested` / `filing_failed`, `run_finished`)
   - Why did one fail? (`error_type`, `error`, `traceback`)
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
+  - Which filings rolled out of the corpus? (`filings_pruned`)
 Exits 1 when any company or filing failed.
 """
 
@@ -25,9 +28,12 @@ import sys
 import time
 import traceback
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
+
+import psycopg
 
 from backend.ingest import financials, store
 from backend.ingest.chunker import Chunk, chunk_report
@@ -38,7 +44,26 @@ from backend.ingest.financials import FinancialLine
 
 log = logging.getLogger("ingest")
 
-Writer = Callable[[Filing, list[Chunk], list[FinancialLine]], None]
+
+class Sink(Protocol):
+    """Where ingested filings go: the database in `main`, a recorder in tests."""
+
+    def write(self, filing: Filing, chunks: list[Chunk], lines: list[FinancialLine]) -> None: ...
+
+    def prune(self, corp_code: str, keep: Sequence[str]) -> list[str]:
+        """Delete the company's stored filings not in `keep`; return the receipts removed."""
+        ...
+
+
+@dataclass
+class DbSink:
+    conn: psycopg.Connection
+
+    def write(self, filing: Filing, chunks: list[Chunk], lines: list[FinancialLine]) -> None:
+        store.replace_filing(self.conn, filing, chunks, lines)
+
+    def prune(self, corp_code: str, keep: Sequence[str]) -> list[str]:
+        return store.prune_filings(self.conn, corp_code, keep)
 
 
 class JsonFormatter(logging.Formatter):
@@ -98,7 +123,7 @@ class RunResult:
     failed: list[str] = field(default_factory=list)  # stock codes or receipt numbers
 
 
-def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingStats:
+def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats:
     start = time.monotonic()
     calls_before = client.calls_made
     filing, zip_path = client.download_document(filing)  # may be an earlier version (task 2.8)
@@ -116,7 +141,7 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
         _event(
             logging.WARNING, "financials_missing", rcept_no=filing.rcept_no, report_name=filing.report_name
         )
-    write(filing, chunks, lines)
+    sink.write(filing, chunks, lines)
     return FilingStats(
         rcept_no=filing.rcept_no,
         company=filing.corp_name,
@@ -132,8 +157,9 @@ def ingest_filing(client: DartClient, filing: Filing, write: Writer) -> FilingSt
     )
 
 
-def run(stock_codes: Iterable[str], client: DartClient, write: Writer) -> RunResult:
-    """Ingest every corpus filing of each company. A failure is logged and the rest continue."""
+def run(stock_codes: Iterable[str], client: DartClient, sink: Sink) -> RunResult:
+    """Ingest every corpus filing of each company, then prune the company's filings that left
+    the corpus if all of them loaded. A failure is logged and the rest continue."""
     result = RunResult()
     start = time.monotonic()
     for stock_code in stock_codes:
@@ -145,9 +171,11 @@ def run(stock_codes: Iterable[str], client: DartClient, write: Writer) -> RunRes
             result.failed.append(stock_code)
             continue
         _event(logging.INFO, "company_started", stock_code=stock_code, filings=len(filings))
+        stored: list[str] = []  # receipts as stored: an earlier version stands in for some finals
+        complete = True
         for filing in filings:
             try:
-                stats = ingest_filing(client, filing, write)
+                stats = ingest_filing(client, filing, sink)
             except Exception as exc:
                 _event(
                     logging.ERROR,
@@ -158,9 +186,13 @@ def run(stock_codes: Iterable[str], client: DartClient, write: Writer) -> RunRes
                     **_error_fields(exc),
                 )
                 result.failed.append(filing.rcept_no)
+                complete = False
                 continue
             _event(logging.INFO, "filing_ingested", stock_code=stock_code, **asdict(stats))
             result.ingested.append(stats)
+            stored.append(stats.rcept_no)
+        if complete and stored:
+            _prune(sink, company.corp_code, stored, stock_code, result)
     _event(
         logging.INFO,
         "run_finished",
@@ -172,6 +204,17 @@ def run(stock_codes: Iterable[str], client: DartClient, write: Writer) -> RunRes
         seconds=round(time.monotonic() - start, 1),
     )
     return result
+
+
+def _prune(sink: Sink, corp_code: str, keep: list[str], stock_code: str, result: RunResult) -> None:
+    try:
+        removed = sink.prune(corp_code, keep)
+    except Exception as exc:
+        _event(logging.ERROR, "prune_failed", stock_code=stock_code, **_error_fields(exc))
+        result.failed.append(stock_code)
+        return
+    if removed:
+        _event(logging.INFO, "filings_pruned", stock_code=stock_code, removed=removed)
 
 
 def _stock_code(value: str) -> str:
@@ -196,9 +239,7 @@ def main(argv: list[str]) -> int:
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
-        result = run(
-            codes, client, lambda filing, chunks, lines: store.replace_filing(conn, filing, chunks, lines)
-        )
+        result = run(codes, client, DbSink(conn))
     return 1 if result.failed else 0
 
 
