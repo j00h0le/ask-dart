@@ -265,10 +265,10 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: 114 misplaced intros moved to the table after them (ADR 0032 amendment); re-ingest 151,413 chunks, all 290 test-set quotes found. Row 1 R@10 0.16 (+0.000), row 1p 0.28 (+0.008, my-010 better, 0 worse); 1p vs 1: +0.106 [+0.052, +0.163], 14 better.
 
 ### Checkpoint 3
-- [ ] All tests, lint and the `CONSTRAINTS.md` task check pass
+- [x] All tests, lint and the `CONSTRAINTS.md` task check pass
 - [x] Full eval run (development set) saved to `evals/results/` (layer table rows 1 and 1p, tasks 3.6–3.8); numeric targets agreed with the owner (SPEC §2, ADR 0033: search targets set, answer targets drafted for step 6)
 - [x] `/review` run (one fix: task 3.8); `/code-simplify` not needed
-- [ ] The owner approves; `step3/keyword-search` merged to `main`
+- [x] The owner approves; `step3/keyword-search` merged to `main` (2026-11-25)
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---

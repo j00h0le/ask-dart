@@ -76,7 +76,7 @@ These skills load only when the work looks like their description, so use them e
 
 1. ~~DART key + test script: one company's latest 사업보고서 → readable sections~~ (done)
 2. ~~Ingestion: corpus selection (30 companies, regular + event filings) → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials~~ (done)
-3. Keyword search + eval harness + corpus snapshot + test set + baseline scores
+3. ~~Keyword search + eval harness + corpus snapshot + test set + baseline scores~~ (done)
 4. Vector search + RRF → re-score
 5. Reranker → re-score
 6. The agent: query understanding, router + planner, research loop with tools, evidence check + retry, generation, claim verification (answer / partial / refuse), conversation memory; FastAPI with streaming and guardrails

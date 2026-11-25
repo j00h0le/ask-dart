@@ -46,7 +46,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 2.9 Add 주요사항보고서 (ADR 0019): fetch and select, event metadata, migration (owner approves), event headers, ingest. (done)
 - **Checkpoint 2:** corpus ingested (30 companies, regular + event filings); spot-check chunks, including a mid-cap and an event filing; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`. (done 2026-11-25: the spot-check found two table problems, folded into 3.0; the review's three fixes: API key kept out of logs, stale cached financials refetched, the rolling rule's deletion)
 
-### Phase 2 = Build step 3: Keyword search + eval harness + test set + baseline
+### Phase 2 = Build step 3: Keyword search + eval harness + test set + baseline (done, merged 2026-11-25)
 - 3.0 Split oversized table rows (labels repeated, parent row kept) and re-ingest from the cache. (done)
 - 3.1 Spike: Korean keyword search options → ADR → the owner picks. (done: ADR 0027)
 - 3.2 Keyword search with metadata filters (company, year, period, basis, section; report type and filing-date range for event filings). (done)
