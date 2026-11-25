@@ -160,7 +160,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`)
+## Build step 3: Keyword search + eval harness + test set + baseline (branch `step3/keyword-search`; done, merged to `main` 2026-11-25)
 
 ### Task 3.0: Split oversized table rows
 - [x] Rule (shown to the owner, then an amendment to ADR 0017): a table row over `TABLE_MAX_CHARS` is split inside its long cell, at sentence ends (a hard cut only for a single sentence over the limit); every piece repeats the table's caption, header row and the row's short label cells, so each piece still says which row it belongs to
@@ -273,4 +273,21 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-Later build steps (4–10): tasks are added here from `tasks/plan.md` when each step starts.
+## Build step 4: Vector search + RRF (branch `step4/vector-search`)
+
+Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035); the vector-search tasks are added by `/plan`.
+
+### Task 4.0: Retrieval scored per sub-question
+- [x] `evals.run --split`: one search per company (and, with `--periods`, per period or event) of a question's expected sources, each source ranked within its own search; the result says how many searches ran
+- [x] Recall@50 reported (the reranker's candidate pool); rows 1, 1p, 1s, 1ps rerun with paired comparisons
+- [x] Every run first checks that each test-set quote is still in its stored filing and stops if not; the same check as an integration test (`tests/test_testset_quotes.py`)
+- Why here: the outside review found the layer table scored one search per question, while the agent searches per sub-question (SPEC §10.3, §12.3); step 4's keep/drop rule should be decided on the search the agent will run
+- Verify: `uv run pytest tests/test_evals.py`; `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.run --periods --split`
+- Files: `evals/run.py`, `evals/scoring.py`, `evals/snapshot.py`, `tests/test_evals.py`, `tests/test_testset_quotes.py`, `evals/results/*`
+- Skills: `agent-skills:api-and-interface-design` (the eval result format later steps compare against)
+- Depends on: checkpoint 3 · Size: S
+- Done: row 1ps (period filters, per sub-question) R@10 0.37 [0.27–0.47], R@50 0.65; against row 1p +0.070 [+0.034, +0.113], 13 better, 0 worse (comparison and multi-year); row 1s against row 1 +0.022. Rows 1 and 1p unchanged.
+
+---
+
+Later build steps (5–10): tasks are added here from `tasks/plan.md` when each step starts.

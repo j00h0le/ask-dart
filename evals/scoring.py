@@ -15,6 +15,7 @@ comparisons between two runs (SPEC §12.3, ADR 0024). Pure functions: no databas
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 from collections.abc import Iterable, Mapping, Sequence
@@ -67,6 +68,15 @@ def _location_rank(source: Source, retrieved: Sequence[Retrieved]) -> int | None
         if found is not None and (best is None or found < best):
             best = found
     return best
+
+
+def quote_in_chunks(quote: str, contents: Sequence[str]) -> bool:
+    """Whether a filing's chunks (in chunk order) hold `quote`, in one chunk or across two
+    consecutive ones: the same rule as ranking, applied to the whole filing."""
+    quote = normalise(quote)
+    texts = [normalise(c) for c in contents]
+    pairs = (f"{a} {b}" for a, b in itertools.pairwise(texts))
+    return any(quote in t for t in texts) or any(quote in pair for pair in pairs)
 
 
 def recall_at_k(ranks: Sequence[int | None], k: int) -> float | None:

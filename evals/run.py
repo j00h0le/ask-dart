@@ -5,6 +5,7 @@ quote containment, and save a dated result to `evals/results/` (SPEC §12.3, §1
     uv run python -m evals.run --set held_out        # only at the step 7 and step 9 runs (ADR 0020)
     uv run python -m evals.run --testset evals/sample_questions.jsonl
     uv run python -m evals.run --periods             # also limit search to the expected periods
+    uv run python -m evals.run --periods --split     # one search per company × period (task 4.0)
 
 Each question is searched as written; a follow-up is searched with its earlier user turns in
 front. Search is limited to the snapshot's filings and the question's expected companies
@@ -12,7 +13,11 @@ front. Search is limited to the snapshot's filings and the question's expected c
 is also limited to the expected periods (regular reports) or filing dates (event questions): what
 step 6's query understanding will supply, reported as its own row so a layer's gain is not mixed
 with the filter's. A question with both a period and a date range keeps the company filter only,
-since one search can't ask for "this report or that event". English duplicates
+since one search can't ask for "this report or that event". With --split, a question gets one
+search per company (and, with --periods, per period or event) of its expected sources, the way
+the agent will split a comparison into sub-questions (SPEC §10.3, ADR 0034); each source is
+ranked within its own search. The question text stays the same in every search: the agent's
+sub-question wording arrives in step 6, so the split rows measure what the filters add. English duplicates
 are summarised separately from the Korean questions. Compare two runs with `evals.compare`.
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
@@ -38,13 +43,20 @@ from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
 from backend.search import keyword
 from backend.search.keyword import SearchFilters
-from evals.scoring import Retrieved, question_ranks, recall_at_k, summarise_by_type
+from evals.scoring import (
+    Retrieved,
+    question_ranks,
+    quote_in_chunks,
+    recall_at_k,
+    source_rank,
+    summarise_by_type,
+)
 from evals.snapshot import SNAPSHOT_PATH, Snapshot, load_snapshot, missing_filings
 from evals.testset import Question, load_testset
 
 TESTSET_PATH = REPO_ROOT / "evals" / "testset.jsonl"
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
-K_VALUES = (5, 10, 20)
+K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
 
 Search = Callable[[str, SearchFilters, int], Sequence[Retrieved]]
 
@@ -78,22 +90,69 @@ def filters_for(question: Question, snapshot: Snapshot, periods: bool = False) -
     return filters
 
 
+def split_filters(
+    question: Question, snapshot: Snapshot, periods: bool = False
+) -> list[tuple[SearchFilters, list[int]]]:
+    """One search per sub-question: the question's sources grouped by their filing's company and,
+    with `periods`, its period (regular reports) or event filings within the question's date range.
+    Returns each group's filters with the indexes of its sources, in order of first appearance."""
+    by_receipt = {f.rcept_no: f for f in snapshot.filings}
+    groups: dict[tuple, tuple[SearchFilters, list[int]]] = {}
+    for i, source in enumerate(question.sources):
+        filing = by_receipt.get(source.rcept_no)
+        if filing is None:
+            raise ValueError(f"{question.id}: source {source.rcept_no} is not in the corpus snapshot")
+        filters = SearchFilters(rcept_nos=snapshot.rcept_nos, corp_codes=(filing.corp_code,))
+        key: tuple = (filing.corp_code,)
+        if periods and (period := filing.period_key):
+            key += (period,)
+            filters = replace(filters, fiscal_years=(int(period[:4]),), periods=(period[4:],))
+        elif periods:
+            key += ("event",)
+            filters = replace(filters, report_types=("주요사항보고서",))
+            if question.query.date_range:
+                filters = replace(
+                    filters, filed_from=question.query.date_range[0], filed_to=question.query.date_range[1]
+                )
+        groups.setdefault(key, (filters, []))[1].append(i)
+    return list(groups.values())
+
+
+def _search_split(question: Question, snapshot: Snapshot, search: Search, k: int, periods: bool):
+    """Each source's rank within its own group's search, the number of searches, and the first
+    search's results."""
+    ranks: list[int | None] = [None] * len(question.sources)
+    groups = split_filters(question, snapshot, periods)
+    first: Sequence[Retrieved] = []
+    for n, (filters, indexes) in enumerate(groups):
+        retrieved = search(search_text(question), filters, k)
+        first = retrieved if n == 0 else first
+        for i in indexes:
+            ranks[i] = source_rank(question.sources[i], retrieved)
+    return ranks, len(groups), first
+
+
 def score_questions(
     questions: Sequence[Question],
     snapshot: Snapshot,
     search: Search,
     k_values: Sequence[int] = K_VALUES,
     periods: bool = False,
+    split: bool = False,
 ) -> list[dict]:
-    """One record per question: each source's rank, recall at each k, the top chunks, latency."""
+    """One record per question: each source's rank, recall at each k, the top chunks (of the first
+    search, when split), the number of searches, latency."""
     records = []
     for q in questions:
         start = time.monotonic()
-        retrieved = (
-            search(search_text(q), filters_for(q, snapshot, periods), max(k_values)) if q.sources else []
-        )
+        if not q.sources:
+            ranks, searches, retrieved = [], 0, []
+        elif split:
+            ranks, searches, retrieved = _search_split(q, snapshot, search, max(k_values), periods)
+        else:
+            retrieved = search(search_text(q), filters_for(q, snapshot, periods), max(k_values))
+            ranks, searches = question_ranks(q, retrieved), 1
         ms = round((time.monotonic() - start) * 1000, 1)
-        ranks = question_ranks(q, retrieved)
         records.append(
             {
                 "id": q.id,
@@ -105,6 +164,7 @@ def score_questions(
                 "ranks": ranks,
                 "recall": {str(k): recall_at_k(ranks, k) for k in k_values},
                 "top": [f"{r.rcept_no}#{r.chunk_index}" for r in retrieved[:5]],
+                "searches": searches,
                 "ms": ms,
             }
         )
@@ -154,13 +214,37 @@ def corpus_size(conn: psycopg.Connection, snapshot: Snapshot) -> dict:
     return {"snapshot_chunks": in_snapshot, "stored_chunks_for_bm25": stored}
 
 
-def keyword_settings(periods: bool = False) -> dict:
+def unfound_quotes(conn: psycopg.Connection, questions: Sequence[Question]) -> list[str]:
+    """Sources (and alternatives) whose quote no longer appears in their filing's stored chunks,
+    as "question id: rcept_no". A parser or chunker change that rewrites how text or tables are laid
+    out can break a quote; then recall would fall for a reason that isn't search (ADR 0034)."""
+    locations = [(q.id, loc) for q in questions for s in q.sources for loc in (s, *s.also)]
+    contents: dict[str, list[str]] = {}
+    for rcept_no in sorted({loc.rcept_no for _, loc in locations}):
+        rows = conn.execute(
+            "select content from public.chunks where rcept_no = %s order by chunk_index", (rcept_no,)
+        ).fetchall()
+        contents[rcept_no] = [r[0] for r in rows]
+    return [
+        f"{qid}: {loc.rcept_no}"
+        for qid, loc in locations
+        if not quote_in_chunks(loc.quote, contents[loc.rcept_no])
+    ]
+
+
+def keyword_settings(periods: bool = False, split: bool = False) -> dict:
     filters = "snapshot filings + expected companies"
     return {
         "layer": "keyword",
         "bm25": {"k1": keyword.K1, "b": keyword.B},
         "filters": filters + (" + expected periods (events: filing dates)" if periods else ""),
         "follow_up_query": "earlier user turns + question",
+        "query_split": (
+            "one search per company (and period, with --periods) of the expected sources;"
+            " question text unchanged"
+            if split
+            else None
+        ),
         "quote_match": "same filing, whitespace collapsed, may span two consecutive chunks",
         "k": list(K_VALUES),
         "embedding_model": None,
@@ -186,6 +270,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--testset", type=Path, default=TESTSET_PATH)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     parser.add_argument("--periods", action="store_true", help="also filter by the expected periods")
+    parser.add_argument("--split", action="store_true", help="one search per company × period of the sources")
     args = parser.parse_args(argv)
 
     questions = [q for q in load_testset(args.testset) if args.set in ("all", q.set)]
@@ -197,11 +282,17 @@ def main(argv: list[str]) -> int:
         if missing := missing_filings(conn, snapshot):
             print(f"{len(missing)} snapshot filings are not stored, e.g. {missing[:3]}", file=sys.stderr)
             return 1
+        if unfound := unfound_quotes(conn, questions):
+            print(
+                f"{len(unfound)} test-set quotes are not in their filings, e.g. {unfound[:3]}",
+                file=sys.stderr,
+            )
+            return 1
 
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             return keyword.search_keyword(conn, query, filters, k)
 
-        records = score_questions(questions, snapshot, search, periods=args.periods)
+        records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
         corpus = corpus_size(conn, snapshot)
 
     created = datetime.now().astimezone()
@@ -216,12 +307,12 @@ def main(argv: list[str]) -> int:
             "sha256": _sha256(SNAPSHOT_PATH),
         },
         "corpus": corpus,
-        "settings": keyword_settings(args.periods),
+        "settings": keyword_settings(args.periods, args.split),
         "summary": summaries(records),
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    layer = "keyword_periods" if args.periods else "keyword"
+    layer = "keyword" + ("_periods" if args.periods else "") + ("_split" if args.split else "")
     path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{args.set}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print_table(result)

@@ -12,12 +12,13 @@ from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
 from evals import compare, run
 from evals import snapshot as snapshot_module
-from evals.run import filters_for, keyword_settings, score_questions, search_text, summaries
+from evals.run import filters_for, keyword_settings, score_questions, search_text, split_filters, summaries
 from evals.scoring import (
     Retrieved,
     bootstrap_ci,
     normalise,
     paired,
+    quote_in_chunks,
     recall_at_k,
     sign_test,
     source_rank,
@@ -445,12 +446,160 @@ def test_each_question_gets_ranks_recall_and_its_top_chunks():
 
     records = score_questions([found, refused], SNAPSHOT, search)
 
-    assert calls == [(found.question, 20)]  # nothing to find for the refused question: no search
+    assert calls == [(found.question, 50)]  # nothing to find for the refused question: no search
     assert records[0]["ranks"] == [7]
-    assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0}
+    assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0, "50": 1.0}
     assert records[0]["top"][0] == f"{OTHER}#1"
     assert (records[0]["title_overlap"], records[0]["tags"]) == ("high", [])
-    assert records[1]["recall"] == {"5": None, "10": None, "20": None}
+    assert records[1]["recall"] == {"5": None, "10": None, "20": None, "50": None}
+
+
+# ---- per-sub-question scoring (task 4.0) -------------------------------------------------
+
+LG = "00401731"
+LG_FILING = "20260312000777"
+Q3_FILING = "20261114000888"
+EVENT_FILING = "20260821000999"
+SPLIT_SNAPSHOT = Snapshot(
+    date(2026, 11, 25),
+    (
+        *SNAPSHOT.filings,
+        SnapshotFiling(
+            Q3_FILING, SAMSUNG, "005930", "삼성전자", "분기보고서 (2026.09)", "분기보고서", "2026-11-14"
+        ),
+        SnapshotFiling(
+            EVENT_FILING,
+            SAMSUNG,
+            "005930",
+            "삼성전자",
+            "주요사항보고서(자기주식취득결정)",
+            "주요사항보고서",
+            "2026-08-21",
+        ),
+        SnapshotFiling(LG_FILING, LG, "066570", "LG전자", "사업보고서 (2025.12)", "사업보고서", "2026-03-12"),
+    ),
+)
+
+
+def _src(rcept_no: str, quote: str = "총 계 | 3,336,059") -> dict:
+    return {"rcept_no": rcept_no, "section": ["II"], "page": None, "quote": quote}
+
+
+def test_snapshot_filings_know_their_period():
+    periods = {f.rcept_no: f.period_key for f in SPLIT_SNAPSHOT.filings}
+
+    assert periods[FILING] == "2025FY"
+    assert periods[Q3_FILING] == "2026Q3"
+    assert periods[EVENT_FILING] is None  # an event filing has a filing date, not a period
+
+
+def test_split_groups_sources_by_company_and_period_with_one_filter_each():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING), _src(OTHER), _src(LG_FILING), _src(FILING, "영업이익 | 1")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY", "2024FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    groups = split_filters(q, SPLIT_SNAPSHOT, periods=True)
+
+    assert [indexes for _, indexes in groups] == [[0, 3], [1], [2]]
+    first, second, third = (filters for filters, _ in groups)
+    assert (first.corp_codes, first.fiscal_years, first.periods) == ((SAMSUNG,), (2025,), ("FY",))
+    assert (second.fiscal_years, third.corp_codes) == ((2024,), (LG,))
+    assert first.rcept_nos == SPLIT_SNAPSHOT.rcept_nos
+
+
+def test_split_without_periods_groups_by_company_only():
+    q = parse_question(_line(sources=[_src(FILING), _src(OTHER), _src(LG_FILING)]), "t")
+
+    groups = split_filters(q, SPLIT_SNAPSHOT)
+
+    assert [indexes for _, indexes in groups] == [[0, 1], [2]]
+    assert [(f.corp_codes, f.fiscal_years) for f, _ in groups] == [((SAMSUNG,), ()), ((LG,), ())]
+
+
+def test_split_event_sources_search_event_filings_within_the_questions_dates():
+    q = parse_question(
+        _line(
+            type="event",
+            sources=[_src(EVENT_FILING), _src(Q3_FILING)],
+            query={
+                "companies": ["005930"],
+                "periods": ["2026Q3"],
+                "date_range": ["2026-01-01", "2026-11-25"],
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    event, quarter = (filters for filters, _ in split_filters(q, SPLIT_SNAPSHOT, periods=True))
+
+    assert event.report_types == ("주요사항보고서",)
+    assert (event.filed_from, event.filed_to) == (date(2026, 1, 1), date(2026, 11, 25))
+    assert (quarter.fiscal_years, quarter.periods, quarter.report_types) == ((2026,), ("Q3",), ())
+
+
+def test_split_refuses_a_source_outside_the_snapshot():
+    q = parse_question(_line(sources=[_src("20990101000001")]), "t")
+
+    with pytest.raises(ValueError, match="not in the corpus snapshot"):
+        split_filters(q, SPLIT_SNAPSHOT)
+
+
+def test_split_scoring_ranks_each_source_within_its_own_search():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING, "삼성 매출"), _src(LG_FILING, "LG 매출")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+    calls = []
+
+    def search(query, filters, k):
+        calls.append(filters.corp_codes)
+        if filters.corp_codes == (SAMSUNG,):
+            return [Retrieved(FILING, 0, "x"), Retrieved(FILING, 1, "삼성 매출")]
+        return [Retrieved(LG_FILING, 4, "LG 매출")]
+
+    [record] = score_questions([q], SPLIT_SNAPSHOT, search, periods=True, split=True)
+
+    assert calls == [(SAMSUNG,), (LG,)]
+    assert record["ranks"] == [2, 1]
+    assert record["recall"]["5"] == 1.0
+    assert record["searches"] == 2
+    assert record["top"] == [f"{FILING}#0", f"{FILING}#1"]
+
+
+def test_settings_record_a_split_run():
+    assert keyword_settings(split=True)["query_split"] == (
+        "one search per company (and period, with --periods) of the expected sources; question text unchanged"
+    )
+    assert keyword_settings()["query_split"] is None
+
+
+def test_a_split_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    code, seen = _run_main(tmp_path, monkeypatch, extra=["--periods", "--split"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_periods_split_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["questions"][0]["searches"] == 1
+    assert seen["filters"].corp_codes == (SAMSUNG,)
 
 
 def test_english_duplicates_are_summarised_apart_from_korean_questions():
@@ -473,7 +622,7 @@ class FakeConn:
         return False
 
 
-def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
+def _run_main(tmp_path, monkeypatch, missing=(), extra=(), unfound=()):
     testset = tmp_path / "set.jsonl"
     testset.write_text(
         json.dumps(_line()) + "\n" + json.dumps(_line(id="held-1", set="held_out")) + "\n", encoding="utf-8"
@@ -481,6 +630,7 @@ def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
     monkeypatch.setattr(run, "load_snapshot", lambda: SNAPSHOT)
     monkeypatch.setattr(run.store, "connect", FakeConn)
     monkeypatch.setattr(run, "missing_filings", lambda conn, snapshot: list(missing))
+    monkeypatch.setattr(run, "unfound_quotes", lambda conn, questions: list(unfound))
     monkeypatch.setattr(run, "corpus_size", lambda conn, snapshot: {"snapshot_chunks": 2})
     monkeypatch.setattr(run, "git_state", lambda: {"commit": "abc123", "dirty": False})
     seen = {}
@@ -526,6 +676,23 @@ def test_a_run_stops_when_a_snapshot_filing_is_missing(tmp_path, monkeypatch, ca
     assert code == 1
     assert "not stored" in capsys.readouterr().err
     assert not (tmp_path / "results").exists()
+
+
+def test_a_run_stops_when_a_test_set_quote_is_no_longer_in_its_filing(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, unfound=[f"num-001: {FILING}"])
+
+    assert code == 1
+    assert "quotes are not in their filings" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_quote_is_in_a_filing_alone_or_across_two_consecutive_chunks():
+    chunks = ["| 매출액 | 1,000 |", "| 영업이익 |", "| 200 |"]
+
+    assert quote_in_chunks("매출액 |  1,000", chunks)
+    assert quote_in_chunks("| 영업이익 | | 200 |", chunks)
+    assert not quote_in_chunks("| 매출액 | | 200 |", chunks)  # not consecutive
+    assert not quote_in_chunks("순이익", [])
 
 
 def test_a_run_with_no_questions_in_the_chosen_set_fails(tmp_path, capsys):
