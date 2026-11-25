@@ -7,6 +7,8 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
 - `last_reprt_at=Y` is accepted; no 기재정정 appeared for Samsung in this window, so it's not proven yet.
 - Official docs for `list.json`: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001 (checked 2026-11-23). `last_reprt_at` defaults to N (corrections included); `page_count` max 100; without `corp_code` the date range is capped at 3 months, with it no cap is stated. Corrected reports carry a name prefix such as `[기재정정]`.
 - Cost per company, first run: 3 calls (corpCode.zip, list, document). Cached reruns: 1 call (list).
+- **The key travels in the query string** (`crtfc_key`), and httpx names the full URL in its errors. The client turns HTTP and connection errors into `DartHttpError` without the URL, so a logged failure never shows the key (checkpoint 2).
+- **`fnlttSinglAcntAll` names the receipt on every line** (`rcept_no`). A cache keyed by company and period can hold an earlier version's answer after a correction; the ingest compares receipts and fetches again on a mismatch (checkpoint 2, ADR 0023 notes).
 
 ## ZIP and XML
 - The ZIP held 3 XML files: `<rcept_no>.xml` (main report) and `_00760`, `_00761` (audit reports).

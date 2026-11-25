@@ -7,7 +7,7 @@ Current status only. Replace these lines when a step ends; don't append. History
 - **Next:** Build step 3 on a new branch `step3/keyword-search`, starting with task 3.0 (split oversized rows, multi-row headers, in-table units; re-ingest from the cache).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
-## From tasks 2.6–2.9 (`research/findings/corpus-stats.md`)
+## Carried over from step 2 (`research/findings/corpus-stats.md`)
 
 - **Oversized chunks:** 1,808 chunks over 3,000 chars, up to 23,976 (one row = prose in a cell; events: 358, mostly 회사분할결정). Task 3.0 (first in step 3) splits them.
 - **Pruning vs. the snapshot:** an ingest now deletes filings that left the corpus (rolling rule). Task 3.3 must keep the snapshot's filings queryable (box added there).
@@ -24,9 +24,8 @@ Current status only. Replace these lines when a step ends; don't append. History
 
 ## Open questions
 
-- `step2/ingestion` pushed through task 2.9.
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
-- Before step 3: a monthly API spending limit (drives model choice and how often full evals run).
+- Now (step 3 has started): a monthly API spending limit (drives model choice and how often full evals run).
 - Before task 3.4: the owner's time block for writing ~20 held-out questions and checking ~110 answers with their quotes.
 
 ## Environment

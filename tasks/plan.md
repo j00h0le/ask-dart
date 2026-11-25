@@ -17,7 +17,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 ## Decisions this plan will ask for (each gets options + the owner's OK + an ADR)
 - ~~**Chunk table schema** (step 2, task 2.5)~~: decided, ADR 0016 (server-only access).
 - ~~**Database client** (task 2.6)~~: decided, ADR 0022 (psycopg 3, direct connection). ~~**Financials table** (task 2.7)~~: decided, ADR 0023.
-- **Oversized table rows** (task 3.0, first in step 3): 1,808 chunks are single rows over the 3,000-char limit, up to 23,976 chars; the chunker splits them inside the long cell, labels repeated, each piece keeping its parent row. Placed before the baseline so every layer scores the same chunks.
+- **Oversized table rows** (task 3.0, first in step 3): 1,808 chunks are single rows over the 3,000-char limit, up to 23,976 chars; the chunker splits them inside the long cell, labels repeated, each piece keeping its parent row. Placed before the baseline so every layer scores the same chunks. Same task (checkpoint 2): split tables repeat every `<THEAD>` row, not only the first (~5,900 chunks lost their second header row), and units written inside a table or with a prefix fill `unit`.
 - ~~**Parser coverage check in the ingest command**~~: done (task 2.8a, the owner's OK). A filing fails when raw `<SECTION-n>`/`<TABLE>` tags in `<BODY>` never reach the parser, so a partial parse never replaces a stored filing.
 - **Near-duplicate results** (after the step 3 baseline): 22% of regular-report chunks repeat word for word in another filing from the same company; measure how often the top k repeats one passage, then decide on collapsing to the newest filing or MMR (SPEC §15 item 6).
 - **Korean keyword search in Postgres** (step 3, task 3.1 spike). Postgres' built-in full-text search has no Korean support and its ranking isn't BM25. Options to compare: Korean tokenising in Python (e.g. Kiwi) stored as Postgres text search; the PGroonga extension (Supabase ships it, supports Korean); BM25 in Python over the chunks.
@@ -28,12 +28,12 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 
 ## Phases
 
-### Phase 0: Setup (on branch `step2/ingestion`, before step 2 work)
+### Phase 0: Setup (on branch `step2/ingestion`, before step 2 work) (done)
 - 0.1 Scaffold tests and lint: pytest + ruff, first tests for the step 1 parser on a small fixture.
 - 0.2 **The owner runs `/constraints`**; then check the fast check runs as a post-edit hook and the task check at the end of every `/build` task.
 - 0.3 CI: GitHub Actions running the full check on every push (needs a GitHub remote).
 
-### Phase 1 = Build step 2: Ingestion
+### Phase 1 = Build step 2: Ingestion (done, merged to `main` 2026-11-25)
 - 2.1 Select and fetch a company's corpus filings (3 annual + current-year quarterly/half-year), with fiscal year and period; corpus list in config.
 - 2.2 Parser: attach unit tables ("(단위 : 억원)") to the table they describe; keep page numbers per block.
 - 2.3 Section- and table-aware chunker with metadata (incl. period, statement basis, unit).
@@ -44,13 +44,13 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 2.8 Add 20 mid-cap companies (ADR 0018): list proposed against the criteria, approved by the owner, ingested with their financials. (done)
 - 2.8a Parser coverage check in the ingest command. (done)
 - 2.9 Add 주요사항보고서 (ADR 0019): fetch and select, event metadata, migration (owner approves), event headers, ingest. (done)
-- **Checkpoint 2:** corpus ingested (30 companies, regular + event filings); spot-check chunks, including a mid-cap and an event filing; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`.
+- **Checkpoint 2:** corpus ingested (30 companies, regular + event filings); spot-check chunks, including a mid-cap and an event filing; `/review` (+ `/code-simplify` if flagged); the owner's review; merge to `main`. (done 2026-11-25: the spot-check found two table problems, folded into 3.0; the review's three fixes: API key kept out of logs, stale cached financials refetched, the rolling rule's deletion)
 
 ### Phase 2 = Build step 3: Keyword search + eval harness + test set + baseline
 - 3.0 Split oversized table rows (labels repeated, parent row kept) and re-ingest from the cache.
 - 3.1 Spike: Korean keyword search options → ADR → the owner picks.
 - 3.2 Keyword search with metadata filters (company, year, period, basis, section; report type and filing-date range for event filings).
-- 3.3 Eval harness + corpus snapshot (all 30 companies, regular + event filings): test set format with a development / held-out split and a verbatim quote per source, recall@k scored by quote containment, paired comparisons between runs, results to `evals/results/` (ADR 0024).
+- 3.3 Eval harness + corpus snapshot (all 30 companies, regular + event filings; the snapshot's filings must stay queryable once ingests start deleting filings that left the corpus, first in March 2027): test set format with a development / held-out split and a verbatim quote per source, recall@k scored by quote containment, paired comparisons between runs, results to `evals/results/` (ADR 0024).
 - 3.4 Test set (~110 questions: ~90 development + ~20 held-out, ten types incl. event / cross-document, ~15 English duplicates), written by ADR 0020's rules (the owner picks the templates and writes the held-out questions, ADR 0024), with some questions on topics DART's structured report data also covers (dividends, shareholders, employees, buybacks) so step 9 can measure a structured lookup → the owner checks every answer → locked.
 - 3.5 Baseline run: keyword layer, plus how often the top k repeats one passage across filings (SPEC §15 item 6).
 - **Checkpoint 3:** full eval run (layer table row 1); `/review`; the owner's review; merge.

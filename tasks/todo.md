@@ -15,7 +15,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Phase 0: Setup
+## Phase 0: Setup (done)
 
 ### Task 0.1: Scaffold tests and lint
 - [x] pytest and ruff added as dev dependencies; ruff config in `pyproject.toml`
@@ -45,7 +45,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Build step 2: Ingestion (branch `step2/ingestion`)
+## Build step 2: Ingestion (branch `step2/ingestion`; done, merged to `main` 2026-11-25)
 
 ### Task 2.1: Select and fetch every filing in the corpus
 - [x] Corpus list (ADR 0012) in one config module: stock code, name

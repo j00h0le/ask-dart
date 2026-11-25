@@ -35,3 +35,6 @@ Checked on 2026-11-23:
 - **Event type** = DART's name in parentheses (24 kinds). Only correction prefixes are removed (`[기재정정]`, `[첨부정정]`, `[첨부추가]`). `[연장결정]` (a buyback trust extended) is a decision of its own, so it stays in the report name and the header.
 - **Schema** (migration `20261124053228_event_filings.sql`, approved by the owner): `event_type` on `filings` and `chunks`; `fiscal_year`/`period` nullable, with a check that each row has a period or an event type, never both. The unique period rule is unchanged: Postgres treats nulls as distinct, so events never collide with it. `filing_date` stays on `filings` only, and event search joins to it.
 - **No document:** every `[첨부정정]` final version answers 014. The fallback takes the newest earlier version with the same event type, filed within the year before, that DART marks `정` (a later correction exists). The mark keeps out another event of the same type that was never corrected.
+
+## Notes from checkpoint 2 (2026-11-25)
+- **Rolling rule implemented** for events too: they are part of each company's corpus list, so events filed before the window start are deleted at the next clean ingest (ADR 0013's notes).

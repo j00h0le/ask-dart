@@ -93,7 +93,8 @@ Lint/format:       uv run ruff check . && uv run ruff format --check .
 Quality checks:    scripts/check.sh fast <file> | task | full   # CONSTRAINTS.md
 Local DB:          supabase start · supabase db reset · supabase test db · supabase db advisors
 Ingest:            uv run python -m backend.ingest [stock_code ...]   # default: every corpus company;
-                   # filings → chunks + structured financials, one transaction per filing; JSON logs on stderr
+                   # filings → chunks + structured financials, one transaction per filing; JSON logs on stderr;
+                   # then each fully loaded company's filings that left the corpus are deleted
 ```
 
 Planned (become real when their task lands):
@@ -236,7 +237,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
 4. **Embeddings:** Solar or BGE-M3
-5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022)
+5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022); once a company's filings all load, its stored filings that left the corpus are deleted (ADR 0013's rolling rule)
 
 ### 10.2 Search layer (the agent's main tool)
 - **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win.
@@ -374,7 +375,7 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with `/review` and the owner's approval before merging to `main`.
 
 1. ~~Get a DART API key and run the test script on one filing~~ (done)
-2. Ingestion: corpus selection (30 companies; regular reports + 주요사항보고서) → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials
+2. ~~Ingestion: corpus selection (30 companies; regular reports + 주요사항보고서) → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials~~ (done)
 3. Keyword search, eval harness, corpus snapshot, test set, baseline scores
 4. Vector search + RRF → re-score
 5. Reranker → re-score

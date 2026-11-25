@@ -23,3 +23,6 @@ DART has ten disclosure types (`pblntf_ty` A–J). Type A, 정기공시 (regular
 - The same parser and chunker work, because quarterly reports use the same XML format. Sections marked "기재하지 않습니다" become short chunks.
 - Quarterly income statements show both three-month and year-to-date (누적) figures. Chunks and the numbers tool must keep them apart; the test set includes questions that check this.
 - Test set: adds recent-quarter questions, and "latest" questions are answered from the newest period.
+
+## Notes from checkpoint 2 (2026-11-25)
+- **Rolling rule implemented:** once every filing of a company loads, the ingest command deletes that company's stored filings that are no longer in its corpus (`store.prune_filings`, with their chunks and financial lines). A company with a failed filing keeps everything until a clean run. First real effect: after the FY2026 사업보고서 (March 2027). Task 3.3 keeps the eval snapshot's filings queryable.

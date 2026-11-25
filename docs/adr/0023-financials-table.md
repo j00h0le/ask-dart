@@ -39,3 +39,6 @@ Migration `20261124024257_financials.sql` creates `financials`, one row per stat
 - A Q4 three-month figure isn't stored: compute it as the annual `ytd_amount` minus Q3's.
 - Prior-year columns (`frmtrm_*`) aren't stored, because the earlier years come from their own filings. FY2022 figures are therefore not in the database.
 - About 255 rows per filing: ~15k for the first 10 companies, ~46k for all 30.
+
+## Notes from checkpoint 2 (2026-11-25)
+- **Receipt check:** every line DART returns names its receipt (`rcept_no`). The cache is keyed by period, so after a correction it can hold the original's numbers. An answer for another receipt is fetched again; if it still doesn't match, the filing fails rather than store another version's numbers. All 180 stored reports matched when checked.
