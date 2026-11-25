@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Task 3.0 done (2026-11-25): oversized rows split, every `<THEAD>` row repeated, wide tables split by column groups (ADR 0026). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
-- **Next:** task 3.1 (spike: Korean keyword search).
+- **Step:** Build step 3 (keyword search) on branch `step3/keyword-search`. Tasks 3.0 (oversized rows, ADR 0026) and 3.1 (keyword search spike: Kiwi + BM25 in Postgres, ADR 0027) done (2026-11-25). Local DB: 486 filings, 175,503 chunks (none over 3,000 chars), 41,509 financial lines.
+- **Next:** task 3.2 (keyword search with metadata filters, ADR 0027): `uv add kiwipiepy` (owner approved), migration for tokens + GIN + term stats, tune the BM25 query (spike: ~240 ms).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)

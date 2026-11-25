@@ -241,7 +241,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 
 ### 10.2 Search layer (the agent's main tool)
 - **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win.
-- **Hybrid search:** vector search finds passages with the same meaning; keyword search finds exact terms (e.g. 매출액, 환율)
+- **Hybrid search:** vector search finds passages with the same meaning; keyword search finds exact terms (e.g. 매출액, 환율). Keyword search: Kiwi morphemes stored in Postgres, BM25 scored in SQL (ADR 0027)
 - **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. Standard and needs no tuning.
 - **Reranker:** narrows the top 20 down to the top k (default 5, set per call), with a score cutoff. Use a **multilingual reranker** (e.g. BGE-reranker-v2-m3 or Cohere's multilingual model). English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. Worth testing both and reporting the difference.
 

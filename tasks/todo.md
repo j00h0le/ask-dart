@@ -177,20 +177,22 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - Done: ADR 0026 (amends 0017, 0006). Rule approved by the owner, plus column-group splitting for wide XBRL notes tables (owner left that call to Claude) and new `chunks.table_no`/`row_no` (migration + pgTAP). Re-ingest from the cache: 0 chunks over 3,000 (was 1,808, largest 23,976); 215 rows split into 731 pieces; unit-less big-number table chunks 8,008 → 4,768. The 14 `[첨부정정]` re-asks are the only DART document calls, as before.
 
 ### Task 3.1: Spike: Korean keyword search
-- [ ] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
-- [ ] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
+- [x] Compare on ~10 real Korean questions against the ingested corpus: Korean tokenising in Python stored as Postgres text search, PGroonga, BM25 in Python
+- [x] Finding in `research/findings/`, options explained to the owner in plain language, the owner's choice recorded in an ADR
 - Verify: the finding shows top-5 hits per option for each question
 - Files: `research/findings/korean-keyword-search.md`, `docs/adr/*`, `docs/DECISIONS.md`
 - Skills: `agent-skills:source-driven-development` (Kiwi, PGroonga), `supabase-postgres-best-practices`, `agent-skills:documentation-and-adrs`
 - Depends on: 3.0 · Size: M
+- Done: five options on 10 questions over the full corpus (finding + `research/spikes/`). BM25 found a useful passage for 8/10 questions, Postgres ranking and PGroonga 1–2/10. Owner chose D: Kiwi morphemes in Postgres, BM25 in SQL (ADR 0027), and approved `kiwipiepy` (added in 3.2). Kiwi needs ~600 MB in the API server.
 
 ### Task 3.2: Keyword search with metadata filters
 - [ ] `search_keyword(query, filters, k)` returns ranked chunks with scores; filters on company, fiscal year, period, statement basis, section, and report type or filing-date range (for event filings, ADR 0019)
 - [ ] Any schema change via an approved migration
+- [ ] ADR 0027: `uv add kiwipiepy` (approved); Kiwi morphemes written at ingest (tsvector + GIN), term statistics refreshed after each ingest, BM25 scored in SQL in the same query as the filters; query time measured (spike: ~240 ms untuned)
 - [ ] Unit tests for filter building; integration test returns the Samsung revenue section for "삼성전자 2025년 매출액"
 - Verify: `uv run pytest`
-- Files: `backend/search/keyword.py`, `supabase/migrations/*`, `tests/test_keyword_search.py`
-- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`
+- Files: `backend/search/keyword.py`, `backend/ingest/store.py` (tokens, stats refresh), `supabase/migrations/*`, `supabase/tests/*`, `tests/test_keyword_search.py`
+- Skills: `agent-skills:api-and-interface-design` (the agent's search tool interface), `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (Kiwi)
 - Depends on: 3.1 · Size: M
 
 ### Task 3.3: Eval harness
