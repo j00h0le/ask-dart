@@ -154,7 +154,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [x] All tests, lint and the `CONSTRAINTS.md` task check pass
 - [x] The owner spot-checks a few chunks (header, units, page) per company, including a mid-cap and an event filing
 - [x] `/review` run; `/code-simplify` on flagged files if it found unnecessary complexity, then the full test suite
-- [ ] The owner approves; `step2/ingestion` merged to `main`
+- [x] The owner approves; `step2/ingestion` merged to `main` (2026-11-25)
 - Done (review, 2026-11-25): no unnecessary complexity, so no `/code-simplify`. Three fixes, each test-first: the DART key no longer reaches error messages or logs (`DartHttpError`); financials cached for an earlier version of a report are fetched again, and a filing fails rather than store another receipt's numbers; filings that left the corpus are deleted once every filing of the company loads (ADR 0013, 0019's rolling rule; `prune_filings`). Also tested: company lookup by stock code, the fallback not retrying the final. 214 unit + 9 integration tests pass, coverage 95.4%.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 

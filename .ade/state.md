@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 2 (ingestion) on `step2/ingestion`. Tasks 2.1–2.9 done; 2.9 = 주요사항보고서 (306 event filings, migration `20261124053228_event_filings.sql`). Local DB: 30 companies, 486 filings, 175,639 chunks, 41,509 financial lines.
-- **Next:** Checkpoint 2: spot-check and `/review` done (2026-11-25; 3 fixes, uncommitted); the owner's approval, then merge to `main`.
+- **Step:** Build step 2 (ingestion) done: checkpoint 2 approved and merged to `main` (2026-11-25). Local DB: 30 companies, 486 filings, 175,639 chunks, 41,509 financial lines.
+- **Next:** Build step 3 on a new branch `step3/keyword-search`, starting with task 3.0 (split oversized rows, multi-row headers, in-table units; re-ingest from the cache).
 - **Corpus:** complete for step 2; frozen as a snapshot in task 3.3.
 
 ## From tasks 2.6–2.9 (`research/findings/corpus-stats.md`)
