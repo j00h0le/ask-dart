@@ -13,6 +13,7 @@ from backend.ingest.corpus import snapshot_receipts
 from evals import compare, run
 from evals import snapshot as snapshot_module
 from evals.run import (
+    embed_median,
     filters_for,
     keyword_settings,
     latency,
@@ -475,7 +476,13 @@ def test_latency_is_per_search_across_questions():
     assert out["searches"] == 5
     assert out["median_ms"] == 30.0
     assert out["max_ms"] == 1000.0
-    assert 40.0 < out["p95_ms"] <= 1000.0
+    assert out["p95_ms"] == 808.0  # inclusive: 40 + 0.8 × (1000 − 40)
+
+
+def test_the_embedding_median_leaves_out_the_first_question_which_loads_the_model():
+    assert embed_median([5000.0, 20.0, 30.0, 10.0]) == 20.0
+    assert embed_median([5000.0]) is None
+    assert embed_median([]) is None
 
 
 def test_latency_of_a_run_with_no_searches_is_empty():

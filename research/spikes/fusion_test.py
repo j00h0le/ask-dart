@@ -3,7 +3,8 @@
 On the 54 Korean development questions with sources that neither the embedding-model spike nor the
 fusion spike used (listed in research/findings/fusion-spike.md), row `ps` form, exact vector scan:
 
-- A: equal RRF, k = 60 (the default; production `backend.search.hybrid.fuse`)
+- A: equal RRF, k = 60 (production `backend.search.hybrid.fuse` at the time; built here with
+  `rrf()` and no weights, since task 4.6 made B the production merge)
 - B: RRF k = 40 with vector weight 2 (the only alternative, fixed in ADR 0038)
 - C: vector alone
 
@@ -26,8 +27,9 @@ from statistics import fmean
 
 from backend.ingest import store
 from backend.search import embed
-from backend.search.hybrid import DEPTH, fuse
+from backend.search.hybrid import DEPTH
 from backend.search.keyword import Hit, search_keyword
+from backend.search.rrf import rrf
 from backend.search.vector import search_vector
 from evals.run import TESTSET_PATH, CachedEmbedder, in_companies, score_questions
 from evals.scoring import paired
@@ -118,6 +120,13 @@ def weighted_rrf(keyword_hits: list[Hit], vector_hits: list[Hit], k: int, w_vec:
     return [by_id[cid] for cid in sorted(ranks, key=order)]
 
 
+def equal_rrf(keyword_hits: list[Hit], vector_hits: list[Hit]) -> list[Hit]:
+    """A: equal-weight RRF, k = 60, through the production `rrf` (no weights given)."""
+    by_id = {h.chunk_id: h for h in (*vector_hits, *keyword_hits)}
+    fused = rrf([[h.chunk_id for h in keyword_hits], [h.chunk_id for h in vector_hits]], k=60)
+    return [by_id[f.key] for f in fused]
+
+
 def main() -> None:
     snapshot = load_snapshot()
     by_id = {q.id: q for q in load_testset(TESTSET_PATH)}
@@ -137,12 +146,12 @@ def main() -> None:
             if key not in lists:
                 lists[key] = (
                     search_keyword(conn, text, filters, DEPTH),
-                    search_vector(conn, text, filters, DEPTH, embedder=embedder),
+                    search_vector(conn, text, filters, DEPTH, embedder=embedder, scan="exact"),
                 )
             return lists[key]
 
         merges = {
-            "A": lambda kw, vec: fuse(kw, vec, DEPTH),
+            "A": equal_rrf,
             "B": lambda kw, vec: weighted_rrf(kw, vec, k=40, w_vec=2.0),
             "C": lambda kw, vec: vec,
         }

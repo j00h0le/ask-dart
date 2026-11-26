@@ -13,6 +13,11 @@ slice size (chunks with a vector that pass the filters), rows returned, millisec
 top 50's overlap with the exact top 50 (the exact scan is the reference). Also the plan's scan node
 for one search of each shape.
 
+Each scan runs through `vector._fetch` (the production statement and settings) without
+`search_vector`'s exact fallback, so a short HNSW result shows as short (`hnsw_short`, the times
+the fallback would fire) instead of being redone, and HNSW times never include an exact rerun.
+Rerun it on the hosted database at step 7 (ADR 0039).
+
     uv run --group embed python -m research.spikes.filtered_scan
 """
 
@@ -30,7 +35,7 @@ from backend.ingest import store
 from backend.search import embed
 from backend.search.embed import ACTIVE, halfvec_literal
 from backend.search.keyword import SearchFilters, build_filters
-from backend.search.vector import EF_SEARCH, _query, search_vector
+from backend.search.vector import _fetch, _query
 from evals.run import TESTSET_PATH, CachedEmbedder, search_text, split_filters
 from evals.snapshot import load_snapshot
 from evals.testset import load_testset
@@ -41,23 +46,23 @@ POOL = 50
 RUNS = 3
 
 
-class Fixed:
-    def __init__(self, vector):
-        self.vector = vector
-
-    def embed(self, texts):
-        return [self.vector for _ in texts]
+def _statement(filters, vector, scan, prefix=""):
+    where, params = build_filters(filters)
+    params |= {"q": halfvec_literal(vector), "k": K}
+    return sql.SQL(prefix) + _query(scan, where, ACTIVE), params
 
 
-def timed(conn, query, filters, vector, scan):
-    emb = Fixed(vector)
-    search_vector(conn, query, filters, K, embedder=emb, scan=scan)  # warm-up
-    times, hits = [], []
+def timed(conn, filters, vector, scan):
+    """Median milliseconds over RUNS after a warm-up, and the chunk ids of the last run, best first.
+    No fallback: the HNSW scan's own rows."""
+    statement, params = _statement(filters, vector, scan)
+    _fetch(conn, scan, statement, params)  # warm-up
+    times, rows = [], []
     for _ in range(RUNS):
         start = time.perf_counter()
-        hits = search_vector(conn, query, filters, K, embedder=emb, scan=scan)
+        rows = _fetch(conn, scan, statement, params)
         times.append((time.perf_counter() - start) * 1000)
-    return median(times), hits
+    return median(times), [r[0] for r in rows]
 
 
 def slice_size(conn, filters):
@@ -74,14 +79,9 @@ def slice_size(conn, filters):
 
 
 def plan(conn, filters, vector, scan):
-    where, params = build_filters(filters)
-    params |= {"q": halfvec_literal(vector), "k": K}
-    with conn.transaction():
-        conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
-        conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(EF_SEARCH),))
-        rows = conn.execute(
-            sql.SQL("explain (analyze, buffers off, timing off) ") + _query(scan, where, ACTIVE), params
-        ).fetchall()
+    """The plan's scan nodes, under the same settings as the search (all three HNSW settings)."""
+    statement, params = _statement(filters, vector, scan, "explain (analyze, buffers off, timing off) ")
+    rows = _fetch(conn, scan, statement, params)
     return [r[0] for r in rows if "Scan" in r[0] or "Execution" in r[0]]
 
 
@@ -106,7 +106,7 @@ def searches(questions, snapshot):
 def summary(rows):
     def stats(values):
         values = sorted(values)
-        p95 = quantiles(values, n=20)[-1] if len(values) > 1 else values[0]
+        p95 = quantiles(values, n=20, method="inclusive")[-1] if len(values) > 1 else values[0]
         return {"median": round(median(values), 1), "p95": round(p95, 1), "max": round(values[-1], 1)}
 
     out = {}
@@ -135,10 +135,10 @@ def main():
         for shape, qid, text, filters in searches(questions, snapshot):
             vector = embedder.embed([text])[0]
             size = slice_size(conn, filters)
-            exact_ms, exact = timed(conn, text, filters, vector, "exact")
-            hnsw_ms, hnsw = timed(conn, text, filters, vector, "hnsw")
-            ref = {h.chunk_id for h in exact[:POOL]}
-            overlap = len(ref & {h.chunk_id for h in hnsw[:POOL]}) / len(ref) if ref else 1.0
+            exact_ms, exact = timed(conn, filters, vector, "exact")
+            hnsw_ms, hnsw = timed(conn, filters, vector, "hnsw")
+            ref = set(exact[:POOL])
+            overlap = len(ref & set(hnsw[:POOL])) / len(ref) if ref else 1.0
             rows.append(
                 {
                     "shape": shape,

@@ -135,6 +135,7 @@ class FilingStats:
 class RunResult:
     ingested: list[FilingStats] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)  # stock codes or receipt numbers
+    corp_codes: list[str] = field(default_factory=list)  # companies that resolved: what gets embedded
 
 
 def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats:
@@ -187,6 +188,7 @@ def run(
             _event(logging.ERROR, "company_failed", stock_code=stock_code, **_error_fields(exc))
             result.failed.append(stock_code)
             continue
+        result.corp_codes.append(company.corp_code)
         _event(logging.INFO, "company_started", stock_code=stock_code, filings=len(filings))
         stored: list[str] = []  # receipts as stored: an earlier version stands in for some finals
         complete = True
@@ -276,7 +278,7 @@ def main(argv: list[str]) -> int:
     client = DartClient()
     with store.connect() as conn:
         result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
-        embedded = _embed_new_chunks(conn, client, codes, args)
+        embedded = _embed_new_chunks(conn, result.corp_codes, args)
     return 1 if result.failed or not embedded else 0
 
 
@@ -285,16 +287,19 @@ EMBED_HINT = (
 )
 
 
-def _embed_new_chunks(conn: psycopg.Connection, client: DartClient, codes: Sequence[str], args) -> bool:
-    """Give the companies' new and changed chunks a vector (task 4.6), so hybrid search never runs
-    on keyword search alone for them. True when none is left without one, or embedding was skipped."""
+def _embed_new_chunks(conn: psycopg.Connection, corp_codes: Sequence[str], args) -> bool:
+    """Give the resolved companies' new and changed chunks a vector (task 4.6), so hybrid search
+    never runs on keyword search alone for them. True when none is left without one, or embedding
+    was skipped or had nothing to do."""
     if args.no_embed:
         _event(logging.WARNING, "embed_skipped", hint="run python -m backend.ingest.embed")
+        return True
+    if not corp_codes:  # an empty list would mean every chunk to the embed job
+        _event(logging.WARNING, "embed_nothing_loaded")
         return True
     from backend.ingest import embed  # imports this module; loaded only when needed
 
     try:
-        corp_codes = [client.find_company_by_stock_code(code).corp_code for code in codes]
         return embed.embed_companies(conn, corp_codes, args.device)
     except ModuleNotFoundError as exc:
         _event(logging.ERROR, "embed_unavailable", error=str(exc), hint=EMBED_HINT)

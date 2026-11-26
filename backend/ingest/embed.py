@@ -230,6 +230,10 @@ class PgStore:
             return cur.rowcount
 
 
+class RegistryMismatch(RuntimeError):
+    """The active setting doesn't match the `embedding_models` row it names."""
+
+
 def check_registry(conn: psycopg.Connection, spec: EmbeddingSpec) -> None:
     """Refuse to run if the setting doesn't match the model row it names (a silent mix-up of
     models is what ADR 0028 and 0036 exist to prevent)."""
@@ -237,7 +241,7 @@ def check_registry(conn: psycopg.Connection, spec: EmbeddingSpec) -> None:
         "select name, revision, dims from public.embedding_models where id = %s", (spec.model_id,)
     ).fetchone()
     if row != (spec.name, spec.revision, spec.dims):
-        raise SystemExit(f"embedding_models row {spec.model_id} is {row}, but the setting is {spec}")
+        raise RegistryMismatch(f"embedding_models row {spec.model_id} is {row}, but the setting is {spec}")
 
 
 def lock(conn: psycopg.Connection) -> bool:
@@ -293,7 +297,11 @@ def main(argv: list[str]) -> int:
 
     corp_codes = corp_codes_for(args.stock_codes)
     with store.connect() as conn:
-        return 0 if embed_companies(conn, corp_codes, args.device) else 1
+        try:
+            return 0 if embed_companies(conn, corp_codes, args.device) else 1
+        except RegistryMismatch as exc:
+            _event(logging.ERROR, "registry_mismatch", error=str(exc))
+            return 1
 
 
 if __name__ == "__main__":

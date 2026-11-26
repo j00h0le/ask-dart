@@ -18,7 +18,8 @@ Two scans (ADR 0035; default chosen at task 4.7, ADR 0039, from measurements on 
   it reads the index with iterative scanning (`relaxed_order`, ef_search 1000), so a filter keeps
   the scan going until k rows pass; a materialized CTE restores strict order. If fewer than k rows
   still come back, the search is redone with the exact scan, so a slice with k chunks always
-  returns k. Settings are SET LOCAL in a transaction of their own, so the connection must be in
+  returns k (on a slice smaller than k this reruns a cheap exact scan for nothing, ~1-3 ms; kept
+  simple, ADR 0039). Settings are SET LOCAL in a transaction of their own, so the connection must be in
   autocommit mode (`store.connect()` is), or they would last until the caller's transaction ends.
 - `exact`: every chunk that passes the filters is compared; the reference the HNSW scan is
   measured against. Its ORDER BY uses the column without the index's cast, so the planner can't
@@ -46,7 +47,7 @@ from backend.search.keyword import Hit, SearchFilters, build_filters
 MAX_K = 100
 SCANS = ("exact", "hnsw")
 # Candidates per HNSW pass: pgvector's maximum. On the whole corpus at k = 100, ef_search 100 kept
-# 0.93 of the exact top 50 (worst search 0.18), 1000 keeps 0.995 (worst 0.90) for ~14 ms (task 4.7).
+# 0.93 of the exact top 50 (worst search 0.18), 1000 keeps 0.995 (worst 0.90) at ~8 ms a search (task 4.7).
 EF_SEARCH = 1000
 MAX_SCAN_TUPLES = 20000  # pgvector's default cap on an iterative scan, kept explicit
 
@@ -73,6 +74,11 @@ join public.chunks c on c.id = r.chunk_id
 join public.filings f on f.rcept_no = c.rcept_no
 order by r.distance + 0, r.filing_date desc, c.id
 """
+
+_SETTINGS = (
+    "select set_config('hnsw.iterative_scan', 'relaxed_order', true),"
+    " set_config('hnsw.ef_search', %s, true), set_config('hnsw.max_scan_tuples', %s, true)"
+)
 
 _ORDER = {"exact": "distance, f.filing_date desc, e.chunk_id", "hnsw": "distance"}
 _DISTANCE = {
@@ -129,10 +135,8 @@ def search_vector(
 def _fetch(conn: psycopg.Connection, scan: str, statement: sql.Composed, params: dict) -> list[tuple]:
     if scan == "exact":
         return conn.execute(statement, params).fetchall()
-    with conn.transaction():
-        conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
-        conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(EF_SEARCH),))
-        conn.execute("select set_config('hnsw.max_scan_tuples', %s, true)", (str(MAX_SCAN_TUPLES),))
+    with conn.transaction():  # one statement for all three settings: a round trip each adds up hosted
+        conn.execute(_SETTINGS, (str(EF_SEARCH), str(MAX_SCAN_TUPLES)))
         return conn.execute(statement, params).fetchall()
 
 

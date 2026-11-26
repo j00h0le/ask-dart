@@ -228,6 +228,12 @@ def score_questions(
     return records
 
 
+def embed_median(ms: Sequence[float]) -> float | None:
+    """Median milliseconds to embed a question, leaving out the first (it includes loading the
+    model); None with fewer than two."""
+    return round(statistics.median(ms[1:]), 1) if len(ms) > 1 else None
+
+
 def latency(records: Sequence[dict]) -> dict:
     """Milliseconds per search across the run (S5 is per search: median ≤ 150, p95 ≤ 400)."""
     ms = sorted(m for r in records for m in r["search_ms"])
@@ -442,8 +448,7 @@ def main(argv: list[str]) -> int:
         "corpus": corpus,
         "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies),
         "summary": summaries(records),
-        "latency": latency(records)
-        | {"embed_median_ms": round(statistics.median(embed_ms[1:]), 1) if len(embed_ms) > 1 else None},
+        "latency": latency(records) | {"embed_median_ms": embed_median(embed_ms)},
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)

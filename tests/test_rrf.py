@@ -87,12 +87,16 @@ def test_with_weights_a_tie_goes_to_the_strongest_single_term_not_the_best_rank(
     assert order.index("x") < order.index("y")
 
 
-def test_with_weights_an_exact_tie_of_single_terms_goes_to_the_earlier_list():
-    # keyword rank 1: 1/41; vector rank 42 at × 2: 2/82 = 1/41.
-    fused = rrf([["a"], [*"bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP", "z9"]], k=40, weights=(1.0, 2.0))
+def test_an_exact_tie_of_score_and_strongest_term_goes_to_the_key_whose_strongest_list_is_earlier():
+    # k = 1, three lists. q: list 0 rank 3 (1/4) + list 2 rank 1 (1/2) = 3/4, strongest in list 2.
+    # p: list 1 rank 1 (1/2) + list 2 rank 3 (1/4) = 3/4, strongest in list 1. q is met first (list
+    # 0), so without the rule insertion order would put q ahead; the rule puts p ahead.
+    fused = rrf([["f1", "f2", "q"], ["p"], ["q", "f3", "p"]], k=1)
 
-    by_key = [f.key for f in fused]
-    assert by_key.index("a") < by_key.index("z9")
+    by_key = {f.key: f for f in fused}
+    order = [f.key for f in fused]
+    assert by_key["p"].score == by_key["q"].score == 0.75
+    assert order.index("p") < order.index("q")
 
 
 def test_weights_must_match_the_lists_and_be_positive():

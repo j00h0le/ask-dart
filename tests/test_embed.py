@@ -277,6 +277,28 @@ def test_cli_takes_stock_codes_and_refuses_anything_else():
         job.parse_args(["삼성전자"])
 
 
+def test_cli_logs_a_registry_mismatch_and_exits_1(monkeypatch, caplog):
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def mismatch(conn, corp_codes, device=None):
+        raise job.RegistryMismatch("embedding_models row 1 is ('x', 'y', 1024), but the setting is ...")
+
+    monkeypatch.setattr(job, "corp_codes_for", lambda codes: ["corp"])
+    monkeypatch.setattr(job.store, "connect", FakeConn)
+    monkeypatch.setattr(job, "embed_companies", mismatch)
+
+    with caplog.at_level(logging.INFO, logger="embed"):
+        assert job.main(["005930"]) == 1
+    record = next(r for r in caplog.records if r.getMessage() == "registry_mismatch")
+    assert record.levelno == logging.ERROR
+    assert "embedding_models row 1" in record.fields["error"]
+
+
 # ---- the Postgres store (local stack) ----------------------------------------------------------
 
 TEST_CORP = "TEST0000"  # not a real corp_code, so tests never touch ingested chunks
@@ -343,7 +365,7 @@ def test_pg_store_skips_a_chunk_deleted_before_its_vector_is_saved(conn):
 @pytest.mark.integration
 def test_registry_check_refuses_a_setting_that_does_not_match_the_model_row(conn):
     job.check_registry(conn, ACTIVE)
-    with pytest.raises(SystemExit, match="embedding_models row 1"):
+    with pytest.raises(job.RegistryMismatch, match="embedding_models row 1"):
         job.check_registry(conn, EmbeddingSpec(1, ACTIVE.name, "other-revision", 1024, "full"))
 
 

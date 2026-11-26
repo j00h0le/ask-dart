@@ -250,6 +250,23 @@ def test_the_hnsw_scan_uses_the_models_hnsw_index_and_the_exact_scan_does_not(co
 
 
 @pytest.mark.integration
+def test_hnsw_settings_apply_inside_the_search_and_do_not_outlast_it(conn):
+    """SET LOCAL inside the search's own transaction: the query sees all three settings, and the
+    connection (autocommit) is back to its defaults afterwards."""
+    show = sql.SQL(
+        "select current_setting('hnsw.iterative_scan', true), current_setting('hnsw.ef_search', true),"
+        " current_setting('hnsw.max_scan_tuples', true)"
+    )
+    before = conn.execute(show).fetchone()
+
+    [inside] = vector._fetch(conn, "hnsw", show, {})
+
+    assert inside == ("relaxed_order", str(vector.EF_SEARCH), str(vector.MAX_SCAN_TUPLES))
+    assert conn.execute(show).fetchone() == before
+    assert before[1] != str(vector.EF_SEARCH)
+
+
+@pytest.mark.integration
 def test_a_chunk_without_a_vector_for_the_active_model_and_variant_is_not_returned(conn):
     labels_only = _chunk_id(conn, EVENT.rcept_no, 0)
 
