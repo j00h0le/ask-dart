@@ -2,7 +2,7 @@
 -- Run: supabase test db   (local stack; the transaction rolls back at the end)
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(17);
 
 -- Structure
 select has_table('public', 'embedding_models', 'embedding_models table exists');
@@ -14,6 +14,12 @@ select is(
   (select name || '@' || revision || ':' || dims from public.embedding_models where id = 1),
   'BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181:1024',
   'model 1 is BGE-M3 at the pinned revision (ADR 0036)'
+);
+insert into public.embedding_models (name, revision, dims) values ('test/next-model', 'r1', 8);
+-- Sequences don't roll back, so a rerun gets 3, 4, ...: the property is "not model 1's id".
+select ok(
+  (select id from public.embedding_models where name = 'test/next-model') > 1,
+  'a model registered without an id gets a new id, not 1 (ADR 0028 side-by-side change)'
 );
 
 -- Access: server only.

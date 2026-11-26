@@ -340,7 +340,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Files: `backend/search/vector.py`, `evals/run.py`, `tests/test_vector.py`, `tests/test_evals.py`
 - Skills: `supabase-postgres-best-practices` (vector queries), `agent-skills:api-and-interface-design` (the search function the agent calls)
 - Depends on: 4.3 · Size: S
-- Done 2026-11-26: `backend/search/vector.py` with two scans, `exact` (default; can't use the HNSW index, always returns k rows) and `hnsw` (iterative `relaxed_order`, ef_search 100, materialized CTE), checked against the pgvector 0.8.2 README and both plans confirmed by EXPLAIN; task 4.7 picks the default. Slice (10 Korean questions): vector R@10 0.55 vs. keyword 0.23, paired +0.35 [+0.10, +0.67], 5 better, 1 worse (my-009); num-007 (notes table) rank 6. `evals.run --layer/--scan/--companies`.
+- Done 2026-11-26: `backend/search/vector.py` with two scans, `exact` (default; can't use the HNSW index, always returns k rows) and `hnsw` (iterative `relaxed_order`, ef_search 100, materialized CTE), checked against the pgvector 0.8.2 README and both plans confirmed by EXPLAIN without filters (with filters the planner may scan sequentially; checkpoint 4a review); task 4.7 picks the default. Slice (10 Korean questions): vector R@10 0.55 vs. keyword 0.23, paired +0.35 [+0.10, +0.67], 5 better, 1 worse (my-009); num-007 (notes table) rank 6. `evals.run --layer/--scan/--companies`.
 
 ### Task 4.5: Hybrid search with RRF on the slice
 - [x] `rrf(lists, k=60)` pure function, unit-tested (ties, a chunk in one list only, empty lists)
@@ -353,9 +353,10 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done 2026-11-26: `rrf` (ties: better single rank, then earlier list) and `search_hybrid` returning `HybridHit` (a `Hit` with `keyword_rank`, `vector_rank`; score = RRF). Slice (10 Korean questions): hybrid R@10 0.33, R@50 **0.90** (vector 0.55 / 0.68, keyword 0.23 / 0.50). Paired vs. vector: R@10 **−0.27 [−0.54, −0.02]**, 4 worse (vector-only finds near the top sink below chunks both lists rank in the middle), R@50 +0.15; vs. keyword R@50 +0.42 [+0.17, +0.67]. Follow-up fusion spike on 27 questions (`research/findings/fusion-spike.md`, doubt review acted on): the drop is mostly the slice's sample (−0.04 vs. vector on 27); no tuned merge beats equal RRF's R@50 under leave-one-out. ADR 0038 (accepted): keep equal RRF k = 60, judge it on the pool, one pre-registered test at task 4.6.
 
 ### Checkpoint 4a: the path works on the slice
-- [ ] Tests, lint and `scripts/check.sh task` pass
-- [ ] Slice rows (keyword / vector / hybrid) and a full-corpus cost and time estimate shown to the owner
-- [ ] The owner OKs embedding the full corpus (and its spend, if an API model)
+- [x] Tests, lint and `scripts/check.sh task` pass
+- [x] Slice rows (keyword / vector / hybrid) and a full-corpus cost and time estimate shown to the owner
+- [x] The owner OKs embedding the full corpus (and its spend, if an API model)
+- Review (2026-11-26, `/review`, backend read by a fresh-context reviewer): approve with one required fix, done: `embedding_models`' id counter never moved past the seeded row, so a second model would have collided with id 1; new migration `20261126130000_embedding_models_id_sequence.sql` (`setval`, applied with `migration up`) and a pgTAP check. Also done: the small-slice test runs both scans, and a plan test checks that the HNSW scan reads the model's index and the exact scan doesn't (a mutation dropping the cast fails it). Open, for later tasks: with filters the planner reads `chunk_embeddings` sequentially even for `hnsw` (task 4.7 records the plan on the full corpus); embed job hashes in Python and can crash on an FK race with a concurrent ingest (rerun recovers); hybrid search has no keyword-only fallback if vector search fails (step 6b). Full corpus embed started 2026-11-26 12:45 (130,313 chunks, owner's OK).
 
 ### Task 4.6: Full corpus embedded; rows 2–2ps
 - [ ] All 151,413 chunks embedded with the active model; the main ingest embeds new chunks too; a count check finds no chunk without a vector

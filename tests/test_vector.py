@@ -9,14 +9,15 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from psycopg import sql
 
 from backend.ingest import store
 from backend.ingest.chunker import chunk_report
 from backend.ingest.dart_xml import parse_report
 from backend.search import embed
 from backend.search.embed import ACTIVE, BadVector, halfvec_literal
-from backend.search.keyword import Hit, SearchFilters
-from backend.search.vector import MAX_K, SCANS, search_vector
+from backend.search.keyword import Hit, SearchFilters, build_filters
+from backend.search.vector import MAX_K, SCANS, _query, search_vector
 from tests.test_keyword_search import EVENT, FIXTURES, OLDER, REPORT, TEST_CORP
 
 
@@ -137,7 +138,8 @@ def test_results_stay_inside_the_filters(conn):
 
 
 @pytest.mark.integration
-def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn):
+@pytest.mark.parametrize("scan", SCANS)
+def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn, scan):
     stored = conn.execute(
         "select count(*) from public.chunks where rcept_no = %s", (OLDER.rcept_no,)
     ).fetchone()[0]
@@ -148,9 +150,28 @@ def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn):
         replace(_test_corp(), rcept_nos=(OLDER.rcept_no,)),
         k=MAX_K,
         embedder=FixedEmbedder(one_hot(0)),
+        scan=scan,
     )
 
     assert len(hits) == stored
+
+
+@pytest.mark.integration
+def test_the_hnsw_scan_uses_the_models_hnsw_index_and_the_exact_scan_does_not(conn):
+    """The plan, not just the rows: with no filter the HNSW scan must read the model's partial index
+    (`ORDER BY` repeats the index's cast), and the exact scan must not (ADR 0035). With filters the
+    planner may still prefer a sequential scan; task 4.7 records the plan on the full corpus."""
+    where, params = build_filters(SearchFilters())
+    params |= {"q": halfvec_literal(one_hot(0)), "k": 10}
+
+    def plan(scan: str) -> str:
+        with conn.transaction():
+            conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+            rows = conn.execute(sql.SQL("explain ") + _query(scan, where, ACTIVE), params).fetchall()
+        return "\n".join(r[0] for r in rows)
+
+    assert "chunk_embeddings_m1_full_hnsw" in plan("hnsw")
+    assert "chunk_embeddings_m1_full_hnsw" not in plan("exact")
 
 
 @pytest.mark.integration
