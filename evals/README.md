@@ -19,6 +19,8 @@ uv run python -m evals.run --periods          # same, search also limited to the
 uv run python -m evals.run --periods --split  # one search per company × period: the targets row (ADR 0034)
 uv run --group embed python -m evals.run --layer vector --periods --split --companies 005930,214150,105560
                                               # vector search, scored on the embedded companies' questions
+uv run --group embed python -m evals.run --layer hybrid --periods --split --companies 005930,214150,105560
+                                              # keyword + vector merged by RRF (task 4.5)
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 ```
 

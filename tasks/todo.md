@@ -343,13 +343,14 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done 2026-11-26: `backend/search/vector.py` with two scans, `exact` (default; can't use the HNSW index, always returns k rows) and `hnsw` (iterative `relaxed_order`, ef_search 100, materialized CTE), checked against the pgvector 0.8.2 README and both plans confirmed by EXPLAIN; task 4.7 picks the default. Slice (10 Korean questions): vector R@10 0.55 vs. keyword 0.23, paired +0.35 [+0.10, +0.67], 5 better, 1 worse (my-009); num-007 (notes table) rank 6. `evals.run --layer/--scan/--companies`.
 
 ### Task 4.5: Hybrid search with RRF on the slice
-- [ ] `rrf(lists, k=60)` pure function, unit-tested (ties, a chunk in one list only, empty lists)
-- [ ] `search_hybrid`: keyword and vector top 100 each under the same filters, merged by RRF; each hit keeps its per-list ranks for the retrieval trace (step 7)
-- [ ] `evals.run --layer hybrid`; slice row with paired comparisons against keyword and vector
+- [x] `rrf(lists, k=60)` pure function, unit-tested (ties, a chunk in one list only, empty lists)
+- [x] `search_hybrid`: keyword and vector top 100 each under the same filters, merged by RRF; each hit keeps its per-list ranks for the retrieval trace (step 7)
+- [x] `evals.run --layer hybrid`; slice row with paired comparisons against keyword and vector
 - Verify: `uv run pytest tests/test_rrf.py`; `uv run python -m evals.compare <slice keyword> <slice hybrid>`
-- Files: `backend/search/rrf.py`, `backend/search/hybrid.py`, `evals/run.py`, `tests/test_rrf.py`
+- Files: `backend/search/rrf.py`, `backend/search/hybrid.py`, `evals/run.py`, `tests/test_rrf.py`, `tests/test_hybrid.py`, `tests/test_evals.py`
 - Skills: `agent-skills:api-and-interface-design` (`search_hybrid` is what the agent will call)
 - Depends on: 4.4 · Size: S
+- Done 2026-11-26: `rrf` (ties: better single rank, then earlier list) and `search_hybrid` returning `HybridHit` (a `Hit` with `keyword_rank`, `vector_rank`; score = RRF). Slice (10 Korean questions): hybrid R@10 0.33, R@50 **0.90** (vector 0.55 / 0.68, keyword 0.23 / 0.50). Paired vs. vector: R@10 **−0.27 [−0.54, −0.02]**, 4 worse (vector-only finds near the top sink below chunks both lists rank in the middle), R@50 +0.15; vs. keyword R@50 +0.42 [+0.17, +0.67]. For the owner at checkpoint 4a: RRF as specified kept; whether to try a weighted or shallower fusion is open (`evals/results/README.md`).
 
 ### Checkpoint 4a: the path works on the slice
 - [ ] Tests, lint and `scripts/check.sh task` pass

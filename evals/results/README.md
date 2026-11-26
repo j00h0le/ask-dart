@@ -25,7 +25,7 @@ understanding), so each row measures search alone.
 
 Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
-### Slice rows: only 삼성전자, 클래시스 and KB금융 are embedded (task 4.4)
+### Slice rows: only 삼성전자, 클래시스 and KB금융 are embedded (tasks 4.4, 4.5)
 
 Until the full corpus is embedded (task 4.6, after checkpoint 4a), vector search can only be scored on the questions whose sources all sit in the three embedded companies (`evals.run --companies 005930,214150,105560`). Same `ps` form as the targets row; exact vector scan (BGE-M3, `full` text). Small sample, so description, not a claim.
 
@@ -33,12 +33,26 @@ Until the full corpus is embedded (task 4.6, after checkpoint 4a), vector search
 |---|---|---|---|---|---|---|---|---|
 | Keyword | `2026-11-26T120756_keyword_periods_split_slice_development.json` | 10 | 0.23 | 0.23 [0.03–0.50] | 0.33 | 0.50 | 0.00 | 12 |
 | Vector (exact scan) | `2026-11-26T120805_vector_periods_split_slice_development.json` | 10 | 0.35 | **0.55** [0.25–0.80] | 0.57 | 0.68 | 0.50 | 35 |
+| Hybrid (keyword top 100 + vector top 100, RRF k = 60) | `2026-11-26T121530_hybrid_periods_split_slice_development.json` | 10 | 0.33 | 0.33 [0.05–0.62] | 0.53 | **0.90** | 0.00 | 50 |
 
 - **Paired, vector against keyword** (12 questions with the 2 English duplicates): recall@10 +0.354 [+0.104, +0.667], 5 better (num-001, num-001-en, num-007, rq-001, rq-008), 1 worse (my-009), sign test p = 0.22.
 - **num-007**, a number in a notes table (treasury shares), goes from outside the top 50 to rank 6.
 - **my-009**, a four-year trend, loses three of its four sources from the top 50. These are year-specific table rows; likely words (the year, the account) matter more there than meaning.
 - **Latency:** the slowest vector search (8.4 s) is the first one, which includes loading the model. Task 4.7 measures latency on the full corpus.
 - Both runs say `dirty: true`: they ran on the task 4.4 code before its commit.
+
+**Hybrid (task 4.5): better candidate pool, worse top 10 than vector alone on this slice.** Paired on 12 questions (with the 2 English duplicates):
+
+| Hybrid against | R@10 | R@20 | R@50 |
+|---|---|---|---|
+| Keyword | +0.083 [0.000, +0.250], 1 better (rq-008), 0 worse | +0.167 [−0.167, +0.500], 3 better, 1 worse (num-009) | **+0.417 [+0.167, +0.667]**, 5 better, 0 worse |
+| Vector | **−0.271 [−0.542, −0.021]**, 1 better (my-009), 4 worse (num-001, num-001-en, num-007, rq-001) | −0.125 [−0.417, +0.167], 1 better, 3 worse | +0.146 [−0.062, +0.375], 3 better (my-009, num-009, rq-001), 1 worse (rq-001-en) |
+
+- **Why the top 10 drops:** a source that only vector finds, near the top, gets pushed down by chunks both lists rank in the middle. With k = 60, ranks 20 and 20 in both lists (2/80 = 0.025) beat rank 1 in one list (1/61 = 0.016). num-007 goes from vector rank 6 to hybrid rank 31; num-001 from 6 to 16. Keyword found none of these four sources in its top 100.
+- **Why the pool grows:** each list rescues the other's misses within the top 50 (num-009 is keyword-only, rq-001's second source vector-only). R@50 is what the step 5 reranker sees (ADR 0034), and S2 is read on R@20 and R@50.
+- **Against the model spike** (20 other questions, same recipe): hybrid tied vector there (R@10 0.59 vs. 0.58). The slice has 10 questions, so this is description, not a claim; task 4.6 reads S1 on the full set (row 2ps against 1ps) and row 2ps-v gives the vector-only comparison. English: keyword noise again pushes the vector's hits out (R@10 0.50 → 0.00), as in the spike.
+- **Latency:** median 50 ms per search (both layers run one after the other); the slowest is the first search, with the model load.
+- The run says `dirty: true`: it ran on the task 4.5 code before its commit.
 
 ### Targets for the next layers (ADR 0034, SPEC §2)
 

@@ -8,6 +8,8 @@ quote containment, and save a dated result to `evals/results/` (SPEC §12.3, §1
     uv run python -m evals.run --periods --split     # one search per company × period (task 4.0)
     uv run --group embed python -m evals.run --layer vector --periods --split --companies 005930,214150,105560
                                                      # vector search on the embedded slice (task 4.4)
+    uv run --group embed python -m evals.run --layer hybrid --periods --split --companies 005930,214150,105560
+                                                     # keyword + vector merged by RRF (task 4.5)
 
 Each question is searched as written; a follow-up is searched with its earlier user turns in
 front. Search is limited to the snapshot's filings and the question's expected companies
@@ -22,8 +24,9 @@ ranked within its own search. The question text stays the same in every search: 
 sub-question wording arrives in step 6, so the split rows measure what the filters add. English duplicates
 are summarised separately from the Korean questions. Compare two runs with `evals.compare`.
 
---layer picks the search: keyword (BM25, the default) or vector (the active embedding model; needs
-the `embed` dependency group). --scan picks the vector scan (exact by default; task 4.7 measures
+--layer picks the search: keyword (BM25, the default), vector (the active embedding model; needs
+the `embed` dependency group) or hybrid (both, top 100 each, merged by RRF; also needs `embed`).
+--scan picks the vector scan (exact by default; task 4.7 measures
 hnsw). --companies (stock codes) scores only the questions whose sources all sit in those
 companies: the way to compare layers while only some companies are embedded (task 4.3's slice).
 
@@ -48,7 +51,7 @@ import psycopg
 
 from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
-from backend.search import embed, keyword, vector
+from backend.search import embed, hybrid, keyword, rrf, vector
 from backend.search.keyword import SearchFilters
 from evals.scoring import (
     Retrieved,
@@ -282,6 +285,7 @@ def keyword_settings(periods: bool = False, split: bool = False) -> dict:
         "quote_match": "same filing, whitespace collapsed, may span two consecutive chunks",
         "k": list(K_VALUES),
         "embedding_model": None,
+        "fusion": None,
         "reranker": None,
     }
 
@@ -293,16 +297,17 @@ def run_settings(
     scan: str | None = None,
     companies: Sequence[str] = (),
 ) -> dict:
-    """What produced a run: the keyword settings, adjusted for the vector layer and a company slice."""
+    """What produced a run: the keyword settings, adjusted for the vector or hybrid layer and a
+    company slice."""
     settings = keyword_settings(periods, split) | {
         "scan": None,
         "companies": sorted(companies) if companies else None,
     }
-    if layer == "vector":
+    if layer in ("vector", "hybrid"):
         spec = embed.ACTIVE
         settings |= {
-            "layer": "vector",
-            "bm25": None,
+            "layer": layer,
+            "bm25": settings["bm25"] if layer == "hybrid" else None,
             "embedding_model": {
                 "name": spec.name,
                 "revision": spec.revision,
@@ -311,6 +316,8 @@ def run_settings(
             },
             "scan": vector.scan_settings(scan or "exact"),
         }
+    if layer == "hybrid":
+        settings["fusion"] = {"method": "rrf", "k": rrf.DEFAULT_K, "depth_per_layer": hybrid.DEPTH}
     return settings
 
 
@@ -333,9 +340,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     parser.add_argument("--periods", action="store_true", help="also filter by the expected periods")
     parser.add_argument("--split", action="store_true", help="one search per company × period of the sources")
-    parser.add_argument("--layer", choices=["keyword", "vector"], default="keyword")
+    parser.add_argument("--layer", choices=["keyword", "vector", "hybrid"], default="keyword")
     parser.add_argument(
-        "--scan", choices=vector.SCANS, default="exact", help="vector scan (with --layer vector)"
+        "--scan", choices=vector.SCANS, default="exact", help="vector scan (vector and hybrid layers)"
     )
     parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
@@ -369,6 +376,8 @@ def main(argv: list[str]) -> int:
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             if args.layer == "vector":
                 return vector.search_vector(conn, query, filters, k, embedder=embedder, scan=args.scan)
+            if args.layer == "hybrid":
+                return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder, scan=args.scan)
             return keyword.search_keyword(conn, query, filters, k)
 
         records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
@@ -393,7 +402,7 @@ def main(argv: list[str]) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     layer = (
         args.layer
-        + ("_hnsw" if args.layer == "vector" and args.scan == "hnsw" else "")
+        + ("_hnsw" if args.layer != "keyword" and args.scan == "hnsw" else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")
