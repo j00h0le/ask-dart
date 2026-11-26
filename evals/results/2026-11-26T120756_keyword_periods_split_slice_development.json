@@ -1,0 +1,669 @@
+{
+ "created_at": "2026-11-26T12:07:56+09:00",
+ "set": "development",
+ "git": {
+  "commit": "fb31e985360de55448810dc08cd2033e6f941e43",
+  "dirty": true
+ },
+ "testset": {
+  "path": "evals/testset.jsonl",
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "as_of": "2026-11-25",
+  "filings": 486,
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "corpus": {
+  "snapshot_chunks": 151413,
+  "stored_chunks_for_bm25": 151418
+ },
+ "settings": {
+  "layer": "keyword",
+  "bm25": {
+   "k1": 1.5,
+   "b": 0.75
+  },
+  "filters": "snapshot filings + expected companies + expected periods (events: filing dates)",
+  "follow_up_query": "earlier user turns + question",
+  "query_split": "one search per company (and period, with --periods) of the expected sources; question text unchanged",
+  "quote_match": "same filing, whitespace collapsed, may span two consecutive chunks",
+  "k": [
+   5,
+   10,
+   20,
+   50
+  ],
+  "embedding_model": null,
+  "reranker": null,
+  "scan": null,
+  "companies": [
+   "005930",
+   "105560",
+   "214150"
+  ]
+ },
+ "summary": {
+  "ko": {
+   "5": {
+    "all": {
+     "n": 10,
+     "mean": 0.225,
+     "ci_low": 0.025,
+     "ci_high": 0.5
+    },
+    "follow_up": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "multi_year": {
+     "n": 1,
+     "mean": 0.25,
+     "ci_low": 0.25,
+     "ci_high": 0.25
+    },
+    "number": {
+     "n": 3,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "partial": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "query_understanding": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "recent_quarter": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "unanswerable": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "10": {
+    "all": {
+     "n": 10,
+     "mean": 0.225,
+     "ci_low": 0.025,
+     "ci_high": 0.5
+    },
+    "follow_up": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "multi_year": {
+     "n": 1,
+     "mean": 0.25,
+     "ci_low": 0.25,
+     "ci_high": 0.25
+    },
+    "number": {
+     "n": 3,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "partial": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "query_understanding": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "recent_quarter": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "unanswerable": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "20": {
+    "all": {
+     "n": 10,
+     "mean": 0.325,
+     "ci_low": 0.05,
+     "ci_high": 0.625
+    },
+    "follow_up": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "multi_year": {
+     "n": 1,
+     "mean": 0.25,
+     "ci_low": 0.25,
+     "ci_high": 0.25
+    },
+    "number": {
+     "n": 3,
+     "mean": 0.3333333333333333,
+     "ci_low": 0.0,
+     "ci_high": 1.0
+    },
+    "partial": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "query_understanding": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "recent_quarter": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "unanswerable": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "50": {
+    "all": {
+     "n": 10,
+     "mean": 0.5,
+     "ci_low": 0.2,
+     "ci_high": 0.8
+    },
+    "follow_up": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "multi_year": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "number": {
+     "n": 3,
+     "mean": 0.3333333333333333,
+     "ci_low": 0.0,
+     "ci_high": 1.0
+    },
+    "partial": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "query_understanding": {
+     "n": 1,
+     "mean": 1.0,
+     "ci_low": 1.0,
+     "ci_high": 1.0
+    },
+    "recent_quarter": {
+     "n": 2,
+     "mean": 0.5,
+     "ci_low": 0.0,
+     "ci_high": 1.0
+    },
+    "unanswerable": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   }
+  },
+  "en": {
+   "5": {
+    "all": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "number": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "recent_quarter": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "10": {
+    "all": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "number": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "recent_quarter": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "20": {
+    "all": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "number": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "recent_quarter": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   },
+   "50": {
+    "all": {
+     "n": 2,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "number": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "recent_quarter": {
+     "n": 1,
+     "mean": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    }
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "num-001",
+   "type": "number",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [],
+   "sources": 2,
+   "ranks": [
+    null,
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20260323001541#550",
+    "20260323001541#551",
+    "20260323001541#226",
+    "20260323001541#451",
+    "20260323001541#450"
+   ],
+   "searches": 1,
+   "ms": 653.1
+  },
+  {
+   "id": "num-007",
+   "type": "number",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "ds002",
+    "no_period"
+   ],
+   "sources": 1,
+   "ranks": [
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20261116001482#9",
+    "20261116001482#187",
+    "20261116001482#336",
+    "20261116001482#185",
+    "20261116001482#572"
+   ],
+   "searches": 1,
+   "ms": 22.4
+  },
+  {
+   "id": "num-009",
+   "type": "number",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "bank"
+   ],
+   "sources": 1,
+   "ranks": [
+    16
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 1.0,
+    "50": 1.0
+   },
+   "top": [
+    "20260619000667#2122",
+    "20260619000667#1746",
+    "20260619000667#1164",
+    "20260619000667#676",
+    "20260619000667#675"
+   ],
+   "searches": 1,
+   "ms": 25.6
+  },
+  {
+   "id": "rq-001",
+   "type": "recent_quarter",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [],
+   "sources": 2,
+   "ranks": [
+    null,
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20261116001482#15",
+    "20261116001482#476",
+    "20261116001482#37",
+    "20261116001482#473",
+    "20261116001482#580"
+   ],
+   "searches": 1,
+   "ms": 25.3
+  },
+  {
+   "id": "rq-008",
+   "type": "recent_quarter",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "bank"
+   ],
+   "sources": 2,
+   "ranks": [
+    29,
+    29
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 1.0
+   },
+   "top": [
+    "20260814004200#223",
+    "20260814004200#1521",
+    "20260814004200#1522",
+    "20260814004200#1547",
+    "20260814004200#69"
+   ],
+   "searches": 1,
+   "ms": 6.8
+  },
+  {
+   "id": "my-009",
+   "type": "multi_year",
+   "language": "ko",
+   "title_overlap": "high",
+   "tags": [],
+   "sources": 4,
+   "ranks": [
+    2,
+    36,
+    36,
+    36
+   ],
+   "recall": {
+    "5": 0.25,
+    "10": 0.25,
+    "20": 0.25,
+    "50": 1.0
+   },
+   "top": [
+    "20240320000675#391",
+    "20240320000675#28",
+    "20240320000675#48",
+    "20240320000675#36",
+    "20240320000675#396"
+   ],
+   "searches": 2,
+   "ms": 24.9
+  },
+  {
+   "id": "qu-001",
+   "type": "query_understanding",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [],
+   "sources": 1,
+   "ranks": [
+    1
+   ],
+   "recall": {
+    "5": 1.0,
+    "10": 1.0,
+    "20": 1.0,
+    "50": 1.0
+   },
+   "top": [
+    "20260310002820#694",
+    "20260310002820#126",
+    "20260310002820#691",
+    "20260310002820#114",
+    "20260310002820#594"
+   ],
+   "searches": 1,
+   "ms": 7.4
+  },
+  {
+   "id": "par-005",
+   "type": "partial",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "tempting"
+   ],
+   "sources": 1,
+   "ranks": [
+    4
+   ],
+   "recall": {
+    "5": 1.0,
+    "10": 1.0,
+    "20": 1.0,
+    "50": 1.0
+   },
+   "top": [
+    "20260310002820#49",
+    "20260310002820#73",
+    "20260310002820#988",
+    "20260310002820#50",
+    "20260310002820#138"
+   ],
+   "searches": 1,
+   "ms": 11.3
+  },
+  {
+   "id": "un-004",
+   "type": "unanswerable",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "bank",
+    "tempting"
+   ],
+   "sources": 2,
+   "ranks": [
+    null,
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20260619000667#2208",
+    "20260619000667#1090",
+    "20260619000667#1089",
+    "20260619000667#2122",
+    "20260619000667#2285"
+   ],
+   "searches": 1,
+   "ms": 12.3
+  },
+  {
+   "id": "fu-005",
+   "type": "follow_up",
+   "language": "ko",
+   "title_overlap": "low",
+   "tags": [
+    "no_period"
+   ],
+   "sources": 1,
+   "ranks": [
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20261116000298#408",
+    "20261116000298#6",
+    "20261116000298#425",
+    "20261116000298#409",
+    "20261116000298#426"
+   ],
+   "searches": 1,
+   "ms": 10.4
+  },
+  {
+   "id": "num-001-en",
+   "type": "number",
+   "language": "en",
+   "title_overlap": "low",
+   "tags": [],
+   "sources": 2,
+   "ranks": [
+    null,
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20260323001541#687",
+    "20260323001541#500",
+    "20260323001541#499",
+    "20260323001541#369",
+    "20260323001541#77"
+   ],
+   "searches": 1,
+   "ms": 11.7
+  },
+  {
+   "id": "rq-001-en",
+   "type": "recent_quarter",
+   "language": "en",
+   "title_overlap": "low",
+   "tags": [],
+   "sources": 2,
+   "ranks": [
+    null,
+    null
+   ],
+   "recall": {
+    "5": 0.0,
+    "10": 0.0,
+    "20": 0.0,
+    "50": 0.0
+   },
+   "top": [
+    "20261116001482#99",
+    "20261116001482#400",
+    "20261116001482#102",
+    "20261116001482#403",
+    "20261116001482#109"
+   ],
+   "searches": 1,
+   "ms": 10.3
+  }
+ ]
+}

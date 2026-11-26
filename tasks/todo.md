@@ -333,13 +333,14 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done 2026-11-26: on 9 filings (the 6 + 3 added after the doubt review), facts explain 73–96% of numeric note cells and 86% of non-zero notes facts land in one chunk (chance control: 1.3% for values ≥ 1,000, up to 22% under 1,000); 3 of 4 notes sources are facts (Alabama's table is untagged). ADR 0037 accepted by the owner: staged go, a `get_facts` prototype + diagnostic set at 6a, the table only if they show a gain; facts with no clear chunk cited by notes section + filing link. Doubt review acted on in full; cross-model offered, not taken.
 
 ### Task 4.4: Vector search on the slice
-- [ ] `search_vector(conn, query, filters, k)` returns the same `Hit` shape as `search_keyword`, with every `SearchFilters` field applied
-- [ ] `evals.run --layer vector` (keyword stays the default) and `--companies` to score only questions whose sources are all in embedded companies; the result records model, variant and scan settings
-- [ ] Slice row (`ps` form) for vector vs. keyword on the same questions, with the paired comparison
+- [x] `search_vector(conn, query, filters, k)` returns the same `Hit` shape as `search_keyword`, with every `SearchFilters` field applied
+- [x] `evals.run --layer vector` (keyword stays the default) and `--companies` to score only questions whose sources are all in embedded companies; the result records model, variant and scan settings
+- [x] Slice row (`ps` form) for vector vs. keyword on the same questions, with the paired comparison
 - Verify: `uv run pytest tests/test_vector.py tests/test_evals.py`; `uv run python -m evals.run --layer vector --periods --split --companies <slice>`
 - Files: `backend/search/vector.py`, `evals/run.py`, `tests/test_vector.py`, `tests/test_evals.py`
 - Skills: `supabase-postgres-best-practices` (vector queries), `agent-skills:api-and-interface-design` (the search function the agent calls)
 - Depends on: 4.3 · Size: S
+- Done 2026-11-26: `backend/search/vector.py` with two scans, `exact` (default; can't use the HNSW index, always returns k rows) and `hnsw` (iterative `relaxed_order`, ef_search 100, materialized CTE), checked against the pgvector 0.8.2 README and both plans confirmed by EXPLAIN; task 4.7 picks the default. Slice (10 Korean questions): vector R@10 0.55 vs. keyword 0.23, paired +0.35 [+0.10, +0.67], 5 better, 1 worse (my-009); num-007 (notes table) rank 6. `evals.run --layer/--scan/--companies`.
 
 ### Task 4.5: Hybrid search with RRF on the slice
 - [ ] `rrf(lists, k=60)` pure function, unit-tested (ties, a chunk in one list only, empty lists)

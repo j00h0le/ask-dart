@@ -6,6 +6,8 @@ quote containment, and save a dated result to `evals/results/` (SPEC §12.3, §1
     uv run python -m evals.run --testset evals/sample_questions.jsonl
     uv run python -m evals.run --periods             # also limit search to the expected periods
     uv run python -m evals.run --periods --split     # one search per company × period (task 4.0)
+    uv run --group embed python -m evals.run --layer vector --periods --split --companies 005930,214150,105560
+                                                     # vector search on the embedded slice (task 4.4)
 
 Each question is searched as written; a follow-up is searched with its earlier user turns in
 front. Search is limited to the snapshot's filings and the question's expected companies
@@ -19,6 +21,11 @@ the agent will split a comparison into sub-questions (SPEC §10.3, ADR 0034); ea
 ranked within its own search. The question text stays the same in every search: the agent's
 sub-question wording arrives in step 6, so the split rows measure what the filters add. English duplicates
 are summarised separately from the Korean questions. Compare two runs with `evals.compare`.
+
+--layer picks the search: keyword (BM25, the default) or vector (the active embedding model; needs
+the `embed` dependency group). --scan picks the vector scan (exact by default; task 4.7 measures
+hnsw). --companies (stock codes) scores only the questions whose sources all sit in those
+companies: the way to compare layers while only some companies are embedded (task 4.3's slice).
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
 test set and snapshot hashes, corpus size, and the search settings.
@@ -41,7 +48,7 @@ import psycopg
 
 from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
-from backend.search import keyword
+from backend.search import embed, keyword, vector
 from backend.search.keyword import SearchFilters
 from evals.scoring import (
     Retrieved,
@@ -59,6 +66,33 @@ RESULTS_DIR = REPO_ROOT / "evals" / "results"
 K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
 
 Search = Callable[[str, SearchFilters, int], Sequence[Retrieved]]
+
+
+class CachedEmbedder:
+    """Embeds each distinct text once (split runs search the same question several times), and loads
+    the model only when the first text needs it."""
+
+    def __init__(self, load: Callable[[], embed.Embedder]):
+        self._load = load
+        self._model: embed.Embedder | None = None
+        self._vectors: dict[str, list[float]] = {}
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        missing = [t for t in dict.fromkeys(texts) if t not in self._vectors]
+        if missing:
+            if self._model is None:
+                self._model = self._load()
+            self._vectors.update(zip(missing, self._model.embed(missing), strict=True))
+        return [self._vectors[t] for t in texts]
+
+
+def in_companies(
+    questions: Sequence[Question], snapshot: Snapshot, stock_codes: Sequence[str]
+) -> list[Question]:
+    """The questions with at least one source, all of them in filings of these companies."""
+    company = {f.rcept_no: f.stock_code for f in snapshot.filings}
+    wanted = set(stock_codes)
+    return [q for q in questions if q.sources and all(company.get(s.rcept_no) in wanted for s in q.sources)]
 
 
 def search_text(question: Question) -> str:
@@ -252,6 +286,34 @@ def keyword_settings(periods: bool = False, split: bool = False) -> dict:
     }
 
 
+def run_settings(
+    layer: str = "keyword",
+    periods: bool = False,
+    split: bool = False,
+    scan: str | None = None,
+    companies: Sequence[str] = (),
+) -> dict:
+    """What produced a run: the keyword settings, adjusted for the vector layer and a company slice."""
+    settings = keyword_settings(periods, split) | {
+        "scan": None,
+        "companies": sorted(companies) if companies else None,
+    }
+    if layer == "vector":
+        spec = embed.ACTIVE
+        settings |= {
+            "layer": "vector",
+            "bm25": None,
+            "embedding_model": {
+                "name": spec.name,
+                "revision": spec.revision,
+                "variant": spec.variant,
+                "dims": spec.dims,
+            },
+            "scan": vector.scan_settings(scan or "exact"),
+        }
+    return settings
+
+
 def print_table(result: dict) -> None:
     ko = result["summary"]["ko"]
     print(f"{'type':<22}{'n':>4}" + "".join(f"{'R@' + k:>18}" for k in ko))
@@ -271,13 +333,26 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     parser.add_argument("--periods", action="store_true", help="also filter by the expected periods")
     parser.add_argument("--split", action="store_true", help="one search per company × period of the sources")
+    parser.add_argument("--layer", choices=["keyword", "vector"], default="keyword")
+    parser.add_argument(
+        "--scan", choices=vector.SCANS, default="exact", help="vector scan (with --layer vector)"
+    )
+    parser.add_argument(
+        "--companies", default="", help="stock codes, comma-separated: score only their questions"
+    )
     args = parser.parse_args(argv)
+    companies = tuple(c.strip() for c in args.companies.split(",") if c.strip())
 
+    snapshot = load_snapshot()
+    if unknown := sorted(set(companies) - set(snapshot.corp_codes)):
+        print(f"Companies {unknown} are not in the corpus snapshot", file=sys.stderr)
+        return 1
     questions = [q for q in load_testset(args.testset) if args.set in ("all", q.set)]
+    if companies:
+        questions = in_companies(questions, snapshot, companies)
     if not questions:
         print(f"No {args.set} questions in {args.testset}", file=sys.stderr)
         return 1
-    snapshot = load_snapshot()
     with store.connect() as conn:
         if missing := missing_filings(conn, snapshot):
             print(f"{len(missing)} snapshot filings are not stored, e.g. {missing[:3]}", file=sys.stderr)
@@ -289,7 +364,11 @@ def main(argv: list[str]) -> int:
             )
             return 1
 
+        embedder = CachedEmbedder(vector.default_embedder)
+
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
+            if args.layer == "vector":
+                return vector.search_vector(conn, query, filters, k, embedder=embedder, scan=args.scan)
             return keyword.search_keyword(conn, query, filters, k)
 
         records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
@@ -307,12 +386,18 @@ def main(argv: list[str]) -> int:
             "sha256": _sha256(SNAPSHOT_PATH),
         },
         "corpus": corpus,
-        "settings": keyword_settings(args.periods, args.split),
+        "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies),
         "summary": summaries(records),
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    layer = "keyword" + ("_periods" if args.periods else "") + ("_split" if args.split else "")
+    layer = (
+        args.layer
+        + ("_hnsw" if args.layer == "vector" and args.scan == "hnsw" else "")
+        + ("_periods" if args.periods else "")
+        + ("_split" if args.split else "")
+        + ("_slice" if companies else "")
+    )
     path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{args.set}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print_table(result)

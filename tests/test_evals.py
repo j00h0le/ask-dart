@@ -817,3 +817,101 @@ def test_every_committed_snapshot_filing_is_stored():
         size = run.corpus_size(conn, snapshot)
     assert size["snapshot_chunks"] > 0
     assert run.git_state()["commit"]
+
+
+# ---- vector layer and company slices (task 4.4) ------------------------------------------
+
+
+def _question(**overrides):
+    return parse_question(_line(**overrides), "t")
+
+
+def test_a_slice_keeps_questions_whose_sources_are_all_in_its_companies():
+    other_source = {"rcept_no": "20260310000999", "section": ["II"], "page": None, "quote": "x"}
+    snapshot = Snapshot(
+        SNAPSHOT.as_of,
+        SNAPSHOT.filings
+        + (
+            SnapshotFiling(
+                "20260310000999",
+                "00164779",
+                "000660",
+                "SK하이닉스",
+                "사업보고서 (2025.12)",
+                "사업보고서",
+                "2026-03-10",
+            ),
+        ),
+    )
+    samsung_only = _question()
+    mixed = _question(id="cmp-001", sources=[_line()["sources"][0], other_source])
+    no_sources = _question(id="un-001", outcome="refuse", sources=[], answer="공시에 없습니다.")
+
+    kept = run.in_companies([samsung_only, mixed, no_sources], snapshot, ("005930",))
+
+    assert [q.id for q in kept] == ["num-001"]
+
+
+def test_question_vectors_are_cached_and_the_model_loads_only_when_needed():
+    loads, calls = [], []
+
+    class Model:
+        def embed(self, texts):
+            calls.append(list(texts))
+            return [[1.0] for _ in texts]
+
+    def loader():
+        loads.append(1)
+        return Model()
+
+    cached = run.CachedEmbedder(loader)
+    assert loads == []
+
+    assert cached.embed(["a"]) == [[1.0]]
+    assert cached.embed(["a"]) == [[1.0]]
+    assert (loads, calls) == ([1], [["a"]])
+
+
+def test_settings_record_the_vector_layer_model_and_scan():
+    settings = run.run_settings("vector", scan="hnsw", companies=("005930",))
+
+    assert settings["layer"] == "vector"
+    assert settings["bm25"] is None
+    assert settings["embedding_model"] == {
+        "name": "BAAI/bge-m3",
+        "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+        "variant": "full",
+        "dims": 1024,
+    }
+    assert settings["scan"]["scan"] == "hnsw"
+    assert settings["companies"] == ["005930"]
+
+
+def test_keyword_run_settings_match_the_keyword_settings():
+    assert run.run_settings("keyword") == keyword_settings() | {"scan": None, "companies": None}
+
+
+def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_vector(conn, query, filters, k, *, embedder, scan):
+        seen.update(filters=filters, scan=scan)
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.vector, "search_vector", fake_vector)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--companies", "005930"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_vector_slice_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["layer"] == "vector"
+    assert result["settings"]["companies"] == ["005930"]
+    assert seen["scan"] == "exact"
+    assert seen["filters"].corp_codes == (SAMSUNG,)
+
+
+def test_a_slice_with_a_company_outside_the_snapshot_fails(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--companies", "999999"])
+
+    assert code == 1
+    assert "not in the corpus snapshot" in capsys.readouterr().err

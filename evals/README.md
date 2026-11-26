@@ -17,6 +17,8 @@ existed** (ADR 0020, 0024), so neither can be bent to fit the numbers.
 uv run python -m evals.run                    # development set
 uv run python -m evals.run --periods          # same, search also limited to the expected periods
 uv run python -m evals.run --periods --split  # one search per company × period: the targets row (ADR 0034)
+uv run --group embed python -m evals.run --layer vector --periods --split --companies 005930,214150,105560
+                                              # vector search, scored on the embedded companies' questions
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 ```
 

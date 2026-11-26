@@ -1,0 +1,205 @@
+"""Vector search: input checks (unit) and ranking against the database (integration).
+
+The integration tests load a small test company and give its chunks hand-made vectors, so the
+nearest chunk is known; they need the local stack (`uv run pytest -m integration`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from backend.ingest import store
+from backend.ingest.chunker import chunk_report
+from backend.ingest.dart_xml import parse_report
+from backend.search import embed
+from backend.search.embed import ACTIVE, BadVector, halfvec_literal
+from backend.search.keyword import Hit, SearchFilters
+from backend.search.vector import MAX_K, SCANS, search_vector
+from tests.test_keyword_search import EVENT, FIXTURES, OLDER, REPORT, TEST_CORP
+
+
+def one_hot(i: int, dims: int = ACTIVE.dims) -> list[float]:
+    v = [0.0] * dims
+    v[i % dims] = 1.0
+    return v
+
+
+class FixedEmbedder:
+    """Returns the same vector for every text, and counts calls."""
+
+    def __init__(self, vector: list[float]):
+        self.vector = vector
+        self.calls = 0
+
+    def embed(self, texts):
+        self.calls += 1
+        return [self.vector for _ in texts]
+
+
+class Unused:
+    def embed(self, texts):
+        raise AssertionError("the question should not have been embedded")
+
+
+# --- unit -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("k", [0, MAX_K + 1])
+def test_k_out_of_range_is_refused_before_embedding(k):
+    with pytest.raises(ValueError, match="k must be between"):
+        search_vector(None, "매출", k=k, embedder=Unused())
+
+
+def test_an_unknown_scan_is_refused():
+    with pytest.raises(ValueError, match="Unknown scan"):
+        search_vector(None, "매출", scan="ivfflat", embedder=Unused())
+
+
+def test_scans_are_exact_and_hnsw():
+    assert SCANS == ("exact", "hnsw")
+
+
+def test_a_blank_query_returns_nothing_without_embedding():
+    assert search_vector(None, "   ", embedder=Unused()) == []
+
+
+def test_a_bad_question_vector_is_refused_before_any_query():
+    with pytest.raises(BadVector):
+        search_vector(None, "매출", embedder=FixedEmbedder([0.0] * ACTIVE.dims))
+
+
+# --- integration ----------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def conn():
+    """The test company's three filings; every chunk gets the one-hot vector of its own id, except
+    the event filing's first chunk, which gets only a 'labels' vector (not the active variant)."""
+    with store.connect() as c:
+        c.execute("delete from public.filings where corp_code = %s", (TEST_CORP,))
+        report = parse_report((FIXTURES / "report_small.xml").read_bytes())
+        for filing in (REPORT, OLDER):
+            store.replace_filing(c, filing, chunk_report(report, filing), [])
+        event = parse_report((FIXTURES / "report_event_small.xml").read_bytes())
+        store.replace_filing(c, EVENT, chunk_report(event, EVENT), [])
+        rows = c.execute(
+            "select c.id, c.rcept_no, c.chunk_index from public.chunks c where c.corp_code = %s",
+            (TEST_CORP,),
+        ).fetchall()
+        for chunk_id, rcept_no, chunk_index in rows:
+            variant = "labels" if (rcept_no, chunk_index) == (EVENT.rcept_no, 0) else "full"
+            c.execute(
+                "insert into public.chunk_embeddings (chunk_id, model_id, variant, text_sha256, embedding)"
+                " values (%s, %s, %s, %s, %s::extensions.halfvec)",
+                (chunk_id, ACTIVE.model_id, variant, b"\0" * 32, halfvec_literal(one_hot(chunk_id))),
+            )
+        yield c
+        c.execute("delete from public.filings where corp_code = %s", (TEST_CORP,))
+
+
+def _chunk_id(conn, rcept_no: str, chunk_index: int) -> int:
+    return conn.execute(
+        "select id from public.chunks where rcept_no = %s and chunk_index = %s", (rcept_no, chunk_index)
+    ).fetchone()[0]
+
+
+def _test_corp(**kwargs) -> SearchFilters:
+    return SearchFilters(corp_codes=(TEST_CORP,), **kwargs)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("scan", SCANS)
+def test_the_nearest_chunk_comes_first_with_cosine_similarity_as_score(conn, scan):
+    target = _chunk_id(conn, REPORT.rcept_no, 3)
+
+    hits = search_vector(
+        conn, "아무 질문", _test_corp(), k=5, embedder=FixedEmbedder(one_hot(target)), scan=scan
+    )
+
+    assert isinstance(hits[0], Hit)
+    assert hits[0].chunk_id == target
+    assert hits[0].score == pytest.approx(1.0)
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+@pytest.mark.integration
+def test_results_stay_inside_the_filters(conn):
+    target = _chunk_id(conn, REPORT.rcept_no, 3)  # in the 2025 report: must not leak into 2024
+
+    hits = search_vector(
+        conn, "질문", _test_corp(fiscal_years=(2024,)), k=MAX_K, embedder=FixedEmbedder(one_hot(target))
+    )
+
+    assert hits
+    assert {(h.corp_code, h.fiscal_year, h.rcept_no) for h in hits} == {(TEST_CORP, 2024, OLDER.rcept_no)}
+
+
+@pytest.mark.integration
+def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn):
+    stored = conn.execute(
+        "select count(*) from public.chunks where rcept_no = %s", (OLDER.rcept_no,)
+    ).fetchone()[0]
+
+    hits = search_vector(
+        conn,
+        "질문",
+        replace(_test_corp(), rcept_nos=(OLDER.rcept_no,)),
+        k=MAX_K,
+        embedder=FixedEmbedder(one_hot(0)),
+    )
+
+    assert len(hits) == stored
+
+
+@pytest.mark.integration
+def test_a_chunk_without_a_vector_for_the_active_model_and_variant_is_not_returned(conn):
+    labels_only = _chunk_id(conn, EVENT.rcept_no, 0)
+
+    hits = search_vector(
+        conn,
+        "질문",
+        _test_corp(report_types=("주요사항보고서",)),
+        k=MAX_K,
+        embedder=FixedEmbedder(one_hot(labels_only)),
+    )
+
+    assert hits
+    assert labels_only not in {h.chunk_id for h in hits}
+    assert {h.rcept_no for h in hits} == {EVENT.rcept_no}
+
+
+@pytest.mark.integration
+def test_equal_distances_go_to_the_newer_filing(conn):
+    # A vector orthogonal to every chunk: all distances tie at 1.
+    hits = search_vector(conn, "질문", _test_corp(), k=MAX_K, embedder=FixedEmbedder(one_hot(1023)))
+
+    tied = [h for h in hits if h.score == pytest.approx(hits[0].score)]
+    dates = [h.filing_date for h in tied]
+    assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.integration
+def test_the_question_is_embedded_once(conn):
+    embedder = FixedEmbedder(one_hot(0))
+
+    search_vector(conn, "질문", _test_corp(), k=3, embedder=embedder)
+
+    assert embedder.calls == 1
+
+
+@pytest.mark.integration
+def test_samsung_revenue_question_finds_samsung_chunks_with_the_real_model(conn):
+    """The slice is embedded with BGE-M3 (task 4.3): a real question finds the revenue section."""
+    pytest.importorskip("sentence_transformers")
+    hits = search_vector(
+        conn,
+        "삼성전자 2025년 매출액은 얼마인가요?",
+        SearchFilters(corp_codes=("00126380",), fiscal_years=(2025,), periods=("FY",)),
+        k=10,
+        embedder=embed.load_embedder(ACTIVE),
+    )
+
+    assert len(hits) == 10
+    assert any("매출" in h.content for h in hits[:5])
