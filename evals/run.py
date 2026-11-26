@@ -26,12 +26,14 @@ are summarised separately from the Korean questions. Compare two runs with `eval
 
 --layer picks the search: keyword (BM25, the default), vector (the active embedding model; needs
 the `embed` dependency group) or hybrid (both, top 100 each, merged by RRF; also needs `embed`).
---scan picks the vector scan (exact by default; task 4.7 measures
-hnsw). --companies (stock codes) scores only the questions whose sources all sit in those
+--scan picks the vector scan (hnsw by default, task 4.7; exact is the
+reference). --companies (stock codes) scores only the questions whose sources all sit in those
 companies: the way to compare layers while only some companies are embedded (task 4.3's slice).
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
-test set and snapshot hashes, corpus size, and the search settings.
+test set and snapshot hashes, corpus size, and the search settings. Latency is kept per search
+(median, p95, max; S5) with question embedding done up front and timed apart, so a search's time is
+the database's alone.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import statistics
 import subprocess
 import sys
 import time
@@ -155,6 +158,21 @@ def split_filters(
     return list(groups.values())
 
 
+class Timed:
+    """Wraps a search and keeps each call's milliseconds."""
+
+    def __init__(self, search: Search):
+        self._search = search
+        self.ms: list[float] = []
+
+    def __call__(self, query: str, filters: SearchFilters, k: int) -> Sequence[Retrieved]:
+        start = time.perf_counter()
+        try:
+            return self._search(query, filters, k)
+        finally:
+            self.ms.append(round((time.perf_counter() - start) * 1000, 1))
+
+
 def _search_split(question: Question, snapshot: Snapshot, search: Search, k: int, periods: bool):
     """Each source's rank within its own group's search, the number of searches, and the first
     search's results."""
@@ -178,16 +196,17 @@ def score_questions(
     split: bool = False,
 ) -> list[dict]:
     """One record per question: each source's rank, recall at each k, the top chunks (of the first
-    search, when split), the number of searches, latency."""
+    search, when split), the number of searches, latency per question and per search."""
     records = []
     for q in questions:
+        timed = Timed(search)
         start = time.monotonic()
         if not q.sources:
             ranks, searches, retrieved = [], 0, []
         elif split:
-            ranks, searches, retrieved = _search_split(q, snapshot, search, max(k_values), periods)
+            ranks, searches, retrieved = _search_split(q, snapshot, timed, max(k_values), periods)
         else:
-            retrieved = search(search_text(q), filters_for(q, snapshot, periods), max(k_values))
+            retrieved = timed(search_text(q), filters_for(q, snapshot, periods), max(k_values))
             ranks, searches = question_ranks(q, retrieved), 1
         ms = round((time.monotonic() - start) * 1000, 1)
         records.append(
@@ -203,9 +222,24 @@ def score_questions(
                 "top": [f"{r.rcept_no}#{r.chunk_index}" for r in retrieved[:5]],
                 "searches": searches,
                 "ms": ms,
+                "search_ms": timed.ms,
             }
         )
     return records
+
+
+def latency(records: Sequence[dict]) -> dict:
+    """Milliseconds per search across the run (S5 is per search: median ≤ 150, p95 ≤ 400)."""
+    ms = sorted(m for r in records for m in r["search_ms"])
+    if not ms:
+        return {"searches": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
+    p95 = statistics.quantiles(ms, n=20, method="inclusive")[-1] if len(ms) > 1 else ms[0]
+    return {
+        "searches": len(ms),
+        "median_ms": round(statistics.median(ms), 1),
+        "p95_ms": round(p95, 1),
+        "max_ms": ms[-1],
+    }
 
 
 def summaries(records: Sequence[dict], k_values: Sequence[int] = K_VALUES) -> dict:
@@ -314,7 +348,7 @@ def run_settings(
                 "variant": spec.variant,
                 "dims": spec.dims,
             },
-            "scan": vector.scan_settings(scan or "exact"),
+            "scan": vector.scan_settings(scan or "hnsw"),
         }
     if layer == "hybrid":
         settings["fusion"] = {
@@ -347,7 +381,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--split", action="store_true", help="one search per company × period of the sources")
     parser.add_argument("--layer", choices=["keyword", "vector", "hybrid"], default="keyword")
     parser.add_argument(
-        "--scan", choices=vector.SCANS, default="exact", help="vector scan (vector and hybrid layers)"
+        "--scan", choices=vector.SCANS, default="hnsw", help="vector scan (vector and hybrid layers)"
     )
     parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
@@ -377,6 +411,12 @@ def main(argv: list[str]) -> int:
             return 1
 
         embedder = CachedEmbedder(vector.default_embedder)
+        embed_ms = []
+        if args.layer != "keyword":  # embed up front, so search latency is the database's alone
+            for q in questions:
+                start = time.perf_counter()
+                embedder.embed([search_text(q)])
+                embed_ms.append((time.perf_counter() - start) * 1000)
 
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             if args.layer == "vector":
@@ -402,12 +442,14 @@ def main(argv: list[str]) -> int:
         "corpus": corpus,
         "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies),
         "summary": summaries(records),
+        "latency": latency(records)
+        | {"embed_median_ms": round(statistics.median(embed_ms[1:]), 1) if len(embed_ms) > 1 else None},
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)
     layer = (
         args.layer
-        + ("_hnsw" if args.layer != "keyword" and args.scan == "hnsw" else "")
+        + ("_exact" if args.layer != "keyword" and args.scan == "exact" else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")
@@ -415,6 +457,11 @@ def main(argv: list[str]) -> int:
     path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{args.set}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print_table(result)
+    lat = result["latency"]
+    print(
+        f"\nPer search ({lat['searches']}): median {lat['median_ms']} ms, p95 {lat['p95_ms']} ms,"
+        f" max {lat['max_ms']} ms; question embedding median {lat['embed_median_ms']} ms"
+    )
     print(f"\nSaved {_shown(path)}")
     return 0
 

@@ -35,7 +35,7 @@ The outside review after checkpoint 3 (see ADR 0034) found problems in the agent
 
 **Step 4 measured options:**
 - **How tables are embedded:** full text vs. caption, header and row labels without the number cells, plus whether XBRL notes tables are embedded at all. Decided by the eval, keyword index unchanged.
-- **Filtered vector search** uses pgvector's iterative index scans (pgvector 0.8; the local stack has 0.8.2), or an exact scan for small filtered slices. Checked against S5.
+- **Filtered vector search** uses pgvector's iterative index scans (pgvector 0.8; the local stack has 0.8.2), or an exact scan for small filtered slices. Checked against S5. *Settled at task 4.7 (ADR 0039): the HNSW query by default (ef_search 1000), the planner compares whole slices on narrow filters and reads the index on wide ones, exact fallback when fewer than k rows come back; S5 met (row 2ps hybrid per search median 24 ms, p95 42 ms).*
 
 ## Alternatives
 - **Keep step 6 whole.** Rejected: the first answer-level number would arrive only after every agent component works, and the agent would have no baseline to beat.

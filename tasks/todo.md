@@ -369,12 +369,13 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done 2026-11-26: full embed 130,313 chunks in 4.5 h, 0 failed; 0 of 151,413 chunks without a vector. The ingest now embeds its companies' new or changed chunks and exits 1 if any is left without (`vectors_checked`; `--no-embed` to skip), tried on 클래시스 with 5 vectors deleted. ADR 0038's test: B (RRF k = 40, vector × 2) beat A on the 54 unseen questions (R@20 +0.12 [+0.04, +0.22], R@50 +0.05, 0 worse), C did not; doubt review rebuilt B exactly; B adopted (`rrf()` weights, tie to the stronger single term). Row 2ps: R@10 0.61, R@20 0.78, R@50 0.90; vs 1ps R@10 +0.24 [+0.15, +0.34] (S1 met, S2 met; with equal RRF R@20 was 0.649); English R@10 0.19 (vector alone 0.38).
 
 ### Task 4.7: Filtered vector search: enough rows, fast enough (S5)
-- [ ] On the full corpus, filtered searches return k rows even on the smallest company-period slices: pgvector iterative scans (`hnsw.iterative_scan`) vs. an exact scan below a slice-size threshold; the choice and threshold recorded (ADR 0035)
-- [ ] Median and p95 latency for vector and hybrid on the eval's searches, against S5 (median ≤ 150 ms, p95 ≤ 400 ms); rows 2ps rerun if the setting changes results
+- [x] On the full corpus, filtered searches return k rows even on the smallest company-period slices: pgvector iterative scans (`hnsw.iterative_scan`) vs. an exact scan below a slice-size threshold; the choice and threshold recorded (ADR 0035)
+- [x] Median and p95 latency for vector and hybrid on the eval's searches, against S5 (median ≤ 150 ms, p95 ≤ 400 ms); rows 2ps rerun if the setting changes results
 - Verify: `uv run pytest tests/test_vector.py` (a test that a small filtered slice returns k rows); latency printed by the eval run
 - Files: `backend/search/vector.py`, `tests/test_vector.py`, `evals/run.py`, `evals/results/README.md`
 - Skills: `supabase-postgres-best-practices` (iterative scans, EXPLAIN), `agent-skills:performance-optimization`
 - Depends on: 4.6 · Size: S
+- Done 2026-11-26: spike over 441 searches in four shapes (`research/spikes/filtered_scan.py`): narrow filters (company, company + period) get identical results from both scans, as the planner skips the index; wide ones (a year, the whole corpus) take ~10 ms with HNSW vs. 84–149 ms exact, and ef_search 1000 keeps 0.99 of the exact top 50 (100 kept 0.93, worst 0.18). ADR 0039 (proposed): HNSW query by default, the planner is the threshold, exact fallback when fewer than k rows. Rows 2ps / 2ps-v rerun: ranks unchanged; S5 met, hybrid per search median 24 ms, p95 42 ms. Eval now records latency per search with embedding timed apart.
 
 ### Checkpoint 4b: hybrid layer in place
 - [ ] Tests, lint and `scripts/check.sh task` pass; rows 2–2ps and latency shown to the owner before the two measured options

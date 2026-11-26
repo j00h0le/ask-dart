@@ -70,7 +70,7 @@ def search_hybrid(
     k: int = 20,
     *,
     embedder: Embedder | None = None,
-    scan: str = "exact",
+    scan: str = "hnsw",
     spec: EmbeddingSpec = ACTIVE,
 ) -> list[HybridHit]:
     """The k best chunks for `query` within `filters` by RRF over keyword and vector search, best

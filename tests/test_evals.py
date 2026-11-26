@@ -12,7 +12,15 @@ from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
 from evals import compare, run
 from evals import snapshot as snapshot_module
-from evals.run import filters_for, keyword_settings, score_questions, search_text, split_filters, summaries
+from evals.run import (
+    filters_for,
+    keyword_settings,
+    latency,
+    score_questions,
+    search_text,
+    split_filters,
+    summaries,
+)
 from evals.scoring import (
     Retrieved,
     bootstrap_ci,
@@ -452,6 +460,26 @@ def test_each_question_gets_ranks_recall_and_its_top_chunks():
     assert records[0]["top"][0] == f"{OTHER}#1"
     assert (records[0]["title_overlap"], records[0]["tags"]) == ("high", [])
     assert records[1]["recall"] == {"5": None, "10": None, "20": None, "50": None}
+    assert len(records[0]["search_ms"]) == 1
+    assert records[1]["search_ms"] == []
+
+
+# ---- latency (task 4.7, S5) --------------------------------------------------------------
+
+
+def test_latency_is_per_search_across_questions():
+    records = [{"search_ms": [10.0, 30.0]}, {"search_ms": []}, {"search_ms": [20.0, 40.0, 1000.0]}]
+
+    out = latency(records)
+
+    assert out["searches"] == 5
+    assert out["median_ms"] == 30.0
+    assert out["max_ms"] == 1000.0
+    assert 40.0 < out["p95_ms"] <= 1000.0
+
+
+def test_latency_of_a_run_with_no_searches_is_empty():
+    assert latency([{"search_ms": []}]) == {"searches": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
 
 
 # ---- per-sub-question scoring (task 4.0) -------------------------------------------------
@@ -584,6 +612,8 @@ def test_split_scoring_ranks_each_source_within_its_own_search():
     assert record["recall"]["5"] == 1.0
     assert record["searches"] == 2
     assert record["top"] == [f"{FILING}#0", f"{FILING}#1"]
+    assert len(record["search_ms"]) == 2
+    assert all(ms >= 0 for ms in record["search_ms"])
 
 
 def test_settings_record_a_split_run():
@@ -614,6 +644,11 @@ def test_english_duplicates_are_summarised_apart_from_korean_questions():
     assert out["en"]["5"]["all"]["mean"] == 0.0
 
 
+class FakeEmbedder:
+    def embed(self, texts):
+        return [[1.0] for _ in texts]
+
+
 class FakeConn:
     def __enter__(self):
         return self
@@ -640,6 +675,7 @@ def _run_main(tmp_path, monkeypatch, missing=(), extra=(), unfound=()):
         return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
 
     monkeypatch.setattr(run.keyword, "search_keyword", fake_search)
+    monkeypatch.setattr(run.vector, "default_embedder", lambda: FakeEmbedder())
     code = run.main(["--testset", str(testset), "--out", str(tmp_path / "results"), *extra])
     return code, seen
 
@@ -651,6 +687,8 @@ def test_a_period_filtered_run_is_saved_as_its_own_row(tmp_path, monkeypatch, ca
     [path] = (tmp_path / "results").glob("*_keyword_periods_development.json")
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["settings"]["filters"].endswith("+ expected periods (events: filing dates)")
+    assert result["latency"]["searches"] == 1
+    assert "median" in capsys.readouterr().out
     assert (seen["filters"].fiscal_years, seen["filters"].periods) == ((2025,), ("FY",))
 
 
@@ -906,8 +944,18 @@ def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["settings"]["layer"] == "vector"
     assert result["settings"]["companies"] == ["005930"]
-    assert seen["scan"] == "exact"
+    assert seen["scan"] == "hnsw"
     assert seen["filters"].corp_codes == (SAMSUNG,)
+    assert result["latency"]["embed_median_ms"] is None  # one question: its embedding loads the model
+
+
+def test_an_exact_scan_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run.vector, "search_vector", lambda conn, q, f, k, *, embedder, scan: [])
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--scan", "exact"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_vector_exact_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["settings"]["scan"] == {"scan": "exact"}
 
 
 def test_a_slice_with_a_company_outside_the_snapshot_fails(tmp_path, monkeypatch, capsys):
@@ -926,7 +974,13 @@ def test_settings_record_the_hybrid_layer_with_bm25_model_scan_and_rrf():
     assert settings["layer"] == "hybrid"
     assert settings["bm25"] == {"k1": 1.5, "b": 0.75}
     assert settings["embedding_model"]["name"] == "BAAI/bge-m3"
-    assert settings["scan"] == {"scan": "exact"}
+    assert settings["scan"] == {
+        "scan": "hnsw",
+        "iterative_scan": "relaxed_order",
+        "ef_search": 1000,
+        "max_scan_tuples": 20000,
+        "fallback": "exact scan when fewer than k rows come back",
+    }
     assert settings["fusion"] == {
         "method": "rrf",
         "k": 40,
@@ -954,5 +1008,5 @@ def test_a_hybrid_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
     [path] = (tmp_path / "results").glob("*_hybrid_slice_development.json")
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["settings"]["layer"] == "hybrid"
-    assert (seen["scan"], seen["k"]) == ("exact", 50)
+    assert (seen["scan"], seen["k"]) == ("hnsw", 50)
     assert seen["filters"].corp_codes == (SAMSUNG,)

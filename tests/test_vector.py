@@ -6,6 +6,7 @@ nearest chunk is known; they need the local stack (`uv run pytest -m integration
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import replace
 
 import pytest
@@ -14,7 +15,7 @@ from psycopg import sql
 from backend.ingest import store
 from backend.ingest.chunker import chunk_report
 from backend.ingest.dart_xml import parse_report
-from backend.search import embed
+from backend.search import embed, vector
 from backend.search.embed import ACTIVE, BadVector, halfvec_literal
 from backend.search.keyword import Hit, SearchFilters, build_filters
 from backend.search.vector import MAX_K, SCANS, _query, search_vector
@@ -60,6 +61,79 @@ def test_an_unknown_scan_is_refused():
 
 def test_scans_are_exact_and_hnsw():
     assert SCANS == ("exact", "hnsw")
+
+
+def test_search_defaults_to_the_hnsw_scan():
+    assert inspect.signature(search_vector).parameters["scan"].default == "hnsw"
+
+
+class FakeRows:
+    """Stands in for the database: each scan returns its own number of rows, and the scans run are
+    recorded."""
+
+    def __init__(self, rows_by_scan):
+        self.rows_by_scan = rows_by_scan
+        self.scans = []
+
+    def __call__(self, conn, scan, statement, params):
+        self.scans.append(scan)
+        return [_row(i) for i in range(self.rows_by_scan[scan])]
+
+
+def _row(i):
+    return (
+        i,
+        1.0,
+        "r",
+        i,
+        "c",
+        "co",
+        "rn",
+        "rt",
+        None,
+        2025,
+        "FY",
+        None,
+        [],
+        "text",
+        "none",
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        "x",
+    )
+
+
+def test_a_short_hnsw_result_is_redone_with_the_exact_scan(monkeypatch):
+    fake = FakeRows({"hnsw": 3, "exact": 8})
+    monkeypatch.setattr(vector, "_fetch", fake)
+
+    hits = search_vector(None, "매출", k=10, embedder=FixedEmbedder(one_hot(0)))
+
+    assert fake.scans == ["hnsw", "exact"]
+    assert len(hits) == 8
+
+
+def test_a_full_hnsw_result_needs_no_exact_scan(monkeypatch):
+    fake = FakeRows({"hnsw": 10, "exact": 10})
+    monkeypatch.setattr(vector, "_fetch", fake)
+
+    hits = search_vector(None, "매출", k=10, embedder=FixedEmbedder(one_hot(0)))
+
+    assert fake.scans == ["hnsw"]
+    assert len(hits) == 10
+
+
+def test_an_exact_scan_is_never_redone(monkeypatch):
+    fake = FakeRows({"hnsw": 10, "exact": 2})
+    monkeypatch.setattr(vector, "_fetch", fake)
+
+    search_vector(None, "매출", k=10, embedder=FixedEmbedder(one_hot(0)), scan="exact")
+
+    assert fake.scans == ["exact"]
 
 
 def test_a_blank_query_returns_nothing_without_embedding():
@@ -159,8 +233,9 @@ def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn, scan):
 @pytest.mark.integration
 def test_the_hnsw_scan_uses_the_models_hnsw_index_and_the_exact_scan_does_not(conn):
     """The plan, not just the rows: with no filter the HNSW scan must read the model's partial index
-    (`ORDER BY` repeats the index's cast), and the exact scan must not (ADR 0035). With filters the
-    planner may still prefer a sequential scan; task 4.7 records the plan on the full corpus."""
+    (`ORDER BY` repeats the index's cast), and the exact scan must not (ADR 0035). With a narrow
+    filter the planner skips the index and compares the whole slice, by design (ADR 0039; plans on
+    the full corpus in `research/spikes/filtered_scan_results.json`)."""
     where, params = build_filters(SearchFilters())
     params |= {"q": halfvec_literal(one_hot(0)), "k": 10}
 

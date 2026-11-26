@@ -33,7 +33,9 @@ Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods
 
 ### Layer 2: hybrid search on the full corpus (task 4.6)
 
-All 151,413 chunks embedded (BGE-M3, `full` text, exact scan). Rows 2–2ps use the merge ADR 0038's pre-registered test chose (RRF k = 40, vector list × 2, each layer's top 100); rows 2-A to 2ps-A (`2026-11-26T180024_*`, `180042_*`, `180107_*`, `180139_*`) are the same runs with equal RRF k = 60, kept as the record. Latency is per question (a `ps` question runs one or more searches; per search: median 50 ms, p95 70 ms for row 2ps, under S5's 150 / 400 ms; task 4.7 measures the HNSW scan).
+All 151,413 chunks embedded (BGE-M3, `full` text, exact scan). Rows 2–2ps use the merge ADR 0038's pre-registered test chose (RRF k = 40, vector list × 2, each layer's top 100); rows 2-A to 2ps-A (`2026-11-26T180024_*`, `180042_*`, `180107_*`, `180139_*`) are the same runs with equal RRF k = 60, kept as the record. The Median ms column is per question (a `ps` question runs one or more searches, and these runs embedded the question inside the timer).
+
+**Scan and latency (task 4.7, ADR 0039).** The default vector scan is now the HNSW query (ef_search 1000, exact fallback when short); on the eval's narrow filters the planner compares whole slices, so rows 2ps and 2ps-v rerun on it (`2026-11-26T191146_hybrid_periods_split_development.json`, `2026-11-26T191201_vector_periods_split_development.json`) have every question's ranks unchanged. Runs now record latency per search with the question embedded beforehand: **S5 met** on row 2ps, hybrid median **24 ms**, p95 **42 ms** (max 661 ms: the run's first search, cold caches; next 61 ms); vector alone median 7 ms, p95 12 ms; question embedding median 20 ms (M5 CPU, outside S5). Wide searches (a year, the whole corpus) take ~10 ms with HNSW against 84–149 ms exact (`research/spikes/filtered_scan_results.json`).
 
 **Paired, Korean questions (n = 81), each hybrid row against its keyword row:**
 

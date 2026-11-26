@@ -11,15 +11,19 @@ The question is embedded with the active model and text variant (`embed.ACTIVE`,
 the same way chunks were. Only chunks with a vector for that model and variant can be found; the
 rest are invisible to this layer (keyword search still sees them).
 
-Two scans (ADR 0035; task 4.7 picks the default from measurements on the full corpus):
-- `exact` (default): every chunk that passes the filters is compared. It always returns k rows
-  when k exist, and is the reference the approximate scan is measured against. Its ORDER BY uses
-  the column without the index's cast, so the planner can't pick the HNSW index; the filters'
-  own indexes still apply.
-- `hnsw`: the model's partial HNSW index with iterative scanning (`relaxed_order`), so a narrow
-  filter keeps scanning until k rows pass instead of returning fewer; a materialized CTE restores
-  strict order. Settings are SET LOCAL in a transaction of their own, so the connection must be in
+Two scans (ADR 0035; default chosen at task 4.7, ADR 0039, from measurements on the full corpus):
+- `hnsw` (default): the query is written so the model's partial HNSW index can serve it, and the
+  planner decides. On a narrow filter (one company, or company + period: ~300-5,000 chunks) it
+  skips the index and compares every chunk in the slice; on a wide one (a year, the whole corpus)
+  it reads the index with iterative scanning (`relaxed_order`, ef_search 1000), so a filter keeps
+  the scan going until k rows pass; a materialized CTE restores strict order. If fewer than k rows
+  still come back, the search is redone with the exact scan, so a slice with k chunks always
+  returns k. Settings are SET LOCAL in a transaction of their own, so the connection must be in
   autocommit mode (`store.connect()` is), or they would last until the caller's transaction ends.
+- `exact`: every chunk that passes the filters is compared; the reference the HNSW scan is
+  measured against. Its ORDER BY uses the column without the index's cast, so the planner can't
+  pick the HNSW index; the filters' own indexes still apply. Too slow for wide slices (whole
+  corpus: median 150 ms, p95 340 ms; S5 asks p95 <= 400 ms for the whole hybrid search).
 
 Docs checked 2026-11-26, pgvector 0.8.2 (the local stack's version):
   https://github.com/pgvector/pgvector/blob/v0.8.2/README.md
@@ -41,7 +45,9 @@ from backend.search.keyword import Hit, SearchFilters, build_filters
 
 MAX_K = 100
 SCANS = ("exact", "hnsw")
-EF_SEARCH = 100  # candidates per HNSW pass; pgvector's default of 40 is below our k of 50-100
+# Candidates per HNSW pass: pgvector's maximum. On the whole corpus at k = 100, ef_search 100 kept
+# 0.93 of the exact top 50 (worst search 0.18), 1000 keeps 0.995 (worst 0.90) for ~14 ms (task 4.7).
+EF_SEARCH = 1000
 MAX_SCAN_TUPLES = 20000  # pgvector's default cap on an iterative scan, kept explicit
 
 # {distance} is the scan's distance expression; {model} and {variant} are literals, so the planner
@@ -100,7 +106,7 @@ def search_vector(
     k: int = 20,
     *,
     embedder: Embedder | None = None,
-    scan: str = "exact",
+    scan: str = "hnsw",
     spec: EmbeddingSpec = ACTIVE,
 ) -> list[Hit]:
     """The k chunks nearest to `query` within `filters`, best first; `score` is cosine similarity.
@@ -114,16 +120,20 @@ def search_vector(
     vector = check_vector((embedder or default_embedder(spec)).embed([query])[0], spec.dims)
     where, params = build_filters(filters or SearchFilters())
     params |= {"q": halfvec_literal(vector), "k": k}
-    statement = _query(scan, where, spec)
-    if scan == "exact":
-        rows = conn.execute(statement, params).fetchall()
-    else:
-        with conn.transaction():
-            conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
-            conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(EF_SEARCH),))
-            conn.execute("select set_config('hnsw.max_scan_tuples', %s, true)", (str(MAX_SCAN_TUPLES),))
-            rows = conn.execute(statement, params).fetchall()
+    rows = _fetch(conn, scan, _query(scan, where, spec), params)
+    if scan == "hnsw" and len(rows) < k:  # the iterative scan gave up before k rows passed
+        rows = _fetch(conn, "exact", _query("exact", where, spec), params)
     return [Hit(*row) for row in rows]
+
+
+def _fetch(conn: psycopg.Connection, scan: str, statement: sql.Composed, params: dict) -> list[tuple]:
+    if scan == "exact":
+        return conn.execute(statement, params).fetchall()
+    with conn.transaction():
+        conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+        conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(EF_SEARCH),))
+        conn.execute("select set_config('hnsw.max_scan_tuples', %s, true)", (str(MAX_SCAN_TUPLES),))
+        return conn.execute(statement, params).fetchall()
 
 
 def scan_settings(scan: str) -> dict:
@@ -135,4 +145,5 @@ def scan_settings(scan: str) -> dict:
         "iterative_scan": "relaxed_order",
         "ef_search": EF_SEARCH,
         "max_scan_tuples": MAX_SCAN_TUPLES,
+        "fallback": "exact scan when fewer than k rows come back",
     }
