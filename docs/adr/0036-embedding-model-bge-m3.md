@@ -37,7 +37,7 @@ Step 4 adds vector search beside keyword search. The model has to embed Korean p
 - **BGE-M3's sparse (lexical) output** as a stand-in for, or third list beside, BM25: not tested. Keyword search is BM25 over Kiwi morphemes in Postgres (ADR 0027) and stays. A sparse list would add a second model output to store and index for a gain this test can't show.
 
 ## Consequences
-- **Vector search can be built with no API spend.** The table's vector column is `halfvec(1024)` (task 4.3), about 0.31 GB plus its index.
+- **Vector search can be built with no API spend.** Vectors are stored as half precision, 1,024 dimensions: about 0.31 GB plus the index. (Amended by task 4.3, owner-approved 2026-11-26: the `chunk_embeddings.embedding` column is an untyped `halfvec`, pgvector's documented pattern for models of different sizes in one column (ADR 0028), and the 1,024 lives on the model's partial HNSW index and in `embedding_models.dims`.)
 - **The deployed app needs the model at query time.** Options are a server with about 1.1–2.3 GB of RAM for it, or a hosted endpoint. Embedding a question took 43 ms median on the M5's CPU; a cloud CPU is unmeasured. This counts toward the user's wait on top of S5's database budget, and step 7 measures it on the deployed setup. If hosting forces an API model, the switch is side by side (ADR 0028).
 - **Raw English questions do poorly in hybrid** (R@10 0.00 on 5 questions), because keyword noise pushes out the vector's hits. This is acceptable until step 6a rewrites queries in Korean report terms; the English rows are reported each layer (S4, descriptive).
 - **Reproducible:** `research/spikes/embedding_model.py` reruns the test, with both revisions pinned.

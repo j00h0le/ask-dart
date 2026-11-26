@@ -17,6 +17,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+embed = [
+    "sentence-transformers>=6.3.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
