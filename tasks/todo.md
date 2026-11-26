@@ -350,7 +350,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Files: `backend/search/rrf.py`, `backend/search/hybrid.py`, `evals/run.py`, `tests/test_rrf.py`, `tests/test_hybrid.py`, `tests/test_evals.py`
 - Skills: `agent-skills:api-and-interface-design` (`search_hybrid` is what the agent will call)
 - Depends on: 4.4 · Size: S
-- Done 2026-11-26: `rrf` (ties: better single rank, then earlier list) and `search_hybrid` returning `HybridHit` (a `Hit` with `keyword_rank`, `vector_rank`; score = RRF). Slice (10 Korean questions): hybrid R@10 0.33, R@50 **0.90** (vector 0.55 / 0.68, keyword 0.23 / 0.50). Paired vs. vector: R@10 **−0.27 [−0.54, −0.02]**, 4 worse (vector-only finds near the top sink below chunks both lists rank in the middle), R@50 +0.15; vs. keyword R@50 +0.42 [+0.17, +0.67]. For the owner at checkpoint 4a: RRF as specified kept; whether to try a weighted or shallower fusion is open (`evals/results/README.md`).
+- Done 2026-11-26: `rrf` (ties: better single rank, then earlier list) and `search_hybrid` returning `HybridHit` (a `Hit` with `keyword_rank`, `vector_rank`; score = RRF). Slice (10 Korean questions): hybrid R@10 0.33, R@50 **0.90** (vector 0.55 / 0.68, keyword 0.23 / 0.50). Paired vs. vector: R@10 **−0.27 [−0.54, −0.02]**, 4 worse (vector-only finds near the top sink below chunks both lists rank in the middle), R@50 +0.15; vs. keyword R@50 +0.42 [+0.17, +0.67]. Follow-up fusion spike on 27 questions (`research/findings/fusion-spike.md`, doubt review acted on): the drop is mostly the slice's sample (−0.04 vs. vector on 27); no tuned merge beats equal RRF's R@50 under leave-one-out. ADR 0038 (accepted): keep equal RRF k = 60, judge it on the pool, one pre-registered test at task 4.6.
 
 ### Checkpoint 4a: the path works on the slice
 - [ ] Tests, lint and `scripts/check.sh task` pass
@@ -360,6 +360,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 ### Task 4.6: Full corpus embedded; rows 2–2ps
 - [ ] All 151,413 chunks embedded with the active model; the main ingest embeds new chunks too; a count check finds no chunk without a vector
 - [ ] Rows 2, 2p, 2s, 2ps (hybrid) and 2ps-v (vector only, description) saved with paired comparisons against rows 1–1ps; S1 and S2 read on row 2ps; English R@10 reported (S4)
+- [ ] ADR 0038's pre-registered fusion test on the 54 Korean questions no spike used: B (RRF k = 40, vector × 2) replaces A (equal RRF k = 60) only if paired R@20 interval > 0 and mean R@50 ≥ 0; C (vector alone) replaces A only if paired R@50 interval > 0; S1/S2 also reported on the 54
 - Verify: `uv run pytest`; SQL count of chunks without a vector = 0; `uv run python -m evals.compare <row 1ps> <row 2ps>`
 - Files: `backend/ingest/__main__.py`, `tests/test_embed.py`, `evals/results/*`, `evals/results/README.md`
 - Skills: `agent-skills:observability-and-instrumentation` (long unattended run)

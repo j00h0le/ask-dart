@@ -7,12 +7,13 @@ This is what the agent's `search_filings` tool (step 6) and the eval's hybrid la
                          SearchFilters(corp_codes=("00126380",), fiscal_years=(2025,)), k=50)
 
 Each layer returns its top `DEPTH` (100) chunks within the filters; `rrf` merges the two lists by
-rank (keyword first, so an exact tie goes to the keyword list's chunk), and the top k are kept.
+rank (an exact tie goes to the better single rank, then to the keyword list), and the top k are kept.
 Every hit is a `HybridHit`: the same fields as `Hit`, with `score` the RRF score and each layer's
 1-based rank (None when that layer didn't return the chunk), for the retrieval trace (step 7).
 
 A query with no searchable words gets vector results only; a chunk with no vector for the active
-model is found by keyword only. Step 5's reranker takes the top 50 of this list (ADR 0034).
+model is found by keyword only. Step 5's reranker takes the top 50 of this list (ADR 0034), so the
+merge is judged on that pool, not on its own top 10 (ADR 0038).
 """
 
 from __future__ import annotations

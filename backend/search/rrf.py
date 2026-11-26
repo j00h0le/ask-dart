@@ -2,7 +2,8 @@
 
 Each list adds 1 / (k + rank) to every key it holds (rank 1 = best), so a key found by several
 lists rises, and the lists' own score scales (BM25, cosine similarity) never meet. k = 60 is the
-value from the original paper (Cormack, Clarke and Büttcher, SIGIR 2009) and is not tuned here.
+value from the original paper (Cormack, Clarke and Büttcher, SIGIR 2009); a fusion spike found no
+tuned setting that beats it on the reranker's pool (ADR 0038, research/findings/fusion-spike.md).
 
     rrf([[keyword ids...], [vector ids...]])  ->  [Fused(key, score, ranks=(kw_rank, vec_rank)), ...]
 
