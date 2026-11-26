@@ -244,6 +244,30 @@ def lock(conn: psycopg.Connection) -> bool:
     return conn.execute("select pg_try_advisory_lock(%s)", (LOCK_KEY,)).fetchone()[0]
 
 
+def embed_companies(
+    conn: psycopg.Connection,
+    corp_codes: Sequence[str],
+    device: str | None = None,
+    spec: EmbeddingSpec = ACTIVE,
+) -> bool:
+    """Embed what is missing or stale for `corp_codes` (every chunk when empty), then count again.
+    True when every chunk in scope has a vector and none failed. Used by this command and by the
+    ingest command after it loads filings. Raises ModuleNotFoundError without the `embed` group."""
+    from backend.search.embed import load_embedder
+
+    check_registry(conn, spec)
+    if not lock(conn):
+        _event(logging.ERROR, "embed_already_running")
+        return False
+    scope = PgStore(conn, spec, corp_codes)
+    stats = run(scope, load_embedder(spec, device), spec)
+    left = scope.count_missing()
+    _event(
+        logging.ERROR if left else logging.INFO, "vectors_checked", companies=len(corp_codes), missing=left
+    )
+    return not stats.failed and not left
+
+
 def corp_codes_for(stock_codes: Sequence[str]) -> list[str]:
     from backend.ingest.dart_client import DartClient  # cached corpCode list; no download once cached
 
@@ -267,17 +291,9 @@ def main(argv: list[str]) -> int:
     log.addHandler(handler)
     log.setLevel(logging.INFO)
 
-    from backend.search.embed import load_embedder
-
     corp_codes = corp_codes_for(args.stock_codes)
     with store.connect() as conn:
-        check_registry(conn, ACTIVE)
-        if not lock(conn):
-            _event(logging.ERROR, "embed_already_running")
-            return 1
-        embedder = load_embedder(ACTIVE, args.device)
-        stats = run(PgStore(conn, ACTIVE, corp_codes), embedder, ACTIVE)
-    return 1 if stats.failed else 0
+        return 0 if embed_companies(conn, corp_codes, args.device) else 1
 
 
 if __name__ == "__main__":

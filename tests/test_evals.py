@@ -927,7 +927,12 @@ def test_settings_record_the_hybrid_layer_with_bm25_model_scan_and_rrf():
     assert settings["bm25"] == {"k1": 1.5, "b": 0.75}
     assert settings["embedding_model"]["name"] == "BAAI/bge-m3"
     assert settings["scan"] == {"scan": "exact"}
-    assert settings["fusion"] == {"method": "rrf", "k": 60, "depth_per_layer": 100}
+    assert settings["fusion"] == {
+        "method": "rrf",
+        "k": 40,
+        "weights": {"keyword": 1.0, "vector": 2.0},
+        "depth_per_layer": 100,
+    }
 
 
 def test_keyword_and_vector_settings_record_no_fusion():

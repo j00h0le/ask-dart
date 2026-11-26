@@ -69,3 +69,34 @@ def test_the_default_k_is_60():
 def test_k_must_be_positive(k):
     with pytest.raises(ValueError, match="k must be positive"):
         rrf([["a"]], k=k)
+
+
+def test_a_weight_multiplies_its_lists_term():
+    fused = rrf([["a"], ["b"]], k=40, weights=(1.0, 2.0))
+
+    assert [(f.key, f.score) for f in fused] == [("b", 2 / 41), ("a", 1 / 41)]
+
+
+def test_with_weights_a_tie_goes_to_the_strongest_single_term_not_the_best_rank():
+    # k = 2, vector × 2. x: vector rank 2 only, 2/4 = 0.5. y: keyword rank 2 (1/4) + vector rank 6
+    # (2/8) = 0.5. Same best rank (2); x's single term (0.5) is the stronger evidence, so x first.
+    fused = rrf([["k1", "y"], ["v1", "x", "v3", "v4", "v5", "y"]], k=2, weights=(1.0, 2.0))
+
+    order = [f.key for f in fused]
+    assert fused[order.index("x")].score == fused[order.index("y")].score == 0.5
+    assert order.index("x") < order.index("y")
+
+
+def test_with_weights_an_exact_tie_of_single_terms_goes_to_the_earlier_list():
+    # keyword rank 1: 1/41; vector rank 42 at × 2: 2/82 = 1/41.
+    fused = rrf([["a"], [*"bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP", "z9"]], k=40, weights=(1.0, 2.0))
+
+    by_key = [f.key for f in fused]
+    assert by_key.index("a") < by_key.index("z9")
+
+
+def test_weights_must_match_the_lists_and_be_positive():
+    with pytest.raises(ValueError, match="one weight per list"):
+        rrf([["a"], ["b"]], weights=(1.0,))
+    with pytest.raises(ValueError, match="weights must be positive"):
+        rrf([["a"], ["b"]], weights=(1.0, 0.0))

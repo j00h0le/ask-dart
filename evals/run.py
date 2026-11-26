@@ -51,7 +51,7 @@ import psycopg
 
 from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
-from backend.search import embed, hybrid, keyword, rrf, vector
+from backend.search import embed, hybrid, keyword, vector
 from backend.search.keyword import SearchFilters
 from evals.scoring import (
     Retrieved,
@@ -317,7 +317,12 @@ def run_settings(
             "scan": vector.scan_settings(scan or "exact"),
         }
     if layer == "hybrid":
-        settings["fusion"] = {"method": "rrf", "k": rrf.DEFAULT_K, "depth_per_layer": hybrid.DEPTH}
+        settings["fusion"] = {
+            "method": "rrf",
+            "k": hybrid.RRF_K,
+            "weights": {"keyword": hybrid.WEIGHTS[0], "vector": hybrid.WEIGHTS[1]},
+            "depth_per_layer": hybrid.DEPTH,
+        }
     return settings
 
 

@@ -41,8 +41,8 @@ Needs Python 3.13 with [uv](https://docs.astral.sh/uv/), Docker and the Supabase
 ```bash
 uv sync
 supabase start && supabase db reset
-uv run python -m backend.ingest          # all 30 companies; downloads are cached in data/raw/
-uv sync --group embed && uv run --group embed python -m backend.ingest.embed   # vectors (BGE-M3, local, hours)
+uv sync --group embed
+uv run --group embed python -m backend.ingest   # all 30 companies, then embeds new chunks (BGE-M3, local; hours on a fresh database)
 uv run python -m evals.run --periods --split
 uv run pytest
 ```

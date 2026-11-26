@@ -7,6 +7,7 @@ real Postgres store on the local stack (`uv run pytest -m integration`).
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass, field
 
@@ -367,8 +368,9 @@ class FakeConn:
         return False
 
 
-def _wire_main(monkeypatch, locked: bool, failed: list[int]):
+def _wire_main(monkeypatch, locked: bool, failed: list[int], left: int = 0):
     seen = {}
+    monkeypatch.setattr(job.PgStore, "count_missing", lambda self: left)
     monkeypatch.setattr(job, "corp_codes_for", lambda codes: [f"corp-{c}" for c in codes])
     monkeypatch.setattr(job.store, "connect", FakeConn)
     monkeypatch.setattr(job, "check_registry", lambda conn, spec: seen.setdefault("registry", spec))
@@ -394,6 +396,14 @@ def test_main_checks_the_registry_then_embeds_the_named_companies(monkeypatch):
 def test_main_exits_1_when_a_chunk_failed(monkeypatch):
     _wire_main(monkeypatch, locked=True, failed=[7])
     assert job.main([]) == 1
+
+
+def test_main_counts_again_and_exits_1_when_chunks_are_left_without_a_vector(monkeypatch, caplog):
+    _wire_main(monkeypatch, locked=True, failed=[], left=3)
+    with caplog.at_level(logging.INFO, logger="embed"):
+        assert job.main([]) == 1
+    record = next(r for r in caplog.records if r.getMessage() == "vectors_checked")
+    assert (record.levelno, record.fields["missing"]) == (logging.ERROR, 3)
 
 
 def test_main_refuses_to_run_beside_another_embed_job(monkeypatch):

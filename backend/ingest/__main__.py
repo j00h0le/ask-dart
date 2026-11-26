@@ -4,8 +4,8 @@ Corpus filings are each company's regular reports and its 주요사항보고서 
 have no structured financials).
 
 Run (local stack up, SUPABASE_DB_URL in .env):
-    uv run python -m backend.ingest                  # every company in corpus.py
-    uv run python -m backend.ingest 005930 000660    # given stock codes
+    uv run --group embed python -m backend.ingest                  # every company in corpus.py
+    uv run --group embed python -m backend.ingest 005930 000660    # given stock codes
 
 Re-running replaces each filing's rows and reuses cached downloads in data/raw/. Once every
 filing of a company has loaded, its stored filings that left the corpus are deleted (the rolling
@@ -17,7 +17,12 @@ Logs one JSON line per event on stderr; questions they answer:
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
   - Which filings rolled out of the corpus? (`filings_pruned`)
   - Is keyword search ranking against the stored corpus? (`search_stats_refreshed` / `search_stats_failed`)
-Exits 1 when any company or filing failed.
+  - Does every stored chunk of these companies have a vector? (`embed_finished`, `vectors_checked`,
+    `embed_unavailable`, `embed_skipped`)
+After loading, the companies' new and changed chunks are embedded (backend/ingest/embed.py), which
+needs the `embed` dependency group: `uv run --group embed python -m backend.ingest`; `--no-embed`
+skips it.
+Exits 1 when any company or filing failed, or a chunk was left without a vector.
 """
 
 from __future__ import annotations
@@ -252,6 +257,8 @@ def _stock_code(value: str) -> str:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m backend.ingest", description=__doc__.split("\n")[0])
     parser.add_argument("stock_codes", nargs="*", type=_stock_code, help="default: every corpus company")
+    parser.add_argument("--no-embed", action="store_true", help="skip embedding the new chunks")
+    parser.add_argument("--device", help="torch device for embedding, e.g. mps or cpu")
     return parser.parse_args(argv)
 
 
@@ -262,11 +269,38 @@ def main(argv: list[str]) -> int:
     log.addHandler(handler)
     log.setLevel(logging.INFO)
 
+    logging.getLogger("embed").addHandler(handler)  # the embed step's lines carry this run's id
+    logging.getLogger("embed").setLevel(logging.INFO)
+
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
         result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
-    return 1 if result.failed else 0
+        embedded = _embed_new_chunks(conn, client, codes, args)
+    return 1 if result.failed or not embedded else 0
+
+
+EMBED_HINT = (
+    "uv run --group embed python -m backend.ingest ... (or --no-embed, then python -m backend.ingest.embed)"
+)
+
+
+def _embed_new_chunks(conn: psycopg.Connection, client: DartClient, codes: Sequence[str], args) -> bool:
+    """Give the companies' new and changed chunks a vector (task 4.6), so hybrid search never runs
+    on keyword search alone for them. True when none is left without one, or embedding was skipped."""
+    if args.no_embed:
+        _event(logging.WARNING, "embed_skipped", hint="run python -m backend.ingest.embed")
+        return True
+    from backend.ingest import embed  # imports this module; loaded only when needed
+
+    try:
+        corp_codes = [client.find_company_by_stock_code(code).corp_code for code in codes]
+        return embed.embed_companies(conn, corp_codes, args.device)
+    except ModuleNotFoundError as exc:
+        _event(logging.ERROR, "embed_unavailable", error=str(exc), hint=EMBED_HINT)
+    except Exception as exc:
+        _event(logging.ERROR, "embed_failed", **_error_fields(exc))
+    return False
 
 
 if __name__ == "__main__":

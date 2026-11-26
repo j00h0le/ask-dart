@@ -26,7 +26,7 @@ Step 4 adds vector search beside keyword search. The model has to embed Korean p
 - **The revision is recorded on every vector and every eval result** (ADR 0028's "name and version"), so a silent upstream update can't mix vectors.
 - **This ADR picks the model only.** What text gets embedded for tables (full text vs. labels without number cells, and whether XBRL notes are embedded) stays open for task 4.8 (ADR 0035). The table key keeps a text variant for that reason.
 - **Embedding runs locally** on the owner's machine for the corpus (about 4.5–6.5 hours, $0). The job resumes after a stop (task 4.3). Where questions get embedded in the deployed app is decided in step 7.
-- **Kept conditional on the full set (task 4.6).** The sample is easier than the full set (keyword R@50 0.76 here vs. 0.65 on row 1ps), so S1 and S2 are not claimed from it. If row 2ps misses:
+- **Kept conditional on the full set (task 4.6). Condition met (2026-11-26):** row 2ps against 1ps, R@10 +0.24 [+0.15, +0.34] (S1); R@50 0.90, R@20 0.78 (S2) with ADR 0038's merge; vector alone (row 2ps-v) R@10 0.63. The sample is easier than the full set (keyword R@50 0.76 here vs. 0.65 on row 1ps), so S1 and S2 are not claimed from it. If row 2ps misses:
   - **S1 missed** (hybrid's paired R@10 gain over keyword not above zero): vector search is not kept as a layer, per S1. The model can't be blamed before task 4.8's table-text variant has been measured.
   - **S2 missed** (R@50 < 0.80 or R@20 < 0.65): the step 4 levers come first. These are the table-text variant (4.8), the filtered-scan setting (4.7) and query rewrites (4.9). After them, the reranker's depth of 100 in step 5. A model change is considered only if the misses trace to the model, and then side by side under ADR 0028.
 

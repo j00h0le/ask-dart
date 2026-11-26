@@ -55,17 +55,18 @@ def hit(chunk_id: int, score: float = 0.0) -> Hit:
 def test_fuse_puts_a_chunk_found_by_both_lists_first_and_keeps_its_ranks():
     fused = fuse([hit(1, 9.0), hit(2, 8.0)], [hit(3, 0.9), hit(2, 0.8)], k=10)
 
-    assert [h.chunk_id for h in fused] == [2, 1, 3]
+    # k = 40, vector × 2: chunk 2 3/42, vector-only rank 1 2/41, keyword-only rank 1 1/41.
+    assert [h.chunk_id for h in fused] == [2, 3, 1]
     assert (fused[0].keyword_rank, fused[0].vector_rank) == (2, 2)
-    assert (fused[1].keyword_rank, fused[1].vector_rank) == (1, None)
-    assert (fused[2].keyword_rank, fused[2].vector_rank) == (None, 1)
+    assert (fused[1].keyword_rank, fused[1].vector_rank) == (None, 1)
+    assert (fused[2].keyword_rank, fused[2].vector_rank) == (1, None)
 
 
 def test_fuse_scores_are_rrf_scores_not_the_lists_own_scores():
     fused = fuse([hit(1, 12.5)], [hit(1, 0.7)], k=10)
 
     assert isinstance(fused[0], HybridHit)
-    assert fused[0].score == pytest.approx(2 / 61)
+    assert fused[0].score == pytest.approx(1 / 41 + 2 / 41)
 
 
 def test_fuse_keeps_the_chunk_fields_and_cuts_to_k():
@@ -129,3 +130,9 @@ def test_results_stay_inside_the_filters_in_both_layers(conn):
     assert hits
     assert {(h.corp_code, h.fiscal_year) for h in hits} == {(TEST_CORP, 2024)}
     assert any(h.keyword_rank for h in hits) and any(h.vector_rank for h in hits)
+
+
+def test_fuse_weights_the_vector_list_twice_at_k_40():
+    fused = fuse([hit(1)], [hit(2)], k=10)
+
+    assert [(h.chunk_id, h.score) for h in fused] == [(2, 2 / 41), (1, 1 / 41)]
