@@ -66,6 +66,46 @@ def test_removed_assertion_is_flagged():
     assert rules(diff("tests/test_x.py", removed=["    assert total == 3"])) == ["assertion-removed"]
 
 
+def test_assertion_edited_in_place_is_not_flagged_but_listed_for_review():
+    edit = diff(
+        "tests/test_x.py", removed=["    assert calls == [(q, 20)]"], added=["    assert calls == [(q, 50)]"]
+    )
+    added, removed, _ = floor_guard.parse_diff(edit)
+
+    assert floor_guard.check(added, removed, []) == []
+    assert [
+        (old.text.strip(), new.text.strip()) for old, new in floor_guard.replaced_assertions(added, removed)
+    ] == [("assert calls == [(q, 20)]", "assert calls == [(q, 50)]")]
+
+
+def test_fewer_assertions_after_an_edit_flags_the_ones_left_over():
+    edit = diff(
+        "tests/test_x.py",
+        removed=["    assert a == 1", "    assert b == 2"],
+        added=["    assert a == 1 and b == 2"],
+    )
+    findings = floor_guard.check(*floor_guard.parse_diff(edit))
+    assert [(f.rule, f.text) for f in findings] == [("assertion-removed", "assert b == 2")]
+
+
+def test_an_assertion_added_elsewhere_does_not_cover_one_removed():
+    two_hunks = (
+        "diff --git a/tests/test_x.py b/tests/test_x.py\n"
+        "--- a/tests/test_x.py\n"
+        "+++ b/tests/test_x.py\n"
+        "@@ -3 +2,0 @@\n"
+        "-    assert total == 3\n"
+        "@@ -40,0 +40 @@\n"
+        "+    assert other is not None\n"
+    )
+    assert rules(two_hunks) == ["assertion-removed"]
+
+
+def test_an_assertion_replaced_by_plain_code_is_flagged():
+    edit = diff("tests/test_x.py", removed=["    assert total == 3"], added=["    print(total)"])
+    assert rules(edit) == ["assertion-removed"]
+
+
 def test_docs_may_mention_patterns():
     assert rules(diff("CONSTRAINTS.md", added=["- No new `# noqa` or TODO stubs"])) == []
 

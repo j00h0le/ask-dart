@@ -9,7 +9,9 @@ files) and flags:
   unfinished-work    a stub, an except that swallows the error, a TODO/FIXME
   test-made-easier   a new skip or xfail
   test-deleted       a test file deleted
-  assertion-removed  an assert removed from a test file that still exists
+  assertion-removed  an assert removed from a test file that still exists, unless an assert was added
+                     in its place (same hunk). Replacements are listed, not failed: no script can tell
+                     a stricter assert from a weaker one, so review checks them (CONSTRAINTS.md)
   new-exception      a new row in the CONSTRAINTS.md Exceptions table
   locked-eval-edited a line changed or removed in the locked eval test set or corpus snapshot
                      (adding the file is fine; editing it needs the owner's OK, CLAUDE.md)
@@ -60,6 +62,7 @@ MAX_AFTER = re.compile(r"^\s*\S*\s*(?:\|\s*)?(or less|or lower|must not grow|mus
 class Line:
     file: str
     text: str
+    hunk: int = 0  # the diff hunk (@@) it's in: removed and added lines in one hunk replace each other
 
 
 @dataclass
@@ -107,6 +110,7 @@ def parse_diff(diff: str) -> tuple[list[Line], list[Line], list[str]]:
     deleted: list[str] = []
     file = old_file = ""
     in_header = False
+    hunk = 0
 
     def path_of(s: str) -> str:
         return re.sub(r"^[ab]/", "", s.strip())
@@ -116,6 +120,7 @@ def parse_diff(diff: str) -> tuple[list[Line], list[Line], list[str]]:
             in_header = True
         elif line.startswith("@@"):
             in_header = False
+            hunk += 1
         elif in_header:
             if line.startswith("--- "):
                 old_file = path_of(line[4:])
@@ -125,9 +130,9 @@ def parse_diff(diff: str) -> tuple[list[Line], list[Line], list[str]]:
                 if new_file == "/dev/null":
                     deleted.append(file)
         elif line.startswith("+"):
-            added.append(Line(file, line[1:]))
+            added.append(Line(file, line[1:], hunk))
         elif line.startswith("-"):
-            removed.append(Line(file, line[1:]))
+            removed.append(Line(file, line[1:], hunk))
     return added, removed, deleted
 
 
@@ -189,6 +194,38 @@ def threshold_verdict(old: str, new: str) -> str | None:
     return None
 
 
+def _test_assertions(lines: list[Line], deleted: list[str]) -> list[Line]:
+    return [
+        ln
+        for ln in lines
+        if is_test(ln.file) and ln.file not in deleted and ln.file not in SELF and ASSERTION.search(ln.text)
+    ]
+
+
+def pair_assertions(
+    added: list[Line], removed: list[Line], deleted: list[str] = ()
+) -> tuple[list[tuple[Line, Line]], list[Line]]:
+    """Pair each removed test assertion with an assertion added in the same hunk, in order.
+    Returns (replacements as (old, new), removed assertions with nothing in their place)."""
+    pool: dict[tuple[str, int], list[Line]] = {}
+    for ln in _test_assertions(added, list(deleted)):
+        pool.setdefault((ln.file, ln.hunk), []).append(ln)
+    pairs, unmatched = [], []
+    for ln in _test_assertions(removed, list(deleted)):
+        candidates = pool.get((ln.file, ln.hunk))
+        if candidates:
+            pairs.append((ln, candidates.pop(0)))
+        else:
+            unmatched.append(ln)
+    return pairs, unmatched
+
+
+def replaced_assertions(
+    added: list[Line], removed: list[Line], deleted: list[str] = ()
+) -> list[tuple[Line, Line]]:
+    return pair_assertions(added, removed, deleted)[0]
+
+
 def check(added: list[Line], removed: list[Line], deleted: list[str]) -> list[Finding]:
     findings: list[Finding] = []
 
@@ -209,9 +246,8 @@ def check(added: list[Line], removed: list[Line], deleted: list[str]) -> list[Fi
     for f in deleted:
         if is_test(f) and f not in SELF:
             flag("test-deleted", f, "file deleted")
-    for ln in removed:
-        if is_test(ln.file) and ln.file not in deleted and ln.file not in SELF and ASSERTION.search(ln.text):
-            flag("assertion-removed", ln.file, ln.text)
+    for ln in pair_assertions(added, removed, deleted)[1]:
+        flag("assertion-removed", ln.file, ln.text)
 
     for f in sorted({ln.file for ln in removed if ln.file in LOCKED_EVAL}):
         flag(
@@ -239,10 +275,19 @@ def main() -> int:
     parser.add_argument("--base", default=os.environ.get("CHECK_BASE", "main"))
     args = parser.parse_args()
     try:
-        findings = check(*parse_diff(collect_diff(args.base)))
+        added, removed, deleted = parse_diff(collect_diff(args.base))
     except GuardError as e:
         print(f"floor-guard: {e}", file=sys.stderr)
         return 2
+    findings = check(added, removed, deleted)
+    replaced = replaced_assertions(added, removed, deleted)
+    if replaced:
+        print(
+            f"floor-guard: {len(replaced)} assertion(s) replaced in place;"
+            " review checks each is equal or stricter:"
+        )
+        for old, new in replaced:
+            print(f"  {old.file}: {old.text.strip()[:100]}\n    -> {new.text.strip()[:100]}")
     if not findings:
         print("floor-guard: clean")
         return 0

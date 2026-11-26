@@ -29,7 +29,7 @@ the bar, so each one fails the check.
 - No new suppression comments: `# noqa`, `# type: ignore`, `# pragma: no cover`, `# nosemgrep`, `# gitleaks:allow` (and the TypeScript/ESLint forms once the frontend exists)
 - No unfinished work: `raise NotImplementedError`, an `except` that only passes, `TODO`/`FIXME` in code
 - No skipped tests: `pytest.mark.skip`, `skipif`, `xfail`, `pytest.skip()`
-- No deleted test files, and no assertions removed from tests that stay. Replacing an assertion with an equal or stricter one is fine: say so in the commit message
+- No deleted test files, and no assertions removed from tests that stay. Replacing an assertion with an equal or stricter one is fine: say so in the commit message. The guard pairs an assertion removed with one added in the same diff hunk and lists the pair instead of failing (no script can tell stricter from weaker), so review checks each listed replacement; an assertion with nothing in its place still fails (guard refined 2026-11-26, owner's OK)
 - No secrets in source (gitleaks, below)
 - This file does not get weakened: a lowered number, a removed rule or a new Exceptions row is flagged
 - Written, checked by review: the eval test set (`evals/testset.jsonl`) and corpus snapshot (`evals/corpus_snapshot.json`) are locked (CLAUDE.md). The guard also flags any changed or removed line in either (`locked-eval-edited`); creating them and appending questions stay with review (rule added in build step 3)
