@@ -3,8 +3,8 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 4 (vector search + RRF) on branch `step4/vector-search`. Tasks 4.0–4.1 done (2026-11-25), from an outside review after checkpoint 3: retrieval scored per sub-question (`evals.run --split`), recall@50, quote guard; row 1ps (period filters, per sub-question) R@10 0.37, R@50 0.65 is the targets baseline. Targets restated (ADR 0034): S2 R@50 ≥ 0.80, R@20 ≥ 0.65; S3 reranked top 50 R@10 ≥ 0.65 and ≥ 0.80 × R@50. Agent plan changed (ADR 0035): step 6 is 6a plain pipeline then 6b agent (must beat 6a), leaner graph, section tools, figure-to-chunk citations. Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
-- **Next:** owner reviews the step 4 plan (tasks 4.2–4.9, checkpoints 4a, 4b, 4 in `tasks/todo.md`), then task 4.2: embedding model test → ADR 0036 → owner picks. Full-corpus embedding waits for checkpoint 4a; task 4.9 (query rewrites) needs a model and the owner's OK on spend.
+- **Step:** Build step 4 (vector search + RRF) on branch `step4/vector-search`. Tasks 4.0–4.2 done. 4.0–4.1 (2026-11-25) came from an outside review after checkpoint 3: retrieval scored per sub-question (`evals.run --split`), recall@50, quote guard; row 1ps (period filters, per sub-question) R@10 0.37, R@50 0.65 is the targets baseline. Targets restated (ADR 0034): S2 R@50 ≥ 0.80, R@20 ≥ 0.65; S3 reranked top 50 R@10 ≥ 0.65 and ≥ 0.80 × R@50. Agent plan changed (ADR 0035): step 6 is 6a plain pipeline then 6b agent (must beat 6a), leaner graph, section tools, figure-to-chunk citations. Embedding model: BGE-M3 (ADR 0036, 2026-11-26): on 20 questions hybrid R@10 0.59 vs keyword 0.39; KURE-v1 slightly worse; Solar dropped; kept conditional on the full-set run (4.6). Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
+- **Next:** task 4.3 (migration, the owner approves the table design first): `chunk_embeddings` keyed by (chunk, model, text variant), `halfvec(1024)`, HNSW, RLS on; embed job that resumes; run on a three-company slice. Full-corpus embedding (~4.5–6.5 h locally) waits for checkpoint 4a; task 4.9 needs the owner's OK on spend. Floor guard flags task 4.0's three replaced (stricter) assertions on every commit until the branch merges: owner to decide (Exceptions row or guard fix).
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
@@ -22,7 +22,8 @@ Current status only. Replace these lines when a step ends; don't append. History
 ## Open questions
 
 - Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
-- Now (step 4): a monthly API spending limit; drives model choice, the step 4 query-rewrite row and how often full evals run.
+- Step 4: a monthly API spending limit; no longer drives the embedding model (local, $0), still drives the task 4.9 query-rewrite row and step 6a.
+- Step 7: where questions get embedded (BGE-M3 needs a server with ~1.1–2.3 GB RAM or a hosted endpoint); M5 CPU 43 ms median, cloud CPU unmeasured (ADR 0036).
 
 ## Environment
 

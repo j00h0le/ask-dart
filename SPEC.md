@@ -93,7 +93,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Database client | psycopg 3, direct Postgres connection; one transaction per filing (ADR 0022) | in use |
 | Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
-| Embeddings | Solar or BGE-M3 (multilingual); each vector records its model, the active model is a setting (ADR 0028) | step 4 |
+| Embeddings | BGE-M3 (`BAAI/bge-m3`, dense, 1,024 dims, local; ADR 0036); each vector records its model, the active model is a setting (ADR 0028) | step 4 |
 | Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Multilingual cross-encoder (BGE-reranker-v2-m3 or Cohere multilingual) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph`: a plain pipeline first (step 6a), then the step-capped research loop (step 6b; ADR 0014, 0035) | steps 6a–6b |
@@ -272,7 +272,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 3. **Chunker:** section-aware and table-aware, with table titles kept on their table and sizes in characters (ADR 0017). One-row caption tables (titles, notes) join the table beside them (ADR 0032). Big tables split by rows, wide ones by column groups, and rows too big on their own inside their long cells, always repeating caption, header rows and labels; each piece records its `table_no` and, for a split row, `row_no` (ADR 0026). Plus:
    - **Metadata tags** on every chunk: company (`corp_code`), fiscal year, period (Q1/H1/Q3/FY), filing date, report type, statement basis (연결/별도/none), section path, page, unit. Event filings carry their event type and filing date instead of a fiscal year and period (ADR 0019)
    - **Contextual header** added to each chunk before embedding, e.g. `[Company A · FY2024 사업보고서 · II. 사업의 내용 › 매출 현황]`, `[Company A · 2026 3분기보고서 · ...]` or `[Company A · 2026-08-21 주요사항보고서(자기주식취득결정) · ...]`, so an isolated sentence like "매출액이 전년 대비 12% 증가" still carries its company and period
-4. **Embeddings:** Solar or BGE-M3. Each vector records the model and version that made it, and the active model is one setting used by ingestion and search alike, so a model change is embedded side by side and switched after an eval (ADR 0028)
+4. **Embeddings:** BGE-M3 (ADR 0036: beat KURE-v1 on a 20-question test; Solar dropped). Each vector records the model and version that made it, and the active model is one setting used by ingestion and search alike, so a model change is embedded side by side and switched after an eval (ADR 0028)
 5. **Store:** Supabase with pgvector (vector search), keyword search, metadata (`filings`, `chunks`, ADR 0016), and the structured financials (`financials`: three-month, year-to-date and balance columns, ADR 0023). Each filing's rows are replaced in one transaction (ADR 0022); once a company's filings all load, its stored filings that left the corpus are deleted (ADR 0013's rolling rule), except the eval snapshot's (ADR 0030)
 
 ### 10.2 Search layer (the agent's main tool)

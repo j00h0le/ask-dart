@@ -300,14 +300,15 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done: two ADRs, SPEC and plan updated; step 6 is now 6a and 6b, each with a checkpoint; step 4 gains two measured options and a query-rewrite row (needs a model and the owner's OK on spend).
 
 ### Task 4.2: Embedding model test (spike → ADR 0036 → the owner picks)
-- [ ] Two or three multilingual candidates checked against current docs (BGE-M3 local; Upstage Solar Embedding 2, since Solar 1 retires 2026-12-31; one more only if docs show a strong Korean model): dimensions, max input vs. our 3,000-char chunks, price, query-time hosting (step 7), licence
-- [ ] Each embeds the snapshot filings behind ~20 development questions into a throwaway table; exact-scan recall@20 per sub-question (row `ps` form) beside keyword on the same questions
-- [ ] Full-corpus cost and wall-time estimate per candidate; ADR 0036 with the numbers; the owner picks
+- [x] Two or three multilingual candidates checked against current docs (BGE-M3 local; Upstage Solar Embedding 2, since Solar 1 retires 2026-12-31; one more only if docs show a strong Korean model): dimensions, max input vs. our 3,000-char chunks, price, query-time hosting (step 7), licence
+- [x] Each embeds the snapshot filings behind ~20 development questions into a throwaway table; exact-scan recall@20 per sub-question (row `ps` form) beside keyword on the same questions
+- [x] Full-corpus cost and wall-time estimate per candidate; ADR 0036 with the numbers; the owner picks
 - Why first: the riskiest unknown (does any model help on Korean tables, at what cost) is settled before any schema or spend; the table's vector size depends on it
 - Verify: `research/findings/embedding-spike.md` holds the numbers; ADR 0036 accepted
-- Files: `research/findings/embedding-spike.md`, `docs/adr/0036-*`, `docs/DECISIONS.md` (spike script kept in the scratchpad)
+- Files: `research/findings/embedding-spike.md`, `research/spikes/embedding_model.py` (+ results), `docs/adr/0036-*`, `docs/DECISIONS.md`, `SPEC.md`, `CLAUDE.md` (script moved into the repo after the doubt review, so the numbers can be rerun)
 - Skills: `agent-skills:source-driven-development` (embedding APIs), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the model choice is costly to undo once the corpus is embedded)
 - Depends on: 4.1 · Size: M
+- Done: BGE-M3 picked (ADR 0036). On 20 questions (row `ps` form, exact scan), hybrid R@10 0.59 vs keyword 0.39 (+0.20 [+0.05, +0.38], 5 better, 0 worse), R@20 0.67, R@50 0.88. KURE-v1 tested and slightly worse (hybrid 0.57 / 0.62 / 0.81). Solar dropped by the owner before testing. Full corpus ≈ 4.5–6.5 h locally, $0; question embedding 43 ms on the M5 CPU.
 
 ### Task 4.3: Slice gets vectors (migration, the owner approves)
 - [ ] `chunk_embeddings` keyed by (chunk, model, text variant) with a `halfvec` vector, model version and date (ADR 0028), an HNSW index per model, RLS on with no policies or grants (ADR 0016); the active model + variant is one setting
