@@ -320,6 +320,17 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Depends on: 4.2 · Size: M
 - Done: table design approved by the owner after a doubt review (2026-11-26). The review found that ingest replaces filings with new chunk ids, which would have dropped every vector on a rerun, so `replace_filing` now re-attaches vectors by text hash. Also added: a model registry (`embedding_models`), an untyped `halfvec` with a partial HNSW index per model (amends ADR 0036's storage note), vector checks, a one-job lock, and FK-safe upserts. The slice (삼성전자, 클래시스, KB금융: 21,100 chunks) embedded in 51 min (6.9 chunks/s, MPS) with 0 failures and 0 cut-off texts; 113 MB with the index; a rerun found 0 missing. Full corpus ≈ 6.1 h at that rate. Applied with `supabase migration up`, not `db reset`, to keep the 151,413 ingested chunks; pgTAP 16/16, advisors clean. Model calls are in-process, so there's no network timeout: a failed batch is retried once, then embedded one chunk at a time.
 
+### Task 4.3a: XBRL spike: do the notes facts match the filing's tables? (check only)
+- [ ] `research/spikes/xbrl_match.py` on 6 filings (삼성전자 FY2025 and 2026 Q3, KB금융 FY2025, 클래시스 2026 Q3, 현대위아 FY2025, LG화학 FY2025) from the cached ZIPs: each numeric fact matched to the note-table chunks of the same filing that show its value at the table's unit
+- [ ] Coverage (share of numeric note-table cells that have a fact), citation (share of facts that land in exactly one chunk), and finding (whether a search over the facts' Korean labels returns the right fact for the 4 notes-number sources: num-007, cmp-005, un-006 ×2)
+- [ ] Also answered: label quality for company-specific ids (15–27% of facts), 3-month vs. year-to-date periods in quarterly reports, decimals vs. the tables' units
+- [ ] Findings added to `research/findings/xbrl-coverage.md`; an ADR (the next free number) with go or no-go and how facts are cited; the owner decides
+- Why now: cheap, no schema; its answer feeds task 4.8 (whether the notes tables, about half the embedding time, need vectors) and step 6a's number-citation ADR. The build (`xbrl_facts`, ingest, `get_facts`, notes diagnostic set) is in step 6a (`tasks/plan.md`)
+- Verify: the spike reruns from the cache; numbers in the findings note; ADR written
+- Files: `research/spikes/xbrl_match.py` (+ results), `research/findings/xbrl-coverage.md`, `docs/adr/*`, `docs/DECISIONS.md`, `tasks/plan.md`
+- Skills: `agent-skills:source-driven-development` (XBRL instance and linkbase format), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the go/no-go decision)
+- Depends on: 4.3 (and the XBRL coverage check, 2026-11-26) · Size: S
+
 ### Task 4.4: Vector search on the slice
 - [ ] `search_vector(conn, query, filters, k)` returns the same `Hit` shape as `search_keyword`, with every `SearchFilters` field applied
 - [ ] `evals.run --layer vector` (keyword stays the default) and `--companies` to score only questions whose sources are all in embedded companies; the result records model, variant and scan settings
@@ -364,7 +375,7 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 
 ### Task 4.8: What gets embedded for tables (measured)
 - [ ] Table-chunk variants stored side by side under their own variant key: `full` (as now), `labels` (header, caption, header row and row labels, number cells dropped), and XBRL notes tables not embedded (keyword still finds them); cost shown first (the owner's OK if an API model)
-- [ ] Row 2ps per variant with paired comparisons against `full`; a variant becomes active only if it passes S1's rule; ADR 0037 (or an ADR 0035 amendment)
+- [ ] Row 2ps per variant with paired comparisons against `full`; a variant becomes active only if it passes S1's rule; an ADR (the next free number) or an ADR 0035 amendment
 - Verify: `uv run pytest tests/test_embed.py` (variant text); `uv run python -m evals.compare <full> <variant>`
 - Files: `backend/search/embed.py`, `backend/ingest/embed.py`, `tests/test_embed.py`, `evals/results/*`, `docs/adr/*`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (which variant becomes active)
