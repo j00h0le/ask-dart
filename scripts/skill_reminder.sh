@@ -5,12 +5,19 @@
 # Code on purpose, so without this reminder CLAUDE.md's "Skill moments" rely on Claude remembering.
 #
 # Reads the hook JSON on stdin; prints a hook envelope with extra context, or nothing.
-# Always exits 0: a reminder must never block a message.
+# Exits 0 except for one case: a message starting with a bare `/plan` is blocked (exit 2), because
+# that name is also Claude Code's built-in plan mode; planning here is `/agent-skills:plan` (owner,
+# 2026-11-27). Claude Code has no setting to turn a built-in command off, so this is the guard
+# where the hook sees the message.
 
 prompt=$(jq -r '.prompt // empty' 2>/dev/null)
 [ -z "$prompt" ] && exit 0
 # First word only, lower-cased, leading spaces dropped. Slash commands may arrive with a plugin prefix.
 first=$(printf '%s' "$prompt" | sed -e 's/^[[:space:]]*//' | awk '{print tolower($1)}')
+if [ "$first" = "/plan" ]; then
+  echo "Use /agent-skills:plan for planning in this project. A bare /plan is Claude Code's built-in plan mode (CLAUDE.md)." >&2
+  exit 2
+fi
 first=${first#/}
 first=${first#agent-skills:}
 

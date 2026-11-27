@@ -29,7 +29,7 @@ The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skil
   - basic CI right after `/constraints`, with the eval gate added in step 7.
 - **Dropped:** the deliverables track, deadlines and the export script.
 - **Tooling:**
-  - addyosmani/agent-skills comes from the pinned ADE plugin `agent-skills@ade` (`.claude/settings.json`), which also brings `/spec`, `/plan`, `/build`, `/review`, `/ship` and the reviewer agents;
+  - addyosmani/agent-skills comes from the pinned ADE plugin `agent-skills@ade` (`.claude/settings.json`), which also brings `/spec`, `/agent-skills:plan`, `/build`, `/review`, `/ship` and the reviewer agents;
   - all other skills are project copies in `.claude/skills/`, pinned in `skills-lock.json`: `supabase`, `supabase-postgres-best-practices`, `astryx`, `langchain-build-agent`, `accessibility-engineering`;
   - the Supabase skills are copies, not ADE's `supabase@ade` / `postgres-best-practices@ade` plugins. Each plugin is a full copy of the Supabase repo, so together they duplicated both skills and each added a docs-only Supabase connector beside the owner's signed-in claude.ai Supabase connector. No setting disables only a plugin's connector. The copies are pinned to the same commit (`c9be0e9`).
 - **Decisions:** one ADR per decision in `docs/adr/`; `docs/DECISIONS.md` is the readable index.
@@ -42,7 +42,7 @@ The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skil
 
 ## Amendment (2026-11-25): skills wired in by a hook; `/test` from step 7; docs swept every task
 An audit against skills.addy.ie found three gaps. Claude Code picks skills from their descriptions only, and the plugin's session-start router is off on Claude Code on purpose, so CLAUDE.md's "Skill moments" relied on Claude remembering them (the step 4 plan was first written without the planning skill). The site's Verify phase (`/test`) was missing from the workflow. And the owner had to ask for stale docs to be fixed at the end of most sessions.
-- **Hook:** `scripts/skill_reminder.sh` runs on every message (`UserPromptSubmit`) and, when a message starts with `/build`, `/plan` or `continue`, reminds Claude which skills to load and what ends a task.
+- **Hook:** `scripts/skill_reminder.sh` runs on every message (`UserPromptSubmit`) and, when a message starts with `/build`, `/agent-skills:plan` or `continue`, reminds Claude which skills to load and what ends a task. Since 2026-11-27 (owner) it also blocks a bare `/plan`: that name is Claude Code's built-in plan mode, no setting turns a built-in command off, and planning here is `/agent-skills:plan`.
 - **`/test`** joins each checkpoint from build step 7, before `/review`, once there is a UI to check in a browser. Its test-first part is already covered by the `/build` pair.
 - **Docs-freshness sweep** is a standing rule at the end of every task, every checkpoint and every session that changed files (CLAUDE.md).
 - **Doubt-driven development** (`agent-skills:doubt-driven-development`) for high-stakes or hard-to-undo decisions: a fresh-context reviewer tries to disprove them before they stand. It was never used before; the only automatic route to it was `/build auto`, which this project doesn't use.

@@ -3,7 +3,7 @@
 Date: 2026-11-23 · Status: accepted (owner)
 
 ## Context
-`SPEC.md` was written during research as a design document: goals, data source, architecture, evaluation, build order. `/plan` and `/build` (agent-skills) expect a spec that also states objective, commands, project structure, code style, testing strategy, boundaries and testable success criteria.
+`SPEC.md` was written during research as a design document: goals, data source, architecture, evaluation, build order. `/agent-skills:plan` and `/build` (agent-skills) expect a spec that also states objective, commands, project structure, code style, testing strategy, boundaries and testable success criteria.
 
 ## Decision
 Restructure `SPEC.md` into two parts:
@@ -18,5 +18,5 @@ Numeric quality targets are deliberately left out until the step 3 baseline exis
 - Rewrite the architecture at the same time: out of scope; nothing in step 1 called for it.
 
 ## Consequences
-- `/plan` can turn sections 2, 4, 7 and 8 directly into task acceptance checks.
+- `/agent-skills:plan` can turn sections 2, 4, 7 and 8 directly into task acceptance checks.
 - Boundaries repeat some rules from `CLAUDE.md`; where they differ, `CLAUDE.md` wins.

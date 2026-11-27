@@ -24,9 +24,9 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
 ## Workflow
 
-**Build (agent-skills):** `/spec` → `/plan` → `/build` task by task → `/review` at each checkpoint (then `/code-simplify` if it flagged complexity) → `/ship` before each deployment or public demo. From build step 7 (once there is a UI), `/test` comes before `/review` at each checkpoint: real browser checks of the changed flows (`browser-testing-with-devtools`). Research was done before this repo existed; the spec is its result.
+**Build (agent-skills):** `/spec` → `/agent-skills:plan` (always the namespaced form: a bare `/plan` is Claude Code's built-in plan mode, and the prompt hook blocks it) → `/build` task by task → `/review` at each checkpoint (then `/code-simplify` if it flagged complexity) → `/ship` before each deployment or public demo. From build step 7 (once there is a UI), `/test` comes before `/review` at each checkpoint: real browser checks of the changed flows (`browser-testing-with-devtools`). Research was done before this repo existed; the spec is its result.
 
-**Hooks wire the skills in:** Claude Code picks skills from their descriptions only, and the plugin leaves its session-start router off on Claude Code. So `scripts/skill_reminder.sh` (a `UserPromptSubmit` hook) reminds Claude which skills to load when a message starts with `/build`, `/plan` or `continue`. The post-edit hook runs the fast check.
+**Hooks wire the skills in:** Claude Code picks skills from their descriptions only, and the plugin leaves its session-start router off on Claude Code. So `scripts/skill_reminder.sh` (a `UserPromptSubmit` hook) reminds Claude which skills to load when a message starts with `/build`, `/agent-skills:plan` or `continue`. It also blocks a message that starts with a bare `/plan`, pointing to `/agent-skills:plan`. The post-edit hook runs the fast check.
 
 The user drives: never move past a checkpoint without the owner's approval. Commands marked as the owner's (`/constraints`, `/review`, `/code-simplify`, `/ship`) are the owner's to start: when one is due, say so and suggest it, don't skip it.
 
@@ -36,7 +36,7 @@ The user drives: never move past a checkpoint without the owner's approval. Comm
 
 ### What every plan includes
 
-When `/plan` writes or extends `tasks/plan.md`, include these as tasks, in this order:
+When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as tasks, in this order:
 - **Scaffold first**, so build, test and lint commands exist. (Backend scaffold exists: uv project; the frontend scaffold comes in build step 7.)
 - **"User runs `/constraints`"** right after the scaffold. When it's done, check that its fast check runs as a post-edit hook in `.claude/settings.json` and its task check at the end of every `/build` task. Add whichever is missing.
 - **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 8 later adds the eval gate to this same workflow.
@@ -121,7 +121,7 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 
 ## Skills
 
-Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents). Project skills (`.claude/skills/`, pinned in `skills-lock.json`): `supabase`, `supabase-postgres-best-practices`, `langchain-build-agent`, `astryx`, `accessibility-engineering`. For the live Supabase project, use the claude.ai Supabase connector. Where any skill conflicts with this file, this file wins.
+Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/agent-skills:plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents). Project skills (`.claude/skills/`, pinned in `skills-lock.json`): `supabase`, `supabase-postgres-best-practices`, `langchain-build-agent`, `astryx`, `accessibility-engineering`. For the live Supabase project, use the claude.ai Supabase connector. Where any skill conflicts with this file, this file wins.
 
 <!-- ade:addons:start -->
 <!-- addon:supabase -->
