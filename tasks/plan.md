@@ -71,7 +71,7 @@ Tasks 4.0–4.1 first (from the outside review after checkpoint 3, ADR 0034, 003
                          └─ 4.7 filtered-scan setting + latency (S5)
                              └─ checkpoint 4b
                                  ├─ 4.8 table embedding text variants (measured)
-                                 └─ 4.9 query-rewrite row (model + spend: owner's OK; after 4.8, same eval file)
+                                 └─ 4.9 query-rewrite row (Opus 5.5 + Haiku 5.5, $0.31; done)
                                      └─ checkpoint 4: full eval, /review, owner, merge
 ```
 Task 4.3a was added on 2026-11-26 (owner's OK) after the XBRL coverage check (`research/findings/xbrl-coverage.md`): DART serves XBRL for all 180 regular filings, 159 with the notes, and notes passages are the hardest for search. The spike settles whether XBRL facts match the notes tables and can be cited; the build waits for step 6a, where the facts get used. Rows 2, 2p, 2s, 2ps; targets S1, S2, S5 on row 2ps; English reported. Skills: `source-driven-development` (embedding API, pgvector), `supabase` + `supabase-postgres-best-practices` (migration, vector index, iterative scans), `documentation-and-adrs`, `observability-and-instrumentation` (embed job), `performance-optimization` (S5), `doubt-driven-development` (model choice 4.2, table design 4.3, table-text winner 4.8).
@@ -116,4 +116,4 @@ Every checkpoint: `/review` first, then `/code-simplify` on flagged files if it 
 ## Open questions
 - **Before step 3:** a monthly API spending limit (drives model choice and how often full evals run). (Pages in citations: decided, ADR 0025.)
 - **Before step 7:** Supabase Pro ($25/month).
-- Numeric targets: search targets set at checkpoint 3 and restated on the per-sub-question rows (SPEC §2, ADR 0033, 0034); answer targets confirmed at checkpoint 6a. Models per role are decided in step 6a (SPEC §15); the step 4 query-rewrite row needs a model and the owner's OK on its spend first.
+- Numeric targets: search targets set at checkpoint 3 and restated on the per-sub-question rows (SPEC §2, ADR 0033, 0034); answer targets confirmed at checkpoint 6a. Models per role are decided in step 6a (SPEC §15); the step 4 query-rewrite row (task 4.9) already shows Haiku 5.5 matching Opus 5.5 at writing search queries.

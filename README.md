@@ -10,7 +10,7 @@ A personal portfolio project, built in public steps. Data comes from DART (금�
 |---|---|---|
 | 1–2 | DART client; ingestion of 486 filings (180 regular, 306 major-event) into Postgres: sections, tables with units, statement basis and periods, 151k chunks, structured financials | done |
 | 3 | Korean keyword search (Kiwi morphemes + BM25 in SQL), eval harness, frozen corpus snapshot, locked test set of 123 questions | done |
-| 4 | Vector search + RRF | in progress |
+| 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | checkpoint pending |
 | 5 | Reranker | planned |
 | 6a / 6b | Plain pipeline (the baseline), then the LangGraph agent, which must beat it | planned |
 | 7–9 | Web UI and deployment, CI eval gate, ablations and failure write-up | planned |
@@ -22,7 +22,8 @@ Passage recall: the share of expected passages whose verbatim quote appears in t
 | Layer | R@10 | R@50 |
 |---|---|---|
 | Keyword (BM25), company + period filters, per sub-question | 0.37 | 0.65 |
-| + vector + RRF (step 4) | target R@20 ≥ 0.65 | target ≥ 0.80 |
+| + vector (BGE-M3) merged by RRF (step 4) | 0.61 | 0.90 |
+| + LLM-written queries in the filings' terms, question searched too (step 4, measured ahead of step 6a) | 0.80 | 0.91 |
 | + reranker over the top 50 (step 5) | target ≥ 0.65 | |
 
 ## How it's built

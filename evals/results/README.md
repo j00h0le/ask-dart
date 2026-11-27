@@ -3,8 +3,8 @@
 One dated JSON per run from `uv run python -m evals.run`, recording what produced it (git commit,
 test set and snapshot hashes, corpus size, settings). Compare two runs with
 `uv run python -m evals.compare A.json B.json`. Read the numbers by the reading rules in
-`evals/README.md`: claims come from paired comparisons on the whole development set; per-type
-numbers are description.
+`evals/README.md`: claims come from paired comparisons, gated on the Korean development questions
+(English reported beside them); per-type numbers are description.
 
 ## Layer by layer (development set, Korean questions with sources, recall@k)
 
@@ -65,8 +65,8 @@ Row 2ps (hybrid) and 2ps-v (vector only) per table text, exact scan, paired agai
 | `no-notes` | `2026-11-27T113752_hybrid_exact_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | +0.028 [−0.009, +0.069], 7 / 3 | +0.025 [−0.021, +0.076] |
 
 - **`labels` rejected:** worse at every cutoff in both layers (hybrid R@20 −0.146 [−0.224, −0.074], 0 better / 14 worse).
-- **`no-notes` held back** (owner's call): on all 97 questions it passes S1's R@10 rule (+0.059 [+0.014, +0.111]), on the 81 Korean it doesn't, and the pool doesn't move (R@50 +0.008). The gain is mostly English (vector only, English R@10 +0.188 [+0.031, +0.375]); the cost is the notes-table answers (num-007 rank 18 → outside 50, cmp-005 1 → 48; Korean R@5 −0.025, 0 better / 3 worse). Only 10 of 200 gold sources are in notes sections.
-- Vector-only runs: `2026-11-27T171529_*` (full; ranks equal the shipped 2ps-v), `171543_*` (no-notes), `171557_*` (labels). With the `labels` vectors stored beside `full`, row 2ps on the default HNSW scan (`2026-11-27T171614_hybrid_periods_split_development.json`) has unchanged ranks, per search median 22 ms, p95 35 ms (S5 still met).
+- **`no-notes` rejected** (owner, 2026-11-27, after task 4.9's rewrites closed the English gap without it; it had been held back): on all 97 questions it passes S1's R@10 rule (+0.059 [+0.014, +0.111]), on the 81 Korean it doesn't, and the pool doesn't move (R@50 +0.008). The gain is mostly English (vector only, English R@10 +0.188 [+0.031, +0.375]); the cost is the notes-table answers (num-007 rank 18 → outside 50, cmp-005 1 → 48; Korean R@5 −0.025, 0 better / 3 worse). Only 10 of 200 gold sources are in notes sections.
+- Vector-only runs: `2026-11-27T171529_*` (full; ranks equal the shipped 2ps-v), `171543_*` (no-notes), `171557_*` (labels). With the `labels` vectors stored beside `full` (since deleted, owner's OK: `chunk_embeddings` 813 MB), row 2ps on the default HNSW scan (`2026-11-27T171614_hybrid_periods_split_development.json`) has unchanged ranks, per search median 22 ms, p95 35 ms (S5 still met).
 
 ### Query rewrites (task 4.9)
 
