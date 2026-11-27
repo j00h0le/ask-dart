@@ -31,6 +31,27 @@ understanding), so each row measures search alone.
 
 Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
+### Checkpoint 4: full rerun (2026-11-27)
+
+Every step 4 row rerun back to back on commit `9501451` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
+
+| Row | Run | R@10 | R@20 | R@50 | English R@10 | Search median / p95 |
+|---|---|---|---|---|---|---|
+| 2 | `2026-11-27T213437_hybrid_development.json` | 0.35 | 0.52 | 0.65 | 0.06 | 82 / 127 ms |
+| 2p | `2026-11-27T213454_hybrid_periods_development.json` | 0.54 | 0.69 | 0.80 | 0.19 | 26 / 46 ms |
+| 2s | `2026-11-27T213517_hybrid_split_development.json` | 0.38 | 0.55 | 0.67 | 0.06 | 79 / 119 ms |
+| **2ps** | `2026-11-27T213536_hybrid_periods_split_development.json` | **0.61** | **0.78** | **0.90** | 0.19 | **23 / 39 ms** |
+| 2ps-v | `2026-11-27T213551_vector_periods_split_development.json` | 0.63 | 0.71 | 0.87 | 0.38 | 7 / 13 ms |
+| `no-notes` (rejected) | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | 22 / 36 ms |
+| 2ps-r, Opus 5.5 | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 | 36 / 60 ms |
+| 2ps-rq, Opus 5.5 + question | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 | 60 / 101 ms |
+| 2ps-r, Haiku 5.5 | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 | 43 / 67 ms |
+| 2ps-rq, Haiku 5.5 + question (new) | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 0.76 | 0.86 | **0.97** | 0.81 | 66 / 99 ms |
+
+- **Step 4 targets on row 2ps:** S1 met (R@10 +0.24 [+0.15, +0.34] against 1ps), S2 met (R@50 0.90 ≥ 0.80, R@20 0.78 ≥ 0.65), S5 met (per search median 23 ms ≤ 150, p95 39 ms ≤ 400). English R@10 0.19 (S4, reported; 0.78–0.88 with rewrites).
+- **New row, Haiku + question** (the pairing step 6a is set to use), paired on the 81 Korean questions: against 2ps R@10 **+0.156 [+0.086, +0.230]** (21 better, 1 worse), R@20 **+0.079 [+0.011, +0.150]**, R@50 **+0.066 [+0.008, +0.123]**. Against Haiku rewrites alone, searching the question adds to the pool, not the top 10: R@10 −0.008 [−0.064, +0.049], R@20 +0.042 [0.000, +0.096], R@50 +0.029 [0.000, +0.066]. Against Opus + question: R@10 −0.042 [−0.107, +0.021], R@20 −0.021 [−0.070, +0.029], R@50 **+0.056 [+0.014, +0.103]** (7 better, 0 worse). Description (one rewrite per model, 81 questions): Haiku + question gives the reranker (step 5) the widest pool; neither model's top 10 is clearly better.
+- **Hosted size** (ADR 0018, `research/findings/corpus-stats.md`): 1.76 GB on the local disk, about 1.3–1.4 GB for a fresh load (vectors 308 MB + HNSW 390 MB). Doesn't fit the free tier (500 MB); fits Supabase Pro (8 GB) at ~17%.
+
 ### Layer 2: hybrid search on the full corpus (task 4.6)
 
 All 151,413 chunks embedded (BGE-M3, `full` text, exact scan). Rows 2–2ps use the merge ADR 0038's pre-registered test chose (RRF k = 40, vector list × 2, each layer's top 100); rows 2-A to 2ps-A (`2026-11-26T180024_*`, `180042_*`, `180107_*`, `180139_*`) are the same runs with equal RRF k = 60, kept as the record. The Median ms column is per question (a `ps` question runs one or more searches, and these runs embedded the question inside the timer).
@@ -82,7 +103,7 @@ An LLM writes 1–3 search queries per development question in the filings' Kore
 - **Report-term queries pass S1's rule** on the Korean questions (R@10 interval above 0) with either model, and close the English gap (R@10 0.19 → 0.78–0.88) with every notes table still searchable, which settled ADR 0040's `no-notes` against.
 - **Searching the question too is the best row:** against rewrites alone, R@10 +0.033 [−0.033, +0.105] and R@20 **+0.051 [+0.008, +0.101]** (6 better, 1 worse), and it loses only 1 question at R@10 against 2ps (rewrites alone lose 7). Step 6a's query understanding should keep the question as one of its searches.
 - **Haiku ≈ Opus** for this job (R@10 equal, Haiku's pool R@50 0.94), at 2% of the cost: Opus $0.30, Haiku $0.0075 for 97 questions; 0 failed calls, 0 fallback replies, 0 figures cut. Step 6a picks the model per role (SPEC §15 item 2); this row says query writing doesn't need the large one.
-- **S5 still met:** more queries mean more searches (median 35–56 ms, p95 60–96 ms per sub-question, against 150 / 400 ms). The LLM call itself (one per question) isn't counted here; step 6a's latency budget covers it.
+- **S5 still met:** more queries mean more searches (median 35–56 ms, p95 60–96 ms per sub-question, against 150 / 400 ms). Not like-for-like with other rows: a rewrite row's search time covers its 1–4 searches and their merge, and its embedding time includes the rewritten queries. The LLM call itself (one per question) isn't counted here; step 6a's latency budget covers it.
 - Description, not proof: the rewrites were written once per model (no repeat runs), the prompt was written knowing the test-set question types (its examples avoid test-set terms), and English is 16 questions.
 
 **ADR 0038's pre-registered test** (`research/spikes/fusion_test.py`, results `research/spikes/fusion_test_results.json`): the 54 Korean development questions no spike used, 89 searches, each layer's top 100 retrieved once with the production search functions and all three merges scored on the same lists. A's ranks match row 2ps-A, C's match row 2ps-v, on all 54.

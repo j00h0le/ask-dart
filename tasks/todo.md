@@ -157,6 +157,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 - [x] The owner approves; `step2/ingestion` merged to `main` (2026-11-25)
 - Done (review, 2026-11-25): no unnecessary complexity, so no `/code-simplify`. Three fixes, each test-first: the DART key no longer reaches error messages or logs (`DartHttpError`); financials cached for an earlier version of a report are fetched again, and a filing fails rather than store another receipt's numbers; filings that left the corpus are deleted once every filing of the company loads (ADR 0013, 0019's rolling rule; `prune_filings`). Also tested: company lookup by stock code, the fallback not retrying the final. 214 unit + 9 integration tests pass, coverage 95.4%.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+- Run 2026-11-27: 489 unit + 46 integration tests, pgTAP, ruff and `scripts/check.sh task` pass. All 10 rows rerun on `9501451` (`2026-11-27T213437_*`–`213741_*`), every question's ranks equal its earlier run; row 2ps R@10 0.61, R@20 0.78, R@50 0.90, search median 23 ms / p95 39 ms: S1, S2, S5 met; English R@10 0.19. New row Haiku + question: R@10 0.76, R@50 0.97 (vs 2ps R@10 +0.156 [+0.086, +0.230]). Size: 1.76 GB local, ~1.3–1.4 GB fresh; free tier no, Pro (8 GB) yes (`research/findings/corpus-stats.md`). - Review (2026-11-27, `/review`, tasks 4.8–4.9 read by a fresh-context reviewer with 8 mutation tries; the rest of step 4 by me): approve, one required fix, done: the embed job's vector copy had no test that it never copies across models (dropping `o.model_id = %s` passed every test); new integration test with a second model writing `labels`, which kills that mutant. Optional, done: rewrite caches pinned to their method (`PINNED_METHODS`: a hash of prompt, schema, effort and limits; editing one without a new `PROMPT_VERSION` is refused by both writing and loading; both cached files still load); `dirty` no longer counts `evals/results/`; the rewrite rows' latency caveat in the results README. No `/code-simplify` (nothing flagged). Left as nits: `<` not escaped in the question tag, SDK errors end a rewrite run, `△` cells in `labels` text. Integration tests run only by hand (no DB in CI).
 
 ---
 
@@ -403,10 +404,11 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done: owner picked Opus 5.5 (effort low, $5 cap) with Haiku 5.5 beside it, and OK'd `anthropic` in a new `llm` dependency group. `evals/rewrite.py` (prompt rw-1, question marked as data, figures cut, failed calls billed and saved, loader refuses stale or mixed caches), `evals.run --rewrites [--with-question]`; 97 development questions each model, $0.30 + $0.0075, 0 failures. Korean R@10 0.61 → 0.77 (+0.165 [+0.062, +0.263]) for either model, 0.80 with the question searched too (R@20 +0.10 [+0.03, +0.18]); English 0.19 → 0.78–0.88; S5 still met. Doubt review's 15 findings acted on. Owner's decisions applied: S1 gate read on the Korean questions (eval README), ADR 0040 accepted with `no-notes` rejected, `labels` vectors deleted (`chunk_embeddings` 813 MB).
 
 ### Checkpoint 4
-- [ ] All tests, lint and `scripts/check.sh task` pass
-- [ ] Full eval run (development set) saved: rows 2, 2p, 2s, 2ps (+ 2ps-v, `no-notes`, 2ps-r/2ps-rq from the cached rewrites; `labels` stays at its task 4.8 run, since its vectors were deleted and re-embedding takes ~4 h); S1, S2, S5 read on row 2ps; English reported; vectors + index size checked against the hosted plan (ADR 0018)
-- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
-- [ ] The owner approves; `step4/vector-search` merged to `main`
+- [x] All tests, lint and `scripts/check.sh task` pass
+- [x] Full eval run (development set) saved: rows 2, 2p, 2s, 2ps (+ 2ps-v, `no-notes`, 2ps-r/2ps-rq from the cached rewrites; `labels` stays at its task 4.8 run, since its vectors were deleted and re-embedding takes ~4 h); S1, S2, S5 read on row 2ps; English reported; vectors + index size checked against the hosted plan (ADR 0018)
+- [x] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [x] The owner approves; `step4/vector-search` merged to `main`
+- Owner approved checkpoint 4 (2026-11-27), nits left as they are; merged to `main`.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---

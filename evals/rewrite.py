@@ -7,8 +7,9 @@ Measures what report-term queries add before step 6a builds query understanding 
 is never sent: it stays unseen until step 7; questions with no sources are never searched). Each
 reply is saved as one line of `evals/rewrites/<model>.<prompt version>.jsonl` with a hash of the
 question and the raw reply, so reruns are free and repeatable: a question already rewritten is
-skipped, a changed question is rewritten, and a new prompt version starts a new file. The test set
-itself is untouched. `evals.run --rewrites <file>` searches with them.
+skipped, a changed question is rewritten, and a new prompt version starts a new file (the prompt,
+schema, effort and limits are pinned to their version by hash, so editing one without a new version
+is refused). The test set itself is untouched. `evals.run --rewrites <file>` searches with them.
 
 The prompt (rw-1) was written after reading the development set, so its examples use report terms
 no test question asks about (대손충당금, 시설투자, 지적재산권); a query never carries a figure:
@@ -97,6 +98,32 @@ class RewriteFailed(RuntimeError):
 
 class SpendCapReached(RuntimeError):
     """The next call could pass the spend cap."""
+
+
+# The method each prompt version stands for: a hash of the prompt, schema, effort and limits
+# (`method_sha256`). Changing any of them without a new PROMPT_VERSION would reuse old replies as if
+# made the new way, so writing and loading both refuse until the version is bumped and its hash
+# pinned here. The question's own wording is covered per line by `question_sha256`.
+PINNED_METHODS = {"rw-1": "0218fdb63f8854e0bad2863e074ee3c11dee0b57165835d60c67d0c54bc43cfa"}
+
+
+def method_sha256() -> str:
+    method = {
+        "system": SYSTEM_PROMPT,
+        "schema": SCHEMA,
+        "effort": EFFORT,
+        "max_queries": MAX_QUERIES,
+        "max_tokens": MAX_TOKENS,
+    }
+    return hashlib.sha256(json.dumps(method, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def check_method() -> None:
+    if method_sha256() != PINNED_METHODS.get(PROMPT_VERSION):
+        raise RewriteFailed(
+            f"the prompt, schema, effort or limits changed under {PROMPT_VERSION}: bump PROMPT_VERSION"
+            f" and pin method_sha256() {method_sha256()[:12]}… in PINNED_METHODS"
+        )
 
 
 @dataclass(frozen=True)
@@ -206,6 +233,7 @@ def rewrite_all(
     """Rewrite every question with sources that `path` has no queries for (or whose text changed).
     Returns the file's total spend and the ids that failed this run. Raises SpendCapReached before a
     call once one more call at the costliest so far could pass the cap (what was paid for is kept)."""
+    check_method()
     lines = _lines(path)
     done = {(line["id"], line["question_sha256"]) for line in lines if line["queries"]}
     spent = sum(line["cost_usd"] for line in lines)
@@ -257,6 +285,7 @@ def load_rewrites(path: Path, questions: Sequence[Question]) -> Rewrites:
     versions = {line["prompt_version"] for line in lines}
     if len(models) > 1 or versions != {PROMPT_VERSION}:
         raise RewriteFailed(f"{path}: models {sorted(models)}, prompt versions {sorted(versions)}")
+    check_method()
     newest = {line["id"]: line for line in lines}
     current = {q.id: question_sha256(q) for q in questions if q.sources}
     missing = sorted(

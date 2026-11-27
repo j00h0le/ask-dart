@@ -284,7 +284,9 @@ def git_state() -> dict:
             ["git", *args], capture_output=True, text=True, cwd=REPO_ROOT, check=True
         ).stdout
 
-    return {"commit": git("rev-parse", "HEAD").strip(), "dirty": bool(git("status", "--porcelain").strip())}
+    # Saved results don't count: each run writes one, which would mark every later run in a batch.
+    changes = git("status", "--porcelain", "--", ".", ":(exclude)evals/results")
+    return {"commit": git("rev-parse", "HEAD").strip(), "dirty": bool(changes.strip())}
 
 
 def corpus_size(conn: psycopg.Connection, snapshot: Snapshot) -> dict:

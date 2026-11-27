@@ -450,6 +450,32 @@ def test_pg_store_labels_variant_copies_text_chunks_and_embeds_only_tables(conn)
 
 
 @pytest.mark.integration
+def test_pg_store_never_copies_a_vector_from_another_model(conn):
+    # Model 1's `full` vectors hold the same text as model 2's `labels` text chunks (text is the same
+    # in both variants), so only the model match keeps them from being copied across.
+    job.run(job.PgStore(conn, ACTIVE, [TEST_CORP]), OnesEmbedder(), ACTIVE)
+    model_id = conn.execute(
+        "insert into public.embedding_models (name, revision, dims) values ('test/second-model', 'r1', %s)"
+        " returning id",
+        (ACTIVE.dims,),
+    ).fetchone()[0]
+    try:
+        second = EmbeddingSpec(model_id, "test/second-model", "r1", ACTIVE.dims, "labels")
+        pg = job.PgStore(conn, second, [TEST_CORP])
+        chunks = pg.count_missing()
+        embedder = CountingOnesEmbedder()
+
+        stats = job.run(pg, embedder, second)
+
+        assert chunks > 0
+        assert stats.copied == 0
+        assert embedder.texts == stats.embedded == chunks
+    finally:
+        conn.execute("delete from public.chunk_embeddings where model_id = %s", (model_id,))
+        conn.execute("delete from public.embedding_models where id = %s", (model_id,))
+
+
+@pytest.mark.integration
 def test_registry_check_refuses_a_setting_that_does_not_match_the_model_row(conn):
     job.check_registry(conn, ACTIVE)
     with pytest.raises(job.RegistryMismatch, match="embedding_models row 1"):

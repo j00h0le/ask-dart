@@ -262,6 +262,37 @@ def test_loading_refuses_mixed_models_or_another_prompt_version(tmp_path, monkey
         rewrite.load_rewrites(other, [question()])
 
 
+def test_the_method_behind_this_prompt_version_is_pinned():
+    # Editing the prompt, schema, effort or limits without a new PROMPT_VERSION fails here: bump the
+    # version and pin the new hash, so old replies are never reused as if made the new way.
+    assert rewrite.method_sha256() == rewrite.PINNED_METHODS[rewrite.PROMPT_VERSION]
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [("SYSTEM_PROMPT", "다른 지시"), ("EFFORT", "high"), ("MAX_QUERIES", 5), ("MAX_TOKENS", 1000)],
+)
+def test_an_edited_method_without_a_new_version_is_refused_by_both_entry_points(
+    tmp_path, monkeypatch, name, value
+):
+    path = tmp_path / "m.jsonl"
+    rewrite.rewrite_all(StandInClient(), [question()], path, model=OPUS, cap_usd=1.0)
+    monkeypatch.setattr(rewrite, name, value)
+
+    client = StandInClient()
+    with pytest.raises(rewrite.RewriteFailed, match="PROMPT_VERSION"):
+        rewrite.rewrite_all(client, [question(id="text-002")], path, model=OPUS, cap_usd=1.0)
+    assert client.requests == []
+    with pytest.raises(rewrite.RewriteFailed, match="PROMPT_VERSION"):
+        rewrite.load_rewrites(path, [question()])
+
+
+def test_an_edited_schema_is_refused_too(monkeypatch):
+    monkeypatch.setattr(rewrite, "SCHEMA", {**rewrite.SCHEMA, "required": []})
+    with pytest.raises(rewrite.RewriteFailed, match="PROMPT_VERSION"):
+        rewrite.check_method()
+
+
 def test_loading_counts_replies_served_by_the_fallback_model_and_hashes_the_file(tmp_path):
     path = tmp_path / "m.jsonl"
     rewrite.rewrite_all(

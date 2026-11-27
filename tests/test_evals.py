@@ -1140,3 +1140,27 @@ def test_a_rewrite_file_missing_a_question_stops_the_run(tmp_path, monkeypatch, 
     code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path)])
     assert code == 1
     assert "rewrites" in capsys.readouterr().err
+
+
+def test_git_state_ignores_saved_results_but_not_other_changes(tmp_path, monkeypatch):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "evals" / "results").mkdir(parents=True)
+    (tmp_path / "code.py").write_text("x = 1\n")
+    git("add", "code.py")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+    monkeypatch.setattr(run, "REPO_ROOT", tmp_path)
+
+    (tmp_path / "evals" / "results" / "2026-01-01T000000_keyword_development.json").write_text("{}")
+    assert run.git_state()["dirty"] is False  # a run's own saved result doesn't mark the next run
+
+    (tmp_path / "new.py").write_text("y = 2\n")
+    assert run.git_state()["dirty"] is True  # an untracked source file still does
+    (tmp_path / "new.py").unlink()
+
+    (tmp_path / "code.py").write_text("x = 2\n")
+    assert run.git_state()["dirty"] is True
