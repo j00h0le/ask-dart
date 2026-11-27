@@ -1,6 +1,6 @@
 # ADR 0039: Filtered vector search: HNSW query by default, the planner picks the scan, exact fallback when short
 
-Date: 2026-11-26 · Status: proposed (owner's review at checkpoint 4b) · Task 4.7 · Settles ADR 0035's filtered-scan option and SPEC §15's "vector search with filters" risk · Evidence: `research/spikes/filtered_scan.py` and `filtered_scan_results.json`, `evals/results/README.md` (layer 2)
+Date: 2026-11-26 · Status: accepted (owner, 2026-11-27, checkpoint 4b) · Task 4.7 · Settles ADR 0035's filtered-scan option and SPEC §15's "vector search with filters" risk · Evidence: `research/spikes/filtered_scan.py` and `filtered_scan_results.json`, `evals/results/README.md` (layer 2)
 
 ## Context
 - An approximate (HNSW) index finds nearest neighbours first and applies filters after, so a strict filter can leave fewer than k rows. Our searches are mostly strict: the eval's row `ps` (and step 6's planned sub-questions) filter by company + period, a slice of 5–5,000 chunks out of 151,413.
