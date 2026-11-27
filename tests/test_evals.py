@@ -4,12 +4,14 @@ and the run command, on tiny hand-made data (no database)."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
+from backend.search import embed
 from evals import compare, run
 from evals import snapshot as snapshot_module
 from evals.run import (
@@ -792,6 +794,21 @@ def test_the_compare_command_prints_the_report(tmp_path, capsys):
     assert "different testset" in out.err
 
 
+def test_compare_can_keep_one_language_only(tmp_path, capsys):
+    """Task 4.8's review: the Korean-only and English splits must come from a command."""
+    a, b = _result({"q1": 0.0, "q1-en": 0.0}), _result({"q1": 1.0, "q1-en": 1.0})
+    for result, path in ((a, tmp_path / "a.json"), (b, tmp_path / "b.json")):
+        result["questions"][1]["language"] = "en"
+        result["questions"][0]["language"] = "ko"
+        path.write_text(json.dumps(result))
+
+    korean, _ = compare.compare(a, b, 10, language="ko")
+    assert (korean.n, korean.better) == (1, ["q1"])
+
+    assert compare.main([str(tmp_path / "a.json"), str(tmp_path / "b.json"), "--language", "en"]) == 0
+    assert "on 1 questions (language en)" in capsys.readouterr().out
+
+
 # ---- the corpus snapshot -----------------------------------------------------------------
 
 
@@ -927,6 +944,7 @@ def test_settings_record_the_vector_layer_model_and_scan():
         "revision": "5617a9f61b028005a4858fdac845db406aefb181",
         "variant": "full",
         "dims": 1024,
+        "skip_notes_tables": False,
     }
     assert settings["scan"]["scan"] == "hnsw"
     assert settings["companies"] == ["005930"]
@@ -939,7 +957,7 @@ def test_keyword_run_settings_match_the_keyword_settings():
 def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
     seen = {}
 
-    def fake_vector(conn, query, filters, k, *, embedder, scan):
+    def fake_vector(conn, query, filters, k, *, embedder, scan, spec):
         seen.update(filters=filters, scan=scan)
         return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
 
@@ -957,7 +975,7 @@ def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
 
 
 def test_an_exact_scan_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(run.vector, "search_vector", lambda conn, q, f, k, *, embedder, scan: [])
+    monkeypatch.setattr(run.vector, "search_vector", lambda conn, q, f, k, *, embedder, scan, spec: [])
     code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--scan", "exact"])
 
     assert code == 0
@@ -1004,7 +1022,7 @@ def test_keyword_and_vector_settings_record_no_fusion():
 def test_a_hybrid_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
     seen = {}
 
-    def fake_hybrid(conn, query, filters, k, *, embedder, scan):
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
         seen.update(filters=filters, scan=scan, k=k)
         return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
 
@@ -1017,3 +1035,39 @@ def test_a_hybrid_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
     assert result["settings"]["layer"] == "hybrid"
     assert (seen["scan"], seen["k"]) == ("hnsw", 50)
     assert seen["filters"].corp_codes == (SAMSUNG,)
+
+
+@pytest.mark.parametrize(
+    ("variant", "stored", "skip"),
+    [("full", "full", False), ("labels", "labels", False), ("no-notes", "full", True)],
+)
+def test_run_settings_record_the_table_variant(variant, stored, skip):
+    model = run.run_settings("hybrid", variant=variant)["embedding_model"]
+    assert (model["variant"], model["skip_notes_tables"]) == (stored, skip)
+    assert run.spec_for(variant) == replace(embed.ACTIVE, variant=stored, skip_notes_tables=skip)
+
+
+def test_an_unknown_variant_is_refused():
+    with pytest.raises(ValueError, match="variant"):
+        run.spec_for("numbers")
+
+
+def test_a_variant_run_searches_that_variant_and_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        seen.update(spec=spec, scan=scan)
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    code, _ = _run_main(
+        tmp_path,
+        monkeypatch,
+        extra=["--layer", "hybrid", "--variant", "labels", "--scan", "exact", "--companies", "005930"],
+    )
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_exact_labels_slice_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["embedding_model"]["variant"] == "labels"
+    assert (seen["spec"].variant, seen["scan"]) == ("labels", "exact")

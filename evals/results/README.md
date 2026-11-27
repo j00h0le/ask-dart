@@ -54,6 +54,20 @@ All 151,413 chunks embedded (BGE-M3, `full` text, exact scan). Rows 2–2ps use 
 - **English (S4, reported):** R@10 0.19 hybrid, 0.38 vector alone, 0.03 keyword (n = 16); hybrid loses 3 of vector's English hits to Korean keyword matches. Step 6a writes queries in the filings' Korean terms (ADR 0035).
 - The B rows say `dirty: true`: they ran on the task 4.6 code before its commit. Row 2-A is the only clean run of the A rows; 2p-A to 2ps-A ran with the ingest change uncommitted (search code unchanged).
 
+### Table embedding variants (task 4.8, ADR 0040)
+
+Row 2ps (hybrid) and 2ps-v (vector only) per table text, exact scan, paired against `full` with `evals.compare --language ko` (n = 81; English n = 16 reported). `labels` keeps each table's non-figure cells (header row whole); `no-notes` leaves every table under a notes section out of vector search (keyword still finds them).
+
+| Variant | Hybrid run | R@10 | R@20 | R@50 | English R@10 | Paired R@10 vs `full`, hybrid | Vector only, paired R@10 |
+|---|---|---|---|---|---|---|---|
+| `full` (active) | `2026-11-27T113722_hybrid_exact_periods_split_development.json` | 0.61 | 0.78 | 0.90 | 0.19 | | |
+| `labels` | `2026-11-27T171032_hybrid_exact_labels_periods_split_development.json` | 0.53 | 0.63 | 0.85 | 0.19 | −0.080 [−0.152, −0.010], 4 / 13 | −0.163 [−0.245, −0.086] |
+| `no-notes` | `2026-11-27T113752_hybrid_exact_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | +0.028 [−0.009, +0.069], 7 / 3 | +0.025 [−0.021, +0.076] |
+
+- **`labels` rejected:** worse at every cutoff in both layers (hybrid R@20 −0.146 [−0.224, −0.074], 0 better / 14 worse).
+- **`no-notes` held back** (owner's call): on all 97 questions it passes S1's R@10 rule (+0.059 [+0.014, +0.111]), on the 81 Korean it doesn't, and the pool doesn't move (R@50 +0.008). The gain is mostly English (vector only, English R@10 +0.188 [+0.031, +0.375]); the cost is the notes-table answers (num-007 rank 18 → outside 50, cmp-005 1 → 48; Korean R@5 −0.025, 0 better / 3 worse). Only 10 of 200 gold sources are in notes sections.
+- Vector-only runs: `2026-11-27T171529_*` (full; ranks equal the shipped 2ps-v), `171543_*` (no-notes), `171557_*` (labels). With the `labels` vectors stored beside `full`, row 2ps on the default HNSW scan (`2026-11-27T171614_hybrid_periods_split_development.json`) has unchanged ranks, per search median 22 ms, p95 35 ms (S5 still met).
+
 **ADR 0038's pre-registered test** (`research/spikes/fusion_test.py`, results `research/spikes/fusion_test_results.json`): the 54 Korean development questions no spike used, 89 searches, each layer's top 100 retrieved once with the production search functions and all three merges scored on the same lists. A's ranks match row 2ps-A, C's match row 2ps-v, on all 54.
 
 | | R@10 | R@20 | R@50 | B vs A | C vs A |

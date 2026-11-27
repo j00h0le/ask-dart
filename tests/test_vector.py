@@ -316,3 +316,46 @@ def test_samsung_revenue_question_finds_samsung_chunks_with_the_real_model(conn)
 
     assert len(hits) == 10
     assert any("매출" in h.content for h in hits[:5])
+
+
+@pytest.mark.integration
+def test_skipping_notes_tables_leaves_out_tables_under_a_notes_section_only(conn):
+    """Task 4.8's third option: notes tables have no vector to find (keyword search still finds
+    them). Tested by moving one table chunk under a notes section for the test's length."""
+    table, text = (
+        conn.execute(
+            "select id from public.chunks where rcept_no = %s and kind = %s order by chunk_index limit 1",
+            (REPORT.rcept_no, kind),
+        ).fetchone()[0]
+        for kind in ("table", "text")
+    )
+    notes = ["III. 재무에 관한 사항", "3. 연결재무제표 주석"]
+    saved = conn.execute(
+        "select id, section_path from public.chunks where id = any(%s)", ([table, text],)
+    ).fetchall()
+    conn.execute("update public.chunks set section_path = %s where id = any(%s)", (notes, [table, text]))
+    try:
+        skip = replace(ACTIVE, skip_notes_tables=True)
+        found = {
+            spec: {
+                h.chunk_id
+                for h in search_vector(
+                    conn,
+                    "질문",
+                    _test_corp(),
+                    k=MAX_K,
+                    spec=spec,
+                    embedder=FixedEmbedder(one_hot(table)),
+                    scan="exact",
+                )
+            }
+            for spec in (ACTIVE, skip)
+        }
+    finally:
+        for chunk_id, path in saved:
+            conn.execute("update public.chunks set section_path = %s where id = %s", (path, chunk_id))
+
+    assert table in found[ACTIVE]
+    assert table not in found[skip]
+    assert text in found[skip]  # prose in the notes stays
+    assert found[ACTIVE] - found[skip] == {table}

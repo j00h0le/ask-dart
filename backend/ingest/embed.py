@@ -1,16 +1,18 @@
 """Embed chunks that have no vector yet: python -m backend.ingest.embed [stock_code ...]
 
-Fills in what is missing for the active model and text variant (backend/search/embed.py ACTIVE),
-plus vectors whose chunk text has changed since (text hash differs). Safe to stop at any point and
-run again: chunks are read in id order a page at a time, and each page's vectors are written in one
-transaction, so a stop loses at most the page in flight and the next run picks up after the last
-saved one. One run at a time (a Postgres advisory lock).
+Fills in what is missing for the active model and text variant (backend/search/embed.py ACTIVE;
+`--variant labels` fills task 4.8's table variant instead), plus vectors whose chunk text has
+changed since (text hash differs). Safe to stop at any point and run again: chunks are read in id
+order a page at a time, and each page's vectors are written in one transaction, so a stop loses at
+most the page in flight and the next run picks up after the last saved one. One run at a time (a
+Postgres advisory lock).
 
-A batch that fails is retried once, then embedded one chunk at a time, so one bad chunk can't fail
-the rest; its id is logged and the run exits 1. A chunk deleted by an ingest while its page was
-being embedded is skipped, not failed. Logs one JSON line per event to stderr: progress with an
-estimate of the time left, texts cut at the model's input limit, failures, wall time and cost
-($0: the model runs locally, ADR 0036).
+A chunk whose text is the same in another variant of the same model gets that vector copied, not
+embedded again (a text chunk's 'labels' text is its 'full' text). A batch that fails is retried
+once, then embedded one chunk at a time, so one bad chunk can't fail the rest; its id is logged and
+the run exits 1. A chunk deleted by an ingest while its page was being embedded is skipped, not
+failed. Logs one JSON line per event to stderr: progress with an estimate of the time left, texts
+cut at the model's input limit, failures, wall time and cost ($0: the model runs locally, ADR 0036).
 
 Needs the local stack (SUPABASE_DB_URL) and the `embed` dependency group: `uv sync --group embed`.
 """
@@ -23,7 +25,7 @@ import sys
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 import psycopg
@@ -32,6 +34,7 @@ from backend.ingest import store
 from backend.ingest.__main__ import JsonFormatter, _error_fields, _stock_code
 from backend.search.embed import (
     ACTIVE,
+    VARIANTS,
     BadVector,
     Embedder,
     EmbeddingSpec,
@@ -56,6 +59,7 @@ class Pending:
 @dataclass
 class Stats:
     embedded: int = 0
+    copied: int = 0
     vanished: int = 0
     failed: list[int] = field(default_factory=list)
 
@@ -68,6 +72,11 @@ class Store(Protocol):
     def pending_page(self, after_id: int, limit: int) -> tuple[list[Pending], int | None]:
         """The next `limit` chunks after `after_id` (in id order) that need a vector, and the last id
         read; None when no chunks are left."""
+        ...
+
+    def copy_matching(self, pending: list[Pending]) -> set[int]:
+        """Store, for each pending chunk, the same model's vector from another variant whose text
+        hash is the pending text's (the same text gives the same vector); return the chunk ids done."""
         ...
 
     def save(self, rows: list[tuple[Pending, list[float]]]) -> int:
@@ -135,6 +144,11 @@ def run(store_: Store, embedder: Embedder, spec: EmbeddingSpec, page_size: int =
         after = last
         if not pending:
             continue
+        copied = store_.copy_matching(pending)
+        stats.copied += len(copied)
+        pending = [p for p in pending if p.chunk_id not in copied]
+        if not pending:
+            continue
         done, failed = embed_batch(embedder, pending, spec.dims)
         saved = store_.save(done) if done else 0
         stats.embedded += saved
@@ -158,6 +172,7 @@ def run(store_: Store, embedder: Embedder, spec: EmbeddingSpec, page_size: int =
         logging.INFO if not stats.failed else logging.ERROR,
         "embed_finished",
         embedded=stats.embedded,
+        copied=stats.copied,
         vanished=stats.vanished,
         failed=len(stats.failed),
         truncated=getattr(embedder, "truncated", 0),
@@ -206,6 +221,29 @@ class PgStore:
             if stored is None or bytes(stored) != sha:
                 pending.append(Pending(chunk_id, text, sha))
         return pending, rows[-1][0]
+
+    def copy_matching(self, pending: list[Pending]) -> set[int]:
+        with self.conn.transaction():
+            rows = self.conn.execute(
+                "insert into public.chunk_embeddings (chunk_id, model_id, variant, text_sha256, embedding)"
+                " select distinct on (o.chunk_id) o.chunk_id, o.model_id, %s, o.text_sha256, o.embedding"
+                " from unnest(%s::bigint[], %s::bytea[]) as v(chunk_id, sha)"
+                " join public.chunk_embeddings o on o.chunk_id = v.chunk_id and o.model_id = %s"
+                " and o.variant <> %s and o.text_sha256 = v.sha"
+                " order by o.chunk_id, o.variant"
+                " on conflict (chunk_id, model_id, variant) do update"
+                " set text_sha256 = excluded.text_sha256, embedding = excluded.embedding,"
+                " embedded_at = now()"
+                " returning chunk_id",
+                (
+                    self.spec.variant,
+                    [p.chunk_id for p in pending],
+                    [p.sha for p in pending],
+                    self.spec.model_id,
+                    self.spec.variant,
+                ),
+            ).fetchall()
+        return {r[0] for r in rows}
 
     def save(self, rows: list[tuple[Pending, list[float]]]) -> int:
         """Upsert by (chunk, model, variant). Joining on chunks drops a chunk deleted meanwhile,
@@ -285,6 +323,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("stock_codes", nargs="*", type=_stock_code, help="default: every stored chunk")
     parser.add_argument("--device", help="torch device, e.g. mps or cpu (default: the library's choice)")
+    parser.add_argument(
+        "--variant",
+        choices=VARIANTS,
+        default=ACTIVE.variant,
+        help="text variant to embed with the active model (default: the active one; task 4.8)",
+    )
     return parser.parse_args(argv)
 
 
@@ -298,7 +342,8 @@ def main(argv: list[str]) -> int:
     corp_codes = corp_codes_for(args.stock_codes)
     with store.connect() as conn:
         try:
-            return 0 if embed_companies(conn, corp_codes, args.device) else 1
+            spec = replace(ACTIVE, variant=args.variant)
+            return 0 if embed_companies(conn, corp_codes, args.device, spec) else 1
         except RegistryMismatch as exc:
             _event(logging.ERROR, "registry_mismatch", error=str(exc))
             return 1

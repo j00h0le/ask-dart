@@ -26,8 +26,11 @@ are summarised separately from the Korean questions. Compare two runs with `eval
 
 --layer picks the search: keyword (BM25, the default), vector (the active embedding model; needs
 the `embed` dependency group) or hybrid (both, top 100 each, merged by RRF; also needs `embed`).
---scan picks the vector scan (hnsw by default, task 4.7; exact is the
-reference). --companies (stock codes) scores only the questions whose sources all sit in those
+--scan picks the vector scan (hnsw by default, task 4.7; exact is the reference). --variant picks
+what the vector layer searches for tables (task 4.8): `full` (the active vectors), `labels` (table
+chunks embedded as words only) or `no-notes` (full, with table chunks under a notes section left out
+of vector search; keyword still finds them). --companies (stock codes) scores only the questions
+whose sources all sit in those
 companies: the way to compare layers while only some companies are embedded (task 4.3's slice).
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
@@ -70,6 +73,7 @@ from evals.testset import Question, load_testset
 TESTSET_PATH = REPO_ROOT / "evals" / "testset.jsonl"
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
 K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
+TABLE_VARIANTS = ("full", "labels", "no-notes")  # task 4.8
 
 Search = Callable[[str, SearchFilters, int], Sequence[Retrieved]]
 
@@ -330,12 +334,22 @@ def keyword_settings(periods: bool = False, split: bool = False) -> dict:
     }
 
 
+def spec_for(variant: str) -> embed.EmbeddingSpec:
+    """The active model with task 4.8's table variant: stored text variant, or notes tables skipped."""
+    if variant not in TABLE_VARIANTS:
+        raise ValueError(f"Unknown table variant {variant!r}; use one of {TABLE_VARIANTS}")
+    if variant == "no-notes":
+        return replace(embed.ACTIVE, variant="full", skip_notes_tables=True)
+    return replace(embed.ACTIVE, variant=variant, skip_notes_tables=False)
+
+
 def run_settings(
     layer: str = "keyword",
     periods: bool = False,
     split: bool = False,
     scan: str | None = None,
     companies: Sequence[str] = (),
+    variant: str = "full",
 ) -> dict:
     """What produced a run: the keyword settings, adjusted for the vector or hybrid layer and a
     company slice."""
@@ -344,7 +358,7 @@ def run_settings(
         "companies": sorted(companies) if companies else None,
     }
     if layer in ("vector", "hybrid"):
-        spec = embed.ACTIVE
+        spec = spec_for(variant)
         settings |= {
             "layer": layer,
             "bm25": settings["bm25"] if layer == "hybrid" else None,
@@ -353,6 +367,7 @@ def run_settings(
                 "revision": spec.revision,
                 "variant": spec.variant,
                 "dims": spec.dims,
+                "skip_notes_tables": spec.skip_notes_tables,
             },
             "scan": vector.scan_settings(scan or "hnsw"),
         }
@@ -390,6 +405,9 @@ def main(argv: list[str]) -> int:
         "--scan", choices=vector.SCANS, default="hnsw", help="vector scan (vector and hybrid layers)"
     )
     parser.add_argument(
+        "--variant", choices=TABLE_VARIANTS, default="full", help="table variant (vector and hybrid layers)"
+    )
+    parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
     )
     args = parser.parse_args(argv)
@@ -424,11 +442,17 @@ def main(argv: list[str]) -> int:
                 embedder.embed([search_text(q)])
                 embed_ms.append((time.perf_counter() - start) * 1000)
 
+        spec = spec_for(args.variant)
+
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             if args.layer == "vector":
-                return vector.search_vector(conn, query, filters, k, embedder=embedder, scan=args.scan)
+                return vector.search_vector(
+                    conn, query, filters, k, embedder=embedder, scan=args.scan, spec=spec
+                )
             if args.layer == "hybrid":
-                return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder, scan=args.scan)
+                return hybrid.search_hybrid(
+                    conn, query, filters, k, embedder=embedder, scan=args.scan, spec=spec
+                )
             return keyword.search_keyword(conn, query, filters, k)
 
         records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
@@ -446,7 +470,7 @@ def main(argv: list[str]) -> int:
             "sha256": _sha256(SNAPSHOT_PATH),
         },
         "corpus": corpus,
-        "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies),
+        "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant),
         "summary": summaries(records),
         "latency": latency(records) | {"embed_median_ms": embed_median(embed_ms)},
         "questions": records,
@@ -455,6 +479,7 @@ def main(argv: list[str]) -> int:
     layer = (
         args.layer
         + ("_exact" if args.layer != "keyword" and args.scan == "exact" else "")
+        + (f"_{args.variant}" if args.layer != "keyword" and args.variant != "full" else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")

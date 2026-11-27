@@ -62,7 +62,7 @@ with r as materialized (
   join public.chunks c on c.id = e.chunk_id
   join public.filings f on f.rcept_no = c.rcept_no
   where e.model_id = {model} and e.variant = {variant}
-    and {filters}
+    and {filters}{notes}
   order by {order}
   limit %(k)s
 )
@@ -78,6 +78,12 @@ order by r.distance + 0, r.filing_date desc, c.id
 _SETTINGS = (
     "select set_config('hnsw.iterative_scan', 'relaxed_order', true),"
     " set_config('hnsw.ef_search', %s, true), set_config('hnsw.max_scan_tuples', %s, true)"
+)
+
+# Table chunks under a notes section (task 4.8's `skip_notes_tables`); no `%` in it, as psycopg
+# reads `%` as a placeholder.
+_NOT_NOTES_TABLE = (
+    "\n    and not (c.kind = 'table' and position('주석' in array_to_string(c.section_path, ' ')) > 0)"
 )
 
 _ORDER = {"exact": "distance, f.filing_date desc, e.chunk_id", "hnsw": "distance"}
@@ -102,6 +108,7 @@ def _query(scan: str, filters: sql.Composable, spec: EmbeddingSpec) -> sql.Compo
         model=sql.Literal(spec.model_id),
         variant=sql.Literal(spec.variant),
         filters=filters,
+        notes=sql.SQL(_NOT_NOTES_TABLE if spec.skip_notes_tables else ""),
     )
 
 

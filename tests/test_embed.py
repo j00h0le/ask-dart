@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
@@ -40,7 +40,34 @@ def test_full_variant_embeds_header_newline_content():
 
 def test_unknown_variant_is_refused():
     with pytest.raises(ValueError, match="variant"):
-        embed_text("h", "c", "labels")
+        embed_text("h", "c", "numbers")
+
+
+TABLE = (
+    "가. 연구개발비용 (단위: 백만원)\n\n"
+    "| 과목 | 제57기 | 2024 |\n"
+    "| --- | --- | --- |\n"
+    "| 연구개발비용 계 | 35,021,476 | (1,234) |\n"
+    "| 정부보조금 | - | 0.5% |\n"
+    "| 비고 | 해당사항 없음 | 3 |\n"
+    "| 123 | 4,567 | — |"
+)
+
+
+def test_labels_variant_keeps_caption_header_row_and_row_labels_and_drops_number_cells():
+    assert embed_text("[삼성전자 · 사업보고서]", TABLE, "labels") == (
+        "[삼성전자 · 사업보고서]\n"
+        "가. 연구개발비용 (단위: 백만원)\n\n"
+        "| 과목 | 제57기 | 2024 |\n"  # the header row stays whole, years included
+        "| 연구개발비용 계 |\n"
+        "| 정부보조금 |\n"
+        "| 비고 | 해당사항 없음 |"  # a text cell beyond the row label stays; a row of numbers goes
+    )
+
+
+def test_labels_variant_leaves_a_text_chunk_as_full():
+    content = "당사는 반도체 사업을 영위합니다.\n매출은 증가하였습니다."
+    assert embed_text("h", content, "labels") == embed_text("h", content, "full")
 
 
 def test_text_hash_is_sha256_of_utf8():
@@ -181,6 +208,7 @@ class MemoryStore:
     vectors: dict[int, tuple[bytes, list[float]]] = field(default_factory=dict)
     vanish_on_save: set[int] = field(default_factory=set)
     saves: int = 0
+    other_variant: dict[int, tuple[bytes, list[float]]] = field(default_factory=dict)
 
     def count_missing(self) -> int:
         return sum(1 for i in self.texts if i not in self.vectors)
@@ -195,6 +223,14 @@ class MemoryStore:
             if i not in self.vectors or self.vectors[i][0] != sha:
                 pending.append(job.Pending(i, self.texts[i], sha))
         return pending, ids[-1]
+
+    def copy_matching(self, pending: list[job.Pending]) -> set[int]:
+        copied = set()
+        for p in pending:
+            if p.chunk_id in self.other_variant and self.other_variant[p.chunk_id][0] == p.sha:
+                self.vectors[p.chunk_id] = self.other_variant[p.chunk_id]
+                copied.add(p.chunk_id)
+        return copied
 
     def save(self, rows: list[tuple[job.Pending, list[float]]]) -> int:
         self.saves += 1
@@ -262,6 +298,22 @@ def test_job_skips_chunks_deleted_meanwhile_and_reports_failures():
     assert stats.failed == [3]
 
 
+def test_job_copies_a_vector_of_the_same_text_from_another_variant_instead_of_embedding():
+    store = store_of(3)
+    store.other_variant = {
+        1: (text_sha256("chunk 1"), [0.1, 0.2, 0.3, 0.4]),  # same text: copied
+        2: (text_sha256("chunk 2 with its numbers"), [0.5, 0.5, 0.5, 0.5]),  # other text: embedded
+    }
+    embedder = FakeEmbedder()
+
+    stats = job.run(store, embedder, SPEC, page_size=10)
+
+    assert embedder.calls == [["chunk 2", "chunk 3"]]
+    assert store.vectors[1] == (text_sha256("chunk 1"), [0.1, 0.2, 0.3, 0.4])
+    assert sorted(store.vectors) == [1, 2, 3]
+    assert (stats.copied, stats.embedded) == (1, 2)
+
+
 def test_job_with_nothing_to_do_calls_no_model():
     store = store_of(2)
     job.run(store, FakeEmbedder(), SPEC, page_size=10)
@@ -273,6 +325,13 @@ def test_job_with_nothing_to_do_calls_no_model():
 
 def test_cli_takes_stock_codes_and_refuses_anything_else():
     assert job.parse_args(["005930", "105560"]).stock_codes == ["005930", "105560"]
+
+
+def test_cli_variant_defaults_to_the_active_one_and_takes_only_known_variants():
+    assert job.parse_args([]).variant == ACTIVE.variant
+    assert job.parse_args(["--variant", "labels"]).variant == "labels"
+    with pytest.raises(SystemExit):
+        job.parse_args(["--variant", "numbers"])
     with pytest.raises(SystemExit):
         job.parse_args(["삼성전자"])
 
@@ -285,7 +344,7 @@ def test_cli_logs_a_registry_mismatch_and_exits_1(monkeypatch, caplog):
         def __exit__(self, *exc):
             return False
 
-    def mismatch(conn, corp_codes, device=None):
+    def mismatch(conn, corp_codes, device=None, spec=ACTIVE):
         raise job.RegistryMismatch("embedding_models row 1 is ('x', 'y', 1024), but the setting is ...")
 
     monkeypatch.setattr(job, "corp_codes_for", lambda codes: ["corp"])
@@ -362,6 +421,34 @@ def test_pg_store_skips_a_chunk_deleted_before_its_vector_is_saved(conn):
     assert saved == 1
 
 
+class CountingOnesEmbedder(OnesEmbedder):
+    def __init__(self):
+        self.texts = 0
+
+    def embed(self, texts):
+        self.texts += len(texts)
+        return super().embed(texts)
+
+
+@pytest.mark.integration
+def test_pg_store_labels_variant_copies_text_chunks_and_embeds_only_tables(conn):
+    labels = replace(ACTIVE, variant="labels")
+    job.run(job.PgStore(conn, ACTIVE, [TEST_CORP]), OnesEmbedder(), ACTIVE)
+    kinds = dict(
+        conn.execute(
+            "select kind, count(*) from public.chunks where corp_code = %s group by kind", (TEST_CORP,)
+        ).fetchall()
+    )
+    pg = job.PgStore(conn, labels, [TEST_CORP])
+    embedder = CountingOnesEmbedder()
+
+    stats = job.run(pg, embedder, labels)
+
+    assert stats.copied == kinds["text"] > 0
+    assert embedder.texts == stats.embedded == kinds["table"] > 0
+    assert pg.count_missing() == 0
+
+
 @pytest.mark.integration
 def test_registry_check_refuses_a_setting_that_does_not_match_the_model_row(conn):
     job.check_registry(conn, ACTIVE)
@@ -413,6 +500,12 @@ def test_main_checks_the_registry_then_embeds_the_named_companies(monkeypatch):
     seen = _wire_main(monkeypatch, locked=True, failed=[])
     assert job.main(["005930", "--device", "cpu"]) == 0
     assert seen == {"registry": ACTIVE, "device": "cpu", "corp_codes": ["corp-005930"]}
+
+
+def test_main_embeds_another_variant_of_the_active_model(monkeypatch):
+    seen = _wire_main(monkeypatch, locked=True, failed=[])
+    assert job.main(["--variant", "labels"]) == 0
+    assert seen["registry"] == replace(ACTIVE, variant="labels")
 
 
 def test_main_exits_1_when_a_chunk_failed(monkeypatch):

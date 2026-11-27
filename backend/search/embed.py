@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-VARIANTS = ("full",)  # task 4.8 adds 'labels' (the migration already allows it)
+VARIANTS = ("full", "labels")  # 'labels': task 4.8's table variant
 HALF_MAX = 65504.0  # largest finite half-precision value: halfvec can't store more
 
 
@@ -35,6 +36,9 @@ class EmbeddingSpec:
     revision: str  # pinned commit of the weights
     dims: int
     variant: str  # which text is embedded (VARIANTS)
+    # Task 4.8's third option: table chunks under a notes (주석) section get no vector to find;
+    # keyword search still finds them. Measured at search time, so no vectors are deleted.
+    skip_notes_tables: bool = False
 
 
 ACTIVE = EmbeddingSpec(
@@ -56,12 +60,42 @@ class Embedder(Protocol):
         ...
 
 
+# A cell with nothing but figures: digits, separators, signs, brackets, percent, dashes (or empty).
+_NUMBER_CELL = re.compile(r"[\s\d.,%()+\-−–—~]*")
+_SEPARATOR_ROW = re.compile(r"\|(\s*:?-{3,}:?\s*\|)+")
+
+
 def embed_text(header: str, content: str, variant: str) -> str:
     """The text embedded for a chunk. 'full' is what keyword search holds too: header, newline,
-    content (store.search_text, ADR 0017)."""
-    if variant != "full":
-        raise ValueError(f"Unknown text variant {variant!r}; known: {VARIANTS}")
-    return f"{header}\n{content}"
+    content (store.search_text, ADR 0017). 'labels' (task 4.8) is the same with every markdown
+    table cut to its words: a table's header row stays whole, the separator row goes, and each
+    other row keeps its cells that aren't figures (row labels, text cells); a row left empty goes.
+    Lines outside tables (captions, units, prose) stay, so a text chunk's 'labels' text is its
+    'full' text."""
+    if variant == "full":
+        return f"{header}\n{content}"
+    if variant == "labels":
+        return f"{header}\n{table_labels(content)}"
+    raise ValueError(f"Unknown text variant {variant!r}; known: {VARIANTS}")
+
+
+def table_labels(content: str) -> str:
+    lines = content.split("\n")
+    kept = []
+    for i, line in enumerate(lines):
+        if not line.startswith("|"):
+            kept.append(line)
+            continue
+        if _SEPARATOR_ROW.fullmatch(line.strip()):
+            continue
+        if i + 1 < len(lines) and _SEPARATOR_ROW.fullmatch(lines[i + 1].strip()):
+            kept.append(line)  # header row
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        words = [c for c in cells if not _NUMBER_CELL.fullmatch(c)]
+        if words:
+            kept.append("| " + " | ".join(words) + " |")
+    return "\n".join(kept)
 
 
 def text_sha256(text: str) -> bytes:

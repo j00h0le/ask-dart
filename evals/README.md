@@ -21,7 +21,10 @@ uv run --group embed python -m evals.run --layer vector --periods --split --comp
                                               # vector search, scored on the embedded companies' questions
 uv run --group embed python -m evals.run --layer hybrid --periods --split --companies 005930,214150,105560
                                               # keyword + vector merged by RRF (task 4.5)
+uv run --group embed python -m evals.run --layer hybrid --periods --split --scan exact --variant labels
+                                              # a table-text variant (task 4.8: full | labels | no-notes)
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
+uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
 ```
 
 Every run first checks that each test-set quote is still in its stored filing and stops if one
