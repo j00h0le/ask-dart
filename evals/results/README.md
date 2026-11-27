@@ -68,6 +68,23 @@ Row 2ps (hybrid) and 2ps-v (vector only) per table text, exact scan, paired agai
 - **`no-notes` held back** (owner's call): on all 97 questions it passes S1's R@10 rule (+0.059 [+0.014, +0.111]), on the 81 Korean it doesn't, and the pool doesn't move (R@50 +0.008). The gain is mostly English (vector only, English R@10 +0.188 [+0.031, +0.375]); the cost is the notes-table answers (num-007 rank 18 → outside 50, cmp-005 1 → 48; Korean R@5 −0.025, 0 better / 3 worse). Only 10 of 200 gold sources are in notes sections.
 - Vector-only runs: `2026-11-27T171529_*` (full; ranks equal the shipped 2ps-v), `171543_*` (no-notes), `171557_*` (labels). With the `labels` vectors stored beside `full`, row 2ps on the default HNSW scan (`2026-11-27T171614_hybrid_periods_split_development.json`) has unchanged ranks, per search median 22 ms, p95 35 ms (S5 still met).
 
+### Query rewrites (task 4.9)
+
+An LLM writes 1–3 search queries per development question in the filings' Korean terms (`evals.rewrite`, prompt `rw-1`, effort low, figures cut from queries), cached in `evals/rewrites/<model>.rw-1.jsonl`; `evals.run --rewrites <file>` searches each query (hybrid, row 2ps form) and merges the lists by equal RRF; `--with-question` also searches the question itself. All four rows ran back to back on one tree (HNSW scan); the baseline's ranks equal the shipped row 2ps. Paired against row 2ps with `evals.compare --language ko` (n = 81; English n = 16 reported). Held-out questions were not sent.
+
+| Row | Run | R@10 | R@20 | R@50 | English R@10 / R@50 | Paired R@10 vs 2ps | Paired R@20 vs 2ps | Search median / p95 |
+|---|---|---|---|---|---|---|---|---|
+| 2ps | `2026-11-27T203444_hybrid_periods_split_development.json` | 0.61 | 0.78 | 0.90 | 0.19 / 0.63 | | | 24 / 42 ms |
+| 2ps-r, Opus 5.5 | `2026-11-27T203505_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 / 0.97 | **+0.165 [+0.062, +0.263]**, 25 better, 7 worse | +0.048 [−0.044, +0.140] | 35 / 60 ms |
+| 2ps-rq, Opus 5.5 + question | `2026-11-27T203529_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 / 0.97 | **+0.199 [+0.121, +0.281]**, 25 / 1 | **+0.100 [+0.029, +0.177]** | 56 / 96 ms |
+| 2ps-r, Haiku 5.5 | `2026-11-27T203552_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 / 0.97 | **+0.165 [+0.074, +0.253]**, 24 / 3 | +0.037 [−0.049, +0.128] | 43 / 69 ms |
+
+- **Report-term queries pass S1's rule** on the Korean questions (R@10 interval above 0) with either model, and close the English gap (R@10 0.19 → 0.78–0.88) with every notes table still searchable, which settled ADR 0040's `no-notes` against.
+- **Searching the question too is the best row:** against rewrites alone, R@10 +0.033 [−0.033, +0.105] and R@20 **+0.051 [+0.008, +0.101]** (6 better, 1 worse), and it loses only 1 question at R@10 against 2ps (rewrites alone lose 7). Step 6a's query understanding should keep the question as one of its searches.
+- **Haiku ≈ Opus** for this job (R@10 equal, Haiku's pool R@50 0.94), at 2% of the cost: Opus $0.30, Haiku $0.0075 for 97 questions; 0 failed calls, 0 fallback replies, 0 figures cut. Step 6a picks the model per role (SPEC §15 item 2); this row says query writing doesn't need the large one.
+- **S5 still met:** more queries mean more searches (median 35–56 ms, p95 60–96 ms per sub-question, against 150 / 400 ms). The LLM call itself (one per question) isn't counted here; step 6a's latency budget covers it.
+- Description, not proof: the rewrites were written once per model (no repeat runs), the prompt was written knowing the test-set question types (its examples avoid test-set terms), and English is 16 questions.
+
 **ADR 0038's pre-registered test** (`research/spikes/fusion_test.py`, results `research/spikes/fusion_test_results.json`): the 54 Korean development questions no spike used, 89 searches, each layer's top 100 retrieved once with the production search functions and all three merges scored on the same lists. A's ranks match row 2ps-A, C's match row 2ps-v, on all 54.
 
 | | R@10 | R@20 | R@50 | B vs A | C vs A |

@@ -23,6 +23,11 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --comp
                                               # keyword + vector merged by RRF (task 4.5)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --scan exact --variant labels
                                               # a table-text variant (task 4.8: full | labels | no-notes)
+uv run --group llm python -m evals.rewrite [--model claude-haiku-5-5]
+                                              # task 4.9: cache 1-3 report-term queries per development
+                                              # question (needs ANTHROPIC_API_KEY; $5 cap by default)
+uv run --group embed python -m evals.run --layer hybrid --periods --split --rewrites evals/rewrites/claude-opus-5-5.rw-1.jsonl [--with-question]
+                                              # search each cached query (and the question), merged by RRF
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
 ```
@@ -103,9 +108,12 @@ or removed line in either file (`locked-eval-edited`).
 
 ## Reading rules (ADR 0024)
 
-1. **Headline claims come only from paired comparisons** (`evals.compare`) on the **whole
-   development set**: the mean difference with its 95% interval, and the sign test. A layer
-   "helps" when the interval stays above zero.
+1. **Headline claims come only from paired comparisons** (`evals.compare`) on the development
+   set: the mean difference with its 95% interval, and the sign test. A layer "helps" when the
+   interval stays above zero. **The gate is read on the Korean questions** (`--language ko`,
+   81 scored): the English ones are paraphrases of Korean ones, so counting both double-weights
+   those pairs. English (`--language en`, 16) is reported beside it, never alone as the proof
+   (owner, 2026-11-27, ADR 0040).
 2. **Per-type numbers are description, not proof.** They are reported with their question counts
    and intervals; with 8–20 questions per type, one question moves recall by 5–12 points.
 3. **Recall@10 is the headline k** for retrieval layers; @5 and @20 are reported beside it.

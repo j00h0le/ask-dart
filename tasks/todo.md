@@ -392,14 +392,15 @@ Tasks 4.0–4.1 come from the outside review after checkpoint 3 (ADR 0034, 0035)
 - Done 2026-11-27: `labels` embedded locally for all 124,302 table chunks in 4.1 h ($0, local model, so no spend OK needed); the 27,111 chunks with the same text got their `full` vector copied (new in the embed job: same-model, same-text-hash copy). `no-notes` measured at search time (`skip_notes_tables`), nothing deleted. Hybrid row 2ps, Korean R@10 / R@20 / R@50: `full` 0.61 / 0.78 / 0.90, `labels` 0.53 / 0.63 / 0.85 (rejected, worse at every cutoff, vector-only too), `no-notes` 0.63 / 0.78 / 0.91 (passes S1 on all 97 questions, not on the 81 Korean; English R@10 0.19 → 0.41; loses num-007 and cmp-005's notes answers): held back for the owner. `full` stays active. ADR 0040 (proposed). Doubt review: reading-pool rule, the notes losses and the variant's real scope now in the ADR; `evals.compare --language` added so the splits come from a command; vector-only rows and an HNSW latency recheck run (S5 still met). `labels` vectors (296 MB) kept until the owner decides. Cross-model review skipped (autonomous run).
 
 ### Task 4.9: Query-rewrite row (needs a model and the owner's OK on spend)
-- [ ] The owner picks the model and a spend cap first (one call per question, ~120 questions, estimate shown)
-- [ ] An LLM writes 1–3 search queries per question in the filings' Korean terms (structured output, question text marked as data), cached once to `evals/rewrites/<model>.jsonl` with the prompt version; the test set is untouched
-- [ ] `evals.run --rewrites <file>`: each query searched (hybrid), lists merged by RRF; row 2ps-r with the paired comparison against row 2ps; English R@10 reported
+- [x] The owner picks the model and a spend cap first (one call per question, ~120 questions, estimate shown)
+- [x] An LLM writes 1–3 search queries per question in the filings' Korean terms (structured output, question text marked as data), cached once to `evals/rewrites/<model>.jsonl` with the prompt version; the test set is untouched
+- [x] `evals.run --rewrites <file>`: each query searched (hybrid), lists merged by RRF; row 2ps-r with the paired comparison against row 2ps; English R@10 reported
 - Why here: measures what report-term queries add before step 6a builds query understanding around them (SPEC §10.2, ADR 0035)
 - Verify: `uv run pytest tests/test_evals.py`; `uv run python -m evals.compare <row 2ps> <row 2ps-r>`
 - Files: `evals/rewrite.py`, `evals/rewrites/*`, `evals/run.py`, `tests/test_evals.py`, `evals/results/*`
 - Skills: `agent-skills:source-driven-development` (the model's API), `claude-api` if a Claude model is chosen, `agent-skills:security-and-hardening` (untrusted text in prompts)
 - Depends on: checkpoint 4b (after 4.8: both edit `evals/run.py`) · Size: S
+- Done: owner picked Opus 5.5 (effort low, $5 cap) with Haiku 5.5 beside it, and OK'd `anthropic` in a new `llm` dependency group. `evals/rewrite.py` (prompt rw-1, question marked as data, figures cut, failed calls billed and saved, loader refuses stale or mixed caches), `evals.run --rewrites [--with-question]`; 97 development questions each model, $0.30 + $0.0075, 0 failures. Korean R@10 0.61 → 0.77 (+0.165 [+0.062, +0.263]) for either model, 0.80 with the question searched too (R@20 +0.10 [+0.03, +0.18]); English 0.19 → 0.78–0.88; S5 still met. Doubt review's 15 findings acted on. Owner's decisions applied: S1 gate read on the Korean questions (eval README), ADR 0040 accepted with `no-notes` rejected, `labels` vectors deleted (`chunk_embeddings` 813 MB).
 
 ### Checkpoint 4
 - [ ] All tests, lint and `scripts/check.sh task` pass

@@ -29,9 +29,11 @@ the `embed` dependency group) or hybrid (both, top 100 each, merged by RRF; also
 --scan picks the vector scan (hnsw by default, task 4.7; exact is the reference). --variant picks
 what the vector layer searches for tables (task 4.8): `full` (the active vectors), `labels` (table
 chunks embedded as words only) or `no-notes` (full, with table chunks under a notes section left out
-of vector search; keyword still finds them). --companies (stock codes) scores only the questions
-whose sources all sit in those
-companies: the way to compare layers while only some companies are embedded (task 4.3's slice).
+of vector search; keyword still finds them). --rewrites (task 4.9) searches each question's cached
+report-term queries (`evals.rewrite`) instead of its text, under the same filters, and merges the
+lists by equal RRF; --with-question also searches the question itself (the control).
+--companies (stock codes) scores only the questions whose sources all sit in those companies: the
+way to compare layers while only some companies are embedded (task 4.3's slice).
 
 The result records what produced it: git commit (and whether the tree had uncommitted changes),
 test set and snapshot hashes, corpus size, and the search settings. Latency is kept per search
@@ -381,6 +383,21 @@ def run_settings(
     return settings
 
 
+def rewrite_settings(rewrites, path: Path | None, with_question: bool) -> dict | None:
+    """What the eval records about cached query rewrites (task 4.9), or None without them."""
+    if rewrites is None:
+        return None
+    return {
+        "path": _shown(path),
+        "sha256": rewrites.sha256,
+        "model": rewrites.model,
+        "prompt_version": rewrites.prompt_version,
+        "served_by_fallback": rewrites.served_by_fallback,
+        "with_question": with_question,
+        "fusion": "each query searched with the layer above, lists merged by equal RRF (k = 60)",
+    }
+
+
 def print_table(result: dict) -> None:
     ko = result["summary"]["ko"]
     print(f"{'type':<22}{'n':>4}" + "".join(f"{'R@' + k:>18}" for k in ko))
@@ -406,6 +423,12 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument(
         "--variant", choices=TABLE_VARIANTS, default="full", help="table variant (vector and hybrid layers)"
+    )
+    parser.add_argument(
+        "--rewrites", type=Path, help="cached query rewrites (evals.rewrite): search each query, fuse by RRF"
+    )
+    parser.add_argument(
+        "--with-question", action="store_true", help="with --rewrites: also search the question itself"
     )
     parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
@@ -434,12 +457,23 @@ def main(argv: list[str]) -> int:
             )
             return 1
 
+        rewrites, by_text = None, {}
+        if args.rewrites:
+            from evals.rewrite import RewriteFailed, load_rewrites  # evals.rewrite imports this module
+
+            try:
+                rewrites = load_rewrites(args.rewrites, questions)
+            except RewriteFailed as exc:
+                print(f"Can't use the rewrites: {exc}", file=sys.stderr)
+                return 1
+            by_text = {search_text(q): rewrites.queries[q.id] for q in questions if q.sources}
+
         embedder = CachedEmbedder(vector.default_embedder)
         embed_ms = []
         if args.layer != "keyword":  # embed up front, so search latency is the database's alone
             for q in questions:
                 start = time.perf_counter()
-                embedder.embed([search_text(q)])
+                embedder.embed([search_text(q), *by_text.get(search_text(q), [])])
                 embed_ms.append((time.perf_counter() - start) * 1000)
 
         spec = spec_for(args.variant)
@@ -455,6 +489,10 @@ def main(argv: list[str]) -> int:
                 )
             return keyword.search_keyword(conn, query, filters, k)
 
+        if rewrites:
+            from evals.rewrite import multi_query_search
+
+            search = multi_query_search(search, by_text, with_question=args.with_question)
         records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
         corpus = corpus_size(conn, snapshot)
 
@@ -470,7 +508,8 @@ def main(argv: list[str]) -> int:
             "sha256": _sha256(SNAPSHOT_PATH),
         },
         "corpus": corpus,
-        "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant),
+        "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant)
+        | {"rewrites": rewrite_settings(rewrites, args.rewrites, args.with_question)},
         "summary": summaries(records),
         "latency": latency(records) | {"embed_median_ms": embed_median(embed_ms)},
         "questions": records,
@@ -480,6 +519,7 @@ def main(argv: list[str]) -> int:
         args.layer
         + ("_exact" if args.layer != "keyword" and args.scan == "exact" else "")
         + (f"_{args.variant}" if args.layer != "keyword" and args.variant != "full" else "")
+        + (("_rewrites-q" if args.with_question else "_rewrites") if rewrites else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")

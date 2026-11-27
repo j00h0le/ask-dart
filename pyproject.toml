@@ -20,6 +20,9 @@ dev = [
 embed = [
     "sentence-transformers>=6.3.0",
 ]
+llm = [
+    "anthropic>=2.14.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

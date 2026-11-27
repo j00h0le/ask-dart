@@ -1071,3 +1071,72 @@ def test_a_variant_run_searches_that_variant_and_is_saved_as_its_own_row(tmp_pat
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["settings"]["embedding_model"]["variant"] == "labels"
     assert (seen["spec"].variant, seen["scan"]) == ("labels", "exact")
+
+
+# ---- searching with cached query rewrites (task 4.9) -----------------------------------------
+
+
+def _rewrite_file(tmp_path, queries=("연결 매출액", "매출 실적")):
+    from evals import rewrite
+    from evals.testset import parse_question
+
+    path = tmp_path / "rw.jsonl"
+    q = parse_question(_line(), "t")
+    line = {
+        "id": "num-001",
+        "question_sha256": rewrite.question_sha256(q),
+        "prompt_version": rewrite.PROMPT_VERSION,
+        "model": "claude-opus-5-5",
+        "served_by": "claude-opus-5-5",
+        "queries": list(queries),
+        "cost_usd": 0.01,
+    }
+    path.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def test_a_rewrite_run_searches_each_query_and_records_the_rewrite_file(tmp_path, monkeypatch, capsys):
+    searched = []
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        searched.append((query, k))
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    path = _rewrite_file(tmp_path)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path)])
+
+    assert code == 0
+    assert searched == [("연결 매출액", 100), ("매출 실적", 100)]  # the question itself is not searched
+    [saved] = (tmp_path / "results").glob("*_hybrid_rewrites_development.json")
+    rewrites = json.loads(saved.read_text(encoding="utf-8"))["settings"]["rewrites"]
+    assert rewrites["model"] == "claude-opus-5-5"
+    assert rewrites["served_by_fallback"] == 0
+    assert rewrites["with_question"] is False
+    assert len(rewrites["sha256"]) == 64
+
+
+def test_the_rewrite_control_also_searches_the_question(tmp_path, monkeypatch, capsys):
+    searched = []
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        searched.append(query)
+        return []
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    path = _rewrite_file(tmp_path, queries=("연결 매출액",))
+    code, _ = _run_main(
+        tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path), "--with-question"]
+    )
+
+    assert code == 0
+    assert searched == [_line()["question"], "연결 매출액"]
+    assert list((tmp_path / "results").glob("*_hybrid_rewrites-q_development.json"))
+
+
+def test_a_rewrite_file_missing_a_question_stops_the_run(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "empty.jsonl"
+    path.write_text("", encoding="utf-8")
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path)])
+    assert code == 1
+    assert "rewrites" in capsys.readouterr().err
