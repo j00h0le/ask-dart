@@ -81,7 +81,7 @@ These skills load only when the work looks like their description, so use them e
 1. ~~DART key + test script: one company's latest 사업보고서 → readable sections~~ (done)
 2. ~~Ingestion: corpus selection (30 companies, regular + event filings) → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials~~ (done)
 3. ~~Keyword search + eval harness + corpus snapshot + test set + baseline scores~~ (done)
-4. Vector search + RRF → re-score
+4. ~~Vector search + RRF → re-score~~ (done)
 5. Reranker → re-score
 6. The agent, in two steps (ADR 0035):
    - 6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval

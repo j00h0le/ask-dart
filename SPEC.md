@@ -434,7 +434,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 1. ~~Get a DART API key and run the test script on one filing~~ (done)
 2. ~~Ingestion: corpus selection (30 companies; regular reports + 주요사항보고서) → report ZIP/XML → markdown → chunks with metadata (incl. period, basis, unit) and contextual headers → Supabase; structured financials~~ (done)
 3. ~~Keyword search, eval harness, corpus snapshot, test set, baseline scores~~ (done)
-4. Vector search + RRF → re-score
+4. ~~Vector search + RRF → re-score~~ (done)
 5. Reranker → re-score
 6. The agent, in two steps (ADR 0035):
    - **6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed

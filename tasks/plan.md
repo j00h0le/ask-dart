@@ -57,7 +57,7 @@ Build step 1 proved we can fetch and parse one 사업보고서. Next: a working 
 - 3.7 Period-filtered eval row: `evals.run --periods` limits search to the expected periods (events: filing dates), reported beside each layer's company-only row (added after 3.6, owner's call).
 - **Checkpoint 3:** full eval run (layer table rows 1 and 1p); `/review`; the owner's review; merge.
 
-### Phase 3 = Build step 4: Vector search + RRF
+### Phase 3 = Build step 4: Vector search + RRF (done, merged 2026-11-27)
 Tasks 4.0–4.1 first (from the outside review after checkpoint 3, ADR 0034, 0035): retrieval scored per sub-question with recall@50 and a quote guard (4.0, done); SPEC, targets and agent plan updated (4.1, done). Then tasks 4.2–4.9 in `tasks/todo.md`, sliced vertically so one complete path works on a small slice before the full corpus is embedded:
 
 ```
