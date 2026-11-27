@@ -174,6 +174,7 @@ def test_a_failing_company_is_reported_and_the_rest_continue(tmp_path, caplog):
 
     assert result.failed == ["999999"]
     assert [s.rcept_no for s in result.ingested] == ["3"]
+    assert result.corp_codes == ["corp-000660"]  # only the company that resolved gets embedded
     assert any(e["event"] == "company_failed" and e["stock_code"] == "999999" for e in _events(caplog))
 
 
@@ -429,3 +430,105 @@ def test_the_database_sink_refreshes_the_keyword_statistics(monkeypatch):
     ingest.DbSink(conn="conn").refresh_search_stats()
 
     assert calls == ["conn"]
+
+
+class _MainClient:
+    def find_company_by_stock_code(self, code):
+        return Company(corp_code=f"corp-{code}", corp_name="회사", stock_code=code)
+
+
+def _wire_embed_main(monkeypatch, embed_result, failed=()):
+    """main with the ingest run stubbed (every code resolves except those in `failed`); returns what
+    the embed step was called with."""
+    seen: dict = {}
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_embed(conn, corp_codes, device=None):
+        seen["corp_codes"] = list(corp_codes)
+        seen["device"] = device
+        if isinstance(embed_result, Exception):
+            raise embed_result
+        return embed_result
+
+    monkeypatch.setattr(ingest, "DartClient", _MainClient)
+    monkeypatch.setattr(ingest.store, "connect", FakeConn)
+
+    def fake_run(codes, client, sink, protected):
+        ok = [c for c in codes if c not in failed]
+        return ingest.RunResult(failed=list(failed), corp_codes=[f"corp-{c}" for c in ok])
+
+    monkeypatch.setattr(ingest, "run", fake_run)
+    monkeypatch.setattr("backend.ingest.embed.embed_companies", fake_embed)
+    return seen
+
+
+def test_main_embeds_the_new_chunks_of_the_companies_it_ingested(monkeypatch):
+    seen = _wire_embed_main(monkeypatch, embed_result=True)
+    assert ingest.main(["005930", "--device", "mps"]) == 0
+    assert seen == {"corp_codes": ["corp-005930"], "device": "mps"}
+
+
+def test_main_exits_1_when_chunks_are_left_without_a_vector(monkeypatch):
+    _wire_embed_main(monkeypatch, embed_result=False)
+    assert ingest.main(["005930"]) == 1
+
+
+def test_main_without_the_embed_group_says_how_to_run_it_and_exits_1(monkeypatch, caplog):
+    _wire_embed_main(monkeypatch, embed_result=ModuleNotFoundError("No module named 'sentence_transformers'"))
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        assert ingest.main(["005930"]) == 1
+    record = next(r for r in caplog.records if r.getMessage() == "embed_unavailable")
+    assert record.levelno == logging.ERROR
+    assert "--group embed" in record.fields["hint"]
+
+
+def test_main_with_no_embed_skips_embedding_and_warns(monkeypatch, caplog):
+    seen = _wire_embed_main(monkeypatch, embed_result=True)
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        assert ingest.main(["005930", "--no-embed"]) == 0
+    assert seen == {}
+    assert any(r.getMessage() == "embed_skipped" and r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_main_embeds_the_companies_that_resolved_when_another_failed(monkeypatch):
+    seen = _wire_embed_main(monkeypatch, embed_result=True, failed=("999999",))
+
+    assert ingest.main(["005930", "999999"]) == 1  # the failed company still fails the run
+    assert seen["corp_codes"] == ["corp-005930"]
+
+
+def test_main_embeds_nothing_when_no_company_resolved(monkeypatch, caplog):
+    """An empty list means every chunk to the embed job: it must never be passed by the ingest."""
+    seen = _wire_embed_main(monkeypatch, embed_result=True, failed=("999999",))
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        assert ingest.main(["999999"]) == 1
+    assert seen == {}
+    assert any(r.getMessage() == "embed_nothing_loaded" for r in caplog.records)
+
+
+def test_an_unexpected_embed_error_is_logged_and_the_run_fails(monkeypatch, caplog):
+    _wire_embed_main(monkeypatch, embed_result=RuntimeError("model crashed"))
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        assert ingest.main(["005930"]) == 1
+    record = next(r for r in caplog.records if r.getMessage() == "embed_failed")
+    assert record.levelno == logging.ERROR
+    assert record.fields["error_type"] == "RuntimeError"
+
+
+def test_a_registry_mismatch_is_logged_as_an_embed_failure(monkeypatch, caplog):
+    from backend.ingest.embed import RegistryMismatch
+
+    _wire_embed_main(monkeypatch, embed_result=RegistryMismatch("embedding_models row 1 is ..."))
+
+    with caplog.at_level(logging.INFO, logger="ingest"):
+        assert ingest.main(["005930"]) == 1
+    record = next(r for r in caplog.records if r.getMessage() == "embed_failed")
+    assert record.fields["error_type"] == "RegistryMismatch"

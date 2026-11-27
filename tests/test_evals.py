@@ -4,20 +4,32 @@ and the run command, on tiny hand-made data (no database)."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
+from backend.search import embed
 from evals import compare, run
 from evals import snapshot as snapshot_module
-from evals.run import filters_for, keyword_settings, score_questions, search_text, summaries
+from evals.run import (
+    embed_median,
+    filters_for,
+    keyword_settings,
+    latency,
+    score_questions,
+    search_text,
+    split_filters,
+    summaries,
+)
 from evals.scoring import (
     Retrieved,
     bootstrap_ci,
     normalise,
     paired,
+    quote_in_chunks,
     recall_at_k,
     sign_test,
     source_rank,
@@ -445,12 +457,188 @@ def test_each_question_gets_ranks_recall_and_its_top_chunks():
 
     records = score_questions([found, refused], SNAPSHOT, search)
 
-    assert calls == [(found.question, 20)]  # nothing to find for the refused question: no search
+    assert calls == [(found.question, 50)]  # nothing to find for the refused question: no search
     assert records[0]["ranks"] == [7]
-    assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0}
+    assert records[0]["recall"] == {"5": 0.0, "10": 1.0, "20": 1.0, "50": 1.0}
     assert records[0]["top"][0] == f"{OTHER}#1"
     assert (records[0]["title_overlap"], records[0]["tags"]) == ("high", [])
-    assert records[1]["recall"] == {"5": None, "10": None, "20": None}
+    assert records[1]["recall"] == {"5": None, "10": None, "20": None, "50": None}
+    assert len(records[0]["search_ms"]) == 1
+    assert records[1]["search_ms"] == []
+
+
+# ---- latency (task 4.7, S5) --------------------------------------------------------------
+
+
+def test_latency_is_per_search_across_questions():
+    records = [{"search_ms": [10.0, 30.0]}, {"search_ms": []}, {"search_ms": [20.0, 40.0, 1000.0]}]
+
+    out = latency(records)
+
+    assert out["searches"] == 5
+    assert out["median_ms"] == 30.0
+    assert out["max_ms"] == 1000.0
+    assert out["p95_ms"] == 808.0  # inclusive: 40 + 0.8 × (1000 − 40)
+
+
+def test_the_embedding_median_leaves_out_the_first_question_which_loads_the_model():
+    assert embed_median([5000.0, 20.0, 30.0, 10.0]) == 20.0
+    assert embed_median([5000.0]) is None
+    assert embed_median([]) is None
+
+
+def test_latency_of_a_run_with_no_searches_is_empty():
+    assert latency([{"search_ms": []}]) == {"searches": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
+
+
+# ---- per-sub-question scoring (task 4.0) -------------------------------------------------
+
+LG = "00401731"
+LG_FILING = "20260312000777"
+Q3_FILING = "20261114000888"
+EVENT_FILING = "20260821000999"
+SPLIT_SNAPSHOT = Snapshot(
+    date(2026, 11, 25),
+    (
+        *SNAPSHOT.filings,
+        SnapshotFiling(
+            Q3_FILING, SAMSUNG, "005930", "삼성전자", "분기보고서 (2026.09)", "분기보고서", "2026-11-14"
+        ),
+        SnapshotFiling(
+            EVENT_FILING,
+            SAMSUNG,
+            "005930",
+            "삼성전자",
+            "주요사항보고서(자기주식취득결정)",
+            "주요사항보고서",
+            "2026-08-21",
+        ),
+        SnapshotFiling(LG_FILING, LG, "066570", "LG전자", "사업보고서 (2025.12)", "사업보고서", "2026-03-12"),
+    ),
+)
+
+
+def _src(rcept_no: str, quote: str = "총 계 | 3,336,059") -> dict:
+    return {"rcept_no": rcept_no, "section": ["II"], "page": None, "quote": quote}
+
+
+def test_snapshot_filings_know_their_period():
+    periods = {f.rcept_no: f.period_key for f in SPLIT_SNAPSHOT.filings}
+
+    assert periods[FILING] == "2025FY"
+    assert periods[Q3_FILING] == "2026Q3"
+    assert periods[EVENT_FILING] is None  # an event filing has a filing date, not a period
+
+
+def test_split_groups_sources_by_company_and_period_with_one_filter_each():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING), _src(OTHER), _src(LG_FILING), _src(FILING, "영업이익 | 1")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY", "2024FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    groups = split_filters(q, SPLIT_SNAPSHOT, periods=True)
+
+    assert [indexes for _, indexes in groups] == [[0, 3], [1], [2]]
+    first, second, third = (filters for filters, _ in groups)
+    assert (first.corp_codes, first.fiscal_years, first.periods) == ((SAMSUNG,), (2025,), ("FY",))
+    assert (second.fiscal_years, third.corp_codes) == ((2024,), (LG,))
+    assert first.rcept_nos == SPLIT_SNAPSHOT.rcept_nos
+
+
+def test_split_without_periods_groups_by_company_only():
+    q = parse_question(_line(sources=[_src(FILING), _src(OTHER), _src(LG_FILING)]), "t")
+
+    groups = split_filters(q, SPLIT_SNAPSHOT)
+
+    assert [indexes for _, indexes in groups] == [[0, 1], [2]]
+    assert [(f.corp_codes, f.fiscal_years) for f, _ in groups] == [((SAMSUNG,), ()), ((LG,), ())]
+
+
+def test_split_event_sources_search_event_filings_within_the_questions_dates():
+    q = parse_question(
+        _line(
+            type="event",
+            sources=[_src(EVENT_FILING), _src(Q3_FILING)],
+            query={
+                "companies": ["005930"],
+                "periods": ["2026Q3"],
+                "date_range": ["2026-01-01", "2026-11-25"],
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    event, quarter = (filters for filters, _ in split_filters(q, SPLIT_SNAPSHOT, periods=True))
+
+    assert event.report_types == ("주요사항보고서",)
+    assert (event.filed_from, event.filed_to) == (date(2026, 1, 1), date(2026, 11, 25))
+    assert (quarter.fiscal_years, quarter.periods, quarter.report_types) == ((2026,), ("Q3",), ())
+
+
+def test_split_refuses_a_source_outside_the_snapshot():
+    q = parse_question(_line(sources=[_src("20990101000001")]), "t")
+
+    with pytest.raises(ValueError, match="not in the corpus snapshot"):
+        split_filters(q, SPLIT_SNAPSHOT)
+
+
+def test_split_scoring_ranks_each_source_within_its_own_search():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING, "삼성 매출"), _src(LG_FILING, "LG 매출")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+    calls = []
+
+    def search(query, filters, k):
+        calls.append(filters.corp_codes)
+        if filters.corp_codes == (SAMSUNG,):
+            return [Retrieved(FILING, 0, "x"), Retrieved(FILING, 1, "삼성 매출")]
+        return [Retrieved(LG_FILING, 4, "LG 매출")]
+
+    [record] = score_questions([q], SPLIT_SNAPSHOT, search, periods=True, split=True)
+
+    assert calls == [(SAMSUNG,), (LG,)]
+    assert record["ranks"] == [2, 1]
+    assert record["recall"]["5"] == 1.0
+    assert record["searches"] == 2
+    assert record["top"] == [f"{FILING}#0", f"{FILING}#1"]
+    assert len(record["search_ms"]) == 2
+    assert all(ms >= 0 for ms in record["search_ms"])
+
+
+def test_settings_record_a_split_run():
+    assert keyword_settings(split=True)["query_split"] == (
+        "one search per company (and period, with --periods) of the expected sources; question text unchanged"
+    )
+    assert keyword_settings()["query_split"] is None
+
+
+def test_a_split_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    code, seen = _run_main(tmp_path, monkeypatch, extra=["--periods", "--split"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_periods_split_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["questions"][0]["searches"] == 1
+    assert seen["filters"].corp_codes == (SAMSUNG,)
 
 
 def test_english_duplicates_are_summarised_apart_from_korean_questions():
@@ -465,6 +653,11 @@ def test_english_duplicates_are_summarised_apart_from_korean_questions():
     assert out["en"]["5"]["all"]["mean"] == 0.0
 
 
+class FakeEmbedder:
+    def embed(self, texts):
+        return [[1.0] for _ in texts]
+
+
 class FakeConn:
     def __enter__(self):
         return self
@@ -473,7 +666,7 @@ class FakeConn:
         return False
 
 
-def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
+def _run_main(tmp_path, monkeypatch, missing=(), extra=(), unfound=()):
     testset = tmp_path / "set.jsonl"
     testset.write_text(
         json.dumps(_line()) + "\n" + json.dumps(_line(id="held-1", set="held_out")) + "\n", encoding="utf-8"
@@ -481,6 +674,7 @@ def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
     monkeypatch.setattr(run, "load_snapshot", lambda: SNAPSHOT)
     monkeypatch.setattr(run.store, "connect", FakeConn)
     monkeypatch.setattr(run, "missing_filings", lambda conn, snapshot: list(missing))
+    monkeypatch.setattr(run, "unfound_quotes", lambda conn, questions: list(unfound))
     monkeypatch.setattr(run, "corpus_size", lambda conn, snapshot: {"snapshot_chunks": 2})
     monkeypatch.setattr(run, "git_state", lambda: {"commit": "abc123", "dirty": False})
     seen = {}
@@ -490,6 +684,7 @@ def _run_main(tmp_path, monkeypatch, missing=(), extra=()):
         return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
 
     monkeypatch.setattr(run.keyword, "search_keyword", fake_search)
+    monkeypatch.setattr(run.vector, "default_embedder", lambda: FakeEmbedder())
     code = run.main(["--testset", str(testset), "--out", str(tmp_path / "results"), *extra])
     return code, seen
 
@@ -501,6 +696,8 @@ def test_a_period_filtered_run_is_saved_as_its_own_row(tmp_path, monkeypatch, ca
     [path] = (tmp_path / "results").glob("*_keyword_periods_development.json")
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["settings"]["filters"].endswith("+ expected periods (events: filing dates)")
+    assert result["latency"]["searches"] == 1
+    assert "median" in capsys.readouterr().out
     assert (seen["filters"].fiscal_years, seen["filters"].periods) == ((2025,), ("FY",))
 
 
@@ -526,6 +723,23 @@ def test_a_run_stops_when_a_snapshot_filing_is_missing(tmp_path, monkeypatch, ca
     assert code == 1
     assert "not stored" in capsys.readouterr().err
     assert not (tmp_path / "results").exists()
+
+
+def test_a_run_stops_when_a_test_set_quote_is_no_longer_in_its_filing(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, unfound=[f"num-001: {FILING}"])
+
+    assert code == 1
+    assert "quotes are not in their filings" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_quote_is_in_a_filing_alone_or_across_two_consecutive_chunks():
+    chunks = ["| 매출액 | 1,000 |", "| 영업이익 |", "| 200 |"]
+
+    assert quote_in_chunks("매출액 |  1,000", chunks)
+    assert quote_in_chunks("| 영업이익 | | 200 |", chunks)
+    assert not quote_in_chunks("| 매출액 | | 200 |", chunks)  # not consecutive
+    assert not quote_in_chunks("순이익", [])
 
 
 def test_a_run_with_no_questions_in_the_chosen_set_fails(tmp_path, capsys):
@@ -578,6 +792,21 @@ def test_the_compare_command_prints_the_report(tmp_path, capsys):
     assert "worse:  q2" in out.out
     assert "left out (scored in one run only): q3" in out.out
     assert "different testset" in out.err
+
+
+def test_compare_can_keep_one_language_only(tmp_path, capsys):
+    """Task 4.8's review: the Korean-only and English splits must come from a command."""
+    a, b = _result({"q1": 0.0, "q1-en": 0.0}), _result({"q1": 1.0, "q1-en": 1.0})
+    for result, path in ((a, tmp_path / "a.json"), (b, tmp_path / "b.json")):
+        result["questions"][1]["language"] = "en"
+        result["questions"][0]["language"] = "ko"
+        path.write_text(json.dumps(result))
+
+    korean, _ = compare.compare(a, b, 10, language="ko")
+    assert (korean.n, korean.better) == (1, ["q1"])
+
+    assert compare.main([str(tmp_path / "a.json"), str(tmp_path / "b.json"), "--language", "en"]) == 0
+    assert "on 1 questions (language en)" in capsys.readouterr().out
 
 
 # ---- the corpus snapshot -----------------------------------------------------------------
@@ -650,3 +879,288 @@ def test_every_committed_snapshot_filing_is_stored():
         size = run.corpus_size(conn, snapshot)
     assert size["snapshot_chunks"] > 0
     assert run.git_state()["commit"]
+
+
+# ---- vector layer and company slices (task 4.4) ------------------------------------------
+
+
+def _question(**overrides):
+    return parse_question(_line(**overrides), "t")
+
+
+def test_a_slice_keeps_questions_whose_sources_are_all_in_its_companies():
+    other_source = {"rcept_no": "20260310000999", "section": ["II"], "page": None, "quote": "x"}
+    snapshot = Snapshot(
+        SNAPSHOT.as_of,
+        SNAPSHOT.filings
+        + (
+            SnapshotFiling(
+                "20260310000999",
+                "00164779",
+                "000660",
+                "SK하이닉스",
+                "사업보고서 (2025.12)",
+                "사업보고서",
+                "2026-03-10",
+            ),
+        ),
+    )
+    samsung_only = _question()
+    mixed = _question(id="cmp-001", sources=[_line()["sources"][0], other_source])
+    no_sources = _question(id="un-001", outcome="refuse", sources=[], answer="공시에 없습니다.")
+
+    kept = run.in_companies([samsung_only, mixed, no_sources], snapshot, ("005930",))
+
+    assert [q.id for q in kept] == ["num-001"]
+
+
+def test_question_vectors_are_cached_and_the_model_loads_only_when_needed():
+    loads, calls = [], []
+
+    class Model:
+        def embed(self, texts):
+            calls.append(list(texts))
+            return [[1.0] for _ in texts]
+
+    def loader():
+        loads.append(1)
+        return Model()
+
+    cached = run.CachedEmbedder(loader)
+    assert loads == []
+
+    assert cached.embed(["a"]) == [[1.0]]
+    assert cached.embed(["a"]) == [[1.0]]
+    assert (loads, calls) == ([1], [["a"]])
+
+
+def test_settings_record_the_vector_layer_model_and_scan():
+    settings = run.run_settings("vector", scan="hnsw", companies=("005930",))
+
+    assert settings["layer"] == "vector"
+    assert settings["bm25"] is None
+    assert settings["embedding_model"] == {
+        "name": "BAAI/bge-m3",
+        "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+        "variant": "full",
+        "dims": 1024,
+        "skip_notes_tables": False,
+    }
+    assert settings["scan"]["scan"] == "hnsw"
+    assert settings["companies"] == ["005930"]
+
+
+def test_keyword_run_settings_match_the_keyword_settings():
+    assert run.run_settings("keyword") == keyword_settings() | {"scan": None, "companies": None}
+
+
+def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_vector(conn, query, filters, k, *, embedder, scan, spec):
+        seen.update(filters=filters, scan=scan)
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.vector, "search_vector", fake_vector)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--companies", "005930"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_vector_slice_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["layer"] == "vector"
+    assert result["settings"]["companies"] == ["005930"]
+    assert seen["scan"] == "hnsw"
+    assert seen["filters"].corp_codes == (SAMSUNG,)
+    assert result["latency"]["embed_median_ms"] is None  # one question: its embedding loads the model
+
+
+def test_an_exact_scan_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run.vector, "search_vector", lambda conn, q, f, k, *, embedder, scan, spec: [])
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--scan", "exact"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_vector_exact_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["settings"]["scan"] == {"scan": "exact"}
+
+
+def test_a_slice_with_a_company_outside_the_snapshot_fails(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--companies", "999999"])
+
+    assert code == 1
+    assert "not in the corpus snapshot" in capsys.readouterr().err
+
+
+# ---- hybrid layer (task 4.5) ---------------------------------------------------------------
+
+
+def test_settings_record_the_hybrid_layer_with_bm25_model_scan_and_rrf():
+    settings = run.run_settings("hybrid", companies=("005930",))
+
+    assert settings["layer"] == "hybrid"
+    assert settings["bm25"] == {"k1": 1.5, "b": 0.75}
+    assert settings["embedding_model"]["name"] == "BAAI/bge-m3"
+    assert settings["scan"] == {
+        "scan": "hnsw",
+        "iterative_scan": "relaxed_order",
+        "ef_search": 1000,
+        "max_scan_tuples": 20000,
+        "fallback": "exact scan when fewer than k rows come back",
+    }
+    assert settings["fusion"] == {
+        "method": "rrf",
+        "k": 40,
+        "weights": {"keyword": 1.0, "vector": 2.0},
+        "depth_per_layer": 100,
+    }
+
+
+def test_keyword_and_vector_settings_record_no_fusion():
+    assert run.run_settings("keyword")["fusion"] is None
+    assert run.run_settings("vector")["fusion"] is None
+
+
+def test_a_hybrid_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        seen.update(filters=filters, scan=scan, k=k)
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--companies", "005930"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_slice_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["layer"] == "hybrid"
+    assert (seen["scan"], seen["k"]) == ("hnsw", 50)
+    assert seen["filters"].corp_codes == (SAMSUNG,)
+
+
+@pytest.mark.parametrize(
+    ("variant", "stored", "skip"),
+    [("full", "full", False), ("labels", "labels", False), ("no-notes", "full", True)],
+)
+def test_run_settings_record_the_table_variant(variant, stored, skip):
+    model = run.run_settings("hybrid", variant=variant)["embedding_model"]
+    assert (model["variant"], model["skip_notes_tables"]) == (stored, skip)
+    assert run.spec_for(variant) == replace(embed.ACTIVE, variant=stored, skip_notes_tables=skip)
+
+
+def test_an_unknown_variant_is_refused():
+    with pytest.raises(ValueError, match="variant"):
+        run.spec_for("numbers")
+
+
+def test_a_variant_run_searches_that_variant_and_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        seen.update(spec=spec, scan=scan)
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    code, _ = _run_main(
+        tmp_path,
+        monkeypatch,
+        extra=["--layer", "hybrid", "--variant", "labels", "--scan", "exact", "--companies", "005930"],
+    )
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_exact_labels_slice_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["settings"]["embedding_model"]["variant"] == "labels"
+    assert (seen["spec"].variant, seen["scan"]) == ("labels", "exact")
+
+
+# ---- searching with cached query rewrites (task 4.9) -----------------------------------------
+
+
+def _rewrite_file(tmp_path, queries=("연결 매출액", "매출 실적")):
+    from evals import rewrite
+    from evals.testset import parse_question
+
+    path = tmp_path / "rw.jsonl"
+    q = parse_question(_line(), "t")
+    line = {
+        "id": "num-001",
+        "question_sha256": rewrite.question_sha256(q),
+        "prompt_version": rewrite.PROMPT_VERSION,
+        "model": "claude-opus-5-5",
+        "served_by": "claude-opus-5-5",
+        "queries": list(queries),
+        "cost_usd": 0.01,
+    }
+    path.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def test_a_rewrite_run_searches_each_query_and_records_the_rewrite_file(tmp_path, monkeypatch, capsys):
+    searched = []
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        searched.append((query, k))
+        return [Retrieved(FILING, 0, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    path = _rewrite_file(tmp_path)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path)])
+
+    assert code == 0
+    assert searched == [("연결 매출액", 100), ("매출 실적", 100)]  # the question itself is not searched
+    [saved] = (tmp_path / "results").glob("*_hybrid_rewrites_development.json")
+    rewrites = json.loads(saved.read_text(encoding="utf-8"))["settings"]["rewrites"]
+    assert rewrites["model"] == "claude-opus-5-5"
+    assert rewrites["served_by_fallback"] == 0
+    assert rewrites["with_question"] is False
+    assert len(rewrites["sha256"]) == 64
+
+
+def test_the_rewrite_control_also_searches_the_question(tmp_path, monkeypatch, capsys):
+    searched = []
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        searched.append(query)
+        return []
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    path = _rewrite_file(tmp_path, queries=("연결 매출액",))
+    code, _ = _run_main(
+        tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path), "--with-question"]
+    )
+
+    assert code == 0
+    assert searched == [_line()["question"], "연결 매출액"]
+    assert list((tmp_path / "results").glob("*_hybrid_rewrites-q_development.json"))
+
+
+def test_a_rewrite_file_missing_a_question_stops_the_run(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "empty.jsonl"
+    path.write_text("", encoding="utf-8")
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rewrites", str(path)])
+    assert code == 1
+    assert "rewrites" in capsys.readouterr().err
+
+
+def test_git_state_ignores_saved_results_but_not_other_changes(tmp_path, monkeypatch):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "evals" / "results").mkdir(parents=True)
+    (tmp_path / "code.py").write_text("x = 1\n")
+    git("add", "code.py")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+    monkeypatch.setattr(run, "REPO_ROOT", tmp_path)
+
+    (tmp_path / "evals" / "results" / "2026-01-01T000000_keyword_development.json").write_text("{}")
+    assert run.git_state()["dirty"] is False  # a run's own saved result doesn't mark the next run
+
+    (tmp_path / "new.py").write_text("y = 2\n")
+    assert run.git_state()["dirty"] is True  # an untracked source file still does
+    (tmp_path / "new.py").unlink()
+
+    (tmp_path / "code.py").write_text("x = 2\n")
+    assert run.git_state()["dirty"] is True

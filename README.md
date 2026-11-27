@@ -1,0 +1,49 @@
+# Ask DART
+
+Question answering over Korean company filings: DART 사업보고서, the current year's 분기·반기보고서 and 주요사항보고서 for 30 listed companies. The goal is an agentic RAG system that plans its own research, cites every claim, says what it couldn't find, and refuses when the filings don't support an answer, with each component's value measured on a locked test set.
+
+A personal portfolio project, built in public steps. Data comes from DART (금융감독원 전자공시시스템) through the OpenDART API; it is not investment advice.
+
+## Status
+
+| Step | What | State |
+|---|---|---|
+| 1–2 | DART client; ingestion of 486 filings (180 regular, 306 major-event) into Postgres: sections, tables with units, statement basis and periods, 151k chunks, structured financials | done |
+| 3 | Korean keyword search (Kiwi morphemes + BM25 in SQL), eval harness, frozen corpus snapshot, locked test set of 123 questions | done |
+| 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | checkpoint pending |
+| 5 | Reranker | planned |
+| 6a / 6b | Plain pipeline (the baseline), then the LangGraph agent, which must beat it | planned |
+| 7–9 | Web UI and deployment, CI eval gate, ablations and failure write-up | planned |
+
+## Results so far
+
+Passage recall: the share of expected passages whose verbatim quote appears in the top k results. Measured on 81 Korean development questions, with one search per company × period, the way the agent will search. Full table and failure analysis in [`evals/results/README.md`](evals/results/README.md).
+
+| Layer | R@10 | R@50 |
+|---|---|---|
+| Keyword (BM25), company + period filters, per sub-question | 0.37 | 0.65 |
+| + vector (BGE-M3) merged by RRF (step 4) | 0.61 | 0.90 |
+| + LLM-written queries in the filings' terms, question searched too (step 4, measured ahead of step 6a) | 0.80 | 0.91 |
+| + reranker over the top 50 (step 5) | target ≥ 0.65 | |
+
+## How it's built
+
+- **Ingestion:** DART XML → markdown with tables kept on a grid, units attached, section-aware chunks with a contextual header ([ADR 0017](docs/adr/0017-chunking-rules.md), [0026](docs/adr/0026-splitting-oversized-table-rows.md), [0032](docs/adr/0032-caption-only-tables-join-their-table.md)).
+- **Search:** metadata filters → keyword + vector search merged with RRF → multilingual reranker; retrieval code written by hand, no vector-store framework ([ADR 0027](docs/adr/0027-korean-keyword-search-bm25-in-postgres.md)).
+- **Agent:** an explicit LangGraph graph with caps in code: understand → plan → research with tools → evidence check → generate with citations → verify claims ([ADR 0014](docs/adr/0014-one-agentic-system.md), [0035](docs/adr/0035-agent-built-in-two-steps-and-leaner-graph.md)).
+- **Evaluation:** a test set written blind to the system, scored by verbatim quotes, compared question by question between runs; targets in [SPEC §2](SPEC.md) ([ADR 0024](docs/adr/0024-test-set-sources-and-reading-results.md), [0034](docs/adr/0034-eval-per-sub-question-and-restated-targets.md)).
+
+Every decision has a one-page record: [`docs/DECISIONS.md`](docs/DECISIONS.md). The full design is in [`SPEC.md`](SPEC.md).
+
+## Run it
+
+Needs Python 3.13 with [uv](https://docs.astral.sh/uv/), Docker and the Supabase CLI, and an OpenDART API key in `.env` (see `.env.example`).
+
+```bash
+uv sync
+supabase start && supabase db reset
+uv sync --group embed
+uv run --group embed python -m backend.ingest   # all 30 companies, then embeds new chunks (BGE-M3, local; hours on a fresh database)
+uv run python -m evals.run --periods --split
+uv run pytest
+```

@@ -14,6 +14,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/skill_reminder.sh",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

@@ -25,7 +25,7 @@ import psycopg
 
 from backend.ingest import store
 from backend.ingest.corpus import COMPANIES, EVAL_SNAPSHOT
-from backend.ingest.dart_client import DartClient
+from backend.ingest.dart_client import PERIOD_RE, REPORT_PERIODS, DartClient
 
 SNAPSHOT_PATH = EVAL_SNAPSHOT
 
@@ -39,6 +39,16 @@ class SnapshotFiling:
     report_name: str
     report_type: str
     filing_date: str  # ISO date, as DART filed it
+
+    @property
+    def period_key(self) -> str | None:
+        """The period a regular report covers, as the test set writes it ("2025FY", "2026Q3");
+        None for an event filing, which has a filing date instead."""
+        months = REPORT_PERIODS.get(self.report_type)
+        m = PERIOD_RE.search(self.report_name)
+        if months is None or m is None or int(m.group(2)) not in months:
+            return None
+        return f"{m.group(1)}{months[int(m.group(2))]}"
 
 
 @dataclass(frozen=True)

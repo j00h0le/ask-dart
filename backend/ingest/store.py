@@ -16,6 +16,7 @@ import psycopg
 from dotenv import load_dotenv
 
 from backend.ingest.dart_client import REPO_ROOT
+from backend.search.embed import VARIANTS, embed_text, text_sha256
 from backend.search.morphemes import morphemes_many, token_text
 
 if TYPE_CHECKING:
@@ -136,9 +137,27 @@ def replace_filing(
     correction replacing the original). An event filing has no period, so only its own
     receipt is replaced (a null period never equals another). Chunks and financial lines go with their filing
     (on delete cascade).
+
+    Vectors survive (task 4.3): the old chunks' vectors are set aside first, and each new chunk whose
+    embedded text is unchanged (same SHA-256) gets its old vector back, with its original date. A rerun
+    therefore keeps every vector, and only changed chunks are left for the embed job.
     """
     words = morphemes_many(search_text(c) for c in chunks)  # before the transaction: ~0.3 s a filing
+    new_hashes = [
+        (c.index, variant, text_sha256(embed_text(c.header, c.text, variant)))
+        for c in chunks
+        for variant in VARIANTS
+    ]
     with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            "create temp table kept_vectors on commit drop as"
+            " select ce.model_id, ce.variant, ce.text_sha256, ce.embedding, ce.embedded_at"
+            " from public.chunk_embeddings ce"
+            " join public.chunks c on c.id = ce.chunk_id"
+            " join public.filings f on f.rcept_no = c.rcept_no"
+            " where f.rcept_no = %s or (f.corp_code, f.fiscal_year, f.period) = (%s, %s, %s)",
+            (filing.rcept_no, filing.corp_code, filing.fiscal_year, filing.period),
+        )
         cur.execute(
             "delete from public.filings"
             " where rcept_no = %s or (corp_code, fiscal_year, period) = (%s, %s, %s)",
@@ -168,6 +187,22 @@ def replace_filing(
         with cur.copy(COPY_FINANCIALS) as copy:
             for line in lines:
                 copy.write_row(financial_row(line))
+        # Same text, same vector: identical passages share one (distinct on picks any of them).
+        cur.execute(
+            "insert into public.chunk_embeddings"
+            " (chunk_id, model_id, variant, text_sha256, embedding, embedded_at)"
+            " select distinct on (c.id, k.model_id, k.variant)"
+            " c.id, k.model_id, k.variant, k.text_sha256, k.embedding, k.embedded_at"
+            " from unnest(%s::integer[], %s::text[], %s::bytea[]) as n(chunk_index, variant, sha)"
+            " join public.chunks c on c.rcept_no = %s and c.chunk_index = n.chunk_index"
+            " join kept_vectors k on k.variant = n.variant and k.text_sha256 = n.sha",
+            (
+                [h[0] for h in new_hashes],
+                [h[1] for h in new_hashes],
+                [h[2] for h in new_hashes],
+                filing.rcept_no,
+            ),
+        )
 
 
 def prune_filings(conn: psycopg.Connection, corp_code: str, keep: Sequence[str]) -> list[str]:

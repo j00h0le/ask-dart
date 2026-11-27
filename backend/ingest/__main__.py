@@ -4,8 +4,8 @@ Corpus filings are each company's regular reports and its 주요사항보고서 
 have no structured financials).
 
 Run (local stack up, SUPABASE_DB_URL in .env):
-    uv run python -m backend.ingest                  # every company in corpus.py
-    uv run python -m backend.ingest 005930 000660    # given stock codes
+    uv run --group embed python -m backend.ingest                  # every company in corpus.py
+    uv run --group embed python -m backend.ingest 005930 000660    # given stock codes
 
 Re-running replaces each filing's rows and reuses cached downloads in data/raw/. Once every
 filing of a company has loaded, its stored filings that left the corpus are deleted (the rolling
@@ -17,7 +17,12 @@ Logs one JSON line per event on stderr; questions they answer:
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
   - Which filings rolled out of the corpus? (`filings_pruned`)
   - Is keyword search ranking against the stored corpus? (`search_stats_refreshed` / `search_stats_failed`)
-Exits 1 when any company or filing failed.
+  - Does every stored chunk of these companies have a vector? (`embed_finished`, `vectors_checked`,
+    `embed_unavailable`, `embed_skipped`)
+After loading, the companies' new and changed chunks are embedded (backend/ingest/embed.py), which
+needs the `embed` dependency group: `uv run --group embed python -m backend.ingest`; `--no-embed`
+skips it.
+Exits 1 when any company or filing failed, or a chunk was left without a vector.
 """
 
 from __future__ import annotations
@@ -130,6 +135,7 @@ class FilingStats:
 class RunResult:
     ingested: list[FilingStats] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)  # stock codes or receipt numbers
+    corp_codes: list[str] = field(default_factory=list)  # companies that resolved: what gets embedded
 
 
 def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats:
@@ -182,6 +188,7 @@ def run(
             _event(logging.ERROR, "company_failed", stock_code=stock_code, **_error_fields(exc))
             result.failed.append(stock_code)
             continue
+        result.corp_codes.append(company.corp_code)
         _event(logging.INFO, "company_started", stock_code=stock_code, filings=len(filings))
         stored: list[str] = []  # receipts as stored: an earlier version stands in for some finals
         complete = True
@@ -252,6 +259,8 @@ def _stock_code(value: str) -> str:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m backend.ingest", description=__doc__.split("\n")[0])
     parser.add_argument("stock_codes", nargs="*", type=_stock_code, help="default: every corpus company")
+    parser.add_argument("--no-embed", action="store_true", help="skip embedding the new chunks")
+    parser.add_argument("--device", help="torch device for embedding, e.g. mps or cpu")
     return parser.parse_args(argv)
 
 
@@ -262,11 +271,41 @@ def main(argv: list[str]) -> int:
     log.addHandler(handler)
     log.setLevel(logging.INFO)
 
+    logging.getLogger("embed").addHandler(handler)  # the embed step's lines carry this run's id
+    logging.getLogger("embed").setLevel(logging.INFO)
+
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
         result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
-    return 1 if result.failed else 0
+        embedded = _embed_new_chunks(conn, result.corp_codes, args)
+    return 1 if result.failed or not embedded else 0
+
+
+EMBED_HINT = (
+    "uv run --group embed python -m backend.ingest ... (or --no-embed, then python -m backend.ingest.embed)"
+)
+
+
+def _embed_new_chunks(conn: psycopg.Connection, corp_codes: Sequence[str], args) -> bool:
+    """Give the resolved companies' new and changed chunks a vector (task 4.6), so hybrid search
+    never runs on keyword search alone for them. True when none is left without one, or embedding
+    was skipped or had nothing to do."""
+    if args.no_embed:
+        _event(logging.WARNING, "embed_skipped", hint="run python -m backend.ingest.embed")
+        return True
+    if not corp_codes:  # an empty list would mean every chunk to the embed job
+        _event(logging.WARNING, "embed_nothing_loaded")
+        return True
+    from backend.ingest import embed  # imports this module; loaded only when needed
+
+    try:
+        return embed.embed_companies(conn, corp_codes, args.device)
+    except ModuleNotFoundError as exc:
+        _event(logging.ERROR, "embed_unavailable", error=str(exc), hint=EMBED_HINT)
+    except Exception as exc:
+        _event(logging.ERROR, "embed_failed", **_error_fields(exc))
+    return False
 
 
 if __name__ == "__main__":

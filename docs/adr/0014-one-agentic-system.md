@@ -1,6 +1,6 @@
 # ADR 0014: One agentic system instead of v1 Fast + v2 Agent
 
-Date: 2026-11-23 · Status: accepted (owner) · Supersedes ADR 0009 (its v2 decision; the skill choice stands)
+Date: 2026-11-23 · Status: accepted (owner) · Supersedes ADR 0009 (its v2 decision; the skill choice stands) · Amended by ADR 0035 (built in two steps, leaner graph)
 
 ## Context
 The spec planned two modes: a linear v1 "Fast" pipeline and a v2 LangGraph agent, compared head to head behind a Fast/Agent toggle. The owner wants one production-grade agentic product that demos well. Research on current practice (Adaptive RAG, Corrective RAG, Self-RAG, plan-and-execute; finance agents) shows production systems are one pipeline whose router decides how much work a question gets, not two apps. Review also found the v1/v2 comparison wasn't controlled: only v2 had the numbers tool. And no step turned a question into the company/period filters that search depends on.

@@ -1,0 +1,85 @@
+"""Hybrid search: keyword and vector search under the same filters, merged by RRF (task 4.5).
+
+This is what the agent's `search_filings` tool (step 6) and the eval's hybrid layer call:
+
+    from backend.search.hybrid import search_hybrid
+    hits = search_hybrid(conn, "연구개발비용은 매출액 대비 얼마나 되나요?",
+                         SearchFilters(corp_codes=("00126380",), fiscal_years=(2025,)), k=50)
+
+Each layer returns its top `DEPTH` (100) chunks within the filters; `rrf` merges the two lists by
+rank, k = 40 with the vector list weighted × 2 (ADR 0038's setting B, adopted at task 4.6: on 54
+questions no spike had used it beat equal RRF k = 60 at R@20 and R@50). An exact tie goes to the
+stronger single term, then to the keyword list. The top k are kept.
+Every hit is a `HybridHit`: the same fields as `Hit`, with `score` the RRF score and each layer's
+1-based rank (None when that layer didn't return the chunk), for the retrieval trace (step 7).
+
+A query with no searchable words gets vector results only. A chunk with no vector for the active
+model is found by keyword only, and under the vector weight only keyword ranks 1–4 or so can reach
+the top 50, which is why the ingest embeds every new chunk and fails when one is left without.
+Step 5's reranker takes the top 50 of this list (ADR 0034), so the merge is judged on that pool,
+not on its own top 10 (ADR 0038).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, fields
+
+import psycopg
+
+from backend.search.embed import ACTIVE, Embedder, EmbeddingSpec
+from backend.search.keyword import Hit, SearchFilters, search_keyword
+from backend.search.rrf import rrf
+from backend.search.vector import search_vector
+
+DEPTH = 100  # chunks taken from each layer before fusion; also the largest k
+RRF_K = 40  # ADR 0038's setting B, adopted at task 4.6 (pre-registered test passed)
+WEIGHTS = (1.0, 2.0)  # keyword, vector
+
+
+@dataclass(frozen=True)
+class HybridHit(Hit):
+    """A fused hit: `score` is the RRF score; the ranks say where each layer put the chunk."""
+
+    keyword_rank: int | None = None
+    vector_rank: int | None = None
+
+
+_HIT_FIELDS = tuple(f.name for f in fields(Hit))
+
+
+def fuse(keyword_hits: Sequence[Hit], vector_hits: Sequence[Hit], k: int) -> list[HybridHit]:
+    """The top k of the two ranked lists merged by RRF, best first."""
+    by_id = {h.chunk_id: h for h in (*vector_hits, *keyword_hits)}
+    fused = rrf(
+        [[h.chunk_id for h in keyword_hits], [h.chunk_id for h in vector_hits]], k=RRF_K, weights=WEIGHTS
+    )
+    return [
+        HybridHit(
+            **{name: getattr(by_id[f.key], name) for name in _HIT_FIELDS}
+            | {"score": f.score, "keyword_rank": f.ranks[0], "vector_rank": f.ranks[1]}
+        )
+        for f in fused[:k]
+    ]
+
+
+def search_hybrid(
+    conn: psycopg.Connection,
+    query: str,
+    filters: SearchFilters | None = None,
+    k: int = 20,
+    *,
+    embedder: Embedder | None = None,
+    scan: str = "hnsw",
+    spec: EmbeddingSpec = ACTIVE,
+) -> list[HybridHit]:
+    """The k best chunks for `query` within `filters` by RRF over keyword and vector search, best
+    first. An empty list for a blank query, or when neither layer finds anything."""
+    if not 1 <= k <= DEPTH:
+        raise ValueError(f"k must be between 1 and {DEPTH}, got {k}")
+    if not query.strip():
+        return []
+    filters = filters or SearchFilters()
+    vector_hits = search_vector(conn, query, filters, DEPTH, embedder=embedder, scan=scan, spec=spec)
+    keyword_hits = search_keyword(conn, query, filters, DEPTH)
+    return fuse(keyword_hits, vector_hits, k)

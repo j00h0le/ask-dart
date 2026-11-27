@@ -322,3 +322,18 @@ Rule: ADR 0032 (amends 0017). Re-ingested from the cache: 486 filings, 0 failure
 | Over 3,000 chars | 0 | 0 |
 
 Keyword baseline: recall@10 0.15 → 0.16 (paired +0.014 [0.000, +0.034]); short chunks in the top 10: 26% → 17% (`evals/results/README.md`).
+
+## Checkpoint 4: stored size against the hosted plan (2026-11-27)
+
+Measured on the local stack after step 4 (486 filings, 151,413 chunks, one BGE-M3 `full` vector each as `halfvec(1024)`, `labels` vectors already deleted). ADR 0018 estimated ~0.9–1.3 GB with search indexes.
+
+| Table | On disk (total) | Live rows | Indexes |
+|---|---|---|---|
+| `chunks` | 903 MB | 384 MB | 109 MB (keyword + metadata) |
+| `chunk_embeddings` | 813 MB | 308 MB | 395 MB (HNSW 390 MB) |
+| `financials` | 20 MB | | 6 MB |
+| Whole database | 1.76 GB | | |
+
+- The local figure carries leftovers from re-ingests (`chunks` on disk is ~400 MB above its live rows plus indexes). A fresh hosted load should come to about **1.3–1.4 GB**: live rows ~0.7 GB, indexes ~0.5 GB, plus page overhead. The top of ADR 0018's range.
+- **Free tier (500 MB): doesn't fit**, by about 2.7×. **Supabase Pro (8 GB included): fits** at ~17%, leaving room for a second vector variant (~0.7 GB each with its index) or the `xbrl_facts` table (ADR 0037) if step 6a adopts it.
+- For step 7: build the HNSW index after the bulk load, with enough `maintenance_work_mem` for a 390 MB index (a small Pro compute has 1 GB RAM, so the build may spill to disk and run slower, not fail); vacuum after re-ingests.

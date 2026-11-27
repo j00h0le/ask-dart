@@ -3,30 +3,32 @@
 Current status only. Replace these lines when a step ends; don't append. History lives in git and `tasks/todo.md`.
 
 - **Phase:** Build
-- **Step:** Build step 3 done and merged to `main` (2026-11-25). Keyword search (Kiwi + BM25 in Postgres, ADR 0027; `backend/search/keyword.py`, median 16 ms), eval harness (ADR 0030), locked test set `evals/testset.jsonl` (103 development incl. 15 English duplicates, 20 held-out; ADR 0031, `evals/README.md`). Baseline (`evals/results/README.md`): row 1 R@10 0.16, row 1p (period filters) 0.28, R@100 0.66. Numeric targets set (SPEC §2, ADR 0033): S1–S5 for steps 4–5 on the period-filtered rows; answer targets A1–A9 drafted for step 6. Local DB: 486 filings, 151,413 chunks, 41,509 financial lines.
-- **Next:** build step 4 (vector search + RRF): branch `step4/vector-search`, then `/plan` writes its tasks (embedding model ADR first, `halfvec`, ADR 0028); targets S1, S2, S4, S5.
+- **Step:** Build step 4 (vector search + RRF) on branch `step4/vector-search`. Tasks 4.0–4.9 and checkpoint 4b done. Targets (ADR 0034): S2 R@50 ≥ 0.80, R@20 ≥ 0.65; S3 reranked top 50 R@10 ≥ 0.65 and ≥ 0.80 × R@50. S1 is read on the Korean questions, English reported (owner, 2026-11-27). Agent plan (ADR 0035): 6a plain pipeline then 6b agent (must beat 6a). Embedding model BGE-M3 (ADR 0036). Local DB: 486 filings, 151,413 chunks (all with a BGE-M3 `full` vector; `chunk_embeddings` 813 MB incl. its 390 MB HNSW index), 41,509 financial lines.
+- **Next:** checkpoint 4: the owner's approval, then merge `step4/vector-search` to `main` (6 commits unpushed: CI last ran on task 4.6). Done 2026-11-27: `/review` approved with one required fix (cross-model copy test) and three optional ones, all done; all tests and checks pass; full eval rerun on `9501451` reproduces every row's ranks (row 2ps R@10 0.61, R@20 0.78, R@50 0.90, search median 23 ms / p95 39 ms: S1, S2, S5 met; English 0.19); new row Haiku 5.5 rewrites + question R@10 0.76, R@50 0.97 (`evals/results/README.md`). Size check: ~1.3–1.4 GB fresh load, fits Supabase Pro, not the free tier. Earlier: `full` table text stays (ADR 0040), equal-weight RRF replaced by k = 40, vector × 2 (ADR 0038), HNSW default scan (ADR 0039); 6a searches the question beside Haiku-class rewrites.
+- **XBRL (2026-11-26, `research/findings/xbrl-coverage.md`):** DART serves XBRL for all 180 regular filings, 159 with the notes; notes passages are the hardest for search (top-50 0.30 vs 0.63). Spike done (task 4.3a, 9 filings): facts explain 73–96% of numeric note cells, 86% of non-zero notes facts citable to one chunk, small values match by coincidence (up to 22%). ADR 0037 (accepted): staged go, a `get_facts` prototype + notes diagnostic set at step 6a, the `xbrl_facts` table only if they show a gain; facts with no clear chunk cited by the notes section + filing link, marked as DART data.
 - **Corpus:** frozen as `evals/corpus_snapshot.json` (486 filings, as of 2026-11-25). Ingest never prunes snapshot filings; eval search is limited to them (ADR 0030). Step 7: decide whether the hosted ingest keeps them too.
 
 ## Carried over from step 2 (`research/findings/corpus-stats.md`)
 
 - **Tiny event chunks:** 724 of 3,815 event chunks are one-cell heading tables (`【자기주식 취득금액 한도】`) cut off from their table; the title rule needs to cover one-cell tables. Fixed in task 3.6 (ADR 0032): 93 event chunks under 40 chars remain.
 - **Event corrections on rerun:** an event has no period, so a later `[기재정정]` would sit beside the stored version. Fine for the frozen snapshot; the live app (step 7) needs a rule.
-- **DS002/DS005 (structured report facts):** planned as a step 6 tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.
+- **DS002/DS005 (structured report facts):** planned as a step 6b tool, decided by ADR then (`tasks/plan.md`, SPEC §15.5); task 3.4 includes ~8 questions on those topics.
 - **Parser coverage check:** built in (task 2.8a). The ingest command fails any filing where raw sections or body tables never reach the parser; all 486 filings pass.
-- **For query understanding (step 6):** company aliases (NC = 엔씨소프트, LIG디펜스앤에어로스페이스 = LIG넥스원, 리가켐바이오 = 레고켐); resolve by stock code.
-- **For `get_financials` (step 6):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
-- **Pages:** decided (ADR 0025): citations show the page only for filings whose page breaks are per page (about 30 of 180, under ~6,000 chars per break); flag and threshold set in step 6.
+- **For query understanding (step 6a):** company aliases (NC = 엔씨소프트, LIG디펜스앤에어로스페이스 = LIG넥스원, 리가켐바이오 = 레고켐); resolve by stock code.
+- **For `get_financials` (step 6a):** match accounts by `account_id` (names drift between years), look in `CIS` when there's no `IS`, banks need their own accounts; Q4 alone = FY `ytd_amount` − Q3's.
+- **Pages:** decided (ADR 0025): citations show the page only for filings whose page breaks are per page (about 30 of 180, under ~6,000 chars per break); flag and threshold set in step 6a.
 - **Eval design (ADR 0024):** sources carry a verbatim quote (recall by containment); layers compared on the same questions; held-out set is scored only at steps 7 and 9.
 - **Near-duplicates:** 8% of top-10 slots repeat a listed passage from another filing (after task 3.6); owner's call: no change now, measure again after step 5 (SPEC §15 item 6).
 
 ## Open questions
 
-- Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018).
-- Now (step 3 has started): a monthly API spending limit (drives model choice and how often full evals run).
+- Before step 7: budget Supabase Pro ($25/month) for the hosted database; the corpus outgrows the free tier (ADR 0018; measured at checkpoint 4: ~1.3–1.4 GB fresh, ~17% of Pro's 8 GB).
+- Step 6a: a monthly API spending limit (task 4.9 spent $0.31 on 2 × 97 rewrites).
+- Step 7: where questions get embedded (BGE-M3 needs a server with ~1.1–2.3 GB RAM or a hosted endpoint); M5 CPU 43 ms median, cloud CPU unmeasured (ADR 0036).
 
 ## Environment
 
-- DART key in `.env` (git-ignored). Cached filings: `data/raw/` (all 486 corpus filings; the 14 `[첨부정정]` finals with no document re-ask DART on each run). Local DB URL in `.env` as `SUPABASE_DB_URL`.
+- DART and Anthropic keys in `.env` (git-ignored). Cached filings: `data/raw/` (all 486 corpus filings; the 14 `[첨부정정]` finals with no document re-ask DART on each run). Local DB URL in `.env` as `SUPABASE_DB_URL`.
 - GitHub: private repo `j00h0le/ask-dart` (`origin`); CI runs `scripts/check.sh full` on every push. Make it public later (e.g. step 7 demo) only on the owner's say-so.
 - semgrep, gitleaks and osv-scanner installed via Homebrew; CI pins the same versions.
 - Local Supabase: running (data kept across `supabase stop`); `supabase start` (Docker must be running); CLI v3.2 (Homebrew; commands target the local stack by default; hosted ones need `--remote`). DB tests: `supabase test db` (local only, not in CI).

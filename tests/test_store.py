@@ -276,3 +276,70 @@ def test_prune_refuses_to_keep_nothing(conn):
     with pytest.raises(ValueError):
         store.prune_filings(conn, TEST_CORP, keep=[])
     assert _counts(conn, FILING.rcept_no)[0] == 1
+
+
+# ---- vectors survive a re-ingest (task 4.3) ---------------------------------------------------
+
+
+class _OnesEmbedder:
+    def embed(self, texts):
+        return [[1.0] * 1024 for _ in texts]
+
+
+def _embed_test_corp(conn) -> None:
+    from backend.ingest import embed as embed_job
+    from backend.search.embed import ACTIVE
+
+    embed_job.run(embed_job.PgStore(conn, ACTIVE, [TEST_CORP]), _OnesEmbedder(), ACTIVE)
+
+
+def _vectors(conn, rcept_no: str) -> dict[int, object]:
+    """chunk_index -> embedded_at, for the filing's stored vectors."""
+    rows = conn.execute(
+        "select c.chunk_index, ce.embedded_at from public.chunk_embeddings ce"
+        " join public.chunks c on c.id = ce.chunk_id where c.rcept_no = %s",
+        (rcept_no,),
+    ).fetchall()
+    return dict(rows)
+
+
+@pytest.mark.integration
+def test_rerunning_keeps_the_vectors_of_unchanged_chunks(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    _embed_test_corp(conn)
+    before = _vectors(conn, FILING.rcept_no)
+    assert len(before) == len(CHUNKS)
+
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+
+    assert _vectors(conn, FILING.rcept_no) == before  # same chunks, same vectors, same embedded_at
+
+
+@pytest.mark.integration
+def test_a_changed_chunk_loses_its_vector_and_the_rest_keep_theirs(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    _embed_test_corp(conn)
+    changed = [dataclasses.replace(CHUNKS[0], text=CHUNKS[0].text + " (정정)"), *CHUNKS[1:]]
+
+    store.replace_filing(conn, FILING, changed, LINES)
+
+    assert sorted(_vectors(conn, FILING.rcept_no)) == [c.index for c in CHUNKS[1:]]
+
+
+@pytest.mark.integration
+def test_a_correction_inherits_the_vectors_of_text_it_repeats(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    _embed_test_corp(conn)
+    corrected = dataclasses.replace(
+        FILING, rcept_no="20260610999992", report_name="[기재정정]사업보고서 (2025.12)"
+    )
+    corrected_chunks = chunk_report(parse_report(FIXTURE.read_bytes()), corrected)
+
+    store.replace_filing(conn, corrected, corrected_chunks, financial_lines(corrected, "연결", DART_LINES))
+
+    same_text = sum(
+        1
+        for old, new in zip(CHUNKS, corrected_chunks, strict=True)
+        if (old.header, old.text) == (new.header, new.text)
+    )
+    assert len(_vectors(conn, corrected.rcept_no)) == same_text

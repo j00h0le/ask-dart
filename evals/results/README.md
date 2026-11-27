@@ -3,27 +3,151 @@
 One dated JSON per run from `uv run python -m evals.run`, recording what produced it (git commit,
 test set and snapshot hashes, corpus size, settings). Compare two runs with
 `uv run python -m evals.compare A.json B.json`. Read the numbers by the reading rules in
-`evals/README.md`: claims come from paired comparisons on the whole development set; per-type
-numbers are description.
+`evals/README.md`: claims come from paired comparisons, gated on the Korean development questions
+(English reported beside them); per-type numbers are description.
 
 ## Layer by layer (development set, Korean questions with sources, recall@k)
 
 Search is limited to the snapshot's filings and the question's expected companies (perfect query
 understanding), so each row measures search alone.
 
-| Layer | Run | n | R@5 | R@10 | R@20 | English duplicates R@10 (n=16) | Median ms |
+| Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English duplicates R@10 (n=16) | Median ms |
+|---|---|---|---|---|---|---|---|---|
+| **2ps. Hybrid + period filters, per sub-question (step 4 targets row)** | `2026-11-26T180730_hybrid_periods_split_development.json` | 81 | 0.51 [0.41–0.61] | **0.61** [0.51–0.70] | **0.78** [0.69–0.86] | **0.90** [0.83–0.95] | 0.19 | 66 |
+| 2s. Hybrid, per sub-question | `2026-11-26T180849_hybrid_split_development.json` | 81 | 0.24 [0.15–0.33] | 0.38 [0.28–0.48] | 0.55 [0.45–0.65] | 0.67 [0.58–0.77] | 0.06 | 127 |
+| 2p. Hybrid + period filters | `2026-11-26T180824_hybrid_periods_development.json` | 81 | 0.44 [0.34–0.54] | 0.54 [0.44–0.64] | 0.69 [0.60–0.78] | 0.80 [0.72–0.87] | 0.19 | 58 |
+| 2. Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2) | `2026-11-26T180807_hybrid_development.json` | 81 | 0.19 [0.12–0.28] | 0.35 [0.26–0.46] | 0.52 [0.43–0.62] | 0.65 [0.56–0.74] | 0.06 | 128 |
+| 2ps-v. Vector only (exact scan), `ps` form (description) | `2026-11-26T180154_vector_periods_split_development.json` | 81 | 0.51 [0.40–0.61] | 0.63 [0.53–0.72] | 0.71 [0.62–0.80] | 0.87 [0.80–0.93] | 0.38 | 39 |
+| *2ps-A. Hybrid with equal RRF k = 60 (before ADR 0038's test)* | `2026-11-26T180139_hybrid_periods_split_development.json` | 81 | 0.45 [0.34–0.55] | 0.59 [0.49–0.69] | 0.65 [0.55–0.74] | 0.86 [0.79–0.93] | 0.12 | 59 |
+| **1ps. Keyword + period filters, per sub-question (targets row)** | `2026-11-25T204629_keyword_periods_split_development.json` | 81 | 0.30 [0.21–0.40] | **0.37** [0.27–0.47] | 0.47 [0.37–0.57] | 0.65 [0.54–0.74] | 0.03 | 14 |
+| 1s. Keyword, per sub-question | `2026-11-25T204621_keyword_split_development.json` | 81 | 0.08 [0.03–0.14] | 0.19 [0.12–0.27] | 0.25 [0.16–0.34] | 0.39 [0.30–0.49] | 0.00 | 51 |
+| 1p. Keyword + period filters | `2026-11-25T204612_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.28 [0.20–0.38] | 0.41 [0.31–0.50] | 0.57 [0.46–0.66] | 0.03 | 13 |
+| 1. Keyword (BM25, Kiwi) | `2026-11-25T204608_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.23 [0.14–0.31] | 0.36 [0.26–0.45] | 0.00 | 50 |
+| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] | | 0.00 | 55 |
+| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] | | 0.03 | 15 |
+| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | | 0.00 | 54 |
+
+**Per sub-question rows (task 4.0, ADR 0034).** The agent splits a comparison or trend into one search per company × period (SPEC §10.3), so `evals.run --split` runs one search per company (and, with `--periods`, per period or event) of a question's expected sources and ranks each source within its own search; 150 searches for the 97 development questions with sources instead of 97. The question text stays the same in each search (sub-question wording comes with query understanding in step 6a), so the `s` rows show what the split filters add. Row **1ps is the row the step 4 and 5 targets are measured on** (SPEC §2). Against row 1p, paired on 97 questions: recall@10 +0.070 [+0.034, +0.113], 13 better (mostly comparison and multi-year), 0 worse; recall@50 +0.065 [+0.034, +0.103]. Row 1s against row 1: recall@10 +0.022 [+0.005, +0.043], 5 better, 0 worse. Rows 1 and 1p were rerun with recall@50 added (identical to the task 3.8 runs `2026-11-25T202146_*` and `202149_*` at every k they share). Every run now first checks that each test-set quote is still in its stored filing and stops if one isn't.
+
+Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
+
+### Checkpoint 4: full rerun (2026-11-27)
+
+Every step 4 row rerun back to back on commit `9501451` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
+
+| Row | Run | R@10 | R@20 | R@50 | English R@10 | Search median / p95 |
+|---|---|---|---|---|---|---|
+| 2 | `2026-11-27T213437_hybrid_development.json` | 0.35 | 0.52 | 0.65 | 0.06 | 82 / 127 ms |
+| 2p | `2026-11-27T213454_hybrid_periods_development.json` | 0.54 | 0.69 | 0.80 | 0.19 | 26 / 46 ms |
+| 2s | `2026-11-27T213517_hybrid_split_development.json` | 0.38 | 0.55 | 0.67 | 0.06 | 79 / 119 ms |
+| **2ps** | `2026-11-27T213536_hybrid_periods_split_development.json` | **0.61** | **0.78** | **0.90** | 0.19 | **23 / 39 ms** |
+| 2ps-v | `2026-11-27T213551_vector_periods_split_development.json` | 0.63 | 0.71 | 0.87 | 0.38 | 7 / 13 ms |
+| `no-notes` (rejected) | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | 22 / 36 ms |
+| 2ps-r, Opus 5.5 | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 | 36 / 60 ms |
+| 2ps-rq, Opus 5.5 + question | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 | 60 / 101 ms |
+| 2ps-r, Haiku 5.5 | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 | 43 / 67 ms |
+| 2ps-rq, Haiku 5.5 + question (new) | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 0.76 | 0.86 | **0.97** | 0.81 | 66 / 99 ms |
+
+- **Step 4 targets on row 2ps:** S1 met (R@10 +0.24 [+0.15, +0.34] against 1ps), S2 met (R@50 0.90 ≥ 0.80, R@20 0.78 ≥ 0.65), S5 met (per search median 23 ms ≤ 150, p95 39 ms ≤ 400). English R@10 0.19 (S4, reported; 0.78–0.88 with rewrites).
+- **New row, Haiku + question** (the pairing step 6a is set to use), paired on the 81 Korean questions: against 2ps R@10 **+0.156 [+0.086, +0.230]** (21 better, 1 worse), R@20 **+0.079 [+0.011, +0.150]**, R@50 **+0.066 [+0.008, +0.123]**. Against Haiku rewrites alone, searching the question adds to the pool, not the top 10: R@10 −0.008 [−0.064, +0.049], R@20 +0.042 [0.000, +0.096], R@50 +0.029 [0.000, +0.066]. Against Opus + question: R@10 −0.042 [−0.107, +0.021], R@20 −0.021 [−0.070, +0.029], R@50 **+0.056 [+0.014, +0.103]** (7 better, 0 worse). Description (one rewrite per model, 81 questions): Haiku + question gives the reranker (step 5) the widest pool; neither model's top 10 is clearly better.
+- **Hosted size** (ADR 0018, `research/findings/corpus-stats.md`): 1.76 GB on the local disk, about 1.3–1.4 GB for a fresh load (vectors 308 MB + HNSW 390 MB). Doesn't fit the free tier (500 MB); fits Supabase Pro (8 GB) at ~17%.
+
+### Layer 2: hybrid search on the full corpus (task 4.6)
+
+All 151,413 chunks embedded (BGE-M3, `full` text, exact scan). Rows 2–2ps use the merge ADR 0038's pre-registered test chose (RRF k = 40, vector list × 2, each layer's top 100); rows 2-A to 2ps-A (`2026-11-26T180024_*`, `180042_*`, `180107_*`, `180139_*`) are the same runs with equal RRF k = 60, kept as the record. The Median ms column is per question (a `ps` question runs one or more searches, and these runs embedded the question inside the timer).
+
+**Scan and latency (task 4.7, ADR 0039).** The default vector scan is now the HNSW query (ef_search 1000, exact fallback when short); on the eval's narrow filters the planner compares whole slices, so rows 2ps and 2ps-v rerun on it (`2026-11-26T191146_hybrid_periods_split_development.json`, `2026-11-26T191201_vector_periods_split_development.json`) have every question's ranks unchanged. Runs now record latency per search with the question embedded beforehand: **S5 met** on row 2ps, hybrid median **24 ms**, p95 **42 ms** (max 661 ms: the run's first search, cold caches; next 61 ms); vector alone median 7 ms, p95 12 ms; question embedding median 20 ms (M5 CPU, outside S5). Wide searches (a year, the whole corpus) take ~8 ms with HNSW against 80–143 ms exact (spike rerun 2026-11-27 without the fallback: no short HNSW result) (`research/spikes/filtered_scan_results.json`).
+
+**Paired, Korean questions (n = 81), each hybrid row against its keyword row:**
+
+| | R@10 | R@20 | R@50 |
+|---|---|---|---|
+| 2 vs 1 | +0.191 [+0.101, +0.285], 23 better, 5 worse | +0.294 [+0.201, +0.383] | +0.297 [+0.189, +0.412] |
+| 2p vs 1p | +0.252 [+0.170, +0.345], 30 / 2 | +0.289 [+0.187, +0.400] | +0.236 [+0.137, +0.342] |
+| 2s vs 1s | +0.191 [+0.099, +0.289], 25 / 7 | +0.297 [+0.199, +0.390] | +0.281 [+0.168, +0.399] |
+| **2ps vs 1ps** | **+0.238 [+0.148, +0.341]**, 26 / 3, p < 0.001 | +0.310 [+0.210, +0.415], 31 / 2 | +0.254 [+0.154, +0.359], 28 / 3 |
+| 2ps vs 2ps-v (vector only) | −0.024 [−0.105, +0.061], 10 / 11 | +0.070 [+0.006, +0.142], 10 / 5 | +0.034 [+0.004, +0.067], 7 / 2 |
+| 2ps vs 2ps-A (equal RRF) | +0.015 [−0.036, +0.071], 7 / 5 | +0.130 [+0.064, +0.204], 13 / 1 | +0.035 [−0.012, +0.086], 5 / 1 |
+
+- **S1 met:** row 2ps against 1ps, R@10 +0.24, interval above 0. Vector search stays as a layer, and BGE-M3's condition (ADR 0036) holds.
+- **S2 met:** R@50 0.90 (≥ 0.80), R@20 0.78 (≥ 0.65). With equal RRF it was 0.86 and **0.649**, a miss by a hair; ADR 0038 named B as the answer to that case in advance. Twenty-seven of the 81 questions informed B (the fusion spike), so the clean read is on the other 54: R@10 0.65, R@20 0.79, R@50 0.91 (1ps on the same 54: 0.38, 0.50, 0.63; paired R@10 +0.264 [+0.136, +0.389]). The held-out set (step 7) is the clean read of the whole layer.
+- **Against vector alone:** the merge keeps vector's top 10 (−0.02, not significant) and adds to the pool (R@20 +0.07, R@50 +0.03). Under the weight, only keyword ranks 1–4 or so reach the top 50 when vector doesn't also find the chunk; across the 89 test searches A's top 50 held 931 keyword-only chunks, B's 12 (the reviewer's count).
+- **English (S4, reported):** R@10 0.19 hybrid, 0.38 vector alone, 0.03 keyword (n = 16); hybrid loses 3 of vector's English hits to Korean keyword matches. Step 6a writes queries in the filings' Korean terms (ADR 0035).
+- The B rows say `dirty: true`: they ran on the task 4.6 code before its commit. Row 2-A is the only clean run of the A rows; 2p-A to 2ps-A ran with the ingest change uncommitted (search code unchanged).
+
+### Table embedding variants (task 4.8, ADR 0040)
+
+Row 2ps (hybrid) and 2ps-v (vector only) per table text, exact scan, paired against `full` with `evals.compare --language ko` (n = 81; English n = 16 reported). `labels` keeps each table's non-figure cells (header row whole); `no-notes` leaves every table under a notes section out of vector search (keyword still finds them).
+
+| Variant | Hybrid run | R@10 | R@20 | R@50 | English R@10 | Paired R@10 vs `full`, hybrid | Vector only, paired R@10 |
 |---|---|---|---|---|---|---|---|
-| 1. Keyword (BM25, Kiwi) | `2026-11-25T202146_keyword_development.json` | 81 | 0.08 [0.03–0.13] | **0.16** [0.09–0.24] | 0.23 [0.14–0.31] | 0.00 | 52 |
-| 1p. Keyword + period filters | `2026-11-25T202149_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | **0.28** [0.20–0.38] | 0.41 [0.31–0.50] | 0.03 | 12 |
-| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] | 0.00 | 55 |
-| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] | 0.03 | 15 |
-| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | 0.00 | 54 |
+| `full` (active) | `2026-11-27T113722_hybrid_exact_periods_split_development.json` | 0.61 | 0.78 | 0.90 | 0.19 | | |
+| `labels` | `2026-11-27T171032_hybrid_exact_labels_periods_split_development.json` | 0.53 | 0.63 | 0.85 | 0.19 | −0.080 [−0.152, −0.010], 4 / 13 | −0.163 [−0.245, −0.086] |
+| `no-notes` | `2026-11-27T113752_hybrid_exact_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | +0.028 [−0.009, +0.069], 7 / 3 | +0.025 [−0.021, +0.076] |
 
-Row 1 is the baseline later layers compare against; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
+- **`labels` rejected:** worse at every cutoff in both layers (hybrid R@20 −0.146 [−0.224, −0.074], 0 better / 14 worse).
+- **`no-notes` rejected** (owner, 2026-11-27, after task 4.9's rewrites closed the English gap without it; it had been held back): on all 97 questions it passes S1's R@10 rule (+0.059 [+0.014, +0.111]), on the 81 Korean it doesn't, and the pool doesn't move (R@50 +0.008). The gain is mostly English (vector only, English R@10 +0.188 [+0.031, +0.375]); the cost is the notes-table answers (num-007 rank 18 → outside 50, cmp-005 1 → 48; Korean R@5 −0.025, 0 better / 3 worse). Only 10 of 200 gold sources are in notes sections.
+- Vector-only runs: `2026-11-27T171529_*` (full; ranks equal the shipped 2ps-v), `171543_*` (no-notes), `171557_*` (labels). With the `labels` vectors stored beside `full` (since deleted, owner's OK: `chunk_embeddings` 813 MB), row 2ps on the default HNSW scan (`2026-11-27T171614_hybrid_periods_split_development.json`) has unchanged ranks, per search median 22 ms, p95 35 ms (S5 still met).
 
-### Targets for the next layers (ADR 0033, SPEC §2)
+### Query rewrites (task 4.9)
 
-On the period-filtered rows: S1 keep a layer only if paired recall@10 improves (95% interval above 0); S2 step 4 R@20 ≥ 0.60 and R@50 ≥ 0.75 (row 1p: 0.41, 0.57); S3 step 5 R@10 ≥ 0.60 (row 1p: 0.28); S4 English duplicates within 0.15 of Korean at R@10; S5 hybrid search median ≤ 150 ms, p95 ≤ 400 ms, reranker p95 ≤ 1.5 s. Keyword row 1p reaches R@100 0.66 (measured once for ADR 0033), so most expected passages are already candidates, ranked too low. Watch list (no target, too few questions): recent quarter and event, both 0 at R@10 for row 1.
+An LLM writes 1–3 search queries per development question in the filings' Korean terms (`evals.rewrite`, prompt `rw-1`, effort low, figures cut from queries), cached in `evals/rewrites/<model>.rw-1.jsonl`; `evals.run --rewrites <file>` searches each query (hybrid, row 2ps form) and merges the lists by equal RRF; `--with-question` also searches the question itself. All four rows ran back to back on one tree (HNSW scan); the baseline's ranks equal the shipped row 2ps. Paired against row 2ps with `evals.compare --language ko` (n = 81; English n = 16 reported). Held-out questions were not sent.
+
+| Row | Run | R@10 | R@20 | R@50 | English R@10 / R@50 | Paired R@10 vs 2ps | Paired R@20 vs 2ps | Search median / p95 |
+|---|---|---|---|---|---|---|---|---|
+| 2ps | `2026-11-27T203444_hybrid_periods_split_development.json` | 0.61 | 0.78 | 0.90 | 0.19 / 0.63 | | | 24 / 42 ms |
+| 2ps-r, Opus 5.5 | `2026-11-27T203505_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 / 0.97 | **+0.165 [+0.062, +0.263]**, 25 better, 7 worse | +0.048 [−0.044, +0.140] | 35 / 60 ms |
+| 2ps-rq, Opus 5.5 + question | `2026-11-27T203529_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 / 0.97 | **+0.199 [+0.121, +0.281]**, 25 / 1 | **+0.100 [+0.029, +0.177]** | 56 / 96 ms |
+| 2ps-r, Haiku 5.5 | `2026-11-27T203552_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 / 0.97 | **+0.165 [+0.074, +0.253]**, 24 / 3 | +0.037 [−0.049, +0.128] | 43 / 69 ms |
+
+- **Report-term queries pass S1's rule** on the Korean questions (R@10 interval above 0) with either model, and close the English gap (R@10 0.19 → 0.78–0.88) with every notes table still searchable, which settled ADR 0040's `no-notes` against.
+- **Searching the question too is the best row:** against rewrites alone, R@10 +0.033 [−0.033, +0.105] and R@20 **+0.051 [+0.008, +0.101]** (6 better, 1 worse), and it loses only 1 question at R@10 against 2ps (rewrites alone lose 7). Step 6a's query understanding should keep the question as one of its searches.
+- **Haiku ≈ Opus** for this job (R@10 equal, Haiku's pool R@50 0.94), at 2% of the cost: Opus $0.30, Haiku $0.0075 for 97 questions; 0 failed calls, 0 fallback replies, 0 figures cut. Step 6a picks the model per role (SPEC §15 item 2); this row says query writing doesn't need the large one.
+- **S5 still met:** more queries mean more searches (median 35–56 ms, p95 60–96 ms per sub-question, against 150 / 400 ms). Not like-for-like with other rows: a rewrite row's search time covers its 1–4 searches and their merge, and its embedding time includes the rewritten queries. The LLM call itself (one per question) isn't counted here; step 6a's latency budget covers it.
+- Description, not proof: the rewrites were written once per model (no repeat runs), the prompt was written knowing the test-set question types (its examples avoid test-set terms), and English is 16 questions.
+
+**ADR 0038's pre-registered test** (`research/spikes/fusion_test.py`, results `research/spikes/fusion_test_results.json`): the 54 Korean development questions no spike used, 89 searches, each layer's top 100 retrieved once with the production search functions and all three merges scored on the same lists. A's ranks match row 2ps-A, C's match row 2ps-v, on all 54.
+
+| | R@10 | R@20 | R@50 | B vs A | C vs A |
+|---|---|---|---|---|---|
+| A, equal RRF k = 60 | 0.63 | 0.67 | 0.86 | | |
+| B, RRF k = 40, vector × 2 | 0.65 | 0.79 | 0.91 | R@20 **+0.123 [+0.037, +0.219]**, 8 better, 1 worse; R@50 **+0.052** [+0.006, +0.111], 4 / 0 | |
+| C, vector alone | 0.66 | 0.74 | 0.90 | | R@50 +0.034 [−0.028, +0.102], 5 / 4 |
+
+Rule: B replaces A (R@20 interval above 0, R@50 mean ≥ 0); C does not (R@50 interval includes 0). A fresh-context reviewer rebuilt B with exact fractions and matched every rank; the R@20 lower bound stays above 0 when any one or two of the questions that moved are dropped. Production B ranks one source differently from the script (un-005: 15 instead of 16, the weighted tie rule); recall is the same at every k.
+
+### Slice rows: only 삼성전자, 클래시스 and KB금융 are embedded (tasks 4.4, 4.5)
+
+Until the full corpus is embedded (task 4.6, after checkpoint 4a), vector search can only be scored on the questions whose sources all sit in the three embedded companies (`evals.run --companies 005930,214150,105560`). Same `ps` form as the targets row; exact vector scan (BGE-M3, `full` text). Small sample, so description, not a claim.
+
+| Layer (slice, `ps`) | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n=2) | Median ms per search |
+|---|---|---|---|---|---|---|---|---|
+| Keyword | `2026-11-26T120756_keyword_periods_split_slice_development.json` | 10 | 0.23 | 0.23 [0.03–0.50] | 0.33 | 0.50 | 0.00 | 12 |
+| Vector (exact scan) | `2026-11-26T120805_vector_periods_split_slice_development.json` | 10 | 0.35 | **0.55** [0.25–0.80] | 0.57 | 0.68 | 0.50 | 35 |
+| Hybrid (keyword top 100 + vector top 100, RRF k = 60) | `2026-11-26T121530_hybrid_periods_split_slice_development.json` | 10 | 0.33 | 0.33 [0.05–0.62] | 0.53 | **0.90** | 0.00 | 50 |
+
+- **Paired, vector against keyword** (12 questions with the 2 English duplicates): recall@10 +0.354 [+0.104, +0.667], 5 better (num-001, num-001-en, num-007, rq-001, rq-008), 1 worse (my-009), sign test p = 0.22.
+- **num-007**, a number in a notes table (treasury shares), goes from outside the top 50 to rank 6.
+- **my-009**, a four-year trend, loses three of its four sources from the top 50. These are year-specific table rows; likely words (the year, the account) matter more there than meaning.
+- **Latency:** the slowest vector search (8.4 s) is the first one, which includes loading the model. Task 4.7 measures latency on the full corpus.
+- Both runs say `dirty: true`: they ran on the task 4.4 code before its commit.
+
+**Hybrid (task 4.5): better candidate pool, worse top 10 than vector alone on this slice.** Paired on 12 questions (with the 2 English duplicates):
+
+| Hybrid against | R@10 | R@20 | R@50 |
+|---|---|---|---|
+| Keyword | +0.083 [0.000, +0.250], 1 better (rq-008), 0 worse | +0.167 [−0.167, +0.500], 3 better, 1 worse (num-009) | **+0.417 [+0.167, +0.667]**, 5 better, 0 worse |
+| Vector | **−0.271 [−0.542, −0.021]**, 1 better (my-009), 4 worse (num-001, num-001-en, num-007, rq-001) | −0.125 [−0.417, +0.167], 1 better, 3 worse | +0.146 [−0.062, +0.375], 3 better (my-009, num-009, rq-001), 1 worse (rq-001-en) |
+
+- **Why the top 10 drops:** a source that only vector finds, near the top, gets pushed down by chunks both lists rank in the middle. With k = 60, ranks 20 and 20 in both lists (2/80 = 0.025) beat rank 1 in one list (1/61 = 0.016). num-007 goes from vector rank 6 to hybrid rank 31; num-001 from 6 to 16. Keyword found none of these four sources in its top 100.
+- **Why the pool grows:** each list rescues the other's misses within the top 50 (num-009 is keyword-only, rq-001's second source vector-only). R@50 is what the step 5 reranker sees (ADR 0034), and S2 is read on R@20 and R@50.
+- **On 27 questions the drop mostly goes away** (fusion spike, `research/findings/fusion-spike.md`: the slice plus the model spike's sample, scored the same way): equal RRF against vector, R@10 −0.04 [−0.20, +0.12], R@50 +0.07 [−0.06, +0.19]; no tuned merge beat equal RRF's R@50 (0.87) under leave-one-out. ADR 0038 (accepted) keeps the merge, judges it on the reranker's pool, and fixes one test for task 4.6 on 54 questions no spike used. English: keyword noise again pushes the vector's hits out (R@10 0.50 → 0.00), as in the spike.
+- **Latency:** median 50 ms per search (both layers run one after the other); the slowest is the first search, with the model load.
+- The run says `dirty: true`: it ran on the task 4.5 code before its commit.
+
+### Targets for the next layers (ADR 0034, SPEC §2)
+
+On the `ps` rows (period filters, one search per sub-question): S1 keep a layer only if paired recall@10 improves (95% interval above 0); S2 step 4 R@50 ≥ 0.80 and R@20 ≥ 0.65 (row 1ps: 0.65, 0.47); S3 step 5, reranking the top 50: R@10 ≥ 0.65 and ≥ 0.80 × step 4's R@50 (row 1ps: 0.37); S5 hybrid search median ≤ 150 ms, p95 ≤ 400 ms, reranking 50 candidates p95 ≤ 1.5 s. Reported, not gated: English vs. Korean R@10 (16 questions). Watch list (no target, too few questions): recent quarter (row 1ps 0.12) and event (0.38). ADR 0033's first targets were on row 1p and assumed a top-20 reranker; ADR 0034 restated them after the outside review found S2 and S3 contradicted each other.
 
 ### Layer 1, per type (recall@10, 95% interval, row 1 run)
 
@@ -69,7 +193,7 @@ Measured on the row 1a run (before task 3.6), 81 Korean development questions wi
 
 ### Decisions from the layer 1 baseline (owner, 2026-11-25)
 
-- **Near-duplicates:** no change now. Step 6's period filters will remove most cross-year copies;
+- **Near-duplicates:** no change now. Step 6a's period filters will remove most cross-year copies;
   measured again after step 5 (SPEC §15 item 6).
 - **Caption-only chunks:** fixed in the chunker before the vector layer (task 3.6, ADR 0032); the
   baseline was rerun (row 1) so every layer scores the same chunks.
