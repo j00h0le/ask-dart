@@ -221,3 +221,38 @@ def test_voyage_reranks_a_korean_table_above_an_overview():
 
     assert scored.scores[1] > scored.scores[0]
     assert scored.model.startswith("rerank")
+
+
+# ---- the provisional cutoff (task 5.4) -------------------------------------------------------
+
+
+def test_the_cutoff_is_the_highest_that_keeps_an_expected_source_for_the_share_asked():
+    best = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05]
+
+    assert rerank.provisional_cutoff(best, keep=0.9) == 0.1  # 9 of 10 at or above it
+    assert rerank.provisional_cutoff(best, keep=0.5) == 0.5
+    assert rerank.provisional_cutoff(best, keep=1.0) == 0.05
+
+
+def test_the_cutoff_keeps_at_least_the_share_asked_rounding_up():
+    best = [0.9, 0.8, 0.7]  # 95% of 3 is 2.85: all 3 must stay
+
+    assert rerank.provisional_cutoff(best, keep=0.95) == 0.7
+
+
+def test_a_sub_question_whose_expected_source_was_not_scored_counts_as_dropped():
+    best = [0.9, None, 0.7, 0.6]
+
+    assert rerank.provisional_cutoff(best, keep=0.75) == 0.6
+    assert rerank.provisional_cutoff(best, keep=1.0) is None  # no cutoff keeps them all
+
+
+def test_the_cutoff_needs_sub_questions_and_a_share_between_0_and_1():
+    with pytest.raises(ValueError, match="no sub-questions"):
+        rerank.provisional_cutoff([], keep=0.95)
+    with pytest.raises(ValueError, match="keep"):
+        rerank.provisional_cutoff([0.5], keep=0.0)
+
+
+def test_a_tiny_share_still_keeps_one_sub_question():
+    assert rerank.provisional_cutoff([0.9, 0.1], keep=1e-12) == 0.9

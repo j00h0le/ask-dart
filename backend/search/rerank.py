@@ -12,8 +12,8 @@ What `search_filings` (step 6a) and the eval's `--rerank` call, on the top 50 of
 
 The reranker reads each chunk as header + newline + content, the text both indexes hold. Equal
 scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
-`below_cutoff`; chunks past k are dropped by k, not by the cutoff. The cutoff is provisional until
-step 6a's probe set and is tied to `INSTRUCTION` (task 5.4).
+`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `PROVISIONAL_CUTOFF` (task 5.4) is
+provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional_cutoff` computes it.
 
 A failure never raises (ADR 0029, ADR 0043 decision 4): a timeout (2 s, no retry), an HTTP error
 such as a 429, or a response missing a score returns the pool's top k in its own order, flagged
@@ -30,6 +30,7 @@ plus `model` and `usage.total_tokens`. Instructions go inside `query`, before th
 from __future__ import annotations
 
 import logging
+import math
 import os
 import time
 from collections.abc import Sequence
@@ -52,6 +53,9 @@ INSTRUCTION = (
     "specific figure, table row or statement that answers the question; a general overview of the "
     "same topic is not relevant."
 )
+# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down; tied to INSTRUCTION. Step 6a's probe
+# set sets the final value and the refusal side (ADR 0041 decision 5).
+PROVISIONAL_CUTOFF = 0.6679
 
 
 @dataclass(frozen=True)
@@ -130,6 +134,25 @@ def rerank(
     kept = [r for r in ranked if cutoff is None or r.score >= cutoff]
     below = [r for r in ranked if cutoff is not None and r.score < cutoff]
     return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start))
+
+
+def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:
+    """The highest score cutoff that keeps an expected source at or above it for at least `keep` of
+    the sub-questions (task 5.4, ADR 0041 decision 5). `best` holds each answerable sub-question's
+    best expected-source score; None (its source never reached the reranker) counts as dropped at any
+    cutoff. None when no cutoff keeps that share."""
+    if not best:
+        raise ValueError("no sub-questions to set a cutoff on")
+    needed = kept_needed(len(best), keep)
+    scores = sorted((s for s in best if s is not None), reverse=True)
+    return scores[needed - 1] if len(scores) >= needed else None
+
+
+def kept_needed(n: int, keep: float) -> int:
+    """How many of n sub-questions a cutoff must keep for a share of `keep` (rounded up, at least 1)."""
+    if not 0 < keep <= 1:
+        raise ValueError(f"keep must be in (0, 1], got {keep}")
+    return max(1, math.ceil(round(keep * n, 9)))
 
 
 def _ms(start: float) -> float:

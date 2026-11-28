@@ -6,6 +6,12 @@
   "style": "target"
  },
  {
+  "row": "3ps-rq-b",
+  "label": "3ps-rq rerun with rerank scores saved (task 5.4: the cutoff is set here; recall equals 3ps-rq)",
+  "file": "2026-11-28T180604_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "style": "plain"
+ },
+ {
   "row": "3ps-rq-100",
   "label": "2ps-rq reranked at depth 100 (description)",
   "file": "2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json",
@@ -16,6 +22,12 @@
   "label": "2ps reranked (S1, S3 read here)",
   "file": "2026-11-28T173712_hybrid_rerank_periods_split_development.json",
   "style": "target"
+ },
+ {
+  "row": "3ps-b",
+  "label": "3ps rerun with rerank scores saved (task 5.4; recall equals 3ps)",
+  "file": "2026-11-28T180325_hybrid_rerank_periods_split_development.json",
+  "style": "plain"
  },
  {
   "row": "3s",

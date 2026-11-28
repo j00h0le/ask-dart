@@ -3,13 +3,13 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 5 (reranker) on branch `step5/reranker`; tasks 5.1–5.3 and checkpoint 5a done: Voyage rerank-3 (ADR 0043) passed ADR 0041's keep rule and stays; rows 3–3ps-rq in `evals/results/README.md`. Step 4 merged to `main` 2026-11-27.
-- **Next:** task 5.4: provisional score cutoff from the expected sources' rerank scores on rows 3ps and 3ps-rq.
+- **Step:** build step 5 (reranker) on branch `step5/reranker`; tasks 5.1–5.4 and checkpoint 5a done: Voyage rerank-3 (ADR 0043) passed ADR 0041's keep rule and stays; provisional cutoff set (task 5.4); rows and cutoff in `evals/results/README.md`. Step 4 merged to `main` 2026-11-27.
+- **Next:** checkpoint 5: full eval rows saved, `/review` (owner), owner approval, merge `step5/reranker` to `main`.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
 - Before step 7: Supabase Pro ($25/month); the corpus outgrows the free tier (ADR 0018).
-- Step 6a: a monthly API spending limit. Voyage rate limits: back to back, up to 10% of first tries failed (task 5.3); the request path (2 s, no retry) needs pacing, a higher tier or one retry.
+- Step 6a: a monthly API spending limit. The probe set sets the final cutoff: one value or per language (English scores sit lower, task 5.4). Voyage rate limits: back to back, up to 10% of first tries failed (task 5.3); the request path (2 s, no retry) needs pacing, a higher tier or one retry.
 - Step 7: where BGE-M3 runs (CPU server or hosted endpoint); Voyage latency from the deployed region; a privacy note for questions sent to Voyage. Whether the hosted ingest keeps snapshot filings; a rule for event-filing corrections.
 
 ## Environment

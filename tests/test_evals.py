@@ -1289,6 +1289,205 @@ def test_rerank_fallbacks_are_reported_on_stderr(tmp_path, monkeypatch, capsys):
     assert "1 of 1 rerank calls fell back" in capsys.readouterr().err
 
 
+# ---- the provisional cutoff (task 5.4) -------------------------------------------------------
+
+
+def test_each_search_records_its_expected_sources_ranks_scores_and_its_top_5_scores():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(), 50)
+    )
+
+    assert record["rerank_scores"] == [
+        {"ranks": [1], "expected": [1.0], "top5": [1.0, 0.0, 0.0, 0.0, 0.0], "fallback": False}
+    ]
+
+
+def test_an_expected_source_past_the_reranked_depth_has_no_score():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[54] = _chunk(54, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(), 50)
+    )
+
+    assert record["rerank_scores"][0]["ranks"] == [55]
+    assert record["rerank_scores"][0]["expected"] == [None]
+
+
+def test_a_fallback_search_is_flagged_and_unscored():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[3] = _chunk(3, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(fail=True), 50)
+    )
+
+    assert record["rerank_scores"] == [
+        {"ranks": [4], "expected": [None], "top5": [None] * 5, "fallback": True}
+    ]
+
+
+def test_split_searches_each_record_their_own_sources_scores():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING, "삼성 매출"), _src(LG_FILING, "LG 매출")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    def search(query, filters, k):
+        if filters.corp_codes == (SAMSUNG,):
+            return [_chunk(0, "x"), replace(_chunk(1), content="삼성 매출")]
+        return [replace(_chunk(4), rcept_no=LG_FILING, content="LG 매출")]
+
+    class ByLength:
+        id = "fake/len"
+
+        def score(self, query, documents):
+            from backend.search.rerank import Scored
+
+            return Scored([len(d) / 100 for d in documents], None, None)
+
+    [record] = score_questions(
+        [q], SPLIT_SNAPSHOT, search, periods=True, split=True, reorder=run.Reorder(ByLength(), 50)
+    )
+
+    assert [(s["ranks"], s["expected"]) for s in record["rerank_scores"]] == [([1], [0.1]), ([1], [0.1])]
+
+
+def _search(ranks, expected, top5=(0.9, 0.5, 0.4, 0.3, 0.2), fallback=False):
+    return {"ranks": list(ranks), "expected": list(expected), "top5": list(top5), "fallback": fallback}
+
+
+def _scored(language, *searches, id="q"):
+    return {"id": id, "language": language, "sources": 1, "rerank_scores": list(searches)}
+
+
+def test_the_cutoff_is_set_on_sub_questions_with_an_expected_source_in_the_top_5():
+    records = [
+        _scored("ko", _search([1, 3], [0.9, 0.2])),  # best in the top 5: 0.9
+        _scored("ko", _search([2], [0.6]), _search([4], [0.4])),
+        _scored("ko", _search([8], [0.7])),  # past the top 5: lost by k, not by the cutoff
+        _scored("ko", _search([None], [None])),  # never reached the reranker: recall
+        _scored("ko", _search([1], [0.3], fallback=True)),  # unscored: left out
+        _scored("en", _search([1], [0.5])),
+        {"id": "un-001", "language": "ko", "sources": 0, "rerank_scores": []},
+    ]
+
+    report = run.cutoff_report(records, keep=0.6)
+
+    ko = report["ko"]
+    assert (ko["sub_questions"], ko["fallbacks_left_out"]) == (5, 1)
+    assert (ko["outside_depth"], ko["past_top_k"], ko["in_top_k"]) == (1, 1, 3)
+    assert ko["cutoff"] == 0.6  # 2 of the 3 in the top 5 keep an expected source
+    assert (ko["kept"], ko["allowed_below"]) == (2, 1)
+    assert ko["kept_of_answerable"] == 0.4  # 2 of the 5 scored sub-questions, whatever their rank
+    assert ko["best_expected"]["min"] == 0.4 and ko["best_expected"]["median"] == 0.6
+    assert ko["top5_below_cutoff"] == {"passages": 25, "below": 20}
+    assert report["en"]["cutoff"] == 0.5
+    assert (report["keep"], report["top_k"]) == (0.6, 5)
+    assert report["row_cutoff"] == 0.6  # the Korean value, rounded down
+    assert report["no_source_questions"] == ["un-001"]
+
+
+def test_all_sources_kept_counts_sub_questions_whose_every_expected_source_clears_the_cutoff():
+    records = [
+        _scored("ko", _search([1, 2], [0.95, 0.9])),
+        _scored("ko", _search([1, 2], [0.9, 0.1])),  # one source under the cutoff: a partial answer
+        _scored("ko", _search([1, 9], [0.9, 0.95])),  # one past the top 5
+    ]
+
+    ko = run.cutoff_report(records, keep=1.0)["ko"]
+
+    assert ko["cutoff"] == 0.9
+    assert ko["all_sources_kept"] == 1
+
+
+def test_the_row_cutoff_is_rounded_down_so_a_copied_value_keeps_its_sub_questions():
+    report = run.cutoff_report([_scored("ko", _search([1], [0.123456789]))], keep=1.0)
+
+    assert report["row_cutoff"] == 0.1234
+
+
+def test_rounding_down_never_lands_above_the_cutoff():
+    x = 0.45599999999999996  # x * 10_000 rounds up to a whole number in floating point
+
+    assert run.round_down(x) <= x
+    assert run.round_down(0.5) == 0.5
+
+
+def test_the_evidence_check_view_counts_searches_no_top_5_passage_clears_and_passes_without_evidence():
+    records = [
+        _scored("ko", _search([1], [0.9], top5=(0.9, 0.2, 0.1, 0.1, 0.1))),  # passes with evidence
+        _scored("ko", _search([2], [0.8], top5=(0.95, 0.8, 0.1, 0.1, 0.1))),  # passes with evidence
+        _scored("ko", _search([3], [0.1], top5=(0.85, 0.5, 0.1, 0.1, 0.1))),  # passes on another passage
+        _scored(
+            "ko", _search([7], [0.6], top5=(0.4, 0.3, 0.2, 0.1, 0.1))
+        ),  # nothing clears: a retry or refusal
+    ]
+
+    ko = run.cutoff_report(records, keep=0.6)["ko"]
+
+    assert ko["cutoff"] == 0.8
+    assert ko["evidence_check"] == {"fails": 1, "passes_without_evidence": 1}
+
+
+def test_no_sub_question_in_the_top_5_leaves_the_cutoff_unset():
+    report = run.cutoff_report([_scored("ko", _search([7], [0.5]))])
+
+    assert report["ko"]["cutoff"] is None
+    assert report["ko"]["best_expected"] is None
+    assert report["row_cutoff"] is None
+    assert report["en"] is None
+
+
+def test_print_cutoff_says_when_no_cutoff_is_set(capsys):
+    run.print_cutoff(run.cutoff_report([_scored("ko", _search([7], [0.5]))]))
+
+    out = capsys.readouterr().out
+    assert (
+        "Provisional cutoff (ko): not set (0 of 1 sub-questions have an expected source in the top 5)" in out
+    )
+
+
+def test_the_cutoff_report_is_none_without_a_rerank():
+    assert run.cutoff_report([{"id": "q", "language": "ko", "sources": 1, "search_ms": []}]) is None
+
+
+def test_a_split_rerank_run_saves_and_prints_the_cutoff_report(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank", "--split"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_split_development.json")
+    report = json.loads(path.read_text(encoding="utf-8"))["cutoff"]
+    assert report["ko"]["cutoff"] == 1.0
+    assert report["provisional"].startswith("tied to the reranker instruction")
+    assert "Provisional cutoff (ko, 95% of 1 sub-questions with an expected source in the top 5): 1.0" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_rerank_run_without_split_has_no_cutoff_report(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["cutoff"] is None
+
+
 def test_rerank_needs_the_hybrid_layer(tmp_path, monkeypatch, capsys):
     code, _ = _run_main(tmp_path, monkeypatch, extra=["--rerank"])
 

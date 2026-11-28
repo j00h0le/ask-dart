@@ -72,13 +72,14 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 - Done 2026-11-28: keep rule passed, reranker stays: 3ps-rq vs 2ps-rq R@5 +0.100 [+0.002, +0.205], R@10 +0.151; outside the spike R@5 +0.074; 3ps meets S1 and S3; depth 100 adds nothing; rerank p95 691 ms. Surprise: the first run fell back on 16 of 150 calls (rate limits); owner chose a rerun with eval-only retries (`--rerank-retries`), both in ADR 0041. Near-duplicates added to every run: 0 on `ps` rows.
 
 ### Task 5.4: Provisional score cutoff
-- [ ] Rerank scores of each answerable sub-question's expected sources, on rows 3ps and 3ps-rq: distributions saved
-- [ ] Cutoff = the highest that keeps an expected source above it for ≥ 95% of answerable sub-questions, set on each row; how far it moves between the rows reported; the 6 no-source development questions (3 ask for unfiled years) reported as description only
-- [ ] Marked provisional and tied to ADR 0043's instruction (changing it shifts scores): step 6a's probe set (30–40 questions) sets the final value and the refusal side
+- [x] Rerank scores of each answerable sub-question's expected sources, on rows 3ps and 3ps-rq: distributions saved
+- [x] Cutoff = the highest that keeps an expected source above it for ≥ 95% of answerable sub-questions, set on each row; how far it moves between the rows reported; the 6 no-source development questions (3 ask for unfiled years) reported as description only
+- [x] Marked provisional and tied to ADR 0043's instruction (changing it shifts scores): step 6a's probe set (30–40 questions) sets the final value and the refusal side
 - Verify: `uv run pytest tests/test_rerank.py` (cutoff split); the eval prints the cutoff report
 - Files: `backend/search/rerank.py`, `evals/run.py`, `evals/results/*`, `docs/adr/0041-*`
 - Skills: `agent-skills:doubt-driven-development` (the cutoff feeds answer/refuse)
 - Depends on: 5.3 · Size: S
+- Done 2026-11-28: each reranked search saves its sources' ranks and scores; `evals.run --split --rerank` saves and prints `cutoff_report`; `rerank.PROVISIONAL_CUTOFF = 0.6679` (3ps-rq Korean; 3ps 0.6675, moves 0.0004). Surprise (two doubt passes): read over every answerable sub-question no cutoff reaches 95% on 3ps, so it is set over sub-questions with a source in the top 5, misses counted apart; English sits lower (0.5735).
 
 ### Checkpoint 5
 - [ ] All tests, lint and `scripts/check.sh task` pass
