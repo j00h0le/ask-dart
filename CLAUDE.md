@@ -28,14 +28,14 @@ Drift comes from the same fact written in several places. Each kind of fact has 
 
 | Fact | Its one home | Elsewhere |
 |---|---|---|
-| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (or the findings note that measured it) | link; `README.md`'s results table is the one copy, refreshed only at checkpoints |
+| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table is the one copy, refreshed only at checkpoints |
 | Targets (S1–S5, A1–A10) | `SPEC.md` §2 | name the target (S3), don't restate it |
 | A decision and why | its ADR | SPEC states the current design in the present tense and cites the ADR: no history, no measurements |
 | Status and next step | `.ade/state.md` (≤ 25 lines) | `README.md`'s step table changes only at checkpoints |
 | Commands | `CLAUDE.md` §Commands | `SPEC.md` §4 points here |
 | Tasks and what each one found | `tasks/todo.md` done notes (≤ 3 lines: what landed, the key number, any surprise) | |
 
-Writing limits: an ADR is Context / Decision / Alternatives / Consequences, about 60 lines at most, with results linked, not tabled. A changed decision gets a new ADR; the old one changes only its status line ("amended / superseded by NNNN") and its `docs/DECISIONS.md` line, never its body. A `DECISIONS.md` line is one sentence of what was chosen, no numbers.
+Writing limits: an ADR is Context / Decision / Alternatives / Consequences, about 60 lines at most, with results linked, not tabled. A changed decision gets a new ADR; the old one changes only its status line ("amended / superseded by NNNN") and its `docs/DECISIONS.md` line, never its body; the one addition allowed is the result of a test the ADR fixed in advance, appended under `## Outcome`. A `DECISIONS.md` line is one sentence of what was chosen, with no results. `scripts/docs_lint.py` enforces these rules in `scripts/check.sh task` and CI.
 
 ## Workflow
 
@@ -131,7 +131,9 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Embed (local stack up; needs the `embed` dependency group, which pulls in torch): `uv run --group embed python -m backend.ingest.embed [stock_code ...] [--device mps]` (default: every stored chunk; fills missing or stale vectors for the active model in `backend/search/embed.py`, resumes after a stop; a re-ingest keeps vectors of unchanged chunks; `--variant labels` fills task 4.8's table variant, copying vectors whose text is unchanged)
 - Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
-- Evals (local stack up): `uv run python -m evals.run [--periods] [--split] [--layer vector|hybrid] [--variant full|labels|no-notes] [--rewrites <file> [--with-question]] [--companies <stock codes>]` (development set; `--rewrites` searches the cached report-term queries of `uv run --group llm python -m evals.rewrite [--model <id>]`, which needs `ANTHROPIC_API_KEY` and caps spend at $5; `--periods --split` is the targets row; `--layer vector` or `hybrid` needs `uv run --group embed`; `--companies` scores only questions whose sources are all in those companies; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json [--k 10] [--language ko|en]` (paired comparison) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
+- Back up the local database (the vectors take hours to rebuild; do it before `supabase db reset` or a CLI upgrade): `pg_dump "$SUPABASE_DB_URL" -n public -Fc --no-owner -f data/backups/local-$(date +%Y%m%d).dump` (git-ignored, ~0.7 GB, ~70 s) · restore (tested 2026-11-28, all row counts matched): into an empty database that has `create extension vector with schema extensions`, run `pg_restore --no-owner -d <that database's URL> <file>`; 4 errors on Supabase's default-privilege grants are expected and harmless · `psql`/`pg_dump` come from Homebrew `libpq`
+- Browse the local data: Supabase Studio at http://127.0.0.1:54323 (while the stack runs)
+- Evals (local stack up): `uv run python -m evals.run [--periods] [--split] [--layer vector|hybrid] [--variant full|labels|no-notes] [--rewrites <file> [--with-question]] [--companies <stock codes>]` (development set; `--rewrites` searches the cached report-term queries of `uv run --group llm python -m evals.rewrite [--model <id>]`, which needs `ANTHROPIC_API_KEY` and caps spend at $5; `--periods --split` is the targets row; `--layer vector` or `hybrid` needs `uv run --group embed`; `--companies` scores only questions whose sources are all in those companies; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json [--k 10] [--language ko|en]` (paired comparison) · `uv run python -m evals.report [--check]` (renders the layer table in `evals/results/README.md` from the runs listed in `evals/results/rows.json`; add a row there after a new run) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills

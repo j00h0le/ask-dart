@@ -13,21 +13,30 @@ understanding), so each row measures search alone. **Read every row as a ceiling
 rows also take the periods and the company × period split from the expected sources, which the
 real system has to resolve itself. Step 6a reports recall with its own resolved filters beside these.
 
-| Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English duplicates R@10 (n=16) | Median ms |
+Generated from the runs by `uv run python -m evals.report` (rows and labels: `rows.json`); `scripts/check.sh task` fails if it drifts. Bold rows carry a target; italic rows are superseded runs. Search times are per search and recorded since task 4.7, so older runs leave that cell empty. Paired comparisons stay in the sections below.
+
+<!-- report:layers start -->
+| Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| **2ps. Hybrid + period filters, per sub-question (step 4 targets row)** | `2026-11-26T180730_hybrid_periods_split_development.json` | 81 | 0.51 [0.41–0.61] | **0.61** [0.51–0.70] | **0.78** [0.69–0.86] | **0.90** [0.83–0.95] | 0.19 | 66 |
-| 2s. Hybrid, per sub-question | `2026-11-26T180849_hybrid_split_development.json` | 81 | 0.24 [0.15–0.33] | 0.38 [0.28–0.48] | 0.55 [0.45–0.65] | 0.67 [0.58–0.77] | 0.06 | 127 |
-| 2p. Hybrid + period filters | `2026-11-26T180824_hybrid_periods_development.json` | 81 | 0.44 [0.34–0.54] | 0.54 [0.44–0.64] | 0.69 [0.60–0.78] | 0.80 [0.72–0.87] | 0.19 | 58 |
-| 2. Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2) | `2026-11-26T180807_hybrid_development.json` | 81 | 0.19 [0.12–0.28] | 0.35 [0.26–0.46] | 0.52 [0.43–0.62] | 0.65 [0.56–0.74] | 0.06 | 128 |
-| 2ps-v. Vector only (exact scan), `ps` form (description) | `2026-11-26T180154_vector_periods_split_development.json` | 81 | 0.51 [0.40–0.61] | 0.63 [0.53–0.72] | 0.71 [0.62–0.80] | 0.87 [0.80–0.93] | 0.38 | 39 |
-| *2ps-A. Hybrid with equal RRF k = 60 (before ADR 0038's test)* | `2026-11-26T180139_hybrid_periods_split_development.json` | 81 | 0.45 [0.34–0.55] | 0.59 [0.49–0.69] | 0.65 [0.55–0.74] | 0.86 [0.79–0.93] | 0.12 | 59 |
-| **1ps. Keyword + period filters, per sub-question (targets row)** | `2026-11-25T204629_keyword_periods_split_development.json` | 81 | 0.30 [0.21–0.40] | **0.37** [0.27–0.47] | 0.47 [0.37–0.57] | 0.65 [0.54–0.74] | 0.03 | 14 |
-| 1s. Keyword, per sub-question | `2026-11-25T204621_keyword_split_development.json` | 81 | 0.08 [0.03–0.14] | 0.19 [0.12–0.27] | 0.25 [0.16–0.34] | 0.39 [0.30–0.49] | 0.00 | 51 |
-| 1p. Keyword + period filters | `2026-11-25T204612_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.28 [0.20–0.38] | 0.41 [0.31–0.50] | 0.57 [0.46–0.66] | 0.03 | 13 |
-| 1. Keyword (BM25, Kiwi) | `2026-11-25T204608_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.23 [0.14–0.31] | 0.36 [0.26–0.45] | 0.00 | 50 |
-| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] | | 0.00 | 55 |
-| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] | | 0.03 | 15 |
-| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | | 0.00 | 54 |
+| **2ps-rq. Hybrid + Haiku 5.5 rewrites + question, `ps` form (step 5 decides on this pool, ADR 0041)** | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 81 | 0.67 [0.58–0.77] | 0.76 [0.68–0.85] | 0.86 [0.79–0.92] | 0.97 [0.92–1.00] | 0.81 (16) | 66 / 99 |
+| 2ps-r. Hybrid + Haiku 5.5 rewrites, `ps` form | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 81 | 0.66 [0.57–0.75] | 0.77 [0.68–0.85] | 0.82 [0.74–0.89] | 0.94 [0.88–0.98] | 0.88 (16) | 43 / 67 |
+| 2ps-rq-opus. Hybrid + Opus 5.5 rewrites + question, `ps` form | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 81 | 0.69 [0.60–0.78] | 0.80 [0.72–0.88] | 0.88 [0.81–0.94] | 0.91 [0.85–0.96] | 0.78 (16) | 60 / 101 |
+| 2ps-r-opus. Hybrid + Opus 5.5 rewrites, `ps` form | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 81 | 0.66 [0.57–0.75] | 0.77 [0.69–0.85] | 0.83 [0.75–0.90] | 0.90 [0.84–0.95] | 0.78 (16) | 36 / 60 |
+| **2ps. Hybrid + period filters, per sub-question (step 4 targets row)** | `2026-11-27T213536_hybrid_periods_split_development.json` | 81 | 0.51 [0.41–0.61] | 0.61 [0.51–0.70] | 0.78 [0.69–0.86] | 0.90 [0.83–0.95] | 0.19 (16) | 23 / 39 |
+| 2s. Hybrid, per sub-question | `2026-11-27T213517_hybrid_split_development.json` | 81 | 0.24 [0.15–0.33] | 0.38 [0.28–0.48] | 0.55 [0.45–0.65] | 0.67 [0.58–0.77] | 0.06 (16) | 79 / 119 |
+| 2p. Hybrid + period filters | `2026-11-27T213454_hybrid_periods_development.json` | 81 | 0.44 [0.34–0.54] | 0.54 [0.44–0.64] | 0.69 [0.60–0.78] | 0.80 [0.72–0.87] | 0.19 (16) | 26 / 46 |
+| 2. Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2) | `2026-11-27T213437_hybrid_development.json` | 81 | 0.19 [0.12–0.28] | 0.35 [0.26–0.46] | 0.52 [0.43–0.62] | 0.65 [0.56–0.74] | 0.06 (16) | 82 / 127 |
+| 2ps-v. Vector only, `ps` form (description) | `2026-11-27T213551_vector_periods_split_development.json` | 81 | 0.51 [0.40–0.61] | 0.63 [0.53–0.72] | 0.71 [0.62–0.80] | 0.87 [0.80–0.93] | 0.38 (16) | 7 / 13 |
+| *2ps-nn. Hybrid, notes tables out of vector search (rejected, ADR 0040)* | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 81 | 0.48 [0.38–0.58] | 0.63 [0.54–0.73] | 0.78 [0.69–0.86] | 0.91 [0.85–0.96] | 0.41 (16) | 22 / 36 |
+| *2ps-A. Hybrid with equal RRF k = 60 (before ADR 0038's test)* | `2026-11-26T180139_hybrid_periods_split_development.json` | 81 | 0.45 [0.34–0.55] | 0.59 [0.49–0.69] | 0.65 [0.55–0.74] | 0.86 [0.79–0.93] | 0.12 (16) |  |
+| **1ps. Keyword + period filters, per sub-question (step 3 targets row)** | `2026-11-25T204629_keyword_periods_split_development.json` | 81 | 0.30 [0.21–0.40] | 0.37 [0.27–0.47] | 0.47 [0.37–0.57] | 0.65 [0.54–0.74] | 0.03 (16) |  |
+| 1s. Keyword, per sub-question | `2026-11-25T204621_keyword_split_development.json` | 81 | 0.08 [0.03–0.14] | 0.19 [0.12–0.27] | 0.25 [0.16–0.34] | 0.39 [0.30–0.49] | 0.00 (16) |  |
+| 1p. Keyword + period filters | `2026-11-25T204612_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.28 [0.20–0.38] | 0.41 [0.31–0.50] | 0.57 [0.46–0.66] | 0.03 (16) |  |
+| 1. Keyword (BM25, Kiwi) | `2026-11-25T204608_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.23 [0.14–0.31] | 0.36 [0.26–0.45] | 0.00 (16) |  |
+| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] |  | 0.00 (16) |  |
+| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] |  | 0.03 (16) |  |
+| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] |  | 0.00 (16) |  |
+<!-- report:layers end -->
 
 **Per sub-question rows (task 4.0, ADR 0034).** The agent splits a comparison or trend into one search per company × period (SPEC §10.3), so `evals.run --split` runs one search per company (and, with `--periods`, per period or event) of a question's expected sources and ranks each source within its own search; 150 searches for the 97 development questions with sources instead of 97. The question text stays the same in each search (sub-question wording comes with query understanding in step 6a), so the `s` rows show what the split filters add. Row **1ps is the row the step 4 and 5 targets are measured on** (SPEC §2). Against row 1p, paired on 97 questions: recall@10 +0.070 [+0.034, +0.113], 13 better (mostly comparison and multi-year), 0 worse; recall@50 +0.065 [+0.034, +0.103]. Row 1s against row 1: recall@10 +0.022 [+0.005, +0.043], 5 better, 0 worse. Rows 1 and 1p were rerun with recall@50 added (identical to the task 3.8 runs `2026-11-25T202146_*` and `202149_*` at every k they share). Every run now first checks that each test-set quote is still in its stored filing and stops if one isn't.
 
@@ -37,18 +46,7 @@ Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods
 
 Every step 4 row rerun back to back on commit `9501451` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
 
-| Row | Run | R@10 | R@20 | R@50 | English R@10 | Search median / p95 |
-|---|---|---|---|---|---|---|
-| 2 | `2026-11-27T213437_hybrid_development.json` | 0.35 | 0.52 | 0.65 | 0.06 | 82 / 127 ms |
-| 2p | `2026-11-27T213454_hybrid_periods_development.json` | 0.54 | 0.69 | 0.80 | 0.19 | 26 / 46 ms |
-| 2s | `2026-11-27T213517_hybrid_split_development.json` | 0.38 | 0.55 | 0.67 | 0.06 | 79 / 119 ms |
-| **2ps** | `2026-11-27T213536_hybrid_periods_split_development.json` | **0.61** | **0.78** | **0.90** | 0.19 | **23 / 39 ms** |
-| 2ps-v | `2026-11-27T213551_vector_periods_split_development.json` | 0.63 | 0.71 | 0.87 | 0.38 | 7 / 13 ms |
-| `no-notes` (rejected) | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | 22 / 36 ms |
-| 2ps-r, Opus 5.5 | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 | 36 / 60 ms |
-| 2ps-rq, Opus 5.5 + question | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 | 60 / 101 ms |
-| 2ps-r, Haiku 5.5 | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 | 43 / 67 ms |
-| 2ps-rq, Haiku 5.5 + question (new) | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 0.76 | 0.86 | **0.97** | 0.81 | 66 / 99 ms |
+These runs are the step 4 rows in the generated table above.
 
 - **Step 4 targets on row 2ps:** S1 met (R@10 +0.24 [+0.15, +0.34] against 1ps), S2 met (R@50 0.90 ≥ 0.80, R@20 0.78 ≥ 0.65), S5 met (per search median 23 ms ≤ 150, p95 39 ms ≤ 400). English R@10 0.19 (S4, reported; 0.78–0.88 with rewrites).
 - **New row, Haiku + question** (the pairing step 6a is set to use), paired on the 81 Korean questions: against 2ps R@10 **+0.156 [+0.086, +0.230]** (21 better, 1 worse), R@20 **+0.079 [+0.011, +0.150]**, R@50 **+0.066 [+0.008, +0.123]**. Against Haiku rewrites alone, searching the question adds to the pool, not the top 10: R@10 −0.008 [−0.064, +0.049], R@20 +0.042 [0.000, +0.096], R@50 +0.029 [0.000, +0.066]. Against Opus + question: R@10 −0.042 [−0.107, +0.021], R@20 −0.021 [−0.070, +0.029], R@50 **+0.056 [+0.014, +0.103]** (7 better, 0 worse). Description (one rewrite per model, 81 questions): Haiku + question gives the reranker (step 5) the widest pool; neither model's top 10 is clearly better.

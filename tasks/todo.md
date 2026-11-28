@@ -23,8 +23,19 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 - Depends on: checkpoint 4 · Size: S
 - Done 2026-11-28: ADR 0041 accepted with the recommended changes (depth 50 fixed, judged on all 81 Korean questions; cutoff from the answerable side). About 25 doc clashes fixed, then the docs restructured so each fact has one home. Left for the owner: `CONSTRAINTS.md`'s coverage label (the floor guard counts a relabel as a removed rule).
 
+### Task 5.0a: Docs lint (owner's ask, 2026-11-28)
+- [x] `scripts/docs_lint.py` enforces CLAUDE.md's "one home per fact" rules: `.ade/state.md` ≤ 25 lines; `DECISIONS.md` lines short and free of results; every ADR indexed; `todo.md` one step, done notes ≤ 500 chars; relative links resolve; accepted ADRs change only their status line or gain an appended `## Outcome`
+- [x] Runs in `scripts/check.sh task` and `full`; a Docs row in `CONSTRAINTS.md`; 22 tests, each rule with a violation and a clean control, plus a run over the real docs
+- [x] Environment (owner's ask): Homebrew `libpq` for `psql`/`pg_dump`; a local DB backup in `data/backups/` (git-ignored), restore tested into a scratch database; backup command and Studio in CLAUDE.md; the CONSTRAINTS coverage-scope note; reranker revision pin added to 5.1
+- [x] Results table generated (owner's ask): `evals/report.py` renders the layer table in `evals/results/README.md` from the runs listed in `evals/results/rows.json` (hand-typed tables removed; numbers unchanged); `--check` runs in `scripts/check.sh` and has a CONSTRAINTS row; Docker build cache cleared (5.5 GB)
+- Verify: `uv run pytest tests/test_docs_lint.py tests/test_report.py`; `uv run python scripts/docs_lint.py`; `uv run python -m evals.report --check`
+- Files: `scripts/docs_lint.py`, `tests/test_docs_lint.py`, `evals/report.py`, `evals/results/rows.json`, `evals/results/README.md`, `tests/test_report.py`, `scripts/check.sh`, `CONSTRAINTS.md`, `CLAUDE.md`, `.gitignore`, `.ade/state.md`
+- Skills: `agent-skills:constraint-driven-development` (a new enforced check), `agent-skills:test-driven-development`
+- Depends on: 5.0 · Size: S
+- Done 2026-11-28: lint clean on today's docs (54 relative links); the generated table reproduces the hand-typed numbers. Local DB backup 693 MB, restore matched every row count. Parallel 5.1 session shares this checkout: commit staged only these files.
+
 ### Task 5.1: BGE-reranker-v2-m3 spike (input length and latency)
-- [ ] Model checked against current docs (sentence-transformers `CrossEncoder`, already in the `embed` group, so no new dependency): max input vs. our 3,000-char chunks, score range on Korean text, licence, query-time hosting (step 7)
+- [ ] Model checked against current docs (sentence-transformers `CrossEncoder`, already in the `embed` group, so no new dependency): max input vs. our 3,000-char chunks, score range on Korean text, licence, query-time hosting (step 7); the model revision pinned and recorded with every result, as BGE-M3's is (ADR 0028), so a model update can't silently move scores
 - [ ] `research/spikes/reranker.py` first builds and caches the candidate lists with the production code (`search_hybrid`, and `multi_query_search` for the rewrite pool; top 100 per sub-question, header + content) for the 27 spike questions, since saved eval results keep only ranks; then reranks the top 50 (and 100, reported): R@5, R@10, R@20 against the hybrid order; latency for 50 candidates on the M5 CPU and MPS at the full input length and shorter ones
 - [ ] `research/findings/reranker-spike.md`; ADR 0041 gains the input length (the longest that keeps the CPU p95 for 50 candidates ≤ 1.5 s); if none fits, the options (shorter input, a smaller model, an API reranker) go to the owner
 - Why first: the riskiest unknowns (does it help on Korean tables, can 50 long pairs fit 1.5 s on a CPU) are settled before product code; these 27 questions pick only the input length, never the keep verdict
