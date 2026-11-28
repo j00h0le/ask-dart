@@ -50,16 +50,18 @@ The project is done when all of these hold (checked at the step 9 checkpoint):
 9. **Deployed:** a public demo with the three-column UI and live step streaming, rate limits and a cost cap, and Langfuse traces for every query.
 10. **Write-up:** the 5 worst failures, why each happened, and the fix.
 
-### Numeric targets (ADR 0033, restated by ADR 0034)
+### Numeric targets (ADR 0033, restated by ADR 0034; step 5's gate by ADR 0041)
 
-**Search (set after the step 3 baseline; checked at the step 4 and 5 checkpoints).** On the `ps` rows of the layer table (`evals.run --periods --split`): period filters and one search per sub-question, which is how the agent searches. The other rows are still reported. Step 3 baseline, row 1ps: R@10 0.37, R@20 0.47, R@50 0.65.
+**Search (set after the step 3 baseline; checked at the step 4 and 5 checkpoints).** On the `ps` rows of the layer table (`evals.run --periods --split`): period filters and one search per sub-question, which is how the agent searches. The other rows are still reported. These rows search the expected sources' company × period, so they are a ceiling that assumes perfect routing; step 6a measures recall with its own resolved filters. Scores per layer: `evals/results/README.md`.
 
 | # | Target |
 |---|---|
-| S1 | A layer is kept only if recall@10 improves in the paired comparison against the previous layer, with the 95% interval's lower bound above 0 |
+| S1 | A layer is kept only if recall@10 improves in the paired comparison against the previous layer, with the 95% interval's lower bound above 0; read on the Korean questions (ADR 0040). For step 5, ADR 0041's rule decides and S1 is reported |
 | S2 | Step 4 (vector + RRF): R@50 ≥ 0.80 (the reranker's candidates) and R@20 ≥ 0.65 |
-| S3 | Step 5 (reranker over the top 50): R@10 ≥ 0.65, and at least 0.80 × the step 4 R@50 it reranks |
+| S3 | Step 5 (reranker over the top 50): R@10 ≥ 0.65, and at least 0.80 × R@50 of the row it reranks (0.72 on row 2ps); reported beside ADR 0041's keep rule |
 | S5 | Hybrid search in the database: median ≤ 150 ms, p95 ≤ 400 ms; reranking 50 candidates: p95 ≤ 1.5 s on the deployed setup |
+
+**Step 5 keep rule (ADR 0041):** the reranker stays if, on row 3ps-rq (the step 4 rewrite + question pool reranked against the original question, 81 Korean questions), paired against 2ps-rq, R@5 improves on average and neither R@5 nor R@10 has an interval lower bound below −0.03. Step 6a searches that pool and reads the top 5 and the cutoff, so that row decides; row 3ps reports S1 and S3. Recall is scored before the cutoff.
 
 Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4; too few questions to gate on). No per-type targets (too few questions per type, ADR 0024); recent quarter and event are on a watch list in `evals/results/README.md`.
 
@@ -93,9 +95,9 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Database client | psycopg 3, direct Postgres connection; one transaction per filing (ADR 0022) | in use |
 | Data | DART OpenAPI (regular-report XML + structured financials) | in use |
 | Parsing | XML → markdown, tables kept (Upstage Document Parse as PDF fallback only) | in use |
-| Embeddings | BGE-M3 (`BAAI/bge-m3`, dense, 1,024 dims, local; ADR 0036); each vector records its model, the active model is a setting (ADR 0028) | step 4 |
+| Embeddings | BGE-M3 (`BAAI/bge-m3`, dense, 1,024 dims, local; ADR 0036); each vector records its model, the active model is a setting (ADR 0028) | in use |
 | Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
-| Reranking | Multilingual cross-encoder (BGE-reranker-v2-m3 or Cohere multilingual) | step 5 |
+| Reranking | BGE-reranker-v2-m3 (multilingual cross-encoder, local; ADR 0041) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph`: a plain pipeline first (step 6a), then the step-capped research loop (step 6b; ADR 0014, 0035) | steps 6a–6b |
 | Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6a |
 | LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification), each with a fallback model (ADR 0029) | step 6a |
@@ -111,28 +113,7 @@ Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package
 
 ## 4. Commands
 
-Working today:
-
-```
-Install / sync:    uv sync
-Add a dependency:  uv add <pkg>          # with the owner's OK
-Step 1 script:     uv run python -m backend.ingest.step1_fetch_one [stock_code]   # default 005930
-Tests:             uv run pytest                     # integration tests deselected by default
-Integration tests: uv run pytest -m integration      # needs the local stack
-Lint/format:       uv run ruff check . && uv run ruff format --check .
-Quality checks:    scripts/check.sh fast <file> | task | full   # CONSTRAINTS.md
-Local DB:          supabase start · supabase db reset · supabase test db · supabase db advisors
-Ingest:            uv run python -m backend.ingest [stock_code ...]   # default: every corpus company;
-                   # filings → chunks (with Kiwi tokens) + structured financials, one transaction per filing;
-                   # JSON logs on stderr; then each fully loaded company's filings that left the corpus
-                   # are deleted (never an eval snapshot filing, ADR 0030), and the keyword-search
-                   # statistics are refreshed
-Evals:             uv run python -m evals.run [--periods] [--split] [--set held_out]   # saves to evals/results/
-                   # --split: one search per company × period of the expected sources (ADR 0034);
-                   # every run first checks each test-set quote is still in its stored filing
-                   uv run python -m evals.compare A.json B.json            # paired comparison, B minus A
-                   # held_out only at the step 7 and step 9 runs (ADR 0020)
-```
+The working commands live in `CLAUDE.md` §Commands (one home, so they can't drift).
 
 Planned (become real when their task lands):
 
@@ -278,11 +259,11 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 ### 10.2 Search layer (the agent's main tool)
 - **Metadata filter first:** narrow to the right company, period, basis or section *before* ranking, so a similar-sounding passage about another company or year can't win. The agent searches once per sub-question (company × period), each with its own filters.
 - **Hybrid search:** vector search finds passages with the same meaning; keyword search finds exact terms (e.g. 매출액, 환율). Keyword search: Kiwi morphemes stored in Postgres, BM25 scored in SQL (ADR 0027)
-- **Vector search with filters:** an approximate index finds nearest neighbours first and filters after, so a strict company + period filter could leave too few rows. Use pgvector's iterative index scans (0.8+) or an exact scan for small filtered slices (a company-period is ~300–1,500 chunks); checked against S5 (ADR 0035). Settled by ADR 0039: the HNSW query with ef_search 1000, the planner picks the plan, exact fallback when short.
-- **What gets embedded for tables** is measured in step 4: the full text vs. caption, header and row labels without the number cells, and whether XBRL notes tables are embedded at all (82% of chunks are tables; number-heavy tables embed poorly). The keyword index keeps the full text either way. Measured at task 4.8 (ADR 0040): the full text stays; the labels-only text is worse at every cutoff; leaving notes tables out of vector search helps English questions but drops notes answers, and is rejected now that report-term queries (task 4.9) close the English gap.
-- **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. k = 40 with the vector list weighted × 2, each layer's top 100 (ADR 0038: equal weights, k = 60, missed S2's R@20 by a hair on the full set, and this setting passed the test fixed in advance on 54 questions no spike had used). Judged on the reranker's candidate pool (R@50 first, then R@20), not on its own top 10. Every chunk needs a vector: under the weight a keyword-only find reaches the top 50 only from about rank 4, so the ingest embeds new chunks and fails when one is left without.
-- **Query in report terms:** query understanding writes 1–3 search queries in the filings' Korean terms (everyday words → 매출액, 영업이익, 누적; English questions included). Measured as its own eval row in step 4, with the rewrites cached so reruns are free (ADR 0035). Measured in task 4.9 (`evals/results/README.md`): Korean R@10 0.61 → 0.77 with rewrites alone, 0.80 when the question is searched too (R@20 0.78 → 0.88); English R@10 0.19 → 0.78; Haiku 5.5 as good as Opus 5.5 here. So 6a searches the question beside its rewrites.
-- **Reranker:** reorders the top 50 of hybrid search (a setting; 100 tested in step 5) down to the top k (default 5, set per call), with a score cutoff. A reranker can only reorder what it's given, so its candidate pool's recall (R@50) is a step 4 target (ADR 0034). Use a **multilingual reranker** (e.g. BGE-reranker-v2-m3 or Cohere's multilingual model). English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. Worth testing both and reporting the difference.
+- **Vector search with filters:** an approximate index finds nearest neighbours first and filters after, so a strict company + period filter could leave too few rows. The HNSW query runs with iterative scans, the planner picks the plan, and an exact scan is the fallback when too few rows come back (ADR 0039).
+- **What gets embedded for tables:** the full text (header + content), the same text the keyword index holds; labels-only and no-notes variants were rejected (ADR 0040).
+- **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. k = 40 with the vector list weighted × 2, each layer's top 100 (ADR 0038). Judged on the reranker's candidate pool, not on its own top 10. Every chunk needs a vector, since under the weight a keyword-only find rarely reaches the top 50; the ingest embeds new chunks and fails when one is left without.
+- **Query in report terms:** query understanding writes 1–3 search queries in the filings' Korean terms (everyday words → 매출액, 영업이익, 누적; English questions included). Measured in step 4 with cached rewrites (ADR 0035; scores in `evals/results/README.md`): rewrites raise recall a lot, especially for English questions, and searching the question too widens the pool, so 6a searches the question beside its rewrites. The two merges stack (each rewrite's hybrid list, then an equal RRF over those lists); the outer merge is read again at checkpoint 6a.
+- **Reranker:** reorders the top 50 of hybrid search (fixed; 100 reported in step 5) down to the top k (default 5, set per call), with a score cutoff. A reranker can only reorder what it's given, so its candidate pool's recall (R@50) is a step 4 target (ADR 0034). It must be **multilingual**: English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. **BGE-reranker-v2-m3** alone, local (the owner's choice, ADR 0041; Cohere's multilingual model is the fallback if it can't meet S5). Its input length is set by latency at task 5.1. In step 6a it reranks the rewrite + question pool against the original question; that row decides whether it stays (ADR 0041). Recall is scored before the cutoff; the cutoff is provisional in step 5 and set on the probe set in step 6a.
 
 ### 10.3 The agent pipeline
 
@@ -370,7 +351,7 @@ Three-column web app:
 Evaluations run against a frozen corpus snapshot: a committed list of filing IDs (`rcept_no`, regular and event filings) plus an "as of" date that relative dates resolve against. The live app keeps updating (ADR 0013's rolling rule); the eval corpus changes only with the owner's OK, and a new snapshot starts a new results series. Ingest never deletes a snapshot filing, and every eval search is limited to the snapshot's filings (ADR 0030).
 
 ### 12.2 Test set
-About 110 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations: about 90 for development and about 20 held out (ADR 0020). **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
+123 questions with verified answers, expected outcome (answer / partial / refuse / clarify) and one or more source locations: 103 for development and 20 held out (ADR 0020; planned as about 110). **Locked once written:** edits need the owner's OK, with the reason recorded. Weighted toward the types where agent components matter:
 
 | Type | ~Count | Example | Tests |
 |---|---|---|---|
@@ -396,7 +377,7 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 
 ### 12.3 Metrics
 - **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions
-- **Search:** passage recall@k (share of the expected passages whose quote appears in a top-k chunk), with one search per sub-question (company × period of the expected sources, `--split`, ADR 0034); k = 5, 10, 20 and 50 (the reranker's pool)
+- **Search:** passage recall@k (share of the expected passages whose quote appears in a top-k chunk), with one search per sub-question (company × period of the expected sources, `--split`, ADR 0034); k = 5, 10, 20 and 50 (the reranker's pool; 100 from step 5, ADR 0041)
 - **Answer correctness:**
   - Numbers: checked automatically against DART figures, after unit normalisation
   - Text: scored by an AI judge
@@ -405,19 +386,19 @@ About 110 questions with verified answers, expected outcome (answer / partial / 
 - **Cost and latency** for every question, split by route (simple vs. complex)
 - **Judge model:** the AI judge is a different model from the one that writes answers, so the system never grades its own work
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
-- **Uncertainty:** layers and ablations are compared on the same questions (paired), on the whole development set; per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores
+- **Uncertainty:** layers and ablations are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores
 
-**Tools:** Ragas / DeepEval, pytest
+**Tools:** pytest and our own judge prompt; Ragas / DeepEval only if they beat it (§3)
 
 ### 12.4 When it runs
-- **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034)
+- **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034); from step 4 also the rewrite + question pool (`-rq`), which decides step 5 (ADR 0041)
 - **After the plain pipeline** (step 6a), **after the agent** (step 6b) and **after deployment** (step 7): full set and probe set, full system
 - **Ablations** (step 9): full system vs. the step 6a pipeline and vs. one component off at a time
 - **On every code change** (small fast subset, via GitHub Actions, from step 8): blocks the change if scores drop
 - **Full set by hand** otherwise, since each run costs money in API calls
 
 ### 12.5 Outputs
-1. Layer-by-layer retrieval table (`evals/results/README.md`), one company-only row and one period-filtered row per layer
+1. Layer-by-layer retrieval table (`evals/results/README.md`), four rows per layer (company only, `p`, `s`, `ps`), plus vector-only (`-v`) and rewrite (`-r`, `-rq`) rows where measured
 2. Ablation table by question type (accuracy, cost, latency per component, plus the plain-pipeline row)
 3. Failure write-up: the 5 worst mistakes, why each happened, and the fix
 
@@ -474,7 +455,7 @@ Still open:
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
 4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Now mostly covered by the `read_section` tool (6b, ADR 0035); a row/table expansion inside `search_filings` is tested only if 6b's eval shows passages cut off from their context. Task 3.0's split pieces record their parent row, so the test needs no re-chunking.
 5. **Structured report facts** (DS002, DS005, §9): a `get_report_facts` tool for the most-asked items, also used to check numbers in answers. Decided in step 6b with an ADR; measured in the step 9 ablations.
-6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Measured in the step 3 baseline (how often the top k repeats one passage); then decide whether to collapse identical results to the newest filing or diversify the results (MMR), beyond the period filters of query understanding. Step 3 baseline: 10% of top-10 slots repeat a listed passage (42% of questions have one); owner's call (2026-11-25): no change now, measure again after step 5, when step 6a's period filters are near.
+6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Options: collapse identical results to the newest filing, or diversify (MMR), beyond query understanding's period filters. Owner's call (2026-11-25): no change now; measured again in task 5.3.
 7. **Number citations** (ADR 0035): how a `get_financials` figure maps to the statement table's chunk (account label + period + basis → `table_no`, row), and how often it fails. Designed with an ADR in step 6a.
 8. **Data freshness for the deployed app:** when the rolling ingest runs (e.g. a weekly scheduled job, never triggered by visitors) and the rule for event corrections (`[기재정정]` beside the stored version). Decided in step 7.
 9. **DART terms and copyright** (`research/findings/opendart-terms.md`): OpenDART's terms say nothing on storage, redistribution, attribution or commercial use; they forbid sharing the key and abusive traffic. Whether filings are copyrighted by their filers is unsettled. For the demo: key server-side only, no general DART proxy, short cited excerpts with DART links, the §11 footer, non-commercial. Ask FSS if the demo grows beyond a portfolio piece.

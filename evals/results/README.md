@@ -9,7 +9,9 @@ test set and snapshot hashes, corpus size, settings). Compare two runs with
 ## Layer by layer (development set, Korean questions with sources, recall@k)
 
 Search is limited to the snapshot's filings and the question's expected companies (perfect query
-understanding), so each row measures search alone.
+understanding), so each row measures search alone. **Read every row as a ceiling:** the `p` and `s`
+rows also take the periods and the company × period split from the expected sources, which the
+real system has to resolve itself. Step 6a reports recall with its own resolved filters beside these.
 
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English duplicates R@10 (n=16) | Median ms |
 |---|---|---|---|---|---|---|---|---|

@@ -10,21 +10,21 @@ A personal portfolio project, built in public steps. Data comes from DART (금�
 |---|---|---|
 | 1–2 | DART client; ingestion of 486 filings (180 regular, 306 major-event) into Postgres: sections, tables with units, statement basis and periods, 151k chunks, structured financials | done |
 | 3 | Korean keyword search (Kiwi morphemes + BM25 in SQL), eval harness, frozen corpus snapshot, locked test set of 123 questions | done |
-| 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | checkpoint pending |
-| 5 | Reranker | planned |
+| 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | done |
+| 5 | Reranker (BGE-reranker-v2-m3; keep rule fixed before any run, ADR 0041) | in progress |
 | 6a / 6b | Plain pipeline (the baseline), then the LangGraph agent, which must beat it | planned |
 | 7–9 | Web UI and deployment, CI eval gate, ablations and failure write-up | planned |
 
 ## Results so far
 
-Passage recall: the share of expected passages whose verbatim quote appears in the top k results. Measured on 81 Korean development questions, with one search per company × period, the way the agent will search. Full table and failure analysis in [`evals/results/README.md`](evals/results/README.md).
+Passage recall: the share of expected passages whose verbatim quote appears in the top k results. Measured on 81 Korean development questions, with one search per company × period, the way the agent will search. These are ceilings: the company and period come from the expected sources, while the real system has to resolve them itself (measured in step 6a). Full table and failure analysis in [`evals/results/README.md`](evals/results/README.md).
 
 | Layer | R@10 | R@50 |
 |---|---|---|
 | Keyword (BM25), company + period filters, per sub-question | 0.37 | 0.65 |
 | + vector (BGE-M3) merged by RRF (step 4) | 0.61 | 0.90 |
-| + LLM-written queries in the filings' terms, question searched too (step 4, measured ahead of step 6a) | 0.80 | 0.91 |
-| + reranker over the top 50 (step 5) | target ≥ 0.65 | |
+| + LLM-written queries in the filings' terms (Haiku 5.5), question searched too (step 4, measured ahead of step 6a; the pool step 5 is judged on) | 0.76 | 0.97 |
+| + reranker over the top 50 (step 5) | kept only if R@5 improves on the row above ([ADR 0041](docs/adr/0041-reranker-one-model-keep-rule.md)); S3: R@10 ≥ 0.65 and ≥ 0.80 × R@50 | |
 
 ## How it's built
 

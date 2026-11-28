@@ -117,6 +117,8 @@ or removed line in either file (`locked-eval-edited`).
 2. **Per-type numbers are description, not proof.** They are reported with their question counts
    and intervals; with 8–20 questions per type, one question moves recall by 5–12 points.
 3. **Recall@10 is the headline k** for retrieval layers; @5 and @20 are reported beside it.
+   Exception: step 5's keep rule reads R@5 on row 3ps-rq, because step 6a passes the top 5 to
+   generation (ADR 0041). Recall is scored before the reranker's cutoff.
 4. **Runs compare only on the same test set and snapshot** (`evals.compare` warns otherwise).
 5. **Held-out scores are reported separately,** never merged into development numbers; a gap
    between the two is read as overfitting.

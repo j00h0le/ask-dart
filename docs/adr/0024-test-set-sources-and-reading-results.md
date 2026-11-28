@@ -1,6 +1,6 @@
-# ADR 0024: Test-set sources carry a verbatim quote; results read as paired comparisons; the owner writes the held-out set
+# ADR 0024: Test-set sources carry a verbatim quote; results read as paired comparisons; held-out set kept apart (drafting amended below)
 
-Date: 2026-11-24 · Status: accepted (owner) · Amends ADR 0015 and ADR 0020 · Amended 2026-11-25 (held-out drafting, below)
+Date: 2026-11-24 · Status: accepted (owner) · Amends ADR 0015 and ADR 0020 · Amended 2026-11-25 (held-out drafting, below) · Amended by ADR 0040 (paired gates read on the Korean questions, English reported beside)
 
 ## Context
 A design review before step 3 found three weak spots in how the test set and its scores were planned.

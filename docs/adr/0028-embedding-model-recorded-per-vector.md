@@ -1,6 +1,6 @@
 # ADR 0028: Every vector records the model that made it; the active model is a setting
 
-Date: 2026-11-25 · Status: accepted (owner, before step 4) · Amends ADR 0016 ("the embedding column"). The model itself is chosen in step 4's embedding ADR, and the exact schema is set in step 4's migration.
+Date: 2026-11-25 · Status: accepted (owner, before step 4) · Amends ADR 0016 ("the embedding column"). The model was chosen by ADR 0036 (BGE-M3); the schema was set in task 4.3's migration.
 
 ## Context
 Step 4 adds vector search: every chunk gets an embedding from one model (Solar or BGE-M3, SPEC §3). A vector only makes sense next to other vectors from the same model, and the question has to be embedded by that model too. Models get retired or replaced. Upstage's Solar Embedding 1 ends service on 2026-12-31, and Solar Embedding 2 is a different model with different vectors. If the schema holds one unlabeled embedding column, a model change means emptying it, re-embedding all ~175k chunks, and running with no vector search in between. There's also no record of which model an eval score came from.

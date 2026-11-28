@@ -1,6 +1,6 @@
 # ADR 0010: Development workflow: the ADE playbook, adapted for an ongoing personal project
 
-Date: 2026-11-23 · Status: accepted (owner)
+Date: 2026-11-23 · Status: accepted (owner) · Step numbers below are as first written; current ones are in CLAUDE.md (eval runs at checkpoints 3, 4, 5, 6a, 6b, 7, 9; the eval gate at step 8)
 
 ## Context
 The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skills: a session state file, spec → plan → task list, checkpoints with owner review, a written quality bar enforced by hooks and CI, and ADRs. It worked, but it had drawbacks:
@@ -47,3 +47,9 @@ An audit against skills.addy.ie found three gaps. Claude Code picks skills from 
 - **Docs-freshness sweep** is a standing rule at the end of every task, every checkpoint and every session that changed files (CLAUDE.md).
 - **Doubt-driven development** (`agent-skills:doubt-driven-development`) for high-stakes or hard-to-undo decisions: a fresh-context reviewer tries to disprove them before they stand. It was never used before; the only automatic route to it was `/build auto`, which this project doesn't use.
 - **Kept:** one commit per task, not the skills' ~100-line commits (the owner's call).
+
+## Amendment (2026-11-28): one home per fact
+- **Why:** a review before step 5 found about 25 contradictions across SPEC, ADRs, the plan and READMEs (an ADR title stating the opposite of what was adopted, a SPEC gate the plan had moved past, stale counts). Each came from the same fact restated in several places and only some copies updated. The docs had grown well past the code they describe.
+- **Decision:** each kind of fact has one home and other docs link to it (table in CLAUDE.md, "One home per fact"); SPEC carries the current design and targets, not history or measurements; ADRs are short and immutable apart from their status line; `DECISIONS.md` lines are one sentence; done steps move from `tasks/todo.md` to `tasks/done.md`; finished phases in `tasks/plan.md` shrink to one line; `.ade/state.md` stays under 25 lines. The docs sweep becomes "update the fact's home, grep for copies".
+- **Kept:** the review steps (doubt reviews, `/review`, rules fixed before results), one commit per task, ADRs for meaningful choices. They caught real problems; the cost was in the copies, not the checks.
+
