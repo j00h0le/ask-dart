@@ -14,4 +14,5 @@ skills:                 # project skills in .claude/skills (pinned in skills-loc
   - {name: langchain-build-agent, source: https://github.com/langchain-ai/langchain-skills, added: 2026-11-23}
   - {name: astryx, source: https://github.com/meta/astryx, added: 2026-11-23}
   - {name: accessibility-engineering, source: https://github.com/addyosmani/agent-skills, added: 2026-11-23}
+  - {name: langfuse, source: https://github.com/langfuse/skills, added: 2026-11-28}
 ade_version: 0.4.1

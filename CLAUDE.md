@@ -80,6 +80,7 @@ These skills load only when the work looks like their description, so use them e
 - **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
+- **Langfuse work** (tracing setup, reading traces, the Langfuse SDK): `langfuse`. Only for Langfuse itself: the eval harness, judge, test sets and prompt files stay ours (`evals/`, prompts in the repo), not Langfuse datasets, experiments or prompt management; use its CLI for reads only.
 
 `/ship` runs the plugin's reviewer agents: `agent-skills:code-reviewer`, `agent-skills:security-auditor` and `agent-skills:test-engineer`.
 
@@ -138,7 +139,7 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 
 ## Skills
 
-Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/agent-skills:plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents). Project skills (`.claude/skills/`, pinned in `skills-lock.json`): `supabase`, `supabase-postgres-best-practices`, `langchain-build-agent`, `astryx`, `accessibility-engineering`. For the live Supabase project, use the claude.ai Supabase connector. Where any skill conflicts with this file, this file wins.
+Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills, `/spec` `/agent-skills:plan` `/build` `/review` `/code-simplify` `/ship`, reviewer agents). Project skills (`.claude/skills/`, pinned in `skills-lock.json`): `supabase`, `supabase-postgres-best-practices`, `langchain-build-agent`, `astryx`, `accessibility-engineering`, `langfuse`. For the live Supabase project, use the claude.ai Supabase connector. Where any skill conflicts with this file, this file wins.
 
 <!-- ade:addons:start -->
 <!-- addon:supabase -->

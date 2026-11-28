@@ -194,7 +194,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - [ ] A trace per question: every node, model call, cost, latency and the run record; nothing the 6a.0 ADR excludes (no keys); traces checked for cache hits on the fixed prompt parts
 - Verify: `uv run pytest tests/test_tracing.py`
 - Files: `backend/agent/tracing.py`, `backend/agent/graph.py`, `tests/test_tracing.py`
-- Skills: `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (Langfuse), `agent-skills:security-and-hardening` (trace contents)
+- Skills: `langfuse`, `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (Langfuse), `agent-skills:security-and-hardening` (trace contents)
 - Depends on: checkpoint 6a-E · Size: S
 
 ### Checkpoint 6a
