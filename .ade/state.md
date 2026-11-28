@@ -4,7 +4,7 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 
 - **Phase:** Build
 - **Step:** build step 5 (reranker) on branch `step5/reranker`; tasks 5.1–5.4 and checkpoint 5a done: Voyage rerank-3 (ADR 0043) passed ADR 0041's keep rule and stays; provisional cutoff set (task 5.4); rows and cutoff in `evals/results/README.md`. Step 4 merged to `main` 2026-11-27.
-- **Next:** checkpoint 5: tests, full rerun and `/review` done, its required fixes committed (2 s total deadline, docs lint against the merge base); `/code-simplify` (owner) on `evals/run.py`, then owner approval and merge `step5/reranker` to `main`.
+- **Next:** checkpoint 5: tests, full rerun, `/review` (fixes in) and `/code-simplify` done; owner approval, then merge `step5/reranker` to `main`.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions

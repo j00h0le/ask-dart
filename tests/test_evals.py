@@ -12,7 +12,7 @@ import pytest
 from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
 from backend.search import embed
-from evals import compare, run
+from evals import compare, rerank_eval, run
 from evals import snapshot as snapshot_module
 from evals.run import (
     embed_median,
@@ -1201,7 +1201,11 @@ def test_reranking_reorders_the_top_depth_and_leaves_the_rest_of_the_pool_in_pla
     reranker = ScoreByContent()
 
     records = score_questions(
-        [found], SNAPSHOT, lambda q, f, k: pool, run.RERANK_K_VALUES, reorder=run.Reorder(reranker, 50)
+        [found],
+        SNAPSHOT,
+        lambda q, f, k: pool,
+        run.RERANK_K_VALUES,
+        reorder=rerank_eval.Reorder(reranker, 50),
     )
 
     assert records[0]["ranks"] == [1]  # chunk 7 moved from rank 8 to 1
@@ -1216,7 +1220,7 @@ def test_a_rerank_failure_keeps_the_pool_order_and_is_counted():
     found = parse_question(_line(), "t")
     pool = [_chunk(i) for i in range(10)]
     pool[7] = _chunk(7, "총 계 | 3,336,059")
-    reorder = run.Reorder(ScoreByContent(fail=True), 50)
+    reorder = rerank_eval.Reorder(ScoreByContent(fail=True), 50)
 
     [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
 
@@ -1243,7 +1247,7 @@ def _rerank_main(tmp_path, monkeypatch, extra, reranker=None):
 
     monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
     monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(lambda cls: reranker))
-    monkeypatch.setattr(run, "RETRY_WAIT_S", 0.0)
+    monkeypatch.setattr(rerank_eval, "RETRY_WAIT_S", 0.0)
     code, _ = _run_main(tmp_path, monkeypatch, extra=extra)
     return code, reranker
 
@@ -1298,7 +1302,7 @@ def test_each_search_records_its_expected_sources_ranks_scores_and_its_top_5_sco
     pool[7] = _chunk(7, "총 계 | 3,336,059")
 
     [record] = score_questions(
-        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(), 50)
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(), 50)
     )
 
     assert record["rerank_scores"] == [
@@ -1312,7 +1316,7 @@ def test_an_expected_source_past_the_reranked_depth_has_no_score():
     pool[54] = _chunk(54, "총 계 | 3,336,059")
 
     [record] = score_questions(
-        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(), 50)
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(), 50)
     )
 
     assert record["rerank_scores"][0]["ranks"] == [55]
@@ -1325,7 +1329,7 @@ def test_a_fallback_search_is_flagged_and_unscored():
     pool[3] = _chunk(3, "총 계 | 3,336,059")
 
     [record] = score_questions(
-        [found], SNAPSHOT, lambda q, f, k: pool, reorder=run.Reorder(ScoreByContent(fail=True), 50)
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(fail=True), 50)
     )
 
     assert record["rerank_scores"] == [
@@ -1362,7 +1366,7 @@ def test_split_searches_each_record_their_own_sources_scores():
             return Scored([len(d) / 100 for d in documents], None, None)
 
     [record] = score_questions(
-        [q], SPLIT_SNAPSHOT, search, periods=True, split=True, reorder=run.Reorder(ByLength(), 50)
+        [q], SPLIT_SNAPSHOT, search, periods=True, split=True, reorder=rerank_eval.Reorder(ByLength(), 50)
     )
 
     assert [(s["ranks"], s["expected"]) for s in record["rerank_scores"]] == [([1], [0.1]), ([1], [0.1])]
@@ -1387,7 +1391,7 @@ def test_the_cutoff_is_set_on_sub_questions_with_an_expected_source_in_the_top_5
         {"id": "un-001", "language": "ko", "sources": 0, "rerank_scores": []},
     ]
 
-    report = run.cutoff_report(records, keep=0.6)
+    report = rerank_eval.cutoff_report(records, keep=0.6)
 
     ko = report["ko"]
     assert (ko["sub_questions"], ko["fallbacks_left_out"]) == (5, 1)
@@ -1406,7 +1410,7 @@ def test_the_cutoff_is_set_on_sub_questions_with_an_expected_source_in_the_top_5
 def test_rank_5_is_in_the_top_5_and_rank_6_is_not():
     records = [_scored("ko", _search([5], [0.7])), _scored("ko", _search([6], [0.9]))]
 
-    ko = run.cutoff_report(records, keep=1.0)["ko"]
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
 
     assert (ko["in_top_k"], ko["past_top_k"], ko["cutoff"]) == (1, 1, 0.7)
 
@@ -1417,7 +1421,7 @@ def test_a_top_5_passage_scoring_exactly_the_cutoff_passes_the_evidence_check():
         _scored("ko", _search([7], [0.9], top5=(0.8, 0.1, 0.1, 0.1, 0.1))),
     ]
 
-    ko = run.cutoff_report(records, keep=1.0)["ko"]
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
 
     assert ko["cutoff"] == 0.8
     assert ko["evidence_check"] == {"fails": 0, "passes_without_evidence": 1}
@@ -1430,14 +1434,14 @@ def test_all_sources_kept_counts_sub_questions_whose_every_expected_source_clear
         _scored("ko", _search([1, 9], [0.9, 0.95])),  # one past the top 5
     ]
 
-    ko = run.cutoff_report(records, keep=1.0)["ko"]
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
 
     assert ko["cutoff"] == 0.9
     assert ko["all_sources_kept"] == 1
 
 
 def test_the_row_cutoff_is_rounded_down_so_a_copied_value_keeps_its_sub_questions():
-    report = run.cutoff_report([_scored("ko", _search([1], [0.123456789]))], keep=1.0)
+    report = rerank_eval.cutoff_report([_scored("ko", _search([1], [0.123456789]))], keep=1.0)
 
     assert report["row_cutoff"] == 0.1234
 
@@ -1445,8 +1449,8 @@ def test_the_row_cutoff_is_rounded_down_so_a_copied_value_keeps_its_sub_question
 def test_rounding_down_never_lands_above_the_cutoff():
     x = 0.45599999999999996  # x * 10_000 rounds up to a whole number in floating point
 
-    assert run.round_down(x) <= x
-    assert run.round_down(0.5) == 0.5
+    assert rerank_eval.round_down(x) <= x
+    assert rerank_eval.round_down(0.5) == 0.5
 
 
 def test_the_evidence_check_view_counts_searches_no_top_5_passage_clears_and_passes_without_evidence():
@@ -1459,14 +1463,14 @@ def test_the_evidence_check_view_counts_searches_no_top_5_passage_clears_and_pas
         ),  # nothing clears: a retry or refusal
     ]
 
-    ko = run.cutoff_report(records, keep=0.6)["ko"]
+    ko = rerank_eval.cutoff_report(records, keep=0.6)["ko"]
 
     assert ko["cutoff"] == 0.8
     assert ko["evidence_check"] == {"fails": 1, "passes_without_evidence": 1}
 
 
 def test_no_sub_question_in_the_top_5_leaves_the_cutoff_unset():
-    report = run.cutoff_report([_scored("ko", _search([7], [0.5]))])
+    report = rerank_eval.cutoff_report([_scored("ko", _search([7], [0.5]))])
 
     assert report["ko"]["cutoff"] is None
     assert report["ko"]["best_expected"] is None
@@ -1475,7 +1479,7 @@ def test_no_sub_question_in_the_top_5_leaves_the_cutoff_unset():
 
 
 def test_print_cutoff_says_when_no_cutoff_is_set(capsys):
-    run.print_cutoff(run.cutoff_report([_scored("ko", _search([7], [0.5]))]))
+    rerank_eval.print_cutoff(rerank_eval.cutoff_report([_scored("ko", _search([7], [0.5]))]))
 
     out = capsys.readouterr().out
     assert (
@@ -1484,7 +1488,7 @@ def test_print_cutoff_says_when_no_cutoff_is_set(capsys):
 
 
 def test_the_cutoff_report_is_none_without_a_rerank():
-    assert run.cutoff_report([{"id": "q", "language": "ko", "sources": 1, "search_ms": []}]) is None
+    assert rerank_eval.cutoff_report([{"id": "q", "language": "ko", "sources": 1, "search_ms": []}]) is None
 
 
 def test_a_split_rerank_run_saves_and_prints_the_cutoff_report(tmp_path, monkeypatch, capsys):
@@ -1569,13 +1573,13 @@ def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
     pool = [_chunk(i) for i in range(10)]
     pool[7] = _chunk(7, "총 계 | 3,336,059")
     waits = []
-    reorder = run.Reorder(FailsOnce(), 50, retries=3, sleep=waits.append)
+    reorder = rerank_eval.Reorder(FailsOnce(), 50, retries=3, sleep=waits.append)
 
     [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
 
     assert record["ranks"] == [1]  # reranked on the retry
     assert record["rerank_fallbacks"] == 0
-    assert waits == [run.RETRY_WAIT_S]
+    assert waits == [rerank_eval.RETRY_WAIT_S]
     settings = reorder.settings()
     assert (settings["retries"], settings["eval_retries"]) == (0, 3)  # the request path never retries
     assert (settings["first_try_fallbacks"], settings["fallbacks"]) == (1, 0)
@@ -1584,10 +1588,10 @@ def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
 
 def test_a_call_that_fails_every_retry_falls_back():
     waits = []
-    reorder = run.Reorder(ScoreByContent(fail=True), 50, retries=2, sleep=waits.append)
+    reorder = rerank_eval.Reorder(ScoreByContent(fail=True), 50, retries=2, sleep=waits.append)
 
     out = reorder("q", [_chunk(0), _chunk(1)])
 
     assert [r.chunk_index for r in out] == [0, 1]
-    assert waits == [run.RETRY_WAIT_S, 2 * run.RETRY_WAIT_S]
+    assert waits == [rerank_eval.RETRY_WAIT_S, 2 * rerank_eval.RETRY_WAIT_S]
     assert reorder.settings()["fallbacks"] == 1

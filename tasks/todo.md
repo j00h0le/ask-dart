@@ -84,7 +84,7 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 ### Checkpoint 5
 - [x] All tests, lint and `scripts/check.sh task` pass
 - [x] Full eval run (development set) saved: rows 3, 3p, 3s, 3ps, 3ps-rq; keep verdict; S1, S3, S5 proxy read; English reported
-- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [x] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step5/reranker` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
