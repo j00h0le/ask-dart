@@ -31,7 +31,8 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --rewr
 uv run --group embed python -m evals.run --layer hybrid --periods --split --rerank [--rerank-depth 100] [--rewrites <file> --with-question]
                                               # task 5.2: Voyage rerank-3 reorders each pool's top 50 against
                                               # the question text (needs VOYAGE_API_KEY); adds R@100 and
-                                              # rerank latency; a failed call keeps the pool order, counted
+                                              # rerank latency; a failed call is retried (--rerank-retries,
+                                              # default 3, eval only), then keeps the pool order, counted
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
 ```

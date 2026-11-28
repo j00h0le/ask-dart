@@ -36,7 +36,10 @@ lists by equal RRF; --with-question also searches the question itself (the contr
 0041; 100 reported) of each search's pool with Voyage rerank-3 against the question text (also with
 --rewrites); the rest of the pool follows in its own order and no cutoff applies, so recall (R@100
 added) is scored before any cutoff. Rerank calls are timed apart from search; a failed call keeps
-the pool order and is counted as a fallback.
+the pool order and is counted as a fallback, by error type; in the eval only, it is first retried
+(--rerank-retries, default 3, after a 5 s doubling wait) so every search is really reranked.
+Every run also counts near-duplicates in each search's top 10 (a chunk repeating word for word one
+listed above it from another filing of the same company).
 --companies (stock codes) scores only the questions whose sources all sit in those companies: the
 way to compare layers while only some companies are embedded (task 4.3's slice).
 
@@ -55,6 +58,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
 from datetime import datetime
@@ -68,6 +72,7 @@ from backend.search import embed, hybrid, keyword, rerank, vector
 from backend.search.keyword import SearchFilters
 from evals.scoring import (
     Retrieved,
+    normalise,
     question_ranks,
     quote_in_chunks,
     recall_at_k,
@@ -186,29 +191,91 @@ class Timed:
             self.ms.append(round((time.perf_counter() - start) * 1000, 1))
 
 
+def duplicate_slots(retrieved: Sequence[Retrieved], company: dict[str, str], n: int = 10) -> int:
+    """Top-n slots whose text repeats word for word (whitespace collapsed) a chunk listed above it
+    from another filing of the same company (SPEC §15 item 6, the step 3 measure)."""
+    seen: dict[tuple[str | None, str], set[str]] = {}
+    count = 0
+    for r in retrieved[:n]:
+        filings = seen.setdefault((company.get(r.rcept_no), normalise(r.content)), set())
+        count += bool(filings - {r.rcept_no})
+        filings.add(r.rcept_no)
+    return count
+
+
+def near_duplicates(records: Sequence[dict], n: int = 10) -> dict:
+    """Over the Korean questions' searches: top-n slots filled, how many are near-duplicates, and
+    how many questions have at least one."""
+    korean = [r for r in records if r.get("language", "ko") == "ko" and r["searches"]]
+    return {
+        "slots": sum(r["slots_top10"] for r in korean),
+        "duplicates": sum(sum(r["dup_top10"]) for r in korean),
+        "questions": len(korean),
+        "with_duplicates": sum(1 for r in korean if sum(r["dup_top10"])),
+    }
+
+
+RETRY_WAIT_S = 5.0  # eval only: first wait before retrying a failed rerank call, doubling each time
+EVAL_RERANK_RETRIES = 3  # --rerank-retries default (task 5.3, owner); the request path never retries
+
+
+def _error_type(out: rerank.Reranked) -> str | None:
+    return out.error.split(":", 1)[0] if out.error else None
+
+
 class Reorder:
     """Reranks the top `depth` of each search's pool against the question text; the rest of the pool
     follows in its own order, so recall is scored before any cutoff and R@100 stays the pool's.
-    Keeps each call's milliseconds, fallback flag, served model and tokens."""
+    A call that falls back is retried up to `retries` times after a doubling wait (eval only, so
+    every search is really reranked; the first try's fallbacks are counted as the request path would
+    see them). Keeps each search's milliseconds (the last try), fallback flags, served model and
+    tokens."""
 
-    def __init__(self, reranker: rerank.Reranker, depth: int):
+    def __init__(
+        self,
+        reranker: rerank.Reranker,
+        depth: int,
+        retries: int = 0,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
         self.reranker = reranker
         self.depth = depth
+        self.retries = retries
+        self._sleep = sleep
         self.calls: list[dict] = []
 
     def __call__(self, query: str, pool: Sequence[Retrieved]) -> list[Retrieved]:
-        out = rerank.rerank(query, pool[: self.depth], k=self.depth, reranker=self.reranker)
+        out = first = rerank.rerank(query, pool[: self.depth], k=self.depth, reranker=self.reranker)
+        for attempt in range(self.retries):
+            if not out.fallback:
+                break
+            self._sleep(RETRY_WAIT_S * 2**attempt)
+            out = rerank.rerank(query, pool[: self.depth], k=self.depth, reranker=self.reranker)
         self.calls.append(
-            {"ms": out.ms, "fallback": out.fallback, "model": out.model, "total_tokens": out.total_tokens}
+            {
+                "ms": out.ms,
+                "fallback": out.fallback,
+                "error_type": _error_type(out),
+                "first_try_fallback": first.fallback,
+                "first_try_error_type": _error_type(first),
+                "model": out.model,
+                "total_tokens": out.total_tokens,
+            }
         )
         return [r.hit for r in out.hits] + list(pool[self.depth :])
 
     def settings(self) -> dict:
         return rerank.settings(self.reranker, self.depth) | {
+            "eval_retries": self.retries,
             "served_models": sorted({c["model"] for c in self.calls if c["model"]}),
             "total_tokens": sum(c["total_tokens"] or 0 for c in self.calls),
             "calls": len(self.calls),
+            "first_try_fallbacks": sum(c["first_try_fallback"] for c in self.calls),
+            "first_try_errors": dict(
+                Counter(c["first_try_error_type"] for c in self.calls if c["first_try_fallback"])
+            ),
             "fallbacks": sum(c["fallback"] for c in self.calls),
+            "fallback_errors": dict(Counter(c["error_type"] for c in self.calls if c["fallback"])),
         }
 
 
@@ -239,13 +306,21 @@ def score_questions(
     search, when split), the number of searches, latency per question and per search. With
     `reorder`, each search's pool is reranked, timed apart from the search."""
     records = []
+    company = {f.rcept_no: f.corp_code for f in snapshot.filings}
     for q in questions:
         timed = Timed(search)
         before = len(reorder.calls) if reorder else 0
+        dups: list[int] = []
+        slots: list[int] = []
 
-        def find(text: str, filters: SearchFilters, k: int, timed: Timed = timed) -> Sequence[Retrieved]:
+        def find(
+            text: str, filters: SearchFilters, k: int, timed: Timed = timed, dups=dups, slots=slots
+        ) -> Sequence[Retrieved]:
             pool = timed(text, filters, k)
-            return reorder(text, pool) if reorder else pool
+            found = reorder(text, pool) if reorder else pool
+            dups.append(duplicate_slots(found, company))
+            slots.append(min(len(found), 10))
+            return found
 
         start = time.monotonic()
         if not q.sources:
@@ -279,6 +354,8 @@ def score_questions(
                 "searches": searches,
                 "ms": ms,
                 "search_ms": timed.ms,
+                "dup_top10": dups,
+                "slots_top10": sum(slots),
             }
         )
     return records
@@ -498,6 +575,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--rerank-depth", type=int, choices=RERANK_DEPTHS, default=50, help="candidates reranked"
     )
+    parser.add_argument(
+        "--rerank-retries",
+        type=int,
+        default=EVAL_RERANK_RETRIES,
+        help="eval only: retries of a failed rerank call (the request path has none)",
+    )
     args = parser.parse_args(argv)
     companies = tuple(c.strip() for c in args.companies.split(",") if c.strip())
     if args.rerank and args.layer != "hybrid":
@@ -506,7 +589,7 @@ def main(argv: list[str]) -> int:
     reorder = None
     if args.rerank:
         try:
-            reorder = Reorder(rerank.VoyageReranker.from_env(), args.rerank_depth)
+            reorder = Reorder(rerank.VoyageReranker.from_env(), args.rerank_depth, args.rerank_retries)
         except RuntimeError as exc:
             print(f"Can't rerank: {exc}", file=sys.stderr)
             return 1
@@ -593,6 +676,7 @@ def main(argv: list[str]) -> int:
             "reranker": reorder.settings() if reorder else None,
         },
         "summary": summaries(records, k_values),
+        "near_duplicates_top10": near_duplicates(records),
         "latency": latency(records)
         | {"embed_median_ms": embed_median(embed_ms), "rerank": rerank_latency(records) if reorder else None},
         "questions": records,
@@ -616,16 +700,24 @@ def main(argv: list[str]) -> int:
         f"\nPer search ({lat['searches']}): median {lat['median_ms']} ms, p95 {lat['p95_ms']} ms,"
         f" max {lat['max_ms']} ms; question embedding median {lat['embed_median_ms']} ms"
     )
+    nd = result["near_duplicates_top10"]
+    print(
+        f"Near-duplicates (Korean): {nd['duplicates']} of {nd['slots']} top-10 slots;"
+        f" {nd['with_duplicates']} of {nd['questions']} questions have one"
+    )
     if reorder:
         rr = lat["rerank"]
         print(
             f"Per rerank call ({rr['calls']}, {args.rerank_depth} candidates): median {rr['median_ms']} ms,"
-            f" p95 {rr['p95_ms']} ms, max {rr['max_ms']} ms; {rr['fallbacks']} fell back"
+            f" p95 {rr['p95_ms']} ms, max {rr['max_ms']} ms; first try fell back"
+            f" {reorder.settings()['first_try_fallbacks']} times {reorder.settings()['first_try_errors']},"
+            f" {rr['fallbacks']} after retries"
         )
         if rr["fallbacks"]:
             print(
                 f"Warning: {rr['fallbacks']} of {rr['calls']} rerank calls fell back to the hybrid order"
-                " (see the rerank_fallback log lines); recall is mixed for those searches",
+                f" after retries ({reorder.settings()['fallback_errors']});"
+                " recall is mixed for those searches",
                 file=sys.stderr,
             )
     print(f"\nSaved {_shown(path)}")

@@ -61,14 +61,15 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 - Done 2026-11-28: `backend/search/rerank.py` (Voyage over `httpx`, reply checked, fallback flagged and logged as `rerank_fallback`), `backend/search/multi_query.py` (`MergedHit` with merged rank and per-query ranks; `evals.rewrite.rewritten_search` is now a thin adapter, behaviour unchanged), `evals.run --rerank [--rerank-depth 100]` (R@100, rerank latency apart, reranker settings and fallbacks recorded). Real API on 005930: 5 calls, 0 fallbacks, rerank p95 715 ms for 50 candidates.
 
 ### Task 5.3: The keep verdict and full rows
-- [ ] ADR 0041's rule run once: 3ps-rq against 2ps-rq on the 81 Korean questions (R@5, R@10); 3ps S1 and S3 reported; the verdict written into ADR 0041 before anything else is tuned
-- [ ] Rows 3, 3p, 3s, 3ps and 3ps-rq on the development set, paired against rows 2–2ps and 2ps-rq; depth 100 reported; English reported; S5 proxy read (rerank call p95, 50 candidates, API from this machine)
-- [ ] The paired result on the 54 Korean questions outside the spike reported beside the rule; if their R@5 mean is ≤ 0, keeping the reranker needs the owner's recorded reason (ADR 0043 decision 6)
-- [ ] Near-duplicates measured again on the reranked top 10 (carried from step 4, SPEC §15 item 6)
+- [x] ADR 0041's rule run once: 3ps-rq against 2ps-rq on the 81 Korean questions (R@5, R@10); 3ps S1 and S3 reported; the verdict written into ADR 0041 before anything else is tuned
+- [x] Rows 3, 3p, 3s, 3ps and 3ps-rq on the development set, paired against rows 2–2ps and 2ps-rq; depth 100 reported; English reported; S5 proxy read (rerank call p95, 50 candidates, API from this machine)
+- [x] The paired result on the 54 Korean questions outside the spike reported beside the rule; if their R@5 mean is ≤ 0, keeping the reranker needs the owner's recorded reason (ADR 0043 decision 6)
+- [x] Near-duplicates measured again on the reranked top 10 (carried from step 4, SPEC §15 item 6)
 - Verify: `uv run python -m evals.compare <row 2ps-rq> <row 3ps-rq> --k 5 --language ko`; the same at `--k 10`
 - Files: `evals/results/*`, `evals/results/README.md`, `docs/adr/0041-*`
 - Skills: none beyond the `/build` pair
 - Depends on: 5.2 · Size: S
+- Done 2026-11-28: keep rule passed, reranker stays: 3ps-rq vs 2ps-rq R@5 +0.100 [+0.002, +0.205], R@10 +0.151; outside the spike R@5 +0.074; 3ps meets S1 and S3; depth 100 adds nothing; rerank p95 691 ms. Surprise: the first run fell back on 16 of 150 calls (rate limits); owner chose a rerun with eval-only retries (`--rerank-retries`), both in ADR 0041. Near-duplicates added to every run: 0 on `ps` rows.
 
 ### Task 5.4: Provisional score cutoff
 - [ ] Rerank scores of each answerable sub-question's expected sources, on rows 3ps and 3ps-rq: distributions saved

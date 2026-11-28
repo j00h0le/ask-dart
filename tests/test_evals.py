@@ -1223,6 +1223,7 @@ def test_a_rerank_failure_keeps_the_pool_order_and_is_counted():
     assert record["ranks"] == [8]
     assert record["rerank_fallbacks"] == 1
     assert reorder.settings()["fallbacks"] == 1
+    assert reorder.settings()["fallback_errors"] == {"ValueError": 1}
 
 
 def test_rerank_latency_and_fallbacks_are_summed_across_the_run():
@@ -1242,6 +1243,7 @@ def _rerank_main(tmp_path, monkeypatch, extra, reranker=None):
 
     monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
     monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(lambda cls: reranker))
+    monkeypatch.setattr(run, "RETRY_WAIT_S", 0.0)
     code, _ = _run_main(tmp_path, monkeypatch, extra=extra)
     return code, reranker
 
@@ -1304,3 +1306,69 @@ def test_rerank_without_a_key_stops_before_searching(tmp_path, monkeypatch, caps
     assert code == 1
     assert "VOYAGE_API_KEY" in capsys.readouterr().err
     assert seen == {}
+
+
+# ---- near-duplicates in the top 10 (task 5.3, SPEC §15 item 6) --------------------------------
+
+
+def test_a_slot_repeating_an_earlier_chunk_from_another_filing_of_the_company_is_a_near_duplicate():
+    company = {FILING: SAMSUNG, OTHER: SAMSUNG, "20260101000009": "00164779"}
+    retrieved = [
+        Retrieved(FILING, 0, "사업의 개요  본문"),
+        Retrieved(OTHER, 4, "사업의 개요 본문"),  # same text, whitespace aside, another filing: counts
+        Retrieved(FILING, 1, "사업의 개요 본문"),  # repeats within an already-seen filing pair: counts
+        Retrieved("20260101000009", 2, "사업의 개요 본문"),  # another company: doesn't
+        Retrieved(FILING, 3, "다른 본문"),
+    ]
+
+    assert run.duplicate_slots(retrieved, company) == 2
+
+
+def test_only_the_top_10_are_counted():
+    company = {FILING: SAMSUNG, OTHER: SAMSUNG}
+    retrieved = [Retrieved(FILING, i, f"본문 {i}") for i in range(10)] + [Retrieved(OTHER, 0, "본문 0")]
+
+    assert run.duplicate_slots(retrieved, company) == 0
+
+
+def test_near_duplicates_are_recorded_per_search_and_summed_over_korean_questions():
+    found = parse_question(_line(), "t")
+    pool = [Retrieved(FILING, 0, "총 계 | 3,336,059"), Retrieved(OTHER, 0, "총 계 | 3,336,059")]
+    records = score_questions([found], SNAPSHOT, lambda q, f, k: pool)
+
+    assert records[0]["dup_top10"] == [1]
+    assert run.near_duplicates(records) == {"slots": 2, "duplicates": 1, "questions": 1, "with_duplicates": 1}
+
+
+def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
+    class FailsOnce(ScoreByContent):
+        def score(self, query, documents):
+            self.fail = len(self.queries) == 0
+            return super().score(query, documents)
+
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    waits = []
+    reorder = run.Reorder(FailsOnce(), 50, retries=3, sleep=waits.append)
+
+    [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
+
+    assert record["ranks"] == [1]  # reranked on the retry
+    assert record["rerank_fallbacks"] == 0
+    assert waits == [run.RETRY_WAIT_S]
+    settings = reorder.settings()
+    assert (settings["retries"], settings["eval_retries"]) == (0, 3)  # the request path never retries
+    assert (settings["first_try_fallbacks"], settings["fallbacks"]) == (1, 0)
+    assert settings["first_try_errors"] == {"ValueError": 1}
+
+
+def test_a_call_that_fails_every_retry_falls_back():
+    waits = []
+    reorder = run.Reorder(ScoreByContent(fail=True), 50, retries=2, sleep=waits.append)
+
+    out = reorder("q", [_chunk(0), _chunk(1)])
+
+    assert [r.chunk_index for r in out] == [0, 1]
+    assert waits == [run.RETRY_WAIT_S, 2 * run.RETRY_WAIT_S]
+    assert reorder.settings()["fallbacks"] == 1
