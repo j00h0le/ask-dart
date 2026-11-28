@@ -32,6 +32,11 @@ chunks embedded as words only) or `no-notes` (full, with table chunks under a no
 of vector search; keyword still finds them). --rewrites (task 4.9) searches each question's cached
 report-term queries (`evals.rewrite`) instead of its text, under the same filters, and merges the
 lists by equal RRF; --with-question also searches the question itself (the control).
+--rerank (task 5.2; hybrid layer only, needs VOYAGE_API_KEY) reranks the top --rerank-depth (50, ADR
+0041; 100 reported) of each search's pool with Voyage rerank-3 against the question text (also with
+--rewrites); the rest of the pool follows in its own order and no cutoff applies, so recall (R@100
+added) is scored before any cutoff. Rerank calls are timed apart from search; a failed call keeps
+the pool order and is counted as a fallback.
 --companies (stock codes) scores only the questions whose sources all sit in those companies: the
 way to compare layers while only some companies are embedded (task 4.3's slice).
 
@@ -59,7 +64,7 @@ import psycopg
 
 from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
-from backend.search import embed, hybrid, keyword, vector
+from backend.search import embed, hybrid, keyword, rerank, vector
 from backend.search.keyword import SearchFilters
 from evals.scoring import (
     Retrieved,
@@ -75,6 +80,8 @@ from evals.testset import Question, load_testset
 TESTSET_PATH = REPO_ROOT / "evals" / "testset.jsonl"
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
 K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
+RERANK_K_VALUES = (*K_VALUES, 100)  # with --rerank: R@100 is the whole pool's recall
+RERANK_DEPTHS = (50, 100)  # 50 fixed by ADR 0041; 100 reported
 TABLE_VARIANTS = ("full", "labels", "no-notes")  # task 4.8
 
 Search = Callable[[str, SearchFilters, int], Sequence[Retrieved]]
@@ -179,6 +186,32 @@ class Timed:
             self.ms.append(round((time.perf_counter() - start) * 1000, 1))
 
 
+class Reorder:
+    """Reranks the top `depth` of each search's pool against the question text; the rest of the pool
+    follows in its own order, so recall is scored before any cutoff and R@100 stays the pool's.
+    Keeps each call's milliseconds, fallback flag, served model and tokens."""
+
+    def __init__(self, reranker: rerank.Reranker, depth: int):
+        self.reranker = reranker
+        self.depth = depth
+        self.calls: list[dict] = []
+
+    def __call__(self, query: str, pool: Sequence[Retrieved]) -> list[Retrieved]:
+        out = rerank.rerank(query, pool[: self.depth], k=self.depth, reranker=self.reranker)
+        self.calls.append(
+            {"ms": out.ms, "fallback": out.fallback, "model": out.model, "total_tokens": out.total_tokens}
+        )
+        return [r.hit for r in out.hits] + list(pool[self.depth :])
+
+    def settings(self) -> dict:
+        return rerank.settings(self.reranker, self.depth) | {
+            "served_models": sorted({c["model"] for c in self.calls if c["model"]}),
+            "total_tokens": sum(c["total_tokens"] or 0 for c in self.calls),
+            "calls": len(self.calls),
+            "fallbacks": sum(c["fallback"] for c in self.calls),
+        }
+
+
 def _search_split(question: Question, snapshot: Snapshot, search: Search, k: int, periods: bool):
     """Each source's rank within its own group's search, the number of searches, and the first
     search's results."""
@@ -200,23 +233,40 @@ def score_questions(
     k_values: Sequence[int] = K_VALUES,
     periods: bool = False,
     split: bool = False,
+    reorder: Reorder | None = None,
 ) -> list[dict]:
     """One record per question: each source's rank, recall at each k, the top chunks (of the first
-    search, when split), the number of searches, latency per question and per search."""
+    search, when split), the number of searches, latency per question and per search. With
+    `reorder`, each search's pool is reranked, timed apart from the search."""
     records = []
     for q in questions:
         timed = Timed(search)
+        before = len(reorder.calls) if reorder else 0
+
+        def find(text: str, filters: SearchFilters, k: int, timed: Timed = timed) -> Sequence[Retrieved]:
+            pool = timed(text, filters, k)
+            return reorder(text, pool) if reorder else pool
+
         start = time.monotonic()
         if not q.sources:
             ranks, searches, retrieved = [], 0, []
         elif split:
-            ranks, searches, retrieved = _search_split(q, snapshot, timed, max(k_values), periods)
+            ranks, searches, retrieved = _search_split(q, snapshot, find, max(k_values), periods)
         else:
-            retrieved = timed(search_text(q), filters_for(q, snapshot, periods), max(k_values))
+            retrieved = find(search_text(q), filters_for(q, snapshot, periods), max(k_values))
             ranks, searches = question_ranks(q, retrieved), 1
         ms = round((time.monotonic() - start) * 1000, 1)
-        records.append(
+        reranked = (
             {
+                "rerank_ms": [c["ms"] for c in reorder.calls[before:]],
+                "rerank_fallbacks": sum(c["fallback"] for c in reorder.calls[before:]),
+            }
+            if reorder
+            else {}
+        )
+        records.append(
+            reranked
+            | {
                 "id": q.id,
                 "type": q.type,
                 "language": q.language,
@@ -240,18 +290,25 @@ def embed_median(ms: Sequence[float]) -> float | None:
     return round(statistics.median(ms[1:]), 1) if len(ms) > 1 else None
 
 
+def _spread(ms: Sequence[float]) -> dict:
+    ms = sorted(ms)
+    if not ms:
+        return {"median_ms": None, "p95_ms": None, "max_ms": None}
+    p95 = statistics.quantiles(ms, n=20, method="inclusive")[-1] if len(ms) > 1 else ms[0]
+    return {"median_ms": round(statistics.median(ms), 1), "p95_ms": round(p95, 1), "max_ms": ms[-1]}
+
+
 def latency(records: Sequence[dict]) -> dict:
     """Milliseconds per search across the run (S5 is per search: median ≤ 150, p95 ≤ 400)."""
-    ms = sorted(m for r in records for m in r["search_ms"])
-    if not ms:
-        return {"searches": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
-    p95 = statistics.quantiles(ms, n=20, method="inclusive")[-1] if len(ms) > 1 else ms[0]
-    return {
-        "searches": len(ms),
-        "median_ms": round(statistics.median(ms), 1),
-        "p95_ms": round(p95, 1),
-        "max_ms": ms[-1],
-    }
+    ms = [m for r in records for m in r["search_ms"]]
+    return {"searches": len(ms)} | _spread(ms)
+
+
+def rerank_latency(records: Sequence[dict]) -> dict:
+    """Milliseconds per rerank call across the run (the S5 proxy for the reranker), and fallbacks."""
+    ms = [m for r in records for m in r.get("rerank_ms", [])]
+    fallbacks = sum(r.get("rerank_fallbacks", 0) for r in records)
+    return {"calls": len(ms), "fallbacks": fallbacks} | _spread(ms)
 
 
 def summaries(records: Sequence[dict], k_values: Sequence[int] = K_VALUES) -> dict:
@@ -435,8 +492,25 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
     )
+    parser.add_argument(
+        "--rerank", action="store_true", help="hybrid layer: rerank each pool with Voyage (VOYAGE_API_KEY)"
+    )
+    parser.add_argument(
+        "--rerank-depth", type=int, choices=RERANK_DEPTHS, default=50, help="candidates reranked"
+    )
     args = parser.parse_args(argv)
     companies = tuple(c.strip() for c in args.companies.split(",") if c.strip())
+    if args.rerank and args.layer != "hybrid":
+        print("--rerank needs --layer hybrid", file=sys.stderr)
+        return 1
+    reorder = None
+    if args.rerank:
+        try:
+            reorder = Reorder(rerank.VoyageReranker.from_env(), args.rerank_depth)
+        except RuntimeError as exc:
+            print(f"Can't rerank: {exc}", file=sys.stderr)
+            return 1
+    k_values = RERANK_K_VALUES if reorder else K_VALUES
 
     snapshot = load_snapshot()
     if unknown := sorted(set(companies) - set(snapshot.corp_codes)):
@@ -492,10 +566,12 @@ def main(argv: list[str]) -> int:
             return keyword.search_keyword(conn, query, filters, k)
 
         if rewrites:
-            from evals.rewrite import multi_query_search
+            from evals.rewrite import rewritten_search
 
-            search = multi_query_search(search, by_text, with_question=args.with_question)
-        records = score_questions(questions, snapshot, search, periods=args.periods, split=args.split)
+            search = rewritten_search(search, by_text, with_question=args.with_question)
+        records = score_questions(
+            questions, snapshot, search, k_values, periods=args.periods, split=args.split, reorder=reorder
+        )
         corpus = corpus_size(conn, snapshot)
 
     created = datetime.now().astimezone()
@@ -511,9 +587,14 @@ def main(argv: list[str]) -> int:
         },
         "corpus": corpus,
         "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant)
-        | {"rewrites": rewrite_settings(rewrites, args.rewrites, args.with_question)},
-        "summary": summaries(records),
-        "latency": latency(records) | {"embed_median_ms": embed_median(embed_ms)},
+        | {
+            "rewrites": rewrite_settings(rewrites, args.rewrites, args.with_question),
+            "k": list(k_values),
+            "reranker": reorder.settings() if reorder else None,
+        },
+        "summary": summaries(records, k_values),
+        "latency": latency(records)
+        | {"embed_median_ms": embed_median(embed_ms), "rerank": rerank_latency(records) if reorder else None},
         "questions": records,
     }
     args.out.mkdir(parents=True, exist_ok=True)
@@ -522,6 +603,7 @@ def main(argv: list[str]) -> int:
         + ("_exact" if args.layer != "keyword" and args.scan == "exact" else "")
         + (f"_{args.variant}" if args.layer != "keyword" and args.variant != "full" else "")
         + (("_rewrites-q" if args.with_question else "_rewrites") if rewrites else "")
+        + (f"_rerank{'' if args.rerank_depth == 50 else args.rerank_depth}" if reorder else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")
@@ -534,6 +616,18 @@ def main(argv: list[str]) -> int:
         f"\nPer search ({lat['searches']}): median {lat['median_ms']} ms, p95 {lat['p95_ms']} ms,"
         f" max {lat['max_ms']} ms; question embedding median {lat['embed_median_ms']} ms"
     )
+    if reorder:
+        rr = lat["rerank"]
+        print(
+            f"Per rerank call ({rr['calls']}, {args.rerank_depth} candidates): median {rr['median_ms']} ms,"
+            f" p95 {rr['p95_ms']} ms, max {rr['max_ms']} ms; {rr['fallbacks']} fell back"
+        )
+        if rr["fallbacks"]:
+            print(
+                f"Warning: {rr['fallbacks']} of {rr['calls']} rerank calls fell back to the hybrid order"
+                " (see the rerank_fallback log lines); recall is mixed for those searches",
+                file=sys.stderr,
+            )
     print(f"\nSaved {_shown(path)}")
     return 0
 

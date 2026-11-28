@@ -1164,3 +1164,143 @@ def test_git_state_ignores_saved_results_but_not_other_changes(tmp_path, monkeyp
 
     (tmp_path / "code.py").write_text("x = 2\n")
     assert run.git_state()["dirty"] is True
+
+
+# ---- reranking the pool (task 5.2) -----------------------------------------------------------
+
+
+def _chunk(i: int, content: str = "x"):
+    from tests.test_hybrid import hit
+
+    return replace(hit(i), rcept_no=FILING, chunk_index=i, content=content, header=f"[h{i}]")
+
+
+class ScoreByContent:
+    """A fake reranker: scores the quote's chunk highest; records each query; can fail."""
+
+    id = "fake/scorer"
+
+    def __init__(self, fail: bool = False):
+        self.fail = fail
+        self.queries: list[str] = []
+
+    def score(self, query, documents):
+        from backend.search.rerank import Scored
+
+        self.queries.append(query)
+        if self.fail:
+            raise ValueError("no score for documents [0]")
+        return Scored([1.0 if "3,336,059" in d else 0.0 for d in documents], "fake-1", 10 * len(documents))
+
+
+def test_reranking_reorders_the_top_depth_and_leaves_the_rest_of_the_pool_in_place():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[54] = _chunk(54, "| 총 계 | 3,336,059 |")  # past depth 50: the reranker never sees it
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    reranker = ScoreByContent()
+
+    records = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, run.RERANK_K_VALUES, reorder=run.Reorder(reranker, 50)
+    )
+
+    assert records[0]["ranks"] == [1]  # chunk 7 moved from rank 8 to 1
+    assert records[0]["recall"]["100"] == 1.0
+    assert reranker.queries == [found.question]  # the question text, not a rewrite
+    assert len(records[0]["rerank_ms"]) == 1
+    assert records[0]["rerank_fallbacks"] == 0
+    assert len(records[0]["search_ms"]) == 1  # the search timed apart from the rerank
+
+
+def test_a_rerank_failure_keeps_the_pool_order_and_is_counted():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    reorder = run.Reorder(ScoreByContent(fail=True), 50)
+
+    [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
+
+    assert record["ranks"] == [8]
+    assert record["rerank_fallbacks"] == 1
+    assert reorder.settings()["fallbacks"] == 1
+
+
+def test_rerank_latency_and_fallbacks_are_summed_across_the_run():
+    records = [{"rerank_ms": [300.0, 500.0], "rerank_fallbacks": 1}, {"rerank_ms": [], "rerank_fallbacks": 0}]
+
+    out = run.rerank_latency(records)
+
+    assert (out["calls"], out["fallbacks"], out["median_ms"], out["max_ms"]) == (2, 1, 400.0, 500.0)
+    assert run.rerank_latency([{"search_ms": []}])["calls"] == 0
+
+
+def _rerank_main(tmp_path, monkeypatch, extra, reranker=None):
+    reranker = reranker or ScoreByContent()
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        return [_chunk(i) for i in range(3)] + [_chunk(3, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(lambda cls: reranker))
+    code, _ = _run_main(tmp_path, monkeypatch, extra=extra)
+    return code, reranker
+
+
+def test_a_rerank_run_records_the_reranker_and_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    settings = result["settings"]["reranker"]
+    assert settings["id"] == "fake/scorer"
+    assert (settings["depth"], settings["timeout_s"], settings["fallbacks"]) == (50, 2.0, 0)
+    assert settings["served_models"] == ["fake-1"]
+    assert settings["total_tokens"] == 40
+    assert settings["instruction"].startswith("Rank passages from Korean company filings")
+    assert result["settings"]["k"] == [5, 10, 20, 50, 100]
+    assert result["questions"][0]["ranks"] == [1]
+    assert result["latency"]["rerank"]["calls"] == 1
+    assert "rerank" in capsys.readouterr().out
+
+
+def test_a_rerank_run_over_rewrites_reranks_against_the_question_text(tmp_path, monkeypatch, capsys):
+    path = _rewrite_file(tmp_path)
+    code, reranker = _rerank_main(
+        tmp_path,
+        monkeypatch,
+        ["--layer", "hybrid", "--rewrites", str(path), "--rerank", "--rerank-depth", "100"],
+    )
+
+    assert code == 0
+    assert reranker.queries == [_line()["question"]]
+    [saved] = (tmp_path / "results").glob("*_hybrid_rewrites_rerank100_development.json")
+    assert json.loads(saved.read_text(encoding="utf-8"))["settings"]["reranker"]["depth"] == 100
+
+
+def test_rerank_fallbacks_are_reported_on_stderr(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(
+        tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"], ScoreByContent(fail=True)
+    )
+
+    assert code == 0
+    assert "1 of 1 rerank calls fell back" in capsys.readouterr().err
+
+
+def test_rerank_needs_the_hybrid_layer(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--rerank"])
+
+    assert code == 1
+    assert "--rerank needs --layer hybrid" in capsys.readouterr().err
+
+
+def test_rerank_without_a_key_stops_before_searching(tmp_path, monkeypatch, capsys):
+    def no_key(cls):
+        raise RuntimeError("VOYAGE_API_KEY is not set in .env")
+
+    monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(no_key))
+    code, seen = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rerank"])
+
+    assert code == 1
+    assert "VOYAGE_API_KEY" in capsys.readouterr().err
+    assert seen == {}

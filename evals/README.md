@@ -28,6 +28,10 @@ uv run --group llm python -m evals.rewrite [--model claude-haiku-5-5]
                                               # question (needs ANTHROPIC_API_KEY; $5 cap by default)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --rewrites evals/rewrites/claude-opus-5-5.rw-1.jsonl [--with-question]
                                               # search each cached query (and the question), merged by RRF
+uv run --group embed python -m evals.run --layer hybrid --periods --split --rerank [--rerank-depth 100] [--rewrites <file> --with-question]
+                                              # task 5.2: Voyage rerank-3 reorders each pool's top 50 against
+                                              # the question text (needs VOYAGE_API_KEY); adds R@100 and
+                                              # rerank latency; a failed call keeps the pool order, counted
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
 ```

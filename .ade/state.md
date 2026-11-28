@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 5 (reranker) on branch `step5/reranker`; task 5.1 and checkpoint 5a done: the reranker is Voyage rerank-3 over the API with a fixed instruction (ADR 0043). Step 4 merged to `main` 2026-11-27.
-- **Next:** task 5.2: rerank module calling Voyage (2 s timeout, hybrid-order fallback) and `evals.run --rerank`.
+- **Step:** build step 5 (reranker) on branch `step5/reranker`; tasks 5.1, 5.2 and checkpoint 5a done: Voyage rerank-3 with a fixed instruction (ADR 0043) in `backend/search/rerank.py`, `evals.run --rerank`. Step 4 merged to `main` 2026-11-27.
+- **Next:** task 5.3: ADR 0041's keep rule run once (3ps-rq vs 2ps-rq, 81 Korean questions), then the full rows.
 - **Step 5 in one line:** keep the reranker only if ADR 0041's rule passes on row 3ps-rq; cutoff provisional until 6a's probe set.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 

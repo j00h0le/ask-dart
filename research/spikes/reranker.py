@@ -107,7 +107,7 @@ def lists() -> None:
     from backend.ingest import store
     from backend.search import vector
     from backend.search.hybrid import DEPTH, search_hybrid
-    from evals.rewrite import load_rewrites, multi_query_search
+    from evals.rewrite import load_rewrites, rewritten_search
     from evals.run import CachedEmbedder, search_text, split_filters
 
     snapshot, qs = _questions()
@@ -127,7 +127,7 @@ def lists() -> None:
         def hybrid(query, filters, k):
             return search_hybrid(conn, query, filters, k, embedder=embedder)
 
-        pooled = multi_query_search(hybrid, by_text, with_question=True)
+        pooled = rewritten_search(hybrid, by_text, with_question=True)
         for q in qs:
             text = search_text(q)
             for filters, _ in split_filters(q, snapshot, periods=True):
