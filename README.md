@@ -24,7 +24,7 @@ Passage recall: the share of expected passages whose verbatim quote appears in t
 | Keyword (BM25), company + period filters, per sub-question | 0.37 | 0.65 |
 | + vector (BGE-M3) merged by RRF (step 4) | 0.61 | 0.90 |
 | + LLM-written queries in the filings' terms (Haiku 5.5), question searched too (step 4, measured ahead of step 6a; the pool step 5 is judged on) | 0.76 | 0.97 |
-| + reranker over the top 50 (step 5) | kept only if R@5 improves on the row above ([ADR 0041](docs/adr/0041-reranker-one-model-keep-rule.md)); S3: R@10 ≥ 0.65 and ≥ 0.80 × R@50 | |
+| + reranker over the top 50 (Voyage rerank-3, step 5; kept: R@5 0.67 → 0.77, [ADR 0041](docs/adr/0041-reranker-one-model-keep-rule.md)) | 0.91 | 0.97 |
 
 ## How it's built
 

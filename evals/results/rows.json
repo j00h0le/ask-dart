@@ -2,14 +2,8 @@
  {
   "row": "3ps-rq",
   "label": "2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)",
-  "file": "2026-11-28T172732_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "file": "2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json",
   "style": "target"
- },
- {
-  "row": "3ps-rq-b",
-  "label": "3ps-rq rerun with rerank scores saved (task 5.4: the cutoff is set here; recall equals 3ps-rq)",
-  "file": "2026-11-28T180604_hybrid_rewrites-q_rerank_periods_split_development.json",
-  "style": "plain"
  },
  {
   "row": "3ps-rq-100",
@@ -20,31 +14,25 @@
  {
   "row": "3ps",
   "label": "2ps reranked (S1, S3 read here)",
-  "file": "2026-11-28T173712_hybrid_rerank_periods_split_development.json",
+  "file": "2026-11-28T182546_hybrid_rerank_periods_split_development.json",
   "style": "target"
- },
- {
-  "row": "3ps-b",
-  "label": "3ps rerun with rerank scores saved (task 5.4; recall equals 3ps)",
-  "file": "2026-11-28T180325_hybrid_rerank_periods_split_development.json",
-  "style": "plain"
  },
  {
   "row": "3s",
   "label": "2s reranked",
-  "file": "2026-11-28T173410_hybrid_rerank_split_development.json",
+  "file": "2026-11-28T182249_hybrid_rerank_split_development.json",
   "style": "plain"
  },
  {
   "row": "3p",
   "label": "2p reranked",
-  "file": "2026-11-28T173147_hybrid_rerank_periods_development.json",
+  "file": "2026-11-28T182025_hybrid_rerank_periods_development.json",
   "style": "plain"
  },
  {
   "row": "3",
   "label": "2 reranked",
-  "file": "2026-11-28T172955_hybrid_rerank_development.json",
+  "file": "2026-11-28T181834_hybrid_rerank_development.json",
   "style": "plain"
  },
  {

@@ -79,11 +79,11 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 - Files: `backend/search/rerank.py`, `evals/run.py`, `evals/results/*`, `docs/adr/0041-*`
 - Skills: `agent-skills:doubt-driven-development` (the cutoff feeds answer/refuse)
 - Depends on: 5.3 · Size: S
-- Done 2026-11-28: each reranked search saves its sources' ranks and scores; `evals.run --split --rerank` saves and prints `cutoff_report`; `rerank.PROVISIONAL_CUTOFF = 0.6679` (3ps-rq Korean; 3ps 0.6675, moves 0.0004). Surprise (two doubt passes): read over every answerable sub-question no cutoff reaches 95% on 3ps, so it is set over sub-questions with a source in the top 5, misses counted apart; English sits lower (0.5735).
+- Done 2026-11-28: each reranked search saves its sources' ranks and scores; `evals.run --split --rerank` saves and prints `cutoff_report`; `rerank.PROVISIONAL_CUTOFF` 0.6679 (3ps-rq Korean; 3ps 0.6675; 0.6678 after checkpoint 5's rerun, scores move ~0.0002 run to run). Surprise (two doubt passes): read over every answerable sub-question no cutoff reaches 95% on 3ps, so it is set over sub-questions with a source in the top 5, misses counted apart; English sits lower (0.5735).
 
 ### Checkpoint 5
-- [ ] All tests, lint and `scripts/check.sh task` pass
-- [ ] Full eval run (development set) saved: rows 3, 3p, 3s, 3ps, 3ps-rq; keep verdict; S1, S3, S5 proxy read; English reported
+- [x] All tests, lint and `scripts/check.sh task` pass
+- [x] Full eval run (development set) saved: rows 3, 3p, 3s, 3ps, 3ps-rq; keep verdict; S1, S3, S5 proxy read; English reported
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step5/reranker` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

@@ -53,9 +53,10 @@ INSTRUCTION = (
     "specific figure, table row or statement that answers the question; a general overview of the "
     "same topic is not relevant."
 )
-# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down; tied to INSTRUCTION. Step 6a's probe
-# set sets the final value and the refusal side (ADR 0041 decision 5).
-PROVISIONAL_CUTOFF = 0.6679
+# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down, the lower of two runs (scores move
+# ~0.0002 run to run); tied to INSTRUCTION. Step 6a's probe set sets the final value and the refusal
+# side (ADR 0041 decision 5).
+PROVISIONAL_CUTOFF = 0.6678
 
 
 @dataclass(frozen=True)

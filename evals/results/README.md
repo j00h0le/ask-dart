@@ -18,14 +18,12 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 <!-- report:layers start -->
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T172732_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 102 / 146 |
-| 3ps-rq-b. 3ps-rq rerun with rerank scores saved (task 5.4: the cutoff is set here; recall equals 3ps-rq) | `2026-11-28T180604_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 101 / 138 |
+| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
 | 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
-| **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T173712_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 75 |
-| 3ps-b. 3ps rerun with rerank scores saved (task 5.4; recall equals 3ps) | `2026-11-28T180325_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 50 / 72 |
-| 3s. 2s reranked | `2026-11-28T173410_hybrid_rerank_split_development.json` | 81 | 0.51 [0.41–0.62] | 0.58 [0.48–0.68] | 0.65 [0.56–0.74] | 0.67 [0.58–0.77] | 0.19 (16) | 120 / 179 |
-| 3p. 2p reranked | `2026-11-28T173147_hybrid_rerank_periods_development.json` | 81 | 0.62 [0.52–0.71] | 0.75 [0.67–0.83] | 0.79 [0.71–0.86] | 0.80 [0.72–0.87] | 0.59 (16) | 56 / 91 |
-| 3. 2 reranked | `2026-11-28T172955_hybrid_rerank_development.json` | 81 | 0.48 [0.38–0.58] | 0.55 [0.46–0.65] | 0.63 [0.54–0.72] | 0.65 [0.56–0.74] | 0.19 (16) | 120 / 182 |
+| **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
+| 3s. 2s reranked | `2026-11-28T182249_hybrid_rerank_split_development.json` | 81 | 0.51 [0.41–0.62] | 0.58 [0.48–0.68] | 0.65 [0.56–0.74] | 0.67 [0.58–0.77] | 0.19 (16) | 86 / 116 |
+| 3p. 2p reranked | `2026-11-28T182025_hybrid_rerank_periods_development.json` | 81 | 0.62 [0.52–0.71] | 0.75 [0.67–0.83] | 0.79 [0.71–0.86] | 0.80 [0.72–0.87] | 0.59 (16) | 68 / 130 |
+| 3. 2 reranked | `2026-11-28T181834_hybrid_rerank_development.json` | 81 | 0.48 [0.38–0.58] | 0.55 [0.46–0.65] | 0.63 [0.54–0.72] | 0.65 [0.56–0.74] | 0.19 (16) | 92 / 149 |
 | *3ps-rq-a. 3ps-rq's first run: 16 of 150 calls fell back, no retry (superseded)* | `2026-11-28T172251_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.68–0.85] | 0.89 [0.82–0.95] | 0.94 [0.89–0.98] | 0.97 [0.92–1.00] | 0.84 (16) | 101 / 139 |
 | **2ps-rq. Hybrid + Haiku 5.5 rewrites + question, `ps` form (step 5 decides on this pool, ADR 0041)** | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 81 | 0.67 [0.58–0.77] | 0.76 [0.68–0.85] | 0.86 [0.79–0.92] | 0.97 [0.92–1.00] | 0.81 (16) | 66 / 99 |
 | 2ps-r. Hybrid + Haiku 5.5 rewrites, `ps` form | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 81 | 0.66 [0.57–0.75] | 0.77 [0.68–0.85] | 0.82 [0.74–0.89] | 0.94 [0.88–0.98] | 0.88 (16) | 43 / 67 |
@@ -67,32 +65,40 @@ Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each s
 
 - **Keep rule passed** (ADR 0041's Outcome): the reranker stays. Row 3ps agrees: **S1 met** (R@10 interval above 0) and **S3 met** (R@10 0.88 ≥ 0.65 and ≥ 0.72 = 0.80 × 2ps's R@50; on 3ps-rq 0.91 ≥ 0.78). The gain is biggest where the pool holds the answer but not near the top: 3ps's R@10 reaches its own R@50 (0.88 vs 0.90).
 - **Depth 100 adds nothing** over 50 and is slower (rerank p95 1,086 ms vs 691 ms); depth 50 stays as fixed.
-- **S5 proxy met:** rerank call p95 **691 ms** for 50 candidates on row 3ps-rq (median 422 ms; Voyage from this laptop), against 1.5 s; per row 753–866 ms. Rechecked from the deployed region at step 7.
+- **S5 proxy met:** rerank call p95 **691 ms** for 50 candidates on task 5.3's 3ps-rq run (median 422 ms; Voyage from this laptop; 726 ms at checkpoint 5), against 1.5 s; per row 753–866 ms. Rechecked from the deployed region at step 7.
 - **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget).
 - **Run to run:** 3ps-rq ran twice (the first run, row 3ps-rq-a, fell back on 16 calls with no retry). On every Korean question reranked both times, recall is identical at every k; a few ranks moved within the same k.
 - **Near-duplicates** (SPEC §15 item 6), share of top-10 slots repeating word for word a chunk listed above it from another filing of the same company, Korean questions: without period filters, row 3 25 of 810 (13 questions) against row 2's 19 (13); 3s 31 of 1,000 (14) against 2s's 24 (14); 3p 5 of 805 against 2p's 5; every `ps` row 0. The reranker adds a few repeats where several years are searched together; the period filters step 6a supplies remove them. Rows 2, 2p, 2s and 2ps-rq were rerun on this commit for these counts (`2026-11-28T1742*`, `2026-11-28T172101_*`), with every rank equal to their step 4 runs.
 
 ### Provisional score cutoff (task 5.4, ADR 0041 decision 5)
 
-Rows 3ps and 3ps-rq were rerun to save each search's rerank scores (rows 3ps-b `2026-11-28T180325_*` and 3ps-rq-b `2026-11-28T180604_*`; recall equals the verdict runs on every question at k = 5, 10, 20 and 50; 0 fallbacks after the eval's retries). Each search is a sub-question (150 per row; 128 Korean, 22 English). The cutoff is the highest rerank score that keeps an expected source at or above it for ≥ 95% of the sub-questions **with an expected source in the top 5**, the passages step 6a reads and the cutoff splits; sub-questions whose sources never reached the reranker (a recall miss) or ranked below 5 (lost by k) can't lose evidence to a cutoff and are counted apart. Read literally over every answerable sub-question, no cutoff reaches 95% on 3ps (11 of 128 have no source in the reranked top 50). **Provisional**: tied to ADR 0043's instruction (a new instruction shifts scores); step 6a's probe set sets the final value and the refusal side.
+Task 5.4 added each search's rerank scores to the saved runs; the numbers below are from checkpoint 5's runs (rows 3ps and 3ps-rq; recall equals task 5.3's verdict runs on every question at k = 5, 10, 20 and 50; 0 fallbacks after the eval's retries). Each search is a sub-question (150 per row; 128 Korean, 22 English). The cutoff is the highest rerank score that keeps an expected source at or above it for ≥ 95% of the sub-questions **with an expected source in the top 5**, the passages step 6a reads and the cutoff splits; sub-questions whose sources never reached the reranker (a recall miss) or ranked below 5 (lost by k) can't lose evidence to a cutoff and are counted apart. Read literally over every answerable sub-question, no cutoff reaches 95% on 3ps (11 of 128 have no source in the reranked top 50). **Provisional**: tied to ADR 0043's instruction (a new instruction shifts scores); step 6a's probe set sets the final value and the refusal side.
 
-| Korean sub-questions | 3ps-b | 3ps-rq-b |
+| Korean sub-questions | 3ps | 3ps-rq |
 |---|---|---|
-| **Cutoff** (row value, rounded down) | **0.6675** | **0.6679** |
+| **Cutoff** (row value, rounded down) | **0.6676** | **0.6678** |
 | Expected source in the top 5 / below 5 / not reranked | 100 / 17 / 11 | 103 / 22 / 3 |
 | Kept by the cutoff (may fall below) | 95 (5) | 98 (5) |
 | Share of all 128 that keep a source in the top 5 at or above it | 74% | 77% |
-| Every expected source in the top 5 and kept | 89 | 94 |
+| Every expected source in the top 5 and kept | 90 | 94 |
 | Best expected score: min / p5 / median | 0.62 / 0.67 / 0.77 | 0.61 / 0.67 / 0.77 |
 | Evidence check: no top-5 passage clears it / passes only on passages without an expected source | 11 / 22 | 10 / 20 |
-| Top-5 passages below it | 143 of 640 | 145 of 640 |
+| Top-5 passages below it | 144 of 640 | 145 of 640 |
 
-- **The cutoff moves 0.0004 between the rows** (0.6675 → 0.6679); the rewrite pool changes which sources reach the top 5, not where their scores sit.
+- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` is 0.6678, the lower 3ps-rq value.
 - **It rests on few points:** 5 sub-questions may fall below it, so it is roughly the 6th-lowest kept score; one question moves it.
-- **English scores sit lower:** the English cutoff is 0.5735 on both rows (10 and 19 sub-questions in the top 5, all kept). The Korean cutoff would drop 2 of 19 English sub-questions on 3ps-rq-b (0.57 and 0.66). Step 6a's probe set decides whether the cutoff is one value or per language.
-- **What the evidence check would do with it** (SPEC §10.3, a passage above the cutoff passes): on 3ps-rq-b, 10 Korean sub-questions have no top-5 passage clearing it (a retry or a refusal), and 20 pass only on passages that hold no expected source. The cutoff alone is a weak evidence test: the LLM grade of unclear cases and claim verification carry the rest.
+- **English scores sit lower:** the English cutoff is 0.5724 on 3ps and 0.5735 on 3ps-rq (10 and 19 sub-questions in the top 5, all kept). The Korean cutoff would drop 2 of 19 English sub-questions on 3ps-rq (0.57 and 0.66). Step 6a's probe set decides whether the cutoff is one value or per language.
+- **What the evidence check would do with it** (SPEC §10.3, a passage above the cutoff passes): on 3ps-rq, 10 Korean sub-questions have no top-5 passage clearing it (a retry or a refusal), and 20 pass only on passages that hold no expected source. The cutoff alone is a weak evidence test: the LLM grade of unclear cases and claim verification carry the rest.
 - **No-source questions** (qu-005, un-001, un-002, un-003, un-007, un-008) are never searched, so they have no scores: the refusal side waits for step 6a's probe set.
-- Follow-ups are reranked against their joined earlier turns, not 6a's standalone rewrite; the eval's retries hide the request path's first-try failures (8 and 11 of 150 here), which leave a search unscored.
+- Follow-ups are reranked against their joined earlier turns, not 6a's standalone rewrite; the eval's retries hide the request path's first-try failures (15 and 10 of 150 here), which leave a search unscored.
+
+### Checkpoint 5: full rerun (2026-11-28)
+
+Every step 5 row rerun back to back on commit `5a74137`: `2026-11-28T181834_*` to `2026-11-28T182824_*`. **Each question's recall equals task 5.3's run at k = 5, 10, 20 and 50** (rows 3, 3p, 3s, 3ps, 3ps-rq; all 97 questions, both languages), so the keep verdict and the paired numbers above stand. These runs are the step 5 rows in the generated table.
+
+- **Targets:** keep rule passed (ADR 0041); S1 and S3 met on 3ps; English R@10 0.62 on 3ps, 0.97 on 3ps-rq (S4, reported).
+- **S5 proxy:** rerank call p95 589–745 ms per row for 50 candidates (3ps-rq 726 ms, median 450 ms), against 1.5 s; 0 fallbacks after retries, 1–15 first-try HTTP errors per row.
+- **Cutoff:** 3ps 0.6676, 3ps-rq 0.6678 (section above).
 
 ### Checkpoint 4: full rerun (2026-11-27)
 
