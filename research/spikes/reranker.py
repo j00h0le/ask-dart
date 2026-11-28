@@ -34,12 +34,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import fmean
+
+import httpx
+from dotenv import load_dotenv
 
 from backend.search.embed import embed_text
 
@@ -291,18 +296,212 @@ def latency(device: str, lengths: Sequence[int], limit: int | None, threads: int
     _merge("latency", results)
 
 
+# --- API rerankers (after task 5.1: the owner chose to test Voyage and Cohere; see
+# research/findings/reranker-api-options.md). Plain HTTPS with httpx, request and response shapes
+# from the REST references (checked 2026-11-28):
+#   https://docs.voyageai.com/reference/reranker-api  (instructions go inside `query`)
+#   https://docs.cohere.com/reference/rerank          (v2; Rerank 5 takes no instructions)
+
+INSTRUCTION = (
+    "Rank passages from Korean company filings. A passage is relevant only if it contains the "
+    "specific figure, table row or statement that answers the question; a general overview of the "
+    "same topic is not relevant."
+)
+BACKOFF_S = 10.0
+RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+TIMEOUT_S = 60.0
+
+
+@dataclass(frozen=True)
+class Vendor:
+    name: str
+    url: str
+    key_env: str
+    model: str
+    response_field: str
+    instructions: bool
+    extra: tuple[tuple[str, object], ...]
+    min_interval_s: float  # pacing between calls (Cohere's trial key: 10 per minute)
+
+    def body(self, query: str, documents: Sequence[str], instruction: str | None = None) -> dict:
+        if instruction and not self.instructions:
+            raise ValueError(f"{self.name} takes no instruction")
+        q = f"{instruction}\n{query}" if instruction else query
+        return {"model": self.model, "query": q, "documents": list(documents)} | dict(self.extra)
+
+    def items(self, response: dict) -> list[dict]:
+        return response[self.response_field]
+
+
+VOYAGE = Vendor(
+    "voyage",
+    "https://api.voyageai.com/v1/rerank",
+    "VOYAGE_API_KEY",
+    "rerank-3",
+    "data",
+    True,
+    (("truncation", True),),
+    0.0,
+)
+COHERE = Vendor(
+    "cohere",
+    "https://api.cohere.com/v2/rerank",
+    "COHERE_API_KEY",
+    "rerank-v5.0-pro",
+    "results",
+    False,
+    (("max_tokens_per_doc", 4096),),
+    6.5,
+)
+VENDORS = {v.name: v for v in (VOYAGE, COHERE)}
+
+
+def scores_in_order(items: Sequence[dict], n: int) -> list[float]:
+    """Relevance scores in the order the documents were sent (the APIs return them best first)."""
+    by_index = {item["index"]: float(item["relevance_score"]) for item in items}
+    if missing := [i for i in range(n) if i not in by_index]:
+        raise ValueError(f"no score for documents {missing}")
+    return [by_index[i] for i in range(n)]
+
+
+def post(
+    client: httpx.Client,
+    url: str,
+    key: str,
+    body: dict,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    tries: int = 5,
+) -> dict:
+    """POST with the key as a bearer token; a rate limit or server error is retried after a doubling
+    wait, any other error raised at once."""
+    for attempt in range(tries):
+        response = client.post(url, json=body, headers={"Authorization": f"Bearer {key}"}, timeout=TIMEOUT_S)
+        if response.status_code not in RETRY_STATUS or attempt == tries - 1:
+            response.raise_for_status()
+            return response.json()
+        sleep(BACKOFF_S * 2**attempt)
+    raise AssertionError("unreachable")
+
+
+class Pacer:
+    """Keeps at least `interval` seconds between calls."""
+
+    def __init__(self, interval: float, clock: Callable[[], float] = time.monotonic, sleep=time.sleep):
+        self._interval, self._clock, self._sleep = interval, clock, sleep
+        self._last: float | None = None
+
+    def wait(self) -> None:
+        now = self._clock()
+        if self._last is not None and (rest := self._interval - (now - self._last)) > 0:
+            self._sleep(rest)
+            now += rest
+        self._last = now
+
+
+def api_key(vendor: Vendor) -> str:
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+    key = os.getenv(vendor.key_env, "").strip()
+    if not key:
+        raise SystemExit(f"{vendor.key_env} is not set in .env")
+    return key
+
+
+def _api_cache(name: str) -> Path:
+    return _cache().with_name(f"reranker_api_{name}.json")
+
+
+def api_scores(vendor: Vendor, instruction: str | None) -> str:
+    """Scores each search's top 50 of each pool with one call, cached per call so a rerun resumes
+    and never pays twice. Returns the run's name."""
+    name = f"{vendor.name}-{vendor.model}" + ("+instruction" if instruction else "")
+    path = _api_cache(name)
+    cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    key, pacer = api_key(vendor), Pacer(vendor.min_interval_s)
+    data = _load_lists()
+    with httpx.Client() as client:
+        for skey, s in data["searches"].items():
+            for pool in POOLS:
+                ckey = f"{skey}\x00{pool}"
+                if ckey in cache:
+                    continue
+                docs = [passage(c) for c in s[pool][:50]]
+                pacer.wait()
+                start = time.perf_counter()
+                response = post(client, vendor.url, key, vendor.body(s["text"], docs, instruction))
+                ms = (time.perf_counter() - start) * 1000
+                cache[ckey] = {
+                    "scores": scores_in_order(vendor.items(response), len(docs)),
+                    "ms": round(ms, 1),
+                    "usage": response.get("usage") or response.get("meta", {}).get("billed_units"),
+                }
+                path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+                print(f"{name}: {len(cache)} calls, last {ms:.0f} ms", flush=True)
+    return name
+
+
+def api_report(names: Sequence[str]) -> None:
+    """R@5/10/20 of each API run against the pool's own order, latency per call (50 candidates),
+    and the spread of scores, merged into the results file under "api"."""
+    from evals.scoring import paired
+
+    snapshot, qs = _questions()
+    data = _load_lists()
+    searches = data["searches"]
+    base = {pool: _recall(qs, snapshot, lambda key, pool=pool: searches[key][pool]) for pool in POOLS}
+    results = json.loads(RESULTS.read_text(encoding="utf-8")).get("api", {}) if RESULTS.exists() else {}
+    for name in names:
+        cache = json.loads(_api_cache(name).read_text(encoding="utf-8"))
+        out: dict = {"calls": len(cache), "latency": timing_summary([c["ms"] for c in cache.values()])}
+        every = sorted(x for c in cache.values() for x in c["scores"])
+        out["scores"] = {
+            q: round(every[int(q * (len(every) - 1))], 4) for q in (0.0, 0.25, 0.5, 0.75, 0.9, 1.0)
+        }
+        for pool in POOLS:
+
+            def order(key, pool=pool, cache=cache):
+                return reorder(searches[key][pool], cache[f"{key}\x00{pool}"]["scores"], 50)
+
+            recs = _recall(qs, snapshot, order)
+            row = {f"R@{k}": round(fmean(r["recall"][str(k)] for r in recs.values()), 3) for k in KS}
+            for k in KS:
+                p = paired(
+                    {i: r["recall"][str(k)] for i, r in base[pool].items()},
+                    {i: r["recall"][str(k)] for i, r in recs.items()},
+                )
+                row[f"paired R@{k}"] = {
+                    "mean": round(p.mean_difference, 3),
+                    "ci": [round(p.ci_low, 3), round(p.ci_high, 3)],
+                    "better": len(p.better),
+                    "worse": len(p.worse),
+                }
+            row["ranks"] = {i: r["ranks"] for i, r in recs.items()}
+            out[pool] = row
+        results[name] = out
+        print(name, {pool: {k: v for k, v in out[pool].items() if k.startswith("R@")} for pool in POOLS})
+        print("  latency", out["latency"], "scores", out["scores"])
+    _merge("api", results)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m research.spikes.reranker")
-    parser.add_argument("command", choices=["lists", "tokens", "quality", "latency"])
+    parser.add_argument("command", choices=["lists", "tokens", "quality", "latency", "api", "api-report"])
     parser.add_argument("--device", default="cpu", choices=["cpu", "mps"])
     parser.add_argument("--lengths", default=",".join(map(str, LENGTHS)))
     parser.add_argument("--limit", type=int, help="latency: time only the first N searches")
+    parser.add_argument("--vendor", choices=sorted(VENDORS), help="api: which reranker API")
+    parser.add_argument("--instruction", action="store_true", help="api: send INSTRUCTION with the query")
+    parser.add_argument("--runs", default="", help="api-report: run names, comma-separated")
     parser.add_argument("--threads", type=int, help="latency on cpu: torch threads (default: torch's)")
     args = parser.parse_args(argv)
     if args.command == "lists":
         lists()
     elif args.command == "tokens":
         tokens()
+    elif args.command == "api":
+        api_scores(VENDORS[args.vendor], INSTRUCTION if args.instruction else None)
+    elif args.command == "api-report":
+        api_report([r for r in args.runs.split(",") if r])
     elif args.command == "quality":
         quality(args.device)
     else:

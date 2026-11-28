@@ -1,6 +1,6 @@
 # ADR 0041: Reranker: BGE-reranker-v2-m3 alone, top 50, judged on the rewrite pool by a rule fixed before any run
 
-Date: 2026-11-28 · Status: accepted (owner, 2026-11-28) · Build step 5, task 5.0 · Amends ADR 0034 (step 5's gate: deciding row and the S3 bar) and SPEC §2, §3, §10.2, §12 · Replaces the keep rule the owner set on 2026-11-27 (`.ade/state.md`, `tasks/plan.md` Phase 4) after a doubt review
+Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); decision 1 (the model) superseded by ADR 0043 · Build step 5, task 5.0 · Amends ADR 0034 (step 5's gate: deciding row and the S3 bar) and SPEC §2, §3, §10.2, §12 · Replaces the keep rule the owner set on 2026-11-27 (`.ade/state.md`, `tasks/plan.md` Phase 4) after a doubt review
 
 ## Context
 - Step 5 adds a reranker over hybrid search (SPEC §10.2). ADR 0034 set its targets on row `ps` (period filters, one search per sub-question): S1 keep a layer only if paired R@10 improves with the interval above 0; S3 reranked R@10 ≥ 0.65 and ≥ 0.80 × the step 4 R@50 (0.72 for row 2ps); S5 reranking 50 candidates p95 ≤ 1.5 s on the deployed setup.
