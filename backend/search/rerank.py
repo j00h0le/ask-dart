@@ -15,7 +15,7 @@ scores keep the pool order. The cutoff splits the top k: those at or above it ar
 `below_cutoff`; chunks past k are dropped by k, not by the cutoff. `PROVISIONAL_CUTOFF` (task 5.4) is
 provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional_cutoff` computes it.
 
-A failure never raises (ADR 0029, ADR 0043 decision 4): a timeout (2 s, no retry), an HTTP error
+A failure never raises (ADR 0029, ADR 0043 decision 4): a timeout (2 s in total, no retry), an HTTP error
 such as a 429, or a response missing a score returns the pool's top k in its own order, flagged
 with `fallback` and the error, unscored (so no cutoff applies; step 6a's evidence check uses a
 hybrid-rank rule then), and logged as a `rerank_fallback` warning. Callers count these.
@@ -34,6 +34,8 @@ import math
 import os
 import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -46,7 +48,7 @@ log = logging.getLogger("rerank")
 
 URL = "https://api.voyageai.com/v1/rerank"
 MODEL = "rerank-3"
-TIMEOUT_S = 2.0  # on the request path: no retry (ADR 0043)
+TIMEOUT_S = 2.0  # on the request path, in total (httpx's own timeout is per phase); no retry (ADR 0043)
 # Frozen with ADR 0043: changing it shifts scores, so the cutoff is tied to it.
 INSTRUCTION = (
     "Rank passages from Korean company filings. A passage is relevant only if it contains the "
@@ -161,13 +163,20 @@ def _ms(start: float) -> float:
 
 
 class VoyageReranker:
-    """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s timeout and no retry."""
+    """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s total deadline and no retry.
+
+    httpx's timeout applies to each phase (connect, write, each read) and a read restarts on every
+    chunk, so the call runs on a worker thread and is abandoned once `deadline_s` passes in total;
+    the abandoned request still ends within httpx's per-phase timeout. Missing the deadline raises
+    `httpx.ReadTimeout`, which `rerank()` turns into a fallback."""
 
     id = f"voyage/{MODEL}"
 
-    def __init__(self, api_key: str, client: httpx.Client | None = None):
+    def __init__(self, api_key: str, client: httpx.Client | None = None, deadline_s: float = TIMEOUT_S):
         self._key = api_key
         self._client = client or httpx.Client()
+        self.deadline_s = deadline_s
+        self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rerank")
 
     @classmethod
     def from_env(cls) -> VoyageReranker:
@@ -178,23 +187,32 @@ class VoyageReranker:
         return cls(key)
 
     def score(self, query: str, documents: Sequence[str]) -> Scored:
-        response = self._client.post(
+        future = self._pool.submit(self._post, query, list(documents))
+        try:
+            response = future.result(timeout=self.deadline_s)
+        except FutureTimeout:
+            future.cancel()
+            raise httpx.ReadTimeout(f"no reply within {self.deadline_s} s in total") from None
+        response.raise_for_status()
+        return _parse(response.json(), len(documents))
+
+    def _post(self, query: str, documents: list[str]) -> httpx.Response:
+        return self._client.post(
             URL,
             json={
                 "model": MODEL,
                 "query": f"{INSTRUCTION}\n{query}",
-                "documents": list(documents),
+                "documents": documents,
                 "truncation": True,
             },
             headers={"Authorization": f"Bearer {self._key}"},
-            timeout=TIMEOUT_S,
+            timeout=self.deadline_s,
         )
-        response.raise_for_status()
-        return _parse(response.json(), len(documents))
 
 
 def _parse(body: Any, n: int) -> Scored:
-    """Scores in the order sent, checked: every document scored once, each score a number."""
+    """Scores in the order sent, checked: every document scored exactly once, by its index in range,
+    each score a finite number (Python's json reads NaN and Infinity)."""
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, list):
         raise ValueError("reply has no data list")
@@ -203,8 +221,18 @@ def _parse(body: Any, n: int) -> Scored:
         if not isinstance(item, dict):
             raise ValueError(f"bad item in reply: {str(item)[:100]}")
         index, score = item.get("index"), item.get("relevance_score")
-        if not isinstance(index, int) or isinstance(score, bool) or not isinstance(score, int | float):
+        if (
+            not isinstance(index, int)
+            or isinstance(index, bool)
+            or isinstance(score, bool)
+            or not isinstance(score, int | float)
+            or not math.isfinite(score)
+        ):
             raise ValueError(f"bad item in reply: {str(item)[:100]}")
+        if not 0 <= index < n:
+            raise ValueError(f"index {index} out of range for {n} documents")
+        if index in by_index:
+            raise ValueError(f"document {index} scored twice")
         by_index[index] = float(score)
     if missing := [i for i in range(n) if i not in by_index]:
         raise ValueError(f"no score for documents {missing[:10]}")

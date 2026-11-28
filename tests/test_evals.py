@@ -1403,6 +1403,26 @@ def test_the_cutoff_is_set_on_sub_questions_with_an_expected_source_in_the_top_5
     assert report["no_source_questions"] == ["un-001"]
 
 
+def test_rank_5_is_in_the_top_5_and_rank_6_is_not():
+    records = [_scored("ko", _search([5], [0.7])), _scored("ko", _search([6], [0.9]))]
+
+    ko = run.cutoff_report(records, keep=1.0)["ko"]
+
+    assert (ko["in_top_k"], ko["past_top_k"], ko["cutoff"]) == (1, 1, 0.7)
+
+
+def test_a_top_5_passage_scoring_exactly_the_cutoff_passes_the_evidence_check():
+    records = [
+        _scored("ko", _search([1], [0.8], top5=(0.8, 0.1, 0.1, 0.1, 0.1))),
+        _scored("ko", _search([7], [0.9], top5=(0.8, 0.1, 0.1, 0.1, 0.1))),
+    ]
+
+    ko = run.cutoff_report(records, keep=1.0)["ko"]
+
+    assert ko["cutoff"] == 0.8
+    assert ko["evidence_check"] == {"fails": 0, "passes_without_evidence": 1}
+
+
 def test_all_sources_kept_counts_sub_questions_whose_every_expected_source_clears_the_cutoff():
     records = [
         _scored("ko", _search([1, 2], [0.95, 0.9])),

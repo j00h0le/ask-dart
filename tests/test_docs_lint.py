@@ -175,5 +175,79 @@ def test_hunks_report_appends_at_the_end():
 
 
 def test_main_on_the_repo_passes():
-    """The real docs follow the rules (ADR edits are checked against HEAD, so a clean tree passes)."""
+    """The real docs follow the rules (without --base, ADR edits are read against HEAD only)."""
     assert docs_lint.main([]) == 0
+
+
+# ── committed ADR edits, read against the merge base (what CI sees)
+
+
+def _repo(root: Path) -> None:
+    import subprocess
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    write(root, "docs/adr/0007-x.md", ADR)
+    git("add", ".")
+    git("commit", "-q", "-m", "adr")
+    git("checkout", "-q", "-b", "step")
+    write(root, "docs/adr/0007-x.md", ADR.replace("- one", "- one, changed"))
+    git("commit", "-q", "-am", "edit an accepted adr")
+
+
+def test_a_committed_edit_passes_against_head_but_not_against_the_merge_base(tmp_path):
+    _repo(tmp_path)
+
+    assert docs_lint.check_adr_edits(tmp_path) == []  # HEAD: the tree is clean
+    assert rules(docs_lint.check_adr_edits(tmp_path, base="main")) == ["accepted-adr-edited"]
+
+
+def test_an_edit_is_reported_once_when_both_head_and_the_base_see_it(tmp_path):
+    _repo(tmp_path)
+    write(tmp_path, "docs/adr/0007-x.md", ADR.replace("- two", "- two, changed too"))
+
+    assert rules(docs_lint.check_adr_edits(tmp_path, base="main")) == ["accepted-adr-edited"]
+
+
+def test_an_adr_new_on_the_branch_is_read_against_head_only(tmp_path):
+    _repo(tmp_path)
+    write(tmp_path, "docs/adr/0008-y.md", ADR.replace("0007", "0008"))
+
+    problems = docs_lint.check_adr_edits(tmp_path, base="main")
+
+    assert [(p.rule, p.path) for p in problems] == [("accepted-adr-edited", "docs/adr/0007-x.md")]
+
+
+def test_an_unknown_base_cannot_run(tmp_path):
+    import pytest
+
+    _repo(tmp_path)
+    with pytest.raises(RuntimeError, match="merge base"):
+        docs_lint.check_adr_edits(tmp_path, base="no-such-ref")
+
+
+def test_main_takes_a_base(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(docs_lint, "run", lambda root, base=None: seen.setdefault("base", base) and [])
+
+    assert docs_lint.main(["--base", "main"]) == 0
+    assert seen["base"] == "main"
+
+
+def test_edits_committed_before_the_linter_existed_are_not_judged_by_it(tmp_path):
+    import subprocess
+
+    _repo(tmp_path)  # the accepted ADR was edited on the branch, then the linter arrived
+    write(tmp_path, "scripts/docs_lint.py", "# the linter\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "add the linter"], cwd=tmp_path, check=True)
+
+    assert docs_lint.check_adr_edits(tmp_path, base="main") == []
+
+    write(tmp_path, "docs/adr/0007-x.md", ADR.replace("- two", "- two, changed after"))
+    subprocess.run(["git", "commit", "-q", "-am", "edit after the linter"], cwd=tmp_path, check=True)
+    assert rules(docs_lint.check_adr_edits(tmp_path, base="main")) == ["accepted-adr-edited"]

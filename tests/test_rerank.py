@@ -92,6 +92,19 @@ def test_an_empty_pool_calls_nothing():
     assert scorer.calls == []
 
 
+def test_a_scorer_returning_the_wrong_number_of_scores_falls_back():
+    class Short:
+        id = "fake/short"
+
+        def score(self, query, documents):
+            return Scored([0.9], None, None)
+
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=Short())
+
+    assert out.fallback is True
+    assert "1 scores for 2 candidates" in out.error
+
+
 def test_k_must_be_positive():
     with pytest.raises(ValueError, match="k must be"):
         rerank.rerank("q", pool("a"), k=0, reranker=FakeReranker())
@@ -163,6 +176,44 @@ def test_voyage_sends_the_frozen_instruction_before_the_question_with_the_key_an
     assert seen["timeout"]["read"] == 2.0
 
 
+def test_voyage_gives_up_after_its_total_deadline_even_if_the_reply_keeps_trickling_in():
+    import time
+
+    def slow(request):
+        time.sleep(0.5)  # each phase would stay under httpx's per-phase timeout; the total does not
+        return httpx.Response(200, json={"data": [{"index": 0, "relevance_score": 0.5}]})
+
+    reranker = VoyageReranker(
+        "test-key", client=httpx.Client(transport=httpx.MockTransport(slow)), deadline_s=0.1
+    )
+    start = time.perf_counter()
+
+    with pytest.raises(httpx.TimeoutException, match="0.1 s in total"):
+        reranker.score("q", ["A"])
+    assert time.perf_counter() - start < 0.4
+
+
+def test_a_missed_deadline_falls_back_to_the_pool_order():
+    import time
+
+    def slow(request):
+        time.sleep(0.3)
+        return httpx.Response(200, json={"data": []})
+
+    reranker = VoyageReranker(
+        "test-key", client=httpx.Client(transport=httpx.MockTransport(slow)), deadline_s=0.05
+    )
+
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=reranker)
+
+    assert out.fallback is True
+    assert "ReadTimeout" in out.error
+
+
+def test_the_default_deadline_is_the_request_paths_2_s():
+    assert VoyageReranker("k").deadline_s == rerank.TIMEOUT_S == 2.0
+
+
 def test_voyage_raises_on_an_error_status_without_retrying():
     calls = []
 
@@ -182,11 +233,31 @@ def test_voyage_raises_on_an_error_status_without_retrying():
         {"data": "nope", "model": "rerank-3", "usage": {}},
         {"model": "rerank-3"},
         {"data": [{"index": 0, "relevance_score": "high"}, {"index": 1, "relevance_score": 0.1}]},
+        {"data": [{"index": 0, "relevance_score": True}, {"index": 1, "relevance_score": 0.1}]},
     ],
 )
 def test_voyage_refuses_a_response_that_misses_a_score_or_has_the_wrong_shape(body):
     with pytest.raises(ValueError):
         _voyage(lambda request: httpx.Response(200, json=body)).score("q", ["A", "B"])
+
+
+def _item(index, score):
+    return {"index": index, "relevance_score": score}
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ([_item(0, float("nan")), _item(1, 0.1)], "bad item"),  # Python's json reads NaN and Infinity
+        ([_item(0, float("inf")), _item(1, 0.1)], "bad item"),
+        ([_item(0, 0.5), _item(0, 0.4), _item(1, 0.1)], "scored twice"),
+        ([_item(0, 0.5), _item(1, 0.4), _item(2, 0.1)], "out of range"),
+        ([_item(-1, 0.5), _item(0, 0.5), _item(1, 0.4)], "out of range"),
+    ],
+)
+def test_a_reply_scoring_a_document_twice_out_of_range_or_with_a_non_finite_number_is_refused(data, message):
+    with pytest.raises(ValueError, match=message):
+        rerank._parse({"data": data}, 2)
 
 
 def test_voyage_needs_its_key(monkeypatch):

@@ -109,7 +109,7 @@ case "${1:-}" in
     step "changed-line coverage >= 80% (diff-cover)" \
       uv run --quiet diff-cover .coverage.xml --compare-branch="$BASE" --include-untracked --fail-under=80
     step "floor guard" uv run --quiet python scripts/floor_guard.py --base "$BASE"
-    step "docs lint (one home per fact)" uv run --quiet python scripts/docs_lint.py
+    step "docs lint (one home per fact)" uv run --quiet python scripts/docs_lint.py --base "$BASE"
     step "results table matches the runs" uv run --quiet python -m evals.report --check
     if [[ "$1" == task ]]; then
       step "semgrep on changed files" semgrep_on --allow-empty ${CHANGED_PY[@]+"${CHANGED_PY[@]}"}

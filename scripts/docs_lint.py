@@ -16,9 +16,12 @@ Flags:
                          the ADR fixed in advance). A changed decision gets a new ADR instead.
   adr-deleted            an ADR file removed
 
-ADR edits are read against HEAD, i.e. the task's uncommitted change, which is when check.sh task runs.
+ADR edits are read against HEAD (the task's uncommitted change, when check.sh task runs) and, with
+--base, also against the merge base with that ref (edits already committed on the branch, which is
+all CI sees), or against the commit that added this linter if that came later on the branch. An edit
+both catch is reported once.
 Exit 0 clean, 1 problems, 2 could not run.
-Usage: python scripts/docs_lint.py
+Usage: python scripts/docs_lint.py [--base <ref>]   (check.sh passes $CHECK_BASE, default main)
 """
 
 from __future__ import annotations
@@ -205,36 +208,69 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
 
 
-def check_adr_edits(root: Path) -> list[Problem]:
-    listed = _git(root, "ls-tree", "--name-only", "HEAD", "docs/adr/")
+def check_adr_edits(root: Path, base: str | None = None) -> list[Problem]:
+    """Accepted ADRs edited against HEAD and, with `base`, against its merge base with HEAD."""
+    refs = ["HEAD"]
+    if base:
+        merge_base = _git(root, "merge-base", base, "HEAD")
+        if merge_base.returncode != 0:
+            raise RuntimeError(f"no merge base against {base}: {merge_base.stderr.strip()}")
+        refs.append(_rules_start(root, merge_base.stdout.strip()))
+    problems: list[Problem] = []
+    seen: set[tuple[str, str]] = set()
+    for ref in refs:
+        for problem in _adr_edits_since(root, ref):
+            if (problem.rule, problem.path) not in seen:
+                seen.add((problem.rule, problem.path))
+                problems.append(problem)
+    return problems
+
+
+def _rules_start(root: Path, merge_base: str) -> str:
+    """The merge base, or the commit that added this linter when that came later on the branch:
+    edits made before the rules existed aren't judged by them."""
+    added = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "scripts/docs_lint.py")
+    first = added.stdout.split()[-1] if added.returncode == 0 and added.stdout.split() else None
+    if first and first != merge_base:
+        after = _git(root, "merge-base", "--is-ancestor", merge_base, first)
+        if after.returncode == 0:
+            return first
+    return merge_base
+
+
+def _adr_edits_since(root: Path, ref: str) -> list[Problem]:
+    listed = _git(root, "ls-tree", "--name-only", ref, "docs/adr/")
     if listed.returncode != 0:
         raise RuntimeError(listed.stderr.strip())
     problems = []
-    for rel in listed.stdout.split():
+    for rel in listed.stdout.splitlines():
         path = root / rel
         if not path.exists():
             problems.append(Problem("adr-deleted", rel, "ADRs are superseded, never removed"))
             continue
-        old = _git(root, "show", f"HEAD:{rel}").stdout
+        old = _git(root, "show", f"{ref}:{rel}").stdout
         new = path.read_text(encoding="utf-8")
         if old != new:
             problems += adr_edit_problems(rel, old, new)
     return problems
 
 
-def run(root: Path) -> list[Problem]:
+def run(root: Path, base: str | None = None) -> list[Problem]:
     adrs = sorted(str(p.relative_to(root)) for p in (root / "docs/adr").glob("*.md"))
     return (
         check_state(root)
         + check_decisions(root)
         + check_todo(root)
         + check_links(root, [*LINKED_DOCS, *adrs])
-        + check_adr_edits(root)
+        + check_adr_edits(root, base)
     )
 
 
 def main(argv: list[str]) -> int:
-    if argv:
+    base = None
+    if argv[:1] == ["--base"] and len(argv) == 2:
+        base = argv[1]
+    elif argv:
         print(__doc__.split("Usage:")[1].strip(), file=sys.stderr)
         return 2
     top = _git(Path.cwd(), "rev-parse", "--show-toplevel")
@@ -242,7 +278,7 @@ def main(argv: list[str]) -> int:
         print("docs-lint: not in a git repository", file=sys.stderr)
         return 2
     try:
-        problems = run(Path(top.stdout.strip()))
+        problems = run(Path(top.stdout.strip()), base)
     except RuntimeError as e:
         print(f"docs-lint: could not run: {e}", file=sys.stderr)
         return 2
