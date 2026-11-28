@@ -19,7 +19,7 @@ Finished phases, one line each (tasks and done notes: `tasks/done.md`):
 - **Phase 2 = Build step 3: Keyword search + eval harness** (done, merged 2026-11-25): oversized rows split, Korean BM25 in Postgres (ADR 0027), eval harness + corpus snapshot, locked test set (123 questions), baseline rows 1 and 1p, caption-only chunks joined.
 - **Phase 3 = Build step 4: Vector search + RRF** (done, merged 2026-11-27): per-sub-question scoring (ADR 0034), BGE-M3 (ADR 0036), XBRL spike (ADR 0037), RRF k = 40 with vector × 2 (ADR 0038), filtered HNSW scan (ADR 0039), table text stays full (ADR 0040), query-rewrite rows.
 
-### Phase 4 = Build step 5: Reranker
+### Phase 4 = Build step 5: Reranker (done, merged 2026-11-28)
 Tasks 5.0–5.4 in `tasks/todo.md` (`/agent-skills:plan`, 2026-11-28), on branch `step5/reranker`. **Voyage rerank-3** over the API with a fixed instruction (ADR 0043, after task 5.1 ruled out local BGE-reranker-v2-m3), over the top **50** of hybrid search (fixed; 100 reported). The keep rule is ADR 0041, fixed before any reranker runs: it replaced the owner's 2026-11-27 rule after a doubt review found 12 problems (the strict test sat on the typed-question row step 6a won't run; it judged R@10 though downstream reads the top 5 and the cutoff; refusal questions have no sources, so the cutoff couldn't be tuned as written). Two consistency reviews the same day aligned the ADRs, SPEC and docs with it (task 5.0).
 
 ```

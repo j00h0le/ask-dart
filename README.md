@@ -11,7 +11,7 @@ A personal portfolio project, built in public steps. Data comes from DART (금�
 | 1–2 | DART client; ingestion of 486 filings (180 regular, 306 major-event) into Postgres: sections, tables with units, statement basis and periods, 151k chunks, structured financials | done |
 | 3 | Korean keyword search (Kiwi morphemes + BM25 in SQL), eval harness, frozen corpus snapshot, locked test set of 123 questions | done |
 | 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | done |
-| 5 | Reranker (Voyage rerank-3 over the API, ADR 0043; keep rule fixed before any run, ADR 0041) | in progress |
+| 5 | Reranker (Voyage rerank-3 over the API, ADR 0043; keep rule fixed before any run, ADR 0041); provisional score cutoff | done |
 | 6a / 6b | Plain pipeline (the baseline), then the LangGraph agent, which must beat it | planned |
 | 7–9 | Web UI and deployment, CI eval gate, ablations and failure write-up | planned |
 

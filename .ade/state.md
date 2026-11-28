@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 5 (reranker) on branch `step5/reranker`; tasks 5.1–5.4 and checkpoint 5a done: Voyage rerank-3 (ADR 0043) passed ADR 0041's keep rule and stays; provisional cutoff set (task 5.4); rows and cutoff in `evals/results/README.md`. Step 4 merged to `main` 2026-11-27.
-- **Next:** checkpoint 5: tests, full rerun, `/review` (fixes in) and `/code-simplify` done; owner approval, then merge `step5/reranker` to `main`.
+- **Step:** build step 5 (reranker) done, merged to `main` 2026-11-28: Voyage rerank-3 (ADR 0043) passed ADR 0041's keep rule; provisional cutoff `rerank.PROVISIONAL_CUTOFF` (task 5.4). Rows and cutoff in `evals/results/README.md`.
+- **Next:** build step 6a (plain pipeline): run `/agent-skills:plan` to add its tasks to `tasks/todo.md` from `tasks/plan.md`, on a new branch `step6a/pipeline`.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
