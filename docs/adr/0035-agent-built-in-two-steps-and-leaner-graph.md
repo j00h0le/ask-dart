@@ -1,6 +1,6 @@
 # ADR 0035: The agent is built in two steps, with a plain-pipeline baseline and a leaner graph
 
-Date: 2026-11-25 · Status: accepted (owner, after the outside review of checkpoint 3) · Amends ADR 0014 (agent shape), SPEC §10.2–§10.3, §13 · Extended by ADR 0037 (XBRL facts, loose fact citations), 0039 (filtered scan), 0040 (table embedding text), 0041 (reranker gate)
+Date: 2026-11-25 · Status: accepted (owner, after the outside review of checkpoint 3) · Amends ADR 0014 (agent shape), SPEC §10.2–§10.3, §13 · Extended by ADR 0037 (XBRL facts, loose fact citations), 0039 (filtered scan), 0040 (table embedding text), 0041 (reranker gate) · Amended by ADR 0042 (tool set)
 
 ## Context
 The outside review after checkpoint 3 (see ADR 0034) found problems in the agent plan:

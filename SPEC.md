@@ -43,7 +43,7 @@ The project is done when all of these hold (checked at the step 9 checkpoint):
 2. **Four outcomes scored:** answers, partial answers, refusals and ask-backs each scored against the expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial, clarify rate on ambiguous), on the locked test set plus the refusal and clarify probe set (ADR 0034), with confidence intervals.
 3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot, scored per sub-question (ADR 0034).
-5. **Ablation table:** full system vs. the plain pipeline of step 6a (ADR 0035) and vs. the system with one component switched off (planner/router, evidence check + retry, numbers tool, section tools, claim verification), by question type: accuracy, cost, latency.
+5. **Ablation table:** full system vs. the plain pipeline of step 6a (ADR 0035) and vs. the system with one component switched off (planner/router, evidence check + retry, numbers tool, section tools, `calculate`, `get_table`, ask-back from the loop, claim verification; ADR 0042), by question type: accuracy, cost, latency.
 6. **Number answers** checked automatically against DART structured financials, with unit normalisation.
 7. **Judge check:** about 20 answers scored by hand, with agreement against the AI judge reported.
 8. **CI:** every push runs tests and lint; from step 8, a small eval subset blocks a change whose scores drop.
@@ -185,7 +185,7 @@ class DartClient:
 
 ## 7. Testing strategy
 
-- **Unit tests (pytest, `tests/`):** parsing, chunking, metadata, RRF, company/period resolution, routing rules, tool input validation, loop caps, outcome selection (answer / partial / refuse). Pure functions tested without network, DB or LLM.
+- **Unit tests (pytest, `tests/`):** parsing, chunking, metadata, RRF, company/period resolution, routing rules, tool input validation, `calculate` operations and units, citation rendering from source ids, loop caps, outcome selection (answer / partial / refuse). Pure functions tested without network, DB or LLM.
 - **LLM-dependent nodes:** tested with recorded model responses (fixtures) for logic, and through the eval set for quality. Tests never need a live API key.
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
 - **Integration tests:** against the local Supabase stack (`supabase start`), marked `integration` and deselected by default, so CI runs them only when asked (`uv run pytest -m integration`). Deselecting is not skipping: `CONSTRAINTS.md` forbids skip markers. Schema and access rules are tested with pgTAP (`supabase test db`). After any parser or chunker change, `tests/test_testset_quotes.py` checks every test-set quote is still in its stored filing (ADR 0034).
@@ -280,6 +280,7 @@ question (+ thread history)
   → 3. Research loop        one loop per sub-question, run in parallel;           (flexible, bounded; 6b)
         model picks tools; code caps steps, time, cost
         tools: search_filings · get_financials · list_filings · list_sections · read_section
+               · get_table · calculate · ask_user (ADR 0042)
         caps hit → best-effort step: write up what was found, name what's missing
         (6a: one search per sub-question with the rewritten queries, no loop)
   → 4. Evidence check       rules first (a reranked passage above the cutoff, or the figure found);  (cap in code; 6b)
@@ -300,8 +301,12 @@ question (+ thread history)
    - `get_financials(companies, periods, accounts, basis)`: DART structured figures, normalised to one unit. Each figure is cited by mapping (account label, period, basis) to the statement table's chunk in the same filing (`table_no`, row); with no match, the citation names the statement section, links the filing and is marked as from DART's structured data (ADR 0035; the mapping gets its own ADR in 6a). Accounts are matched by XBRL `account_id` first (names drift between years), falling back to `CIS` when a company has no `IS`; banks need their own accounts (순이자이익, not 매출액); a Q4 figure is the annual year-to-date minus Q3's (ADR 0023).
    - `list_filings(company)`: which filings, periods and events (with dates and event types) are covered, so the agent can say what's missing.
    - `list_sections(filing)` / `read_section(filing, section_path)`: browse a report's standard table of contents (I–XII) and read a section whole, the way an analyst would; this is also the "read big" half of search small, read big.
+   - `get_table(filing, table_no)`: one whole table (header row, unit, section path, every split piece rejoined in order), one source id per piece (ADR 0042).
+   - `calculate(op, inputs)`: sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, over figures that tools returned (each with its source id); exact decimals, explicit units, evaluated in code. Returns the result, the formula and the input ids. Every derived figure in an answer comes from it (ADR 0042).
+   - `ask_user(question, options)`: an ambiguity found mid-research goes back to the user through the same `interrupt` as query understanding, at most once per question (cap in code); with no reply the loop continues with the stated default, and the answer says which it used (ADR 0042).
+   - Every tool result carries source ids; the model cites ids only, and code renders each citation. An invented id fails validation and its claim is dropped (ADR 0042).
 4. **Evidence check:** rules first: a sub-question passes when a reranked passage clears the score cutoff or `get_financials` returned the figure. The LLM grades only unclear cases. Weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
-5. **Generate:** answer in the question's language with numbered citations (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) show their inputs.
+5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
 6. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported). Each place that can drop evidence (reranker cutoff, evidence check, verification) logs what it dropped, so false refusals can be traced to a step.
 
 **Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
@@ -453,7 +458,7 @@ Still open:
 1. **Numeric targets:** search targets set after the step 3 baseline and restated on the per-sub-question rows (§2, ADR 0033, 0034); the answer targets in §2 are drafts, confirmed or moved at the step 6a checkpoint. Cost per question waits on the monthly API spending limit.
 2. **Models per role** (query understanding, research loop, verification): chosen in step 6a on cost vs. accuracy (task 4.9's query-rewrite row found Haiku 5.5 as good as Opus 5.5 at writing search queries, at 2% of the cost), with an ADR, including each role's fallback model (ADR 0029).
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
-4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Now mostly covered by the `read_section` tool (6b, ADR 0035); a row/table expansion inside `search_filings` is tested only if 6b's eval shows passages cut off from their context. Task 3.0's split pieces record their parent row, so the test needs no re-chunking.
+4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Covered by the `read_section` tool (whole section, ADR 0035) and the `get_table` tool (one whole table, its split pieces rejoined through their parent row, ADR 0042).
 5. **Structured report facts** (DS002, DS005, §9): a `get_report_facts` tool for the most-asked items, also used to check numbers in answers. Decided in step 6b with an ADR; measured in the step 9 ablations.
 6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Options: collapse identical results to the newest filing, or diversify (MMR), beyond query understanding's period filters. Owner's call (2026-11-25): no change now; measured again in task 5.3.
 7. **Number citations** (ADR 0035): how a `get_financials` figure maps to the statement table's chunk (account label + period + basis → `table_no`, row), and how often it fails. Designed with an ADR in step 6a.
