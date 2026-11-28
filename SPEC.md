@@ -99,12 +99,12 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Voyage rerank-3 over the API, with a fixed instruction (ADR 0043; keep rule ADR 0041) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph`: a plain pipeline first (step 6a), then the step-capped research loop (step 6b; ADR 0014, 0035) | steps 6a–6b |
-| Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6a |
-| LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification), each with a fallback model (ADR 0029) | step 6a |
+| Conversation memory | LangGraph checkpointer (`thread_id`): in memory in 6a, Postgres in a private schema by our migration in 6b (ADR 0045) | steps 6a–6b |
+| LLM | Claude Haiku 5.5 for understand, generate and verify, with OpenAI `gpt-5-mini` as fallback; Claude Sonnet 5.5 as the judge, no fallback; spend caps per question, per run and per month (ADR 0029, 0044) | step 6a |
 | Backend | FastAPI with streaming, rate limiting, a cost cap and a `/metrics` endpoint, in Docker | step 6b |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034), GitHub Actions; Ragas or DeepEval only if they beat a short own judge prompt for the AI-judge metrics (step 6a) | steps 3, 6a, 8 |
-| Observability | Langfuse | step 6a (traces), 6b (live app) |
+| Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
 Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package.json`). Each new dependency needs the owner's OK and, if it's a meaningful choice, an ADR.
@@ -309,7 +309,7 @@ question (+ thread history)
 5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
 6. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported). Each place that can drop evidence (reranker cutoff, evidence check, verification) logs what it dropped, so false refusals can be traced to a step.
 
-**Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
+**Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread through LangGraph's checkpointer with `thread_id`, kept 30 days (ADR 0045). **Long-term user memory:** not needed.
 
 **Guardrails:** rate limiting per client, a daily cost cap, per-question step/time/cost caps, out-of-scope refusal, and no ingestion triggered from the public app.
 

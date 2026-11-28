@@ -8,6 +8,202 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
+## Build step 6a: Plain pipeline (branch `step6a/pipeline`)
+
+Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), revised the same day after a fresh-context review (18 findings, all taken). The baseline the 6b agent must beat (ADR 0035): understand → one search per sub-question → generate with citations → verify, as an explicit LangGraph `StateGraph` with caps in code (ADR 0014). Order: decisions and pure code first; then the measurable pieces before any answer exists (query understanding, recall with resolved filters, the figure-to-chunk map); then the answer path; then the answer-level eval. The probe set and the notes set need the owner's time, not the code, so they run alongside (6a.2a, 6a.2b). ADRs are numbered when written. Every task that calls a model runs under the per-run spend cap from 6a.0 (enforced in 6a.1). A8's "first streamed step" waits for streaming in 6b; 6a reports full-answer latency.
+
+```
+6a.0 decisions ─ 6a.1 model layer ─┐
+6a.2 resolvers ────────────────────┴─ CP A ─ 6a.3 understand ─ 6a.4 search ─ 6a.5 figure map ADR ─ CP B
+   ─ 6a.6 get_financials ─ 6a.7 calculate ─ 6a.8 generate + graph ─ CP C
+   ─ 6a.9 verify ─ 6a.10 memory + ask-back ─ 6a.11 page flag ─ CP D
+   ─ 6a.12 judge ─ 6a.13 cutoff rule ADR ─ 6a.14 answer runner ─ CP E
+   ─ 6a.15 get_facts stage A ─ 6a.16 Langfuse ─ checkpoint 6a
+alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before 6a.15)
+```
+
+### Task 6a.0: Models, spending limit, memory store, traces (decisions)
+- [x] ADR: model and fallback per role (understand, generate, verify, judge; the judge differs from the answer model, SPEC §12.3) with prices; the monthly API spending limit, a per-question cost cap and a per-eval-run cap (A9); fallback from another provider (a second key) or another Claude model (ADR 0029)
+- [x] ADR: conversation memory store (in-memory, LangGraph's Postgres saver, or a table of our own; a Postgres choice means tables made by a migration with RLS on, ADR 0016) and Langfuse (cloud or self-hosted; what a trace may hold, since visitors' questions leave for a third party)
+- [x] Dependencies added with the owner's OK (`langgraph`, `anthropic` into the main list, any second-provider SDK, checkpointer, `langfuse`), versions checked against current docs
+- Why first: every later task calls a model, and the spending limit bounds every eval run
+- Verify: docs lint + `uv sync`; `scripts/check.sh task`
+- Files: `docs/adr/*` (two new), `docs/DECISIONS.md`, `pyproject.toml`, `uv.lock`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (choosing a model), `agent-skills:source-driven-development` (LangGraph, Anthropic SDK, Langfuse), `agent-skills:security-and-hardening` (trace contents, data sent to providers), `claude-api`
+- Depends on: checkpoint 5 · Size: S
+- Done 2026-11-28: ADR 0044 (Haiku 5.5 answers, Sonnet 5.5 judges with no fallback, gpt-5-mini backs up the pipeline; ~$0.04 a question with thinking counted; $30 a month split Anthropic $25 / OpenAI $3 / Voyage $2) and ADR 0045 (checkpointer in memory in 6a, Postgres in a private schema in 6b; Langfuse Cloud Hobby). Doubt review: 18 findings, all taken (the first cost table left out thinking). Added `anthropic` (now main), `openai`, `langgraph`, `langfuse`.
+
+### Task 6a.1: Model-call layer
+- [ ] `backend/llm/`: a call per role with a timeout under the per-question time cap, retries only on errors that can pass (rate limit, 5xx, dropped connection), then the role's fallback; Pydantic structured outputs, a schema failure is an error (SPEC §10.3)
+- [ ] Prompts in files, fixed part first (cache-friendly); untrusted text wrapped as data with `<`/`>` escaped; each call returns usage, cost, latency, model id, fallback used; a spend budget object stops a question or an eval run at its cap (6a.0)
+- [ ] A run record (git commit, prompt files' hash, model id per role, embedding model, reranker) for traces and eval results (SPEC §10.4, §12.5); fake-client tests cover retry, fallback, schema failure, timeout, budget stop
+- Verify: `uv run pytest tests/test_llm.py`
+- Files: `backend/llm/__init__.py`, `backend/llm/call.py`, `backend/llm/prompts.py`, `backend/llm/record.py`, `tests/test_llm.py`
+- Skills: `claude-api`, `agent-skills:source-driven-development` (structured outputs in each SDK), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (untrusted text), `agent-skills:observability-and-instrumentation`, `agent-skills:doubt-driven-development` (caps)
+- Depends on: 6a.0 · Size: M
+
+### Task 6a.2: Company and period resolvers (pure code)
+- [ ] Alias list: every corpus company's names from `corpCode.xml` (Korean, English, stock code) plus nicknames (삼전, 하이닉스, NC = 엔씨소프트); an ambiguous name (LG, SK) returns candidates; a name outside the corpus returns "not covered"
+- [ ] Periods against the snapshot's "as of" date: 작년, 최근, 3분기, 상반기, FY and quarter labels, multi-year spans → corpus period labels; event questions → a date range; a period the corpus lacks is reported missing, never guessed
+- [ ] A test resolves the company and period words written in each development question to its gold `query`; mismatches listed, unit tests per rule
+- Verify: `uv run pytest tests/test_resolve.py`
+- Files: `backend/agent/resolve.py`, `backend/agent/aliases.json`, `tests/test_resolve.py`
+- Skills: `agent-skills:api-and-interface-design` (the resolved form other nodes read)
+- Depends on: checkpoint 5 (parallel with 6a.0–6a.1) · Size: M
+
+### Task 6a.2a: Probe set (alongside; owner's time)
+- [ ] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2022FY); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
+- [ ] Templates for 30–40 probes (SPEC §12.2: companies outside the corpus, uncovered periods, false premises, near-miss metrics, ambiguous names), with expected outcomes and a tuning/judging split marked per probe (6a.13), approved by the owner in a probes section of `evals/templates.md`
+- [ ] A fresh agent blind to the code and the development questions writes the probes; the owner checks every expected outcome; locked (`evals/README.md` change log)
+- Verify: `uv run pytest tests/test_evals.py tests/test_floor_guard.py`; owner's check recorded
+- Files: `evals/testset.py`, `evals/templates.md`, `evals/probes.jsonl`, `scripts/floor_guard.py`, `tests/test_floor_guard.py`
+- Skills: `agent-skills:doubt-driven-development` (probe-set design), `agent-skills:api-and-interface-design` (test set format)
+- Depends on: checkpoint 5 · Size: M
+
+### Task 6a.2b: Notes diagnostic set (alongside; owner's time)
+- [ ] 12–15 notes questions, half numbers and half prose (ADR 0037), templates approved by the owner in a notes section of `evals/templates.md`, written blind by a fresh agent in the test set format, its own file beside the locked set
+- [ ] The owner checks every answer; locked like the probes
+- Verify: `uv run pytest tests/test_evals.py`
+- Files: `evals/templates.md`, `evals/notes_set.jsonl`, `scripts/floor_guard.py`, `evals/README.md`
+- Skills: `agent-skills:doubt-driven-development` (scoring design)
+- Depends on: 6a.2a (format) · Size: S
+
+### Checkpoint 6a-A: foundations
+- [ ] Decisions in; model-call layer and resolvers tested; the owner approves before the pipeline is built
+
+### Task 6a.3: Understand node
+- [ ] One structured call returns the query form: standalone question (thread history), companies and periods as written, basis, metric, intent (lookup / comparison / trend / out of scope), language, optional section, 1–3 report-term queries; the resolvers turn it into corp codes and period labels or a date range
+- [ ] Outcome in code: proceed, ask back (ambiguous company, with options) or refuse (not covered, out of scope), each with its reason
+- [ ] `evals.understand`: company / period / basis accuracy against the gold `query`, ask-back and refuse decisions, cost; on the development set, and the probe set once 6a.2a lands (A6); saved to `evals/results/`
+- Verify: `uv run pytest tests/test_understand.py`; `uv run python -m evals.understand`
+- Files: `backend/agent/understand.py`, `backend/agent/prompts/understand.md`, `evals/understand.py`, `tests/test_understand.py`
+- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (visitor text as data)
+- Depends on: checkpoint 6a-A · Size: M
+
+### Task 6a.4: Search node with resolved filters
+- [ ] One search per resolved company × period over the report-term queries and the question, reranked against the question, top 5 with the provisional cutoff; each passage carries a source id (`rcept_no`, chunk index) and its scores; passages under the cutoff logged as dropped
+- [ ] Recall row with the pipeline's own resolved filters and rewrites beside the 3ps-rq ceiling, the outer RRF merge read again on this pool (ADR 0038's note); rows in `evals/results/rows.json`
+- [ ] Voyage rate limits on the request path settled with the owner (pacing, one retry or a higher tier), tested with a fake reranker; reranker fallbacks counted
+- Verify: `uv run pytest tests/test_retrieve.py`; `uv run --group embed python -m evals.run --periods --split --resolved`
+- Files: `backend/agent/retrieve.py`, `evals/run.py`, `evals/results/rows.json`, `tests/test_retrieve.py`
+- Skills: `agent-skills:api-and-interface-design` (the `search_filings` shape 6b reuses), `agent-skills:source-driven-development` (Voyage limits)
+- Depends on: 6a.3 · Size: M
+
+### Task 6a.5: Number citations ADR and figure map
+- [ ] ADR: a figure (from `get_financials` or an XBRL fact) maps to the statement or note table chunk that shows it (value at the table's unit, period check, labels; ADR 0035, ADR 0037 item 9); no match → statement section + filing link, marked as DART data, counted apart for A1
+- [ ] Measured before it stands: hit rate on the development set's expected `figures`; doubt review findings in the ADR
+- Verify: `uv run pytest tests/test_figure_map.py`; `uv run pytest -m integration tests/test_figure_map.py`
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `backend/agent/figure_map.py`, `tests/test_figure_map.py`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (number citations)
+- Depends on: checkpoint 6a-A · Size: M
+
+### Checkpoint 6a-B: measured before answering
+- [ ] Query-understanding accuracy, recall with resolved filters and the figure map's hit rate read with the owner; approval before the answer path
+
+### Task 6a.6: get_financials
+- [ ] `get_financials(companies, periods, accounts, basis)`: several companies and periods per call, accounts by XBRL `account_id` first, `CIS` when there's no `IS`, banks' own accounts, Q4 = FY − Q3, one unit; each figure carries a source id through 6a.5's map
+- [ ] Integration tests on the financials table for each rule
+- Verify: `uv run pytest tests/test_financials_tool.py`; `uv run pytest -m integration tests/test_financials_tool.py`
+- Files: `backend/agent/financials.py`, `tests/test_financials_tool.py`
+- Skills: `agent-skills:api-and-interface-design` (tool shape 6b reuses), `supabase`, `supabase-postgres-best-practices` (queries)
+- Depends on: checkpoint 6a-B · Size: S
+
+### Task 6a.7: calculate
+- [ ] `calculate(op, inputs)` (ADR 0042): sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, exact decimals, explicit units; inputs must be figures with source ids (an unknown id is rejected); returns result, formula and input ids
+- Verify: `uv run pytest tests/test_calculate.py`
+- Files: `backend/agent/calculate.py`, `tests/test_calculate.py`
+- Skills: `agent-skills:api-and-interface-design`, `agent-skills:doubt-driven-development` (number logic)
+- Depends on: 6a.6 · Size: S
+
+### Task 6a.8: Generate with citations; the graph runs end to end
+- [ ] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
+- [ ] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code; CLI: `uv run python -m backend.agent "<question>"`
+- [ ] Graph tests with fake model calls and a fake search; three development questions answered and read by hand
+- Verify: `uv run pytest tests/test_graph.py tests/test_generate.py`
+- Files: `backend/agent/generate.py`, `backend/agent/citations.py`, `backend/agent/graph.py`, `backend/agent/__main__.py`, `tests/test_graph.py`, `tests/test_generate.py`
+- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (LangGraph), `agent-skills:security-and-hardening` (filing text in prompts)
+- Depends on: 6a.4, 6a.7 · Size: M
+
+### Checkpoint 6a-C: first answers
+- [ ] All tests pass; the owner reads a handful of CLI answers before verification is added
+
+### Task 6a.9: Verify node and the outcome
+- [ ] Each claim checked against its cited passage (structured call); each number checked against the structured financials and each derived figure recomputed with `calculate`
+- [ ] Answer (all supported), partial (supported claims plus what's missing) or refuse (nothing supported); every drop (cutoff, verification) recorded with its reason on the run's state
+- [ ] Tests cover the three outcomes, a wrong number, and a two-company question with one company missing (partial)
+- Verify: `uv run pytest tests/test_verify.py`
+- Files: `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
+- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
+- Depends on: checkpoint 6a-C · Size: M
+
+### Task 6a.10: Conversation memory and ask-back
+- [ ] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand
+- [ ] Ask-back pauses the graph with a LangGraph `interrupt` and resumes from the same point with the user's choice
+- [ ] Tests replay the development set's follow-up turns and its clarify question with fake model calls
+- Verify: `uv run pytest tests/test_memory.py` (and `supabase test db` if a migration lands)
+- Files: `backend/memory/checkpointer.py`, `backend/agent/graph.py`, `tests/test_memory.py`, `supabase/migrations/*` (if Postgres)
+- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (checkpointer, `interrupt`), `supabase`, `supabase-postgres-best-practices` (if Postgres)
+- Depends on: 6a.9 · Size: M
+
+### Task 6a.11: Page in citations where reliable (ADR 0025)
+- [ ] Threshold for per-page page breaks set by checking sample filings on both sides of it against DART's viewer
+- [ ] Per-filing flag by migration (owner's OK, pgTAP test, RLS on), backfilled for the stored filings in the migration (no re-ingest), set by ingest from then on; local DB backed up first; citations show the page only where it's set
+- Verify: `supabase test db`; `uv run pytest tests/test_citations.py`
+- Files: `supabase/migrations/*`, `supabase/tests/*`, `backend/ingest/store.py`, `backend/agent/citations.py`, `tests/test_citations.py`
+- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:doubt-driven-development` (schema change)
+- Depends on: 6a.8 · Size: S
+
+### Checkpoint 6a-D: the pipeline complete
+- [ ] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval
+
+### Task 6a.12: AI judge
+- [ ] Own judge prompt on the judge model: claim supported by its passage (A2) and text-answer correctness against the gold answer; structured verdicts with reasons, under the run spend cap
+- [ ] Checked on 10 hand-scored answers before use; Ragas or DeepEval only if they beat it (SPEC §3)
+- Verify: `uv run pytest tests/test_judge.py`
+- Files: `evals/judge.py`, `evals/prompts/judge.md`, `tests/test_judge.py`
+- Skills: `claude-api`, `agent-skills:doubt-driven-development` (eval and scoring design)
+- Depends on: checkpoint 6a-D · Size: S
+
+### Task 6a.13: Score cutoff rule, fixed before any probe run
+- [ ] ADR: how the final reranker cutoff and its refusal side are set (one value or per language, task 5.4's English finding), on the probes' tuning half plus the development set's answerable side, judged on the judging half only (no tuning on what A3 is scored on, ADR 0041 finding 3); the evidence-check rule 6b uses; doubt review findings in it
+- Verify: docs lint; `uv run pytest tests/test_cutoff.py`
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `evals/rerank_eval.py`, `tests/test_cutoff.py`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the cutoff feeds refuse)
+- Depends on: 6a.12, 6a.2a · Size: S
+
+### Task 6a.14: Answer-level eval runner
+- [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, run record
+- [ ] Rates with Wilson intervals by outcome and type, paired comparison between two answer runs, results saved under the run spend cap with progress logged; the cutoff set by 6a.13's rule
+- Verify: `uv run pytest tests/test_answer_eval.py`; a 10-question run
+- Files: `evals/answer.py`, `evals/scoring.py`, `evals/compare.py`, `tests/test_answer_eval.py`, `backend/search/rerank.py`
+- Skills: `agent-skills:api-and-interface-design` (result format), `agent-skills:doubt-driven-development` (outcome scoring), `agent-skills:observability-and-instrumentation` (unattended runs)
+- Depends on: 6a.13 · Size: M
+
+### Checkpoint 6a-E: answer eval works
+- [ ] A small answer run read with the owner (outcomes, number checks, judge verdicts look right) before the full runs
+
+### Task 6a.15: XBRL notes facts, stage A
+- [ ] `get_facts(company, period, query, basis)` prototype reading the cached XBRL ZIPs, cited through 6a.5's map (no migration)
+- [ ] The pipeline scored with and without it on the notes set (6a.2b) and the locked set's notes questions; the paired outcomes go to the owner for the stage B call at checkpoint 6a (ADR 0037); no gain → dropped and noted for the write-up
+- Verify: `uv run pytest tests/test_facts.py`; paired runs saved in `evals/results/`
+- Files: `backend/agent/facts.py`, `backend/agent/graph.py`, `tests/test_facts.py`
+- Skills: `agent-skills:source-driven-development` (XBRL formats), `agent-skills:doubt-driven-development` (scoring), `agent-skills:api-and-interface-design` (tool shape)
+- Depends on: checkpoint 6a-E, 6a.2b · Size: M
+
+### Task 6a.16: Langfuse traces
+- [ ] A trace per question: every node, model call, cost, latency and the run record; nothing the 6a.0 ADR excludes (no keys); traces checked for cache hits on the fixed prompt parts
+- Verify: `uv run pytest tests/test_tracing.py`
+- Files: `backend/agent/tracing.py`, `backend/agent/graph.py`, `tests/test_tracing.py`
+- Skills: `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (Langfuse), `agent-skills:security-and-hardening` (trace contents)
+- Depends on: checkpoint 6a-E · Size: S
+
+### Checkpoint 6a
+- [ ] All tests, lint and `scripts/check.sh task` pass
+- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK), A8's full-answer latency reported; stage B decided
+- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [ ] The owner approves; `step6a/pipeline` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
 ---
 
-Later build steps (6a–10): tasks are added here from `tasks/plan.md` when each step starts.
+Later build steps (6b–10): tasks are added here from `tasks/plan.md` when each step starts.

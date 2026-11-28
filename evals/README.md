@@ -23,7 +23,7 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --comp
                                               # keyword + vector merged by RRF (task 4.5)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --scan exact --variant labels
                                               # a table-text variant (task 4.8: full | labels | no-notes)
-uv run --group llm python -m evals.rewrite [--model claude-haiku-5-5]
+uv run python -m evals.rewrite [--model claude-haiku-5-5]
                                               # task 4.9: cache 1-3 report-term queries per development
                                               # question (needs ANTHROPIC_API_KEY; $5 cap by default)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --rewrites evals/rewrites/claude-opus-5-5.rw-1.jsonl [--with-question]
