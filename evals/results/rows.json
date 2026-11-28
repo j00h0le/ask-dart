@@ -1,0 +1,152 @@
+[
+ {
+  "row": "3ps-rq",
+  "label": "2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)",
+  "file": "2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "style": "target"
+ },
+ {
+  "row": "3ps-rq-100",
+  "label": "2ps-rq reranked at depth 100 (description)",
+  "file": "2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "3ps",
+  "label": "2ps reranked (S1, S3 read here)",
+  "file": "2026-11-28T182546_hybrid_rerank_periods_split_development.json",
+  "style": "target"
+ },
+ {
+  "row": "3s",
+  "label": "2s reranked",
+  "file": "2026-11-28T182249_hybrid_rerank_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "3p",
+  "label": "2p reranked",
+  "file": "2026-11-28T182025_hybrid_rerank_periods_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "3",
+  "label": "2 reranked",
+  "file": "2026-11-28T181834_hybrid_rerank_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "3ps-rq-a",
+  "label": "3ps-rq's first run: 16 of 150 calls fell back, no retry (superseded)",
+  "file": "2026-11-28T172251_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "style": "historical"
+ },
+ {
+  "row": "2ps-rq",
+  "label": "Hybrid + Haiku 5.5 rewrites + question, `ps` form (step 5 decides on this pool, ADR 0041)",
+  "file": "2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json",
+  "style": "target"
+ },
+ {
+  "row": "2ps-r",
+  "label": "Hybrid + Haiku 5.5 rewrites, `ps` form",
+  "file": "2026-11-27T213716_hybrid_rewrites_periods_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2ps-rq-opus",
+  "label": "Hybrid + Opus 5.5 rewrites + question, `ps` form",
+  "file": "2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2ps-r-opus",
+  "label": "Hybrid + Opus 5.5 rewrites, `ps` form",
+  "file": "2026-11-27T213629_hybrid_rewrites_periods_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2ps",
+  "label": "Hybrid + period filters, per sub-question (step 4 targets row)",
+  "file": "2026-11-27T213536_hybrid_periods_split_development.json",
+  "style": "target"
+ },
+ {
+  "row": "2s",
+  "label": "Hybrid, per sub-question",
+  "file": "2026-11-27T213517_hybrid_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2p",
+  "label": "Hybrid + period filters",
+  "file": "2026-11-27T213454_hybrid_periods_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2",
+  "label": "Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2)",
+  "file": "2026-11-27T213437_hybrid_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2ps-v",
+  "label": "Vector only, `ps` form (description)",
+  "file": "2026-11-27T213551_vector_periods_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "2ps-nn",
+  "label": "Hybrid, notes tables out of vector search (rejected, ADR 0040)",
+  "file": "2026-11-27T213608_hybrid_no-notes_periods_split_development.json",
+  "style": "historical"
+ },
+ {
+  "row": "2ps-A",
+  "label": "Hybrid with equal RRF k = 60 (before ADR 0038's test)",
+  "file": "2026-11-26T180139_hybrid_periods_split_development.json",
+  "style": "historical"
+ },
+ {
+  "row": "1ps",
+  "label": "Keyword + period filters, per sub-question (step 3 targets row)",
+  "file": "2026-11-25T204629_keyword_periods_split_development.json",
+  "style": "target"
+ },
+ {
+  "row": "1s",
+  "label": "Keyword, per sub-question",
+  "file": "2026-11-25T204621_keyword_split_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "1p",
+  "label": "Keyword + period filters",
+  "file": "2026-11-25T204612_keyword_periods_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "1",
+  "label": "Keyword (BM25, Kiwi)",
+  "file": "2026-11-25T204608_keyword_development.json",
+  "style": "plain"
+ },
+ {
+  "row": "1b",
+  "label": "Keyword, before task 3.8 (intros under the wrong table)",
+  "file": "2026-11-25T182504_keyword_development.json",
+  "style": "historical"
+ },
+ {
+  "row": "1bp",
+  "label": "Keyword + period filters, before task 3.8",
+  "file": "2026-11-25T183256_keyword_periods_development.json",
+  "style": "historical"
+ },
+ {
+  "row": "1a",
+  "label": "Keyword, before task 3.6 (old chunks)",
+  "file": "2026-11-25T181345_keyword_development.json",
+  "style": "historical"
+ }
+]

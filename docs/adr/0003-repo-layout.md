@@ -13,4 +13,4 @@ The repo holds a Python backend, a Next.js frontend and an eval harness that imp
 
 ## Consequences
 - Tests and evals import `backend.*` directly.
-- The Docker image (step 6) copies the root project, not a subfolder.
+- The Docker image (step 6b; renumbered when step 6 split, ADR 0035) copies the root project, not a subfolder.

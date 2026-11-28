@@ -45,7 +45,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from backend.search.rrf import rrf
+from backend.search.multi_query import multi_query_search
 from evals.run import TESTSET_PATH, Search
 from evals.testset import Question, load_testset
 
@@ -303,24 +303,19 @@ def load_rewrites(path: Path, questions: Sequence[Question]) -> Rewrites:
     )
 
 
-SEARCH_DEPTH = 100  # chunks taken per rewritten query before fusion (hybrid search's own depth)
-
-
-def multi_query_search(
+def rewritten_search(
     search: Search, rewrites_by_text: dict[str, list[str]], with_question: bool = False
 ) -> Search:
     """A search that runs `search` once per rewritten query of the question text it is given (and,
-    as a control, on the question itself first) under the same filters, and fuses the lists by equal
-    RRF (k = 60). The question text is what `evals.run` searches (earlier user turns + question)."""
+    as a control, on the question itself first) under the same filters, merged by
+    `backend.search.multi_query` (equal RRF, k = 60). The question text is what `evals.run` searches
+    (earlier user turns + question)."""
 
     def run(query: str, filters, k: int):
         if query not in rewrites_by_text:
             raise RewriteFailed(f"no rewrite for {query[:60]!r}")
         queries = ([query] if with_question else []) + rewrites_by_text[query]
-        lists = [search(q, filters, SEARCH_DEPTH) for q in queries]
-        by_key = {(h.rcept_no, h.chunk_index): h for hits in lists for h in hits}
-        fused = rrf([[(h.rcept_no, h.chunk_index) for h in hits] for hits in lists])
-        return [by_key[f.key] for f in fused[:k]]
+        return [m.hit for m in multi_query_search(search, queries, filters, k)]
 
     return run
 

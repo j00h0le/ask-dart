@@ -28,6 +28,11 @@ uv run --group llm python -m evals.rewrite [--model claude-haiku-5-5]
                                               # question (needs ANTHROPIC_API_KEY; $5 cap by default)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --rewrites evals/rewrites/claude-opus-5-5.rw-1.jsonl [--with-question]
                                               # search each cached query (and the question), merged by RRF
+uv run --group embed python -m evals.run --layer hybrid --periods --split --rerank [--rerank-depth 100] [--rewrites <file> --with-question]
+                                              # task 5.2: Voyage rerank-3 reorders each pool's top 50 against
+                                              # the question text (needs VOYAGE_API_KEY); adds R@100 and
+                                              # rerank latency; a failed call is retried (--rerank-retries,
+                                              # default 3, eval only), then keeps the pool order, counted
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
 ```
@@ -117,6 +122,8 @@ or removed line in either file (`locked-eval-edited`).
 2. **Per-type numbers are description, not proof.** They are reported with their question counts
    and intervals; with 8–20 questions per type, one question moves recall by 5–12 points.
 3. **Recall@10 is the headline k** for retrieval layers; @5 and @20 are reported beside it.
+   Exception: step 5's keep rule reads R@5 on row 3ps-rq, because step 6a passes the top 5 to
+   generation (ADR 0041). Recall is scored before the reranker's cutoff.
 4. **Runs compare only on the same test set and snapshot** (`evals.compare` warns otherwise).
 5. **Held-out scores are reported separately,** never merged into development numbers; a gap
    between the two is read as overfitting.

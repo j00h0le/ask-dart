@@ -13,14 +13,29 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
 ## Where things are
 
-- `.ade/state.md`: current phase, next step, open questions. Read it first in every session. It holds **current status only**: replace its lines when a step ends, never append handoffs. Keep it under ~40 lines.
+- `.ade/state.md`: current phase, next step, open questions. Read it first in every session. It holds **current status only**: replace its lines when a step ends, never append handoffs. Keep it under 25 lines.
 - `.ade/project.yaml`: type, stack, add-ons, plugins, project-only skills.
 - `SPEC.md`: the source of truth for architecture, evaluation and build order. Read it before starting any build step.
-- `tasks/plan.md`: phases (= build steps) and checkpoints. `tasks/todo.md`: tasks with acceptance boxes. **`todo.md` is the only place work gets ticked.**
+- `tasks/plan.md`: phases (= build steps) and checkpoints. `tasks/todo.md`: tasks with acceptance boxes, open steps only; a step's tasks move to `tasks/done.md` at its checkpoint. **`todo.md` is the only place work gets ticked.**
 - `CONSTRAINTS.md`: the quality bar. **Read it before writing code. Do not weaken it to make a change pass.**
 - `docs/adr/`: one decision record per choice. `docs/DECISIONS.md`: one-line index of the ADRs (a portfolio deliverable). Add both whenever a meaningful technology or design choice is made.
 - `research/findings/`: short notes on what we discovered (APIs, data quirks, spikes).
 - `evals/`: test set, scoring scripts, and `evals/results/` score snapshots.
+
+### One home per fact (keeps the docs from drifting; ADR 0010 amendment, 2026-11-28)
+
+Drift comes from the same fact written in several places. Each kind of fact has one home; everywhere else links to it instead of copying it.
+
+| Fact | Its one home | Elsewhere |
+|---|---|---|
+| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table is the one copy, refreshed only at checkpoints |
+| Targets (S1–S5, A1–A10) | `SPEC.md` §2 | name the target (S3), don't restate it |
+| A decision and why | its ADR | SPEC states the current design in the present tense and cites the ADR: no history, no measurements |
+| Status and next step | `.ade/state.md` (≤ 25 lines) | `README.md`'s step table changes only at checkpoints |
+| Commands | `CLAUDE.md` §Commands | `SPEC.md` §4 points here |
+| Tasks and what each one found | `tasks/todo.md` done notes (≤ 3 lines: what landed, the key number, any surprise) | |
+
+Writing limits: an ADR is Context / Decision / Alternatives / Consequences, about 60 lines at most, with results linked, not tabled. A changed decision gets a new ADR; the old one changes only its status line ("amended / superseded by NNNN") and its `docs/DECISIONS.md` line, never its body; the one addition allowed is the result of a test the ADR fixed in advance, appended under `## Outcome`. A `DECISIONS.md` line is one sentence of what was chosen, with no results. `scripts/docs_lint.py` enforces these rules in `scripts/check.sh task` and CI.
 
 ## Workflow
 
@@ -56,7 +71,7 @@ These skills load only when the work looks like their description, so use them e
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
-- **Docs-freshness sweep, without being asked** (end of every task, every checkpoint, and before the last message of any session that changed files): check every doc the work touches for stale facts (numbers, counts, status, next step, commands, file names): `.ade/state.md`, `tasks/plan.md`, `tasks/todo.md`, `SPEC.md`, `README.md`, `CLAUDE.md`, `docs/DECISIONS.md`, `evals/README.md`, `evals/results/README.md`, `research/findings/`. Fix them in the same commit, or list them for the owner if no commit is due. Say in the end-of-turn summary which docs were checked and what changed. The owner shouldn't have to ask.
+- **Docs-freshness sweep, without being asked** (end of every task, every checkpoint, and before the last message of any session that changed files): for each fact the work changed, update its one home (table above), plus `.ade/state.md` and `tasks/todo.md`; then grep the repo for the old value or name (`rg "<old value>"`) and replace any copy with a link. Fix them in the same commit, or list them for the owner if no commit is due. Say in the end-of-turn summary what changed. The owner shouldn't have to ask.
 - **End of every task** (however it was started): run `scripts/check.sh task` (tests, coverage, security, and the floor guard on the diff: weakened thresholds, skipped tests, new suppressions, stubs). It must pass before the commit. Never lower the bar to make a change pass. Replacing a test assertion with an equal or stricter one in the same commit is fine: say so in the commit message. Real loosening needs an Exceptions row and the owner's OK.
 - **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
 - **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
@@ -82,7 +97,7 @@ These skills load only when the work looks like their description, so use them e
 2. ~~Ingestion: corpus selection (30 companies, regular + event filings) → ZIP/XML → markdown → chunks with metadata + contextual headers → Supabase; structured financials~~ (done)
 3. ~~Keyword search + eval harness + corpus snapshot + test set + baseline scores~~ (done)
 4. ~~Vector search + RRF → re-score~~ (done)
-5. Reranker → re-score
+5. ~~Reranker → re-score~~ (done)
 6. The agent, in two steps (ADR 0035):
    - 6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval
    - 6b. The agent: router + planner, research loops with tools, evidence check + retry; FastAPI with streaming and guardrails → must beat 6a
@@ -116,7 +131,9 @@ Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGrap
 - Embed (local stack up; needs the `embed` dependency group, which pulls in torch): `uv run --group embed python -m backend.ingest.embed [stock_code ...] [--device mps]` (default: every stored chunk; fills missing or stale vectors for the active model in `backend/search/embed.py`, resumes after a stop; a re-ingest keeps vectors of unchanged chunks; `--variant labels` fills task 4.8's table variant, copying vectors whose text is unchanged)
 - Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
 - Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
-- Evals (local stack up): `uv run python -m evals.run [--periods] [--split] [--layer vector|hybrid] [--variant full|labels|no-notes] [--rewrites <file> [--with-question]] [--companies <stock codes>]` (development set; `--rewrites` searches the cached report-term queries of `uv run --group llm python -m evals.rewrite [--model <id>]`, which needs `ANTHROPIC_API_KEY` and caps spend at $5; `--periods --split` is the targets row; `--layer vector` or `hybrid` needs `uv run --group embed`; `--companies` scores only questions whose sources are all in those companies; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json [--k 10] [--language ko|en]` (paired comparison) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
+- Back up the local database (the vectors take hours to rebuild; do it before `supabase db reset` or a CLI upgrade): `pg_dump "$SUPABASE_DB_URL" -n public -Fc --no-owner -f data/backups/local-$(date +%Y%m%d).dump` (git-ignored, ~0.7 GB, ~70 s) · restore (tested 2026-11-28, all row counts matched): into an empty database that has `create extension vector with schema extensions`, run `pg_restore --no-owner -d <that database's URL> <file>`; 4 errors on Supabase's default-privilege grants are expected and harmless · `psql`/`pg_dump` come from Homebrew `libpq`
+- Browse the local data: Supabase Studio at http://127.0.0.1:54323 (while the stack runs)
+- Evals (local stack up): `uv run python -m evals.run [--periods] [--split] [--layer vector|hybrid] [--variant full|labels|no-notes] [--rewrites <file> [--with-question]] [--rerank [--rerank-depth 100] [--rerank-retries N]] [--companies <stock codes>]` (development set; `--rewrites` searches the cached report-term queries of `uv run --group llm python -m evals.rewrite [--model <id>]`, which needs `ANTHROPIC_API_KEY` and caps spend at $5; `--periods --split` is the targets row; `--layer vector` or `hybrid` needs `uv run --group embed`; `--rerank` (hybrid only) reranks each pool with Voyage rerank-3 and needs `VOYAGE_API_KEY` (a failed call is retried 3 times in the eval only; with `--split` the run also saves and prints the provisional score cutoff report, task 5.4); `--companies` scores only questions whose sources are all in those companies; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json [--k 10] [--language ko|en]` (paired comparison) · `uv run python -m evals.report [--check]` (renders the layer table in `evals/results/README.md` from the runs listed in `evals/results/rows.json`; add a row there after a new run) · held-out set (`--set held_out`) only at the step 7 and step 9 runs
 - Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
 
 ## Skills

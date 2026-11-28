@@ -46,11 +46,13 @@ the bar, so each one fails the check.
 | Security: code | Nothing at high or above (`ERROR`, `HIGH`, `CRITICAL`) | `semgrep scan --config p/python --json --metrics=off` then `scripts/semgrep_gate.py` | changed files at task end; whole repo in CI | External rules for risky patterns (`shell=True`, `eval`, unsafe XML). Below high is mostly noise |
 | Security: secrets | No findings | `gitleaks dir <file> --redact --verbose` (edited/changed files); `gitleaks git --redact --verbose` (full history, CI) | every edit, task end, CI | A leaked DART or Supabase key is the most likely real incident. `--redact` keeps the value out of logs and transcripts |
 | Security: dependencies | No known vulnerability in `uv.lock` | `osv-scanner scan source -r .` | CI | External vulnerability database. Stricter than "high or above" because osv-scanner has no severity filter; noise goes to an Exceptions row with an expiry |
+| Results table | The layer table in `evals/results/README.md` equals what `evals.report` renders from the saved runs | `uv run python -m evals.report --check` | task end, CI | Scores are generated, never typed, so they can't drift from the runs |
+| Docs | No problems: `.ade/state.md` ≤ 25 lines, one-sentence `DECISIONS.md` lines with no results, every ADR indexed, `tasks/todo.md` holds one step, done notes ≤ 500 chars, relative links resolve, accepted ADRs change only their status line or gain an appended Outcome | `uv run python scripts/docs_lint.py` | task end, CI | Keeps each fact in one home (CLAUDE.md), so the docs don't drift again (ADR 0010, amended 2026-11-28) |
 
 At least three of these are external opinions (semgrep's rules, gitleaks, the OSV database):
 the agent can't make them pass by writing tests that agree with itself.
 
-The check scripts are tested too: `tests/test_floor_guard.py` and `tests/test_semgrep_gate.py`
+The check scripts are tested too: `tests/test_floor_guard.py`, `tests/test_semgrep_gate.py` and `tests/test_docs_lint.py`
 feed each check a deliberate violation and a clean control.
 
 ## Measured, not yet enforced
@@ -59,6 +61,8 @@ feed each check a deliberate violation and a clean control.
 |--------|-------------------|-----------|
 | Project coverage (line, `backend/`) | 92.9% | must not fall (enforced via the ratchet above) |
 | Task check time | ~4 s | must stay under 90 s |
+
+Coverage is measured on `backend/` and `evals/` (`[tool.coverage.run] source` in `pyproject.toml`); the row's `backend/` label predates `evals/` joining it. The label stays as written because the floor guard reads a relabel as a removed rule.
 
 Not set up, and why:
 - **Accessibility and page speed**: need a running website (build step 7). Add axe-core and Lighthouse rows then.

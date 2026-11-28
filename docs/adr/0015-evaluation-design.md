@@ -1,6 +1,6 @@
 # ADR 0015: Evaluation on a frozen corpus snapshot, with ablations
 
-Date: 2026-11-23 · Status: accepted (owner) · Test set amended by ADR 0020 (writing rules, held-out set, ~110 questions) and ADR 0024 (verbatim-quote sources, paired comparisons)
+Date: 2026-11-23 · Status: accepted (owner) · Test set amended by ADR 0020 (writing rules, held-out set; written as 123 questions, 103 development + 20 held-out) and ADR 0024 (verbatim-quote sources, paired comparisons)
 
 ## Context
 With one agentic system (ADR 0014) there is no v1-vs-v2 comparison to report. The corpus also rolls forward (ADR 0013), which would change the correct answers to a locked test set. The original ~80 questions spread over 6 types gave about 13 per type, too few to support claims about small differences. Recall@5 assumed one correct passage and a fixed k.

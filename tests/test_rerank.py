@@ -1,0 +1,329 @@
+"""The reranker module (task 5.2): reordering, the cutoff split, the fallback, and Voyage's request and
+response handling, with a fake scorer and a stand-in HTTP transport (no network)."""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import httpx
+import pytest
+
+from backend.search import rerank
+from backend.search.rerank import Scored, VoyageReranker
+from tests.test_hybrid import hit
+
+
+class FakeReranker:
+    """Scores each passage by a lookup on its content; records what it was sent."""
+
+    id = "fake/scorer"
+
+    def __init__(self, scores: dict[str, float] | None = None, error: Exception | None = None):
+        self.scores = scores or {}
+        self.error = error
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def score(self, query, documents):
+        self.calls.append((query, list(documents)))
+        if self.error:
+            raise self.error
+        return Scored([self.scores[d.split("\n", 1)[1]] for d in documents], model="fake-1", total_tokens=42)
+
+
+def pool(*contents: str):
+    from dataclasses import replace
+
+    return [replace(hit(i), content=c, header=f"[h{i}]") for i, c in enumerate(contents)]
+
+
+def test_hits_are_reordered_by_score_and_keep_their_pool_rank():
+    scorer = FakeReranker({"개요": 0.2, "표": 0.9, "주석": 0.5})
+
+    out = rerank.rerank("매출액은?", pool("개요", "표", "주석"), k=3, reranker=scorer)
+
+    assert [h.hit.content for h in out.hits] == ["표", "주석", "개요"]
+    assert [(h.rank, h.pool_rank, h.score) for h in out.hits] == [(1, 2, 0.9), (2, 3, 0.5), (3, 1, 0.2)]
+    assert (out.fallback, out.error, out.model, out.total_tokens) == (False, None, "fake-1", 42)
+    assert out.below_cutoff == []
+
+
+def test_the_reranker_reads_header_and_content_and_the_question_text():
+    scorer = FakeReranker({"표": 0.9})
+
+    rerank.rerank("매출액은?", pool("표"), k=1, reranker=scorer)
+
+    assert scorer.calls == [("매출액은?", ["[h0]\n표"])]
+
+
+def test_only_the_top_k_are_returned():
+    out = rerank.rerank("q", pool("a", "b", "c"), k=2, reranker=FakeReranker({"a": 0.1, "b": 0.3, "c": 0.2}))
+
+    assert [h.hit.content for h in out.hits] == ["b", "c"]
+
+
+def test_equal_scores_keep_the_pool_order():
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=FakeReranker({"a": 0.5, "b": 0.5}))
+
+    assert [h.pool_rank for h in out.hits] == [1, 2]
+
+
+def test_the_cutoff_moves_top_k_passages_under_it_apart_so_callers_can_log_them():
+    scorer = FakeReranker({"a": 0.9, "b": 0.4, "c": 0.6, "d": 0.1})
+
+    out = rerank.rerank("q", pool("a", "b", "c", "d"), k=3, cutoff=0.5, reranker=scorer)
+
+    assert [h.hit.content for h in out.hits] == ["a", "c"]
+    assert [(h.hit.content, h.rank) for h in out.below_cutoff] == [("b", 3)]  # d was past k, not cut
+
+
+def test_a_score_equal_to_the_cutoff_is_kept():
+    out = rerank.rerank("q", pool("a"), k=1, cutoff=0.5, reranker=FakeReranker({"a": 0.5}))
+
+    assert len(out.hits) == 1
+
+
+def test_an_empty_pool_calls_nothing():
+    scorer = FakeReranker()
+
+    out = rerank.rerank("q", [], k=5, reranker=scorer)
+
+    assert (out.hits, out.below_cutoff, out.fallback) == ([], [], False)
+    assert scorer.calls == []
+
+
+def test_a_scorer_returning_the_wrong_number_of_scores_falls_back():
+    class Short:
+        id = "fake/short"
+
+        def score(self, query, documents):
+            return Scored([0.9], None, None)
+
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=Short())
+
+    assert out.fallback is True
+    assert "1 scores for 2 candidates" in out.error
+
+
+def test_k_must_be_positive():
+    with pytest.raises(ValueError, match="k must be"):
+        rerank.rerank("q", pool("a"), k=0, reranker=FakeReranker())
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ReadTimeout("slow"),
+        httpx.HTTPStatusError(
+            "429", request=httpx.Request("POST", "https://x"), response=httpx.Response(429)
+        ),
+        ValueError("no score for documents [1]"),
+    ],
+)
+def test_a_failure_returns_the_pool_order_flagged_and_logged_never_an_error(error, caplog):
+    caplog.set_level(logging.WARNING, logger="rerank")
+
+    out = rerank.rerank("q", pool("a", "b", "c"), k=2, cutoff=0.9, reranker=FakeReranker(error=error))
+
+    assert [h.hit.content for h in out.hits] == ["a", "b"]  # the hybrid order, cutoff not applied
+    assert [(h.rank, h.pool_rank, h.score) for h in out.hits] == [(1, 1, None), (2, 2, None)]
+    assert out.fallback is True
+    assert type(error).__name__ in out.error
+    assert (out.model, out.total_tokens, out.below_cutoff) == (None, None, [])
+    [record] = caplog.records
+    assert record.getMessage() == "rerank_fallback"
+    assert record.fields["reranker"] == "fake/scorer"
+    assert record.fields["candidates"] == 3
+    assert record.fields["error_type"] == type(error).__name__
+
+
+# ---- Voyage over HTTPS -----------------------------------------------------------------------
+
+
+def _voyage(handler) -> VoyageReranker:
+    return VoyageReranker("test-key", client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_voyage_sends_the_frozen_instruction_before_the_question_with_the_key_and_a_2_s_timeout():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        seen["auth"] = request.headers["Authorization"]
+        seen["timeout"] = request.extensions["timeout"]
+        seen["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [{"index": 1, "relevance_score": 0.8}, {"index": 0, "relevance_score": 0.3}],
+                "model": "rerank-3",
+                "usage": {"total_tokens": 120},
+            },
+        )
+
+    scored = _voyage(handler).score("매출액은?", ["A", "B"])
+
+    assert scored == Scored([0.3, 0.8], model="rerank-3", total_tokens=120)  # in the order sent
+    assert seen["url"] == "https://api.voyageai.com/v1/rerank"
+    assert seen["auth"] == "Bearer test-key"
+    assert seen["body"] == {
+        "model": "rerank-3",
+        "query": f"{rerank.INSTRUCTION}\n매출액은?",
+        "documents": ["A", "B"],
+        "truncation": True,
+    }
+    assert seen["timeout"]["read"] == 2.0
+
+
+def test_voyage_gives_up_after_its_total_deadline_even_if_the_reply_keeps_trickling_in():
+    import time
+
+    def slow(request):
+        time.sleep(0.5)  # each phase would stay under httpx's per-phase timeout; the total does not
+        return httpx.Response(200, json={"data": [{"index": 0, "relevance_score": 0.5}]})
+
+    reranker = VoyageReranker(
+        "test-key", client=httpx.Client(transport=httpx.MockTransport(slow)), deadline_s=0.1
+    )
+    start = time.perf_counter()
+
+    with pytest.raises(httpx.TimeoutException, match="0.1 s in total"):
+        reranker.score("q", ["A"])
+    assert time.perf_counter() - start < 0.4
+
+
+def test_a_missed_deadline_falls_back_to_the_pool_order():
+    import time
+
+    def slow(request):
+        time.sleep(0.3)
+        return httpx.Response(200, json={"data": []})
+
+    reranker = VoyageReranker(
+        "test-key", client=httpx.Client(transport=httpx.MockTransport(slow)), deadline_s=0.05
+    )
+
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=reranker)
+
+    assert out.fallback is True
+    assert "ReadTimeout" in out.error
+
+
+def test_the_default_deadline_is_the_request_paths_2_s():
+    assert VoyageReranker("k").deadline_s == rerank.TIMEOUT_S == 2.0
+
+
+def test_voyage_raises_on_an_error_status_without_retrying():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429, json={"detail": "rate limited"})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _voyage(handler).score("q", ["A"])
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"data": [{"index": 0, "relevance_score": 0.5}], "model": "rerank-3", "usage": {"total_tokens": 1}},
+        {"data": "nope", "model": "rerank-3", "usage": {}},
+        {"model": "rerank-3"},
+        {"data": [{"index": 0, "relevance_score": "high"}, {"index": 1, "relevance_score": 0.1}]},
+        {"data": [{"index": 0, "relevance_score": True}, {"index": 1, "relevance_score": 0.1}]},
+    ],
+)
+def test_voyage_refuses_a_response_that_misses_a_score_or_has_the_wrong_shape(body):
+    with pytest.raises(ValueError):
+        _voyage(lambda request: httpx.Response(200, json=body)).score("q", ["A", "B"])
+
+
+def _item(index, score):
+    return {"index": index, "relevance_score": score}
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ([_item(0, float("nan")), _item(1, 0.1)], "bad item"),  # Python's json reads NaN and Infinity
+        ([_item(0, float("inf")), _item(1, 0.1)], "bad item"),
+        ([_item(0, 0.5), _item(0, 0.4), _item(1, 0.1)], "scored twice"),
+        ([_item(0, 0.5), _item(1, 0.4), _item(2, 0.1)], "out of range"),
+        ([_item(-1, 0.5), _item(0, 0.5), _item(1, 0.4)], "out of range"),
+    ],
+)
+def test_a_reply_scoring_a_document_twice_out_of_range_or_with_a_non_finite_number_is_refused(data, message):
+    with pytest.raises(ValueError, match=message):
+        rerank._parse({"data": data}, 2)
+
+
+def test_voyage_needs_its_key(monkeypatch):
+    monkeypatch.setattr(rerank, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.delenv("VOYAGE_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="VOYAGE_API_KEY"):
+        VoyageReranker.from_env()
+
+    monkeypatch.setenv("VOYAGE_API_KEY", " k ")
+    assert VoyageReranker.from_env().id == "voyage/rerank-3"
+
+
+def test_settings_record_the_reranker_its_instruction_and_timeout():
+    assert rerank.settings(VoyageReranker("k"), depth=50) == {
+        "id": "voyage/rerank-3",
+        "instruction": rerank.INSTRUCTION,
+        "depth": 50,
+        "timeout_s": 2.0,
+        "retries": 0,
+    }
+
+
+# ---- the real API (needs VOYAGE_API_KEY; not run by default) ---------------------------------
+
+
+@pytest.mark.integration
+def test_voyage_reranks_a_korean_table_above_an_overview():
+    overview = "[삼성전자 · FY2025 사업보고서 · II. 사업의 내용]\n당사는 반도체와 가전 사업을 영위합니다."
+    table = "[삼성전자 · FY2025 사업보고서 · 연구개발]\n| 연구개발비용 합계 | 35,021,551 |"
+
+    scored = VoyageReranker.from_env().score("연구개발비용은 얼마인가요?", [overview, table])
+
+    assert scored.scores[1] > scored.scores[0]
+    assert scored.model.startswith("rerank")
+
+
+# ---- the provisional cutoff (task 5.4) -------------------------------------------------------
+
+
+def test_the_cutoff_is_the_highest_that_keeps_an_expected_source_for_the_share_asked():
+    best = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05]
+
+    assert rerank.provisional_cutoff(best, keep=0.9) == 0.1  # 9 of 10 at or above it
+    assert rerank.provisional_cutoff(best, keep=0.5) == 0.5
+    assert rerank.provisional_cutoff(best, keep=1.0) == 0.05
+
+
+def test_the_cutoff_keeps_at_least_the_share_asked_rounding_up():
+    best = [0.9, 0.8, 0.7]  # 95% of 3 is 2.85: all 3 must stay
+
+    assert rerank.provisional_cutoff(best, keep=0.95) == 0.7
+
+
+def test_a_sub_question_whose_expected_source_was_not_scored_counts_as_dropped():
+    best = [0.9, None, 0.7, 0.6]
+
+    assert rerank.provisional_cutoff(best, keep=0.75) == 0.6
+    assert rerank.provisional_cutoff(best, keep=1.0) is None  # no cutoff keeps them all
+
+
+def test_the_cutoff_needs_sub_questions_and_a_share_between_0_and_1():
+    with pytest.raises(ValueError, match="no sub-questions"):
+        rerank.provisional_cutoff([], keep=0.95)
+    with pytest.raises(ValueError, match="keep"):
+        rerank.provisional_cutoff([0.5], keep=0.0)
+
+
+def test_a_tiny_share_still_keeps_one_sub_question():
+    assert rerank.provisional_cutoff([0.9, 0.1], keep=1e-12) == 0.9

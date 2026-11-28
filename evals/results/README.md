@@ -9,44 +9,102 @@ test set and snapshot hashes, corpus size, settings). Compare two runs with
 ## Layer by layer (development set, Korean questions with sources, recall@k)
 
 Search is limited to the snapshot's filings and the question's expected companies (perfect query
-understanding), so each row measures search alone.
+understanding), so each row measures search alone. **Read every row as a ceiling:** the `p` and `s`
+rows also take the periods and the company × period split from the expected sources, which the
+real system has to resolve itself. Step 6a reports recall with its own resolved filters beside these.
 
-| Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English duplicates R@10 (n=16) | Median ms |
+Generated from the runs by `uv run python -m evals.report` (rows and labels: `rows.json`); `scripts/check.sh task` fails if it drifts. Bold rows carry a target; italic rows are superseded runs. Search times are per search and recorded since task 4.7, so older runs leave that cell empty. Paired comparisons stay in the sections below.
+
+<!-- report:layers start -->
+| Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| **2ps. Hybrid + period filters, per sub-question (step 4 targets row)** | `2026-11-26T180730_hybrid_periods_split_development.json` | 81 | 0.51 [0.41–0.61] | **0.61** [0.51–0.70] | **0.78** [0.69–0.86] | **0.90** [0.83–0.95] | 0.19 | 66 |
-| 2s. Hybrid, per sub-question | `2026-11-26T180849_hybrid_split_development.json` | 81 | 0.24 [0.15–0.33] | 0.38 [0.28–0.48] | 0.55 [0.45–0.65] | 0.67 [0.58–0.77] | 0.06 | 127 |
-| 2p. Hybrid + period filters | `2026-11-26T180824_hybrid_periods_development.json` | 81 | 0.44 [0.34–0.54] | 0.54 [0.44–0.64] | 0.69 [0.60–0.78] | 0.80 [0.72–0.87] | 0.19 | 58 |
-| 2. Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2) | `2026-11-26T180807_hybrid_development.json` | 81 | 0.19 [0.12–0.28] | 0.35 [0.26–0.46] | 0.52 [0.43–0.62] | 0.65 [0.56–0.74] | 0.06 | 128 |
-| 2ps-v. Vector only (exact scan), `ps` form (description) | `2026-11-26T180154_vector_periods_split_development.json` | 81 | 0.51 [0.40–0.61] | 0.63 [0.53–0.72] | 0.71 [0.62–0.80] | 0.87 [0.80–0.93] | 0.38 | 39 |
-| *2ps-A. Hybrid with equal RRF k = 60 (before ADR 0038's test)* | `2026-11-26T180139_hybrid_periods_split_development.json` | 81 | 0.45 [0.34–0.55] | 0.59 [0.49–0.69] | 0.65 [0.55–0.74] | 0.86 [0.79–0.93] | 0.12 | 59 |
-| **1ps. Keyword + period filters, per sub-question (targets row)** | `2026-11-25T204629_keyword_periods_split_development.json` | 81 | 0.30 [0.21–0.40] | **0.37** [0.27–0.47] | 0.47 [0.37–0.57] | 0.65 [0.54–0.74] | 0.03 | 14 |
-| 1s. Keyword, per sub-question | `2026-11-25T204621_keyword_split_development.json` | 81 | 0.08 [0.03–0.14] | 0.19 [0.12–0.27] | 0.25 [0.16–0.34] | 0.39 [0.30–0.49] | 0.00 | 51 |
-| 1p. Keyword + period filters | `2026-11-25T204612_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.28 [0.20–0.38] | 0.41 [0.31–0.50] | 0.57 [0.46–0.66] | 0.03 | 13 |
-| 1. Keyword (BM25, Kiwi) | `2026-11-25T204608_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.23 [0.14–0.31] | 0.36 [0.26–0.45] | 0.00 | 50 |
-| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] | | 0.00 | 55 |
-| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] | | 0.03 | 15 |
-| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] | | 0.00 | 54 |
+| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
+| 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
+| **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
+| 3s. 2s reranked | `2026-11-28T182249_hybrid_rerank_split_development.json` | 81 | 0.51 [0.41–0.62] | 0.58 [0.48–0.68] | 0.65 [0.56–0.74] | 0.67 [0.58–0.77] | 0.19 (16) | 86 / 116 |
+| 3p. 2p reranked | `2026-11-28T182025_hybrid_rerank_periods_development.json` | 81 | 0.62 [0.52–0.71] | 0.75 [0.67–0.83] | 0.79 [0.71–0.86] | 0.80 [0.72–0.87] | 0.59 (16) | 68 / 130 |
+| 3. 2 reranked | `2026-11-28T181834_hybrid_rerank_development.json` | 81 | 0.48 [0.38–0.58] | 0.55 [0.46–0.65] | 0.63 [0.54–0.72] | 0.65 [0.56–0.74] | 0.19 (16) | 92 / 149 |
+| *3ps-rq-a. 3ps-rq's first run: 16 of 150 calls fell back, no retry (superseded)* | `2026-11-28T172251_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.68–0.85] | 0.89 [0.82–0.95] | 0.94 [0.89–0.98] | 0.97 [0.92–1.00] | 0.84 (16) | 101 / 139 |
+| **2ps-rq. Hybrid + Haiku 5.5 rewrites + question, `ps` form (step 5 decides on this pool, ADR 0041)** | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 81 | 0.67 [0.58–0.77] | 0.76 [0.68–0.85] | 0.86 [0.79–0.92] | 0.97 [0.92–1.00] | 0.81 (16) | 66 / 99 |
+| 2ps-r. Hybrid + Haiku 5.5 rewrites, `ps` form | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 81 | 0.66 [0.57–0.75] | 0.77 [0.68–0.85] | 0.82 [0.74–0.89] | 0.94 [0.88–0.98] | 0.88 (16) | 43 / 67 |
+| 2ps-rq-opus. Hybrid + Opus 5.5 rewrites + question, `ps` form | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 81 | 0.69 [0.60–0.78] | 0.80 [0.72–0.88] | 0.88 [0.81–0.94] | 0.91 [0.85–0.96] | 0.78 (16) | 60 / 101 |
+| 2ps-r-opus. Hybrid + Opus 5.5 rewrites, `ps` form | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 81 | 0.66 [0.57–0.75] | 0.77 [0.69–0.85] | 0.83 [0.75–0.90] | 0.90 [0.84–0.95] | 0.78 (16) | 36 / 60 |
+| **2ps. Hybrid + period filters, per sub-question (step 4 targets row)** | `2026-11-27T213536_hybrid_periods_split_development.json` | 81 | 0.51 [0.41–0.61] | 0.61 [0.51–0.70] | 0.78 [0.69–0.86] | 0.90 [0.83–0.95] | 0.19 (16) | 23 / 39 |
+| 2s. Hybrid, per sub-question | `2026-11-27T213517_hybrid_split_development.json` | 81 | 0.24 [0.15–0.33] | 0.38 [0.28–0.48] | 0.55 [0.45–0.65] | 0.67 [0.58–0.77] | 0.06 (16) | 79 / 119 |
+| 2p. Hybrid + period filters | `2026-11-27T213454_hybrid_periods_development.json` | 81 | 0.44 [0.34–0.54] | 0.54 [0.44–0.64] | 0.69 [0.60–0.78] | 0.80 [0.72–0.87] | 0.19 (16) | 26 / 46 |
+| 2. Hybrid (keyword top 100 + vector top 100, RRF k = 40, vector × 2) | `2026-11-27T213437_hybrid_development.json` | 81 | 0.19 [0.12–0.28] | 0.35 [0.26–0.46] | 0.52 [0.43–0.62] | 0.65 [0.56–0.74] | 0.06 (16) | 82 / 127 |
+| 2ps-v. Vector only, `ps` form (description) | `2026-11-27T213551_vector_periods_split_development.json` | 81 | 0.51 [0.40–0.61] | 0.63 [0.53–0.72] | 0.71 [0.62–0.80] | 0.87 [0.80–0.93] | 0.38 (16) | 7 / 13 |
+| *2ps-nn. Hybrid, notes tables out of vector search (rejected, ADR 0040)* | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 81 | 0.48 [0.38–0.58] | 0.63 [0.54–0.73] | 0.78 [0.69–0.86] | 0.91 [0.85–0.96] | 0.41 (16) | 22 / 36 |
+| *2ps-A. Hybrid with equal RRF k = 60 (before ADR 0038's test)* | `2026-11-26T180139_hybrid_periods_split_development.json` | 81 | 0.45 [0.34–0.55] | 0.59 [0.49–0.69] | 0.65 [0.55–0.74] | 0.86 [0.79–0.93] | 0.12 (16) |  |
+| **1ps. Keyword + period filters, per sub-question (step 3 targets row)** | `2026-11-25T204629_keyword_periods_split_development.json` | 81 | 0.30 [0.21–0.40] | 0.37 [0.27–0.47] | 0.47 [0.37–0.57] | 0.65 [0.54–0.74] | 0.03 (16) |  |
+| 1s. Keyword, per sub-question | `2026-11-25T204621_keyword_split_development.json` | 81 | 0.08 [0.03–0.14] | 0.19 [0.12–0.27] | 0.25 [0.16–0.34] | 0.39 [0.30–0.49] | 0.00 (16) |  |
+| 1p. Keyword + period filters | `2026-11-25T204612_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.28 [0.20–0.38] | 0.41 [0.31–0.50] | 0.57 [0.46–0.66] | 0.03 (16) |  |
+| 1. Keyword (BM25, Kiwi) | `2026-11-25T204608_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.23 [0.14–0.31] | 0.36 [0.26–0.45] | 0.00 (16) |  |
+| *1b. Keyword, before task 3.8 (intros under the wrong table)* | `2026-11-25T182504_keyword_development.json` | 81 | 0.08 [0.03–0.13] | 0.16 [0.09–0.24] | 0.22 [0.14–0.31] |  | 0.00 (16) |  |
+| *1bp. Keyword + period filters, before task 3.8* | `2026-11-25T183256_keyword_periods_development.json` | 81 | 0.22 [0.14–0.30] | 0.27 [0.19–0.37] | 0.39 [0.30–0.49] |  | 0.03 (16) |  |
+| *1a. Keyword, before task 3.6 (old chunks)* | `2026-11-25T181345_keyword_development.json` | 81 | 0.07 [0.02–0.12] | 0.15 [0.08–0.22] | 0.22 [0.13–0.30] |  | 0.00 (16) |  |
+<!-- report:layers end -->
 
 **Per sub-question rows (task 4.0, ADR 0034).** The agent splits a comparison or trend into one search per company × period (SPEC §10.3), so `evals.run --split` runs one search per company (and, with `--periods`, per period or event) of a question's expected sources and ranks each source within its own search; 150 searches for the 97 development questions with sources instead of 97. The question text stays the same in each search (sub-question wording comes with query understanding in step 6a), so the `s` rows show what the split filters add. Row **1ps is the row the step 4 and 5 targets are measured on** (SPEC §2). Against row 1p, paired on 97 questions: recall@10 +0.070 [+0.034, +0.113], 13 better (mostly comparison and multi-year), 0 worse; recall@50 +0.065 [+0.034, +0.103]. Row 1s against row 1: recall@10 +0.022 [+0.005, +0.043], 5 better, 0 worse. Rows 1 and 1p were rerun with recall@50 added (identical to the task 3.8 runs `2026-11-25T202146_*` and `202149_*` at every k they share). Every run now first checks that each test-set quote is still in its stored filing and stops if one isn't.
 
 Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
+### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
+
+Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path keeps 2 s and no retry. All rows below ended with 0 fallbacks.
+
+| Row vs | R@5 | R@10 | R@20 | English R@10 |
+|---|---|---|---|---|
+| **3ps-rq vs 2ps-rq (deciding)** | **+0.100 [+0.002, +0.205]**, 20 better, 9 worse | **+0.151 [+0.081, +0.224]**, 16 / 0 | +0.097 [+0.041, +0.154], 14 / 1 | +0.156 [0.000, +0.344] |
+| 3ps-rq, 54 questions outside the spike | +0.074 [−0.043, +0.188], 12 / 6 | +0.120 [+0.046, +0.207], 9 / 0 | | |
+| **3ps vs 2ps** | +0.249 [+0.144, +0.368], 30 / 6 | **+0.271 [+0.190, +0.355]**, 30 / 0 | +0.114 [+0.060, +0.178], 14 / 0 | +0.438 [+0.250, +0.656] |
+| 3s vs 2s | +0.277 [+0.182, +0.378], 30 / 2 | +0.201 [+0.120, +0.284], 25 / 1 | +0.103 [+0.048, +0.169] | +0.125 [0.000, +0.312] |
+| 3p vs 2p | +0.182 [+0.087, +0.285], 24 / 5 | +0.213 [+0.138, +0.302], 25 / 2 | +0.097 [+0.045, +0.158] | +0.406 [+0.219, +0.625] |
+| 3 vs 2 | +0.287 [+0.198, +0.377], 34 / 1 | +0.201 [+0.118, +0.286], 25 / 1 | +0.107 [+0.051, +0.174] | +0.125 [0.000, +0.312] |
+| 3ps-rq depth 100 vs depth 50 | −0.006 [−0.019, 0.000], 0 / 1 | +0.005 [−0.015, +0.037] | +0.006 [−0.019, +0.037] | −0.062 [−0.188, 0.000] |
+
+- **Keep rule passed** (ADR 0041's Outcome): the reranker stays. Row 3ps agrees: **S1 met** (R@10 interval above 0) and **S3 met** (R@10 0.88 ≥ 0.65 and ≥ 0.72 = 0.80 × 2ps's R@50; on 3ps-rq 0.91 ≥ 0.78). The gain is biggest where the pool holds the answer but not near the top: 3ps's R@10 reaches its own R@50 (0.88 vs 0.90).
+- **Depth 100 adds nothing** over 50 and is slower (rerank p95 1,086 ms vs 691 ms); depth 50 stays as fixed.
+- **S5 proxy met:** rerank call p95 **691 ms** for 50 candidates on task 5.3's 3ps-rq run (median 422 ms; Voyage from this laptop; 726 ms at checkpoint 5), against 1.5 s; per row 753–866 ms. Rechecked from the deployed region at step 7.
+- **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget).
+- **Run to run:** 3ps-rq ran twice (the first run, row 3ps-rq-a, fell back on 16 calls with no retry). On every Korean question reranked both times, recall is identical at every k; a few ranks moved within the same k.
+- **Near-duplicates** (SPEC §15 item 6), share of top-10 slots repeating word for word a chunk listed above it from another filing of the same company, Korean questions: without period filters, row 3 25 of 810 (13 questions) against row 2's 19 (13); 3s 31 of 1,000 (14) against 2s's 24 (14); 3p 5 of 805 against 2p's 5; every `ps` row 0. The reranker adds a few repeats where several years are searched together; the period filters step 6a supplies remove them. Rows 2, 2p, 2s and 2ps-rq were rerun on this commit for these counts (`2026-11-28T1742*`, `2026-11-28T172101_*`), with every rank equal to their step 4 runs.
+
+### Provisional score cutoff (task 5.4, ADR 0041 decision 5)
+
+Task 5.4 added each search's rerank scores to the saved runs; the numbers below are from checkpoint 5's runs (rows 3ps and 3ps-rq; recall equals task 5.3's verdict runs on every question at k = 5, 10, 20 and 50; 0 fallbacks after the eval's retries). Each search is a sub-question (150 per row; 128 Korean, 22 English). The cutoff is the highest rerank score that keeps an expected source at or above it for ≥ 95% of the sub-questions **with an expected source in the top 5**, the passages step 6a reads and the cutoff splits; sub-questions whose sources never reached the reranker (a recall miss) or ranked below 5 (lost by k) can't lose evidence to a cutoff and are counted apart. Read literally over every answerable sub-question, no cutoff reaches 95% on 3ps (11 of 128 have no source in the reranked top 50). **Provisional**: tied to ADR 0043's instruction (a new instruction shifts scores); step 6a's probe set sets the final value and the refusal side.
+
+| Korean sub-questions | 3ps | 3ps-rq |
+|---|---|---|
+| **Cutoff** (row value, rounded down) | **0.6676** | **0.6678** |
+| Expected source in the top 5 / below 5 / not reranked | 100 / 17 / 11 | 103 / 22 / 3 |
+| Kept by the cutoff (may fall below) | 95 (5) | 98 (5) |
+| Share of all 128 that keep a source in the top 5 at or above it | 74% | 77% |
+| Every expected source in the top 5 and kept | 90 | 94 |
+| Best expected score: min / p5 / median | 0.62 / 0.67 / 0.77 | 0.61 / 0.67 / 0.77 |
+| Evidence check: no top-5 passage clears it / passes only on passages without an expected source | 11 / 22 | 10 / 20 |
+| Top-5 passages below it | 144 of 640 | 145 of 640 |
+
+- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` is 0.6678, the lower 3ps-rq value.
+- **It rests on few points:** 5 sub-questions may fall below it, so it is roughly the 6th-lowest kept score; one question moves it.
+- **English scores sit lower:** the English cutoff is 0.5724 on 3ps and 0.5735 on 3ps-rq (10 and 19 sub-questions in the top 5, all kept). The Korean cutoff would drop 2 of 19 English sub-questions on 3ps-rq (0.57 and 0.66). Step 6a's probe set decides whether the cutoff is one value or per language.
+- **What the evidence check would do with it** (SPEC §10.3, a passage above the cutoff passes): on 3ps-rq, 10 Korean sub-questions have no top-5 passage clearing it (a retry or a refusal), and 20 pass only on passages that hold no expected source. The cutoff alone is a weak evidence test: the LLM grade of unclear cases and claim verification carry the rest.
+- **No-source questions** (qu-005, un-001, un-002, un-003, un-007, un-008) are never searched, so they have no scores: the refusal side waits for step 6a's probe set.
+- Follow-ups are reranked against their joined earlier turns, not 6a's standalone rewrite; the eval's retries hide the request path's first-try failures (15 and 10 of 150 here), which leave a search unscored.
+
+### Checkpoint 5: full rerun (2026-11-28)
+
+Every step 5 row rerun back to back on commit `5a74137`: `2026-11-28T181834_*` to `2026-11-28T182824_*`. **Each question's recall equals task 5.3's run at k = 5, 10, 20 and 50** (rows 3, 3p, 3s, 3ps, 3ps-rq; all 97 questions, both languages), so the keep verdict and the paired numbers above stand. These runs are the step 5 rows in the generated table.
+
+- **Targets:** keep rule passed (ADR 0041); S1 and S3 met on 3ps; English R@10 0.62 on 3ps, 0.97 on 3ps-rq (S4, reported).
+- **S5 proxy:** rerank call p95 589–745 ms per row for 50 candidates (3ps-rq 726 ms, median 450 ms), against 1.5 s; 0 fallbacks after retries, 1–15 first-try HTTP errors per row.
+- **Cutoff:** 3ps 0.6676, 3ps-rq 0.6678 (section above).
+
 ### Checkpoint 4: full rerun (2026-11-27)
 
 Every step 4 row rerun back to back on commit `9501451` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
 
-| Row | Run | R@10 | R@20 | R@50 | English R@10 | Search median / p95 |
-|---|---|---|---|---|---|---|
-| 2 | `2026-11-27T213437_hybrid_development.json` | 0.35 | 0.52 | 0.65 | 0.06 | 82 / 127 ms |
-| 2p | `2026-11-27T213454_hybrid_periods_development.json` | 0.54 | 0.69 | 0.80 | 0.19 | 26 / 46 ms |
-| 2s | `2026-11-27T213517_hybrid_split_development.json` | 0.38 | 0.55 | 0.67 | 0.06 | 79 / 119 ms |
-| **2ps** | `2026-11-27T213536_hybrid_periods_split_development.json` | **0.61** | **0.78** | **0.90** | 0.19 | **23 / 39 ms** |
-| 2ps-v | `2026-11-27T213551_vector_periods_split_development.json` | 0.63 | 0.71 | 0.87 | 0.38 | 7 / 13 ms |
-| `no-notes` (rejected) | `2026-11-27T213608_hybrid_no-notes_periods_split_development.json` | 0.63 | 0.78 | 0.91 | 0.41 | 22 / 36 ms |
-| 2ps-r, Opus 5.5 | `2026-11-27T213629_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.83 | 0.90 | 0.78 | 36 / 60 ms |
-| 2ps-rq, Opus 5.5 + question | `2026-11-27T213654_hybrid_rewrites-q_periods_split_development.json` | 0.80 | 0.88 | 0.91 | 0.78 | 60 / 101 ms |
-| 2ps-r, Haiku 5.5 | `2026-11-27T213716_hybrid_rewrites_periods_split_development.json` | 0.77 | 0.82 | 0.94 | 0.88 | 43 / 67 ms |
-| 2ps-rq, Haiku 5.5 + question (new) | `2026-11-27T213741_hybrid_rewrites-q_periods_split_development.json` | 0.76 | 0.86 | **0.97** | 0.81 | 66 / 99 ms |
+These runs are the step 4 rows in the generated table above.
 
 - **Step 4 targets on row 2ps:** S1 met (R@10 +0.24 [+0.15, +0.34] against 1ps), S2 met (R@50 0.90 ≥ 0.80, R@20 0.78 ≥ 0.65), S5 met (per search median 23 ms ≤ 150, p95 39 ms ≤ 400). English R@10 0.19 (S4, reported; 0.78–0.88 with rewrites).
 - **New row, Haiku + question** (the pairing step 6a is set to use), paired on the 81 Korean questions: against 2ps R@10 **+0.156 [+0.086, +0.230]** (21 better, 1 worse), R@20 **+0.079 [+0.011, +0.150]**, R@50 **+0.066 [+0.008, +0.123]**. Against Haiku rewrites alone, searching the question adds to the pool, not the top 10: R@10 −0.008 [−0.064, +0.049], R@20 +0.042 [0.000, +0.096], R@50 +0.029 [0.000, +0.066]. Against Opus + question: R@10 −0.042 [−0.107, +0.021], R@20 −0.021 [−0.070, +0.029], R@50 **+0.056 [+0.014, +0.103]** (7 better, 0 worse). Description (one rewrite per model, 81 questions): Haiku + question gives the reranker (step 5) the widest pool; neither model's top 10 is clearly better.

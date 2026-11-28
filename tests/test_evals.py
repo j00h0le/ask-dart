@@ -12,7 +12,7 @@ import pytest
 from backend.ingest import store
 from backend.ingest.corpus import snapshot_receipts
 from backend.search import embed
-from evals import compare, run
+from evals import compare, rerank_eval, run
 from evals import snapshot as snapshot_module
 from evals.run import (
     embed_median,
@@ -1164,3 +1164,434 @@ def test_git_state_ignores_saved_results_but_not_other_changes(tmp_path, monkeyp
 
     (tmp_path / "code.py").write_text("x = 2\n")
     assert run.git_state()["dirty"] is True
+
+
+# ---- reranking the pool (task 5.2) -----------------------------------------------------------
+
+
+def _chunk(i: int, content: str = "x"):
+    from tests.test_hybrid import hit
+
+    return replace(hit(i), rcept_no=FILING, chunk_index=i, content=content, header=f"[h{i}]")
+
+
+class ScoreByContent:
+    """A fake reranker: scores the quote's chunk highest; records each query; can fail."""
+
+    id = "fake/scorer"
+
+    def __init__(self, fail: bool = False):
+        self.fail = fail
+        self.queries: list[str] = []
+
+    def score(self, query, documents):
+        from backend.search.rerank import Scored
+
+        self.queries.append(query)
+        if self.fail:
+            raise ValueError("no score for documents [0]")
+        return Scored([1.0 if "3,336,059" in d else 0.0 for d in documents], "fake-1", 10 * len(documents))
+
+
+def test_reranking_reorders_the_top_depth_and_leaves_the_rest_of_the_pool_in_place():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[54] = _chunk(54, "| 총 계 | 3,336,059 |")  # past depth 50: the reranker never sees it
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    reranker = ScoreByContent()
+
+    records = score_questions(
+        [found],
+        SNAPSHOT,
+        lambda q, f, k: pool,
+        run.RERANK_K_VALUES,
+        reorder=rerank_eval.Reorder(reranker, 50),
+    )
+
+    assert records[0]["ranks"] == [1]  # chunk 7 moved from rank 8 to 1
+    assert records[0]["recall"]["100"] == 1.0
+    assert reranker.queries == [found.question]  # the question text, not a rewrite
+    assert len(records[0]["rerank_ms"]) == 1
+    assert records[0]["rerank_fallbacks"] == 0
+    assert len(records[0]["search_ms"]) == 1  # the search timed apart from the rerank
+
+
+def test_a_rerank_failure_keeps_the_pool_order_and_is_counted():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    reorder = rerank_eval.Reorder(ScoreByContent(fail=True), 50)
+
+    [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
+
+    assert record["ranks"] == [8]
+    assert record["rerank_fallbacks"] == 1
+    assert reorder.settings()["fallbacks"] == 1
+    assert reorder.settings()["fallback_errors"] == {"ValueError": 1}
+
+
+def test_rerank_latency_and_fallbacks_are_summed_across_the_run():
+    records = [{"rerank_ms": [300.0, 500.0], "rerank_fallbacks": 1}, {"rerank_ms": [], "rerank_fallbacks": 0}]
+
+    out = run.rerank_latency(records)
+
+    assert (out["calls"], out["fallbacks"], out["median_ms"], out["max_ms"]) == (2, 1, 400.0, 500.0)
+    assert run.rerank_latency([{"search_ms": []}])["calls"] == 0
+
+
+def _rerank_main(tmp_path, monkeypatch, extra, reranker=None):
+    reranker = reranker or ScoreByContent()
+
+    def fake_hybrid(conn, query, filters, k, *, embedder, scan, spec):
+        return [_chunk(i) for i in range(3)] + [_chunk(3, "총 계 | 3,336,059")]
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fake_hybrid)
+    monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(lambda cls: reranker))
+    monkeypatch.setattr(rerank_eval, "RETRY_WAIT_S", 0.0)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=extra)
+    return code, reranker
+
+
+def test_a_rerank_run_records_the_reranker_and_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_development.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    settings = result["settings"]["reranker"]
+    assert settings["id"] == "fake/scorer"
+    assert (settings["depth"], settings["timeout_s"], settings["fallbacks"]) == (50, 2.0, 0)
+    assert settings["served_models"] == ["fake-1"]
+    assert settings["total_tokens"] == 40
+    assert settings["instruction"].startswith("Rank passages from Korean company filings")
+    assert result["settings"]["k"] == [5, 10, 20, 50, 100]
+    assert result["questions"][0]["ranks"] == [1]
+    assert result["latency"]["rerank"]["calls"] == 1
+    assert "rerank" in capsys.readouterr().out
+
+
+def test_a_rerank_run_over_rewrites_reranks_against_the_question_text(tmp_path, monkeypatch, capsys):
+    path = _rewrite_file(tmp_path)
+    code, reranker = _rerank_main(
+        tmp_path,
+        monkeypatch,
+        ["--layer", "hybrid", "--rewrites", str(path), "--rerank", "--rerank-depth", "100"],
+    )
+
+    assert code == 0
+    assert reranker.queries == [_line()["question"]]
+    [saved] = (tmp_path / "results").glob("*_hybrid_rewrites_rerank100_development.json")
+    assert json.loads(saved.read_text(encoding="utf-8"))["settings"]["reranker"]["depth"] == 100
+
+
+def test_rerank_fallbacks_are_reported_on_stderr(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(
+        tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"], ScoreByContent(fail=True)
+    )
+
+    assert code == 0
+    assert "1 of 1 rerank calls fell back" in capsys.readouterr().err
+
+
+# ---- the provisional cutoff (task 5.4) -------------------------------------------------------
+
+
+def test_each_search_records_its_expected_sources_ranks_scores_and_its_top_5_scores():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(), 50)
+    )
+
+    assert record["rerank_scores"] == [
+        {"ranks": [1], "expected": [1.0], "top5": [1.0, 0.0, 0.0, 0.0, 0.0], "fallback": False}
+    ]
+
+
+def test_an_expected_source_past_the_reranked_depth_has_no_score():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(60)]
+    pool[54] = _chunk(54, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(), 50)
+    )
+
+    assert record["rerank_scores"][0]["ranks"] == [55]
+    assert record["rerank_scores"][0]["expected"] == [None]
+
+
+def test_a_fallback_search_is_flagged_and_unscored():
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[3] = _chunk(3, "총 계 | 3,336,059")
+
+    [record] = score_questions(
+        [found], SNAPSHOT, lambda q, f, k: pool, reorder=rerank_eval.Reorder(ScoreByContent(fail=True), 50)
+    )
+
+    assert record["rerank_scores"] == [
+        {"ranks": [4], "expected": [None], "top5": [None] * 5, "fallback": True}
+    ]
+
+
+def test_split_searches_each_record_their_own_sources_scores():
+    q = parse_question(
+        _line(
+            type="comparison",
+            sources=[_src(FILING, "삼성 매출"), _src(LG_FILING, "LG 매출")],
+            query={
+                "companies": ["005930", "066570"],
+                "periods": ["2025FY"],
+                "date_range": None,
+                "basis": None,
+            },
+        ),
+        "t",
+    )
+
+    def search(query, filters, k):
+        if filters.corp_codes == (SAMSUNG,):
+            return [_chunk(0, "x"), replace(_chunk(1), content="삼성 매출")]
+        return [replace(_chunk(4), rcept_no=LG_FILING, content="LG 매출")]
+
+    class ByLength:
+        id = "fake/len"
+
+        def score(self, query, documents):
+            from backend.search.rerank import Scored
+
+            return Scored([len(d) / 100 for d in documents], None, None)
+
+    [record] = score_questions(
+        [q], SPLIT_SNAPSHOT, search, periods=True, split=True, reorder=rerank_eval.Reorder(ByLength(), 50)
+    )
+
+    assert [(s["ranks"], s["expected"]) for s in record["rerank_scores"]] == [([1], [0.1]), ([1], [0.1])]
+
+
+def _search(ranks, expected, top5=(0.9, 0.5, 0.4, 0.3, 0.2), fallback=False):
+    return {"ranks": list(ranks), "expected": list(expected), "top5": list(top5), "fallback": fallback}
+
+
+def _scored(language, *searches, id="q"):
+    return {"id": id, "language": language, "sources": 1, "rerank_scores": list(searches)}
+
+
+def test_the_cutoff_is_set_on_sub_questions_with_an_expected_source_in_the_top_5():
+    records = [
+        _scored("ko", _search([1, 3], [0.9, 0.2])),  # best in the top 5: 0.9
+        _scored("ko", _search([2], [0.6]), _search([4], [0.4])),
+        _scored("ko", _search([8], [0.7])),  # past the top 5: lost by k, not by the cutoff
+        _scored("ko", _search([None], [None])),  # never reached the reranker: recall
+        _scored("ko", _search([1], [0.3], fallback=True)),  # unscored: left out
+        _scored("en", _search([1], [0.5])),
+        {"id": "un-001", "language": "ko", "sources": 0, "rerank_scores": []},
+    ]
+
+    report = rerank_eval.cutoff_report(records, keep=0.6)
+
+    ko = report["ko"]
+    assert (ko["sub_questions"], ko["fallbacks_left_out"]) == (5, 1)
+    assert (ko["outside_depth"], ko["past_top_k"], ko["in_top_k"]) == (1, 1, 3)
+    assert ko["cutoff"] == 0.6  # 2 of the 3 in the top 5 keep an expected source
+    assert (ko["kept"], ko["allowed_below"]) == (2, 1)
+    assert ko["kept_of_answerable"] == 0.4  # 2 of the 5 scored sub-questions, whatever their rank
+    assert ko["best_expected"]["min"] == 0.4 and ko["best_expected"]["median"] == 0.6
+    assert ko["top5_below_cutoff"] == {"passages": 25, "below": 20}
+    assert report["en"]["cutoff"] == 0.5
+    assert (report["keep"], report["top_k"]) == (0.6, 5)
+    assert report["row_cutoff"] == 0.6  # the Korean value, rounded down
+    assert report["no_source_questions"] == ["un-001"]
+
+
+def test_rank_5_is_in_the_top_5_and_rank_6_is_not():
+    records = [_scored("ko", _search([5], [0.7])), _scored("ko", _search([6], [0.9]))]
+
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
+
+    assert (ko["in_top_k"], ko["past_top_k"], ko["cutoff"]) == (1, 1, 0.7)
+
+
+def test_a_top_5_passage_scoring_exactly_the_cutoff_passes_the_evidence_check():
+    records = [
+        _scored("ko", _search([1], [0.8], top5=(0.8, 0.1, 0.1, 0.1, 0.1))),
+        _scored("ko", _search([7], [0.9], top5=(0.8, 0.1, 0.1, 0.1, 0.1))),
+    ]
+
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
+
+    assert ko["cutoff"] == 0.8
+    assert ko["evidence_check"] == {"fails": 0, "passes_without_evidence": 1}
+
+
+def test_all_sources_kept_counts_sub_questions_whose_every_expected_source_clears_the_cutoff():
+    records = [
+        _scored("ko", _search([1, 2], [0.95, 0.9])),
+        _scored("ko", _search([1, 2], [0.9, 0.1])),  # one source under the cutoff: a partial answer
+        _scored("ko", _search([1, 9], [0.9, 0.95])),  # one past the top 5
+    ]
+
+    ko = rerank_eval.cutoff_report(records, keep=1.0)["ko"]
+
+    assert ko["cutoff"] == 0.9
+    assert ko["all_sources_kept"] == 1
+
+
+def test_the_row_cutoff_is_rounded_down_so_a_copied_value_keeps_its_sub_questions():
+    report = rerank_eval.cutoff_report([_scored("ko", _search([1], [0.123456789]))], keep=1.0)
+
+    assert report["row_cutoff"] == 0.1234
+
+
+def test_rounding_down_never_lands_above_the_cutoff():
+    x = 0.45599999999999996  # x * 10_000 rounds up to a whole number in floating point
+
+    assert rerank_eval.round_down(x) <= x
+    assert rerank_eval.round_down(0.5) == 0.5
+
+
+def test_the_evidence_check_view_counts_searches_no_top_5_passage_clears_and_passes_without_evidence():
+    records = [
+        _scored("ko", _search([1], [0.9], top5=(0.9, 0.2, 0.1, 0.1, 0.1))),  # passes with evidence
+        _scored("ko", _search([2], [0.8], top5=(0.95, 0.8, 0.1, 0.1, 0.1))),  # passes with evidence
+        _scored("ko", _search([3], [0.1], top5=(0.85, 0.5, 0.1, 0.1, 0.1))),  # passes on another passage
+        _scored(
+            "ko", _search([7], [0.6], top5=(0.4, 0.3, 0.2, 0.1, 0.1))
+        ),  # nothing clears: a retry or refusal
+    ]
+
+    ko = rerank_eval.cutoff_report(records, keep=0.6)["ko"]
+
+    assert ko["cutoff"] == 0.8
+    assert ko["evidence_check"] == {"fails": 1, "passes_without_evidence": 1}
+
+
+def test_no_sub_question_in_the_top_5_leaves_the_cutoff_unset():
+    report = rerank_eval.cutoff_report([_scored("ko", _search([7], [0.5]))])
+
+    assert report["ko"]["cutoff"] is None
+    assert report["ko"]["best_expected"] is None
+    assert report["row_cutoff"] is None
+    assert report["en"] is None
+
+
+def test_print_cutoff_says_when_no_cutoff_is_set(capsys):
+    rerank_eval.print_cutoff(rerank_eval.cutoff_report([_scored("ko", _search([7], [0.5]))]))
+
+    out = capsys.readouterr().out
+    assert (
+        "Provisional cutoff (ko): not set (0 of 1 sub-questions have an expected source in the top 5)" in out
+    )
+
+
+def test_the_cutoff_report_is_none_without_a_rerank():
+    assert rerank_eval.cutoff_report([{"id": "q", "language": "ko", "sources": 1, "search_ms": []}]) is None
+
+
+def test_a_split_rerank_run_saves_and_prints_the_cutoff_report(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank", "--split"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_split_development.json")
+    report = json.loads(path.read_text(encoding="utf-8"))["cutoff"]
+    assert report["ko"]["cutoff"] == 1.0
+    assert report["provisional"].startswith("tied to the reranker instruction")
+    assert "Provisional cutoff (ko, 95% of 1 sub-questions with an expected source in the top 5): 1.0" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_rerank_run_without_split_has_no_cutoff_report(tmp_path, monkeypatch, capsys):
+    code, _ = _rerank_main(tmp_path, monkeypatch, ["--layer", "hybrid", "--rerank"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_hybrid_rerank_development.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["cutoff"] is None
+
+
+def test_rerank_needs_the_hybrid_layer(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--rerank"])
+
+    assert code == 1
+    assert "--rerank needs --layer hybrid" in capsys.readouterr().err
+
+
+def test_rerank_without_a_key_stops_before_searching(tmp_path, monkeypatch, capsys):
+    def no_key(cls):
+        raise RuntimeError("VOYAGE_API_KEY is not set in .env")
+
+    monkeypatch.setattr(run.rerank.VoyageReranker, "from_env", classmethod(no_key))
+    code, seen = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid", "--rerank"])
+
+    assert code == 1
+    assert "VOYAGE_API_KEY" in capsys.readouterr().err
+    assert seen == {}
+
+
+# ---- near-duplicates in the top 10 (task 5.3, SPEC §15 item 6) --------------------------------
+
+
+def test_a_slot_repeating_an_earlier_chunk_from_another_filing_of_the_company_is_a_near_duplicate():
+    company = {FILING: SAMSUNG, OTHER: SAMSUNG, "20260101000009": "00164779"}
+    retrieved = [
+        Retrieved(FILING, 0, "사업의 개요  본문"),
+        Retrieved(OTHER, 4, "사업의 개요 본문"),  # same text, whitespace aside, another filing: counts
+        Retrieved(FILING, 1, "사업의 개요 본문"),  # repeats within an already-seen filing pair: counts
+        Retrieved("20260101000009", 2, "사업의 개요 본문"),  # another company: doesn't
+        Retrieved(FILING, 3, "다른 본문"),
+    ]
+
+    assert run.duplicate_slots(retrieved, company) == 2
+
+
+def test_only_the_top_10_are_counted():
+    company = {FILING: SAMSUNG, OTHER: SAMSUNG}
+    retrieved = [Retrieved(FILING, i, f"본문 {i}") for i in range(10)] + [Retrieved(OTHER, 0, "본문 0")]
+
+    assert run.duplicate_slots(retrieved, company) == 0
+
+
+def test_near_duplicates_are_recorded_per_search_and_summed_over_korean_questions():
+    found = parse_question(_line(), "t")
+    pool = [Retrieved(FILING, 0, "총 계 | 3,336,059"), Retrieved(OTHER, 0, "총 계 | 3,336,059")]
+    records = score_questions([found], SNAPSHOT, lambda q, f, k: pool)
+
+    assert records[0]["dup_top10"] == [1]
+    assert run.near_duplicates(records) == {"slots": 2, "duplicates": 1, "questions": 1, "with_duplicates": 1}
+
+
+def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
+    class FailsOnce(ScoreByContent):
+        def score(self, query, documents):
+            self.fail = len(self.queries) == 0
+            return super().score(query, documents)
+
+    found = parse_question(_line(), "t")
+    pool = [_chunk(i) for i in range(10)]
+    pool[7] = _chunk(7, "총 계 | 3,336,059")
+    waits = []
+    reorder = rerank_eval.Reorder(FailsOnce(), 50, retries=3, sleep=waits.append)
+
+    [record] = score_questions([found], SNAPSHOT, lambda q, f, k: pool, reorder=reorder)
+
+    assert record["ranks"] == [1]  # reranked on the retry
+    assert record["rerank_fallbacks"] == 0
+    assert waits == [rerank_eval.RETRY_WAIT_S]
+    settings = reorder.settings()
+    assert (settings["retries"], settings["eval_retries"]) == (0, 3)  # the request path never retries
+    assert (settings["first_try_fallbacks"], settings["fallbacks"]) == (1, 0)
+    assert settings["first_try_errors"] == {"ValueError": 1}
+
+
+def test_a_call_that_fails_every_retry_falls_back():
+    waits = []
+    reorder = rerank_eval.Reorder(ScoreByContent(fail=True), 50, retries=2, sleep=waits.append)
+
+    out = reorder("q", [_chunk(0), _chunk(1)])
+
+    assert [r.chunk_index for r in out] == [0, 1]
+    assert waits == [rerank_eval.RETRY_WAIT_S, 2 * rerank_eval.RETRY_WAIT_S]
+    assert reorder.settings()["fallbacks"] == 1

@@ -13,5 +13,5 @@ Use Astryx (`@astryxdesign/core` + `@astryxdesign/cli`, 0.7.x at time of writing
 - Hand-written components: most control, most work.
 
 ## Consequences
-- Installed with the frontend in build step 6; the CLI is pinned to the same exact version as Core.
+- Installed with the frontend in build step 7 (was step 6 before the renumbering); the CLI is pinned to the same exact version as Core.
 - Pre-1.0, so minor versions can break things: pin, and upgrade on purpose.

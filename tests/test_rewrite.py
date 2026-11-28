@@ -359,7 +359,7 @@ class RecordingSearch:
 
 def test_each_rewritten_query_is_searched_and_the_lists_are_fused_by_equal_rrf():
     search = RecordingSearch({"환율변동 위험": [1, 2, 3], "통화선도 계약": [3, 4]})
-    rewritten = rewrite.multi_query_search(search, {"환율 질문": ["환율변동 위험", "통화선도 계약"]})
+    rewritten = rewrite.rewritten_search(search, {"환율 질문": ["환율변동 위험", "통화선도 계약"]})
 
     hits = rewritten("환율 질문", "filters", 3)
 
@@ -369,13 +369,13 @@ def test_each_rewritten_query_is_searched_and_the_lists_are_fused_by_equal_rrf()
 
 def test_the_control_also_searches_the_question_itself_first():
     search = RecordingSearch({"질문": [9], "매출액": [1]})
-    rewritten = rewrite.multi_query_search(search, {"질문": ["매출액"]}, with_question=True)
+    rewritten = rewrite.rewritten_search(search, {"질문": ["매출액"]}, with_question=True)
 
     assert [h.chunk_index for h in rewritten("질문", None, 5)] == [9, 1]
     assert [c[0] for c in search.calls] == ["질문", "매출액"]
 
 
 def test_a_question_with_no_rewrite_is_an_error_not_a_silent_fallback():
-    rewritten = rewrite.multi_query_search(RecordingSearch({}), {"다른 질문": ["매출액"]})
+    rewritten = rewrite.rewritten_search(RecordingSearch({}), {"다른 질문": ["매출액"]})
     with pytest.raises(rewrite.RewriteFailed, match="no rewrite"):
         rewritten("질문", None, 5)

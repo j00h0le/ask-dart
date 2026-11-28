@@ -6,7 +6,8 @@
 #   scripts/check.sh hook          same, reading the Claude Code PostToolUse JSON on stdin
 #   scripts/check.sh task          end of every /build task: fast on the repo, tests with
 #                                  coverage, changed-line coverage, semgrep and secrets
-#                                  on changed files, floor guard                      (< 90 s)
+#                                  on changed files, floor guard, docs lint,
+#                                  results table check                                (< 90 s)
 #   scripts/check.sh full          CI: task + whole-repo semgrep + dependency vulnerabilities
 #                                  + secrets in the full git history
 #
@@ -108,6 +109,8 @@ case "${1:-}" in
     step "changed-line coverage >= 80% (diff-cover)" \
       uv run --quiet diff-cover .coverage.xml --compare-branch="$BASE" --include-untracked --fail-under=80
     step "floor guard" uv run --quiet python scripts/floor_guard.py --base "$BASE"
+    step "docs lint (one home per fact)" uv run --quiet python scripts/docs_lint.py --base "$BASE"
+    step "results table matches the runs" uv run --quiet python -m evals.report --check
     if [[ "$1" == task ]]; then
       step "semgrep on changed files" semgrep_on --allow-empty ${CHANGED_PY[@]+"${CHANGED_PY[@]}"}
       step "secrets in changed files (gitleaks)" secrets_in ${CHANGED[@]+"${CHANGED[@]}"}

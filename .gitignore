@@ -14,3 +14,4 @@ data/processed/
 # coverage reports
 .coverage
 .coverage.xml
+data/backups/

@@ -1,0 +1,258 @@
+"""Rerank a search's candidates with Voyage rerank-3 over the API (task 5.2; ADR 0043, ADR 0041).
+
+What `search_filings` (step 6a) and the eval's `--rerank` call, on the top 50 of hybrid search
+(or of the multi-query merge), against the question text:
+
+    from backend.search.rerank import VoyageReranker, rerank
+    out = rerank("연구개발비용은 얼마인가요?", hits[:50], k=5, cutoff=None,
+                 reranker=VoyageReranker.from_env())
+    [r.hit for r in out.hits]   # best first; r.score, r.rank, r.pool_rank for the trace
+    out.below_cutoff            # top-k passages the cutoff dropped, for the log (SPEC §10.3)
+    out.fallback                # True: the call failed and `hits` is the pool's own order
+
+The reranker reads each chunk as header + newline + content, the text both indexes hold. Equal
+scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
+`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `PROVISIONAL_CUTOFF` (task 5.4) is
+provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional_cutoff` computes it.
+
+A failure never raises (ADR 0029, ADR 0043 decision 4): a timeout (2 s in total, no retry), an HTTP error
+such as a 429, or a response missing a score returns the pool's top k in its own order, flagged
+with `fallback` and the error, unscored (so no cutoff applies; step 6a's evidence check uses a
+hybrid-rank rule then), and logged as a `rerank_fallback` warning. Callers count these.
+
+Voyage's REST reference (checked 2026-11-28, as in task 5.1's API spike):
+https://docs.voyageai.com/reference/reranker-api — `POST /v1/rerank` with `model`, `query`,
+`documents`, `truncation`; the reply lists `data[].index` / `data[].relevance_score` best first,
+plus `model` and `usage.total_tokens`. Instructions go inside `query`, before the question
+(https://docs.voyageai.com/docs/reranker). The reply is checked before use (untrusted input).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import time
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+import httpx
+from dotenv import load_dotenv
+
+from backend.search.embed import embed_text
+
+log = logging.getLogger("rerank")
+
+URL = "https://api.voyageai.com/v1/rerank"
+MODEL = "rerank-3"
+TIMEOUT_S = 2.0  # on the request path, in total (httpx's own timeout is per phase); no retry (ADR 0043)
+# Frozen with ADR 0043: changing it shifts scores, so the cutoff is tied to it.
+INSTRUCTION = (
+    "Rank passages from Korean company filings. A passage is relevant only if it contains the "
+    "specific figure, table row or statement that answers the question; a general overview of the "
+    "same topic is not relevant."
+)
+# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down, the lower of two runs (scores move
+# ~0.0002 run to run); tied to INSTRUCTION. Step 6a's probe set sets the final value and the refusal
+# side (ADR 0041 decision 5).
+PROVISIONAL_CUTOFF = 0.6678
+
+
+@dataclass(frozen=True)
+class Scored:
+    """A reranker's reply: one score per document in the order sent, the model that served it, and
+    the tokens it counted (None when not reported)."""
+
+    scores: list[float]
+    model: str | None
+    total_tokens: int | None
+
+
+class Reranker(Protocol):
+    id: str  # e.g. "voyage/rerank-3", recorded on traces and eval results
+
+    def score(self, query: str, documents: Sequence[str]) -> Scored:
+        """Scores in document order; raises on any failure (rerank() turns that into a fallback)."""
+        ...
+
+
+@dataclass(frozen=True)
+class RerankedHit:
+    """A candidate after reranking: 1-based new rank and its 1-based rank in the pool it was given.
+    `score` is None on a fallback."""
+
+    hit: Any
+    score: float | None
+    rank: int
+    pool_rank: int
+
+
+@dataclass(frozen=True)
+class Reranked:
+    hits: list[RerankedHit]
+    below_cutoff: list[RerankedHit]
+    fallback: bool
+    error: str | None
+    model: str | None
+    total_tokens: int | None
+    ms: float
+
+
+def rerank(
+    query: str, hits: Sequence[Any], k: int, cutoff: float | None = None, *, reranker: Reranker
+) -> Reranked:
+    """The k best of `hits` for `query` by the reranker's score, split by `cutoff`; on any failure
+    the pool's own top k, flagged. `hits` need `header` and `content`."""
+    if k < 1:
+        raise ValueError(f"k must be at least 1, got {k}")
+    start = time.perf_counter()
+    if not hits:
+        return Reranked([], [], False, None, None, None, 0.0)
+    try:
+        scored = reranker.score(query, [embed_text(h.header, h.content, "full") for h in hits])
+        if len(scored.scores) != len(hits):
+            raise ValueError(f"{len(scored.scores)} scores for {len(hits)} candidates")
+    except (httpx.HTTPError, ValueError) as exc:
+        ms = _ms(start)
+        error = f"{type(exc).__name__}: {str(exc)[:300]}"
+        log.warning(
+            "rerank_fallback",
+            extra={
+                "fields": {
+                    "reranker": reranker.id,
+                    "candidates": len(hits),
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:300],
+                    "ms": ms,
+                }
+            },
+        )
+        top = [RerankedHit(h, None, n, n) for n, h in enumerate(hits[:k], start=1)]
+        return Reranked(top, [], True, error, None, None, ms)
+    order = sorted(range(len(hits)), key=lambda i: (-scored.scores[i], i))
+    ranked = [RerankedHit(hits[i], scored.scores[i], n, i + 1) for n, i in enumerate(order[:k], start=1)]
+    kept = [r for r in ranked if cutoff is None or r.score >= cutoff]
+    below = [r for r in ranked if cutoff is not None and r.score < cutoff]
+    return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start))
+
+
+def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:
+    """The highest score cutoff that keeps an expected source at or above it for at least `keep` of
+    the sub-questions (task 5.4, ADR 0041 decision 5). `best` holds each answerable sub-question's
+    best expected-source score; None (its source never reached the reranker) counts as dropped at any
+    cutoff. None when no cutoff keeps that share."""
+    if not best:
+        raise ValueError("no sub-questions to set a cutoff on")
+    needed = kept_needed(len(best), keep)
+    scores = sorted((s for s in best if s is not None), reverse=True)
+    return scores[needed - 1] if len(scores) >= needed else None
+
+
+def kept_needed(n: int, keep: float) -> int:
+    """How many of n sub-questions a cutoff must keep for a share of `keep` (rounded up, at least 1)."""
+    if not 0 < keep <= 1:
+        raise ValueError(f"keep must be in (0, 1], got {keep}")
+    return max(1, math.ceil(round(keep * n, 9)))
+
+
+def _ms(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000, 1)
+
+
+class VoyageReranker:
+    """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s total deadline and no retry.
+
+    httpx's timeout applies to each phase (connect, write, each read) and a read restarts on every
+    chunk, so the call runs on a worker thread and is abandoned once `deadline_s` passes in total;
+    the abandoned request still ends within httpx's per-phase timeout. Missing the deadline raises
+    `httpx.ReadTimeout`, which `rerank()` turns into a fallback."""
+
+    id = f"voyage/{MODEL}"
+
+    def __init__(self, api_key: str, client: httpx.Client | None = None, deadline_s: float = TIMEOUT_S):
+        self._key = api_key
+        self._client = client or httpx.Client()
+        self.deadline_s = deadline_s
+        self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rerank")
+
+    @classmethod
+    def from_env(cls) -> VoyageReranker:
+        load_dotenv()
+        key = os.getenv("VOYAGE_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("VOYAGE_API_KEY is not set in .env")
+        return cls(key)
+
+    def score(self, query: str, documents: Sequence[str]) -> Scored:
+        future = self._pool.submit(self._post, query, list(documents))
+        try:
+            response = future.result(timeout=self.deadline_s)
+        except FutureTimeout:
+            future.cancel()
+            raise httpx.ReadTimeout(f"no reply within {self.deadline_s} s in total") from None
+        response.raise_for_status()
+        return _parse(response.json(), len(documents))
+
+    def _post(self, query: str, documents: list[str]) -> httpx.Response:
+        return self._client.post(
+            URL,
+            json={
+                "model": MODEL,
+                "query": f"{INSTRUCTION}\n{query}",
+                "documents": documents,
+                "truncation": True,
+            },
+            headers={"Authorization": f"Bearer {self._key}"},
+            timeout=self.deadline_s,
+        )
+
+
+def _parse(body: Any, n: int) -> Scored:
+    """Scores in the order sent, checked: every document scored exactly once, by its index in range,
+    each score a finite number (Python's json reads NaN and Infinity)."""
+    data = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(data, list):
+        raise ValueError("reply has no data list")
+    by_index: dict[int, float] = {}
+    for item in data:
+        if not isinstance(item, dict):
+            raise ValueError(f"bad item in reply: {str(item)[:100]}")
+        index, score = item.get("index"), item.get("relevance_score")
+        if (
+            not isinstance(index, int)
+            or isinstance(index, bool)
+            or isinstance(score, bool)
+            or not isinstance(score, int | float)
+            or not math.isfinite(score)
+        ):
+            raise ValueError(f"bad item in reply: {str(item)[:100]}")
+        if not 0 <= index < n:
+            raise ValueError(f"index {index} out of range for {n} documents")
+        if index in by_index:
+            raise ValueError(f"document {index} scored twice")
+        by_index[index] = float(score)
+    if missing := [i for i in range(n) if i not in by_index]:
+        raise ValueError(f"no score for documents {missing[:10]}")
+    usage = body.get("usage")
+    tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
+    model = body.get("model")
+    return Scored(
+        [by_index[i] for i in range(n)],
+        model=model if isinstance(model, str) else None,
+        total_tokens=tokens if isinstance(tokens, int) else None,
+    )
+
+
+def settings(reranker: Reranker, depth: int) -> dict:
+    """What a trace or eval result records about the reranker (the served model and tokens are
+    recorded per call)."""
+    return {
+        "id": reranker.id,
+        "instruction": INSTRUCTION,
+        "depth": depth,
+        "timeout_s": TIMEOUT_S,
+        "retries": 0,
+    }

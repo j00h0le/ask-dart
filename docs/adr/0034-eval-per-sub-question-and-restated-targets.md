@@ -1,6 +1,6 @@
 # ADR 0034: Retrieval scored per sub-question; reranker reads the top 50; targets restated
 
-Date: 2026-11-25 · Status: accepted (owner, after the outside review of checkpoint 3) · Amends ADR 0033 (targets), SPEC §10.2 (reranker depth), §12 (evaluation)
+Date: 2026-11-25 · Status: accepted (owner, after the outside review of checkpoint 3) · Amends ADR 0033 (targets), SPEC §10.2 (reranker depth), §12 (evaluation) · Amended by ADR 0040 (S1 read on the Korean questions) and ADR 0041 (step 5's gate: row 3ps-rq decides on R@5; S3's bar is 0.80 × R@50 of the row reranked)
 
 ## Context
 After checkpoint 3, an independent reviewer read the project cold. These findings were checked against the repo and hold:
