@@ -35,14 +35,15 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), th
 - Done 2026-11-28: lint clean on today's docs (54 relative links); the generated table reproduces the hand-typed numbers. Local DB backup 693 MB, restore matched every row count. Parallel 5.1 session shares this checkout: commit staged only these files.
 
 ### Task 5.1: BGE-reranker-v2-m3 spike (input length and latency)
-- [ ] Model checked against current docs (sentence-transformers `CrossEncoder`, already in the `embed` group, so no new dependency): max input vs. our 3,000-char chunks, score range on Korean text, licence, query-time hosting (step 7); the model revision pinned and recorded with every result, as BGE-M3's is (ADR 0028), so a model update can't silently move scores
-- [ ] `research/spikes/reranker.py` first builds and caches the candidate lists with the production code (`search_hybrid`, and `multi_query_search` for the rewrite pool; top 100 per sub-question, header + content) for the 27 spike questions, since saved eval results keep only ranks; then reranks the top 50 (and 100, reported): R@5, R@10, R@20 against the hybrid order; latency for 50 candidates on the M5 CPU and MPS at the full input length and shorter ones
-- [ ] `research/findings/reranker-spike.md`; ADR 0041 gains the input length (the longest that keeps the CPU p95 for 50 candidates ≤ 1.5 s); if none fits, the options (shorter input, a smaller model, an API reranker) go to the owner
+- [x] Model checked against current docs (sentence-transformers `CrossEncoder`, already in the `embed` group, so no new dependency): max input vs. our 3,000-char chunks, score range on Korean text, licence, query-time hosting (step 7); the model revision pinned and recorded with every result, as BGE-M3's is (ADR 0028), so a model update can't silently move scores
+- [x] `research/spikes/reranker.py` first builds and caches the candidate lists with the production code (`search_hybrid`, and `multi_query_search` for the rewrite pool; top 100 per sub-question, header + content) for the 27 spike questions, since saved eval results keep only ranks; then reranks the top 50 (and 100, reported): R@5, R@10, R@20 against the hybrid order; latency for 50 candidates on the M5 CPU and MPS at the full input length and shorter ones
+- [x] `research/findings/reranker-spike.md`; ADR 0041 gains the input length (the longest that keeps the CPU p95 for 50 candidates ≤ 1.5 s); if none fits, the options (shorter input, a smaller model, an API reranker) go to the owner
 - Why first: the riskiest unknowns (does it help on Korean tables, can 50 long pairs fit 1.5 s on a CPU) are settled before product code; these 27 questions pick only the input length, never the keep verdict
 - Verify: the spike reruns from its cache; numbers in the findings note
 - Files: `research/spikes/reranker.py` (+ results), `research/findings/reranker-spike.md`, `docs/adr/0041-*`
 - Skills: `agent-skills:source-driven-development` (the model's API), `agent-skills:performance-optimization` (latency), `agent-skills:documentation-and-adrs`
 - Depends on: 5.0 · Size: M
+- Done 2026-11-28: no input length fits: 50 candidates at 256 tokens take p95 5.0 s on the M5 CPU (2.9 s MPS) against 1.5 s, and cuts of 512 or less drop the rewrite pool's R@5 by about 0.3. Surprise: even uncut, reranking lowers 2ps-rq's R@5 (−0.11, 5 better / 9 worse; it prefers overview prose to tables). Options went to the owner; ADR 0041's Outcome waits for checkpoint 5a.
 
 ### Checkpoint 5a: input length picked
 - [ ] Spike numbers and the latency proxy shown to the owner; the owner accepts the input length

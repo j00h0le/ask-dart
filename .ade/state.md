@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 5 (reranker) on branch `step5/reranker`; task 5.0 done, uncommitted (ADR 0041 keep rule; docs aligned; process streamlined to one home per fact, ADR 0010 amendment). Step 4 merged to `main` 2026-11-27.
-- **Next:** commit task 5.0 (owner asks), then task 5.1: BGE-reranker-v2-m3 spike (candidate lists built with the production search; input length vs. M5 CPU latency).
+- **Step:** build step 5 (reranker) on branch `step5/reranker`; task 5.1 done (reranker spike, `research/findings/reranker-spike.md`). Step 4 merged to `main` 2026-11-27.
+- **Next:** checkpoint 5a: the owner picks from the spike's options (no input length meets S5's CPU proxy; recommended: judge uncut on MPS at task 5.3, hosting only if kept); then ADR 0041 gains an Outcome and task 5.2 starts.
 - **Step 5 in one line:** keep the reranker only if ADR 0041's rule passes on row 3ps-rq; cutoff provisional until 6a's probe set.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
