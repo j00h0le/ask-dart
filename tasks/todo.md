@@ -41,16 +41,17 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - Files: `backend/llm/__init__.py`, `backend/llm/call.py`, `backend/llm/prompts.py`, `backend/llm/record.py`, `tests/test_llm.py` (also `backend/llm/settings.py`, ADR 0046)
 - Skills: `claude-api`, `agent-skills:source-driven-development` (structured outputs in each SDK), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (untrusted text), `agent-skills:observability-and-instrumentation`, `agent-skills:doubt-driven-development` (caps)
 - Depends on: 6a.0 · Size: M
-- Done 2026-11-29: `call(role, prompt, user, schema, budgets)` with fallback, stops and per-role counts; 81 tests on fakes and stand-in HTTP for both SDKs. Surprises: Anthropic's `parse` reads a refusal as a schema error; spend limits arrive as 429s; SDK retries can't hold a deadline (ADR 0046, proposed). Doubt review: 24 findings, 14 fixed; httpx timeouts are per phase, so the hard 60 s stop moves to 6a.8.
+- Done 2026-11-29: `call(role, prompt, user, schema, budgets)` with fallback, stops and per-role counts; 81 tests on fakes and stand-in HTTP for both SDKs. Surprises: Anthropic's `parse` reads a refusal as a schema error; spend limits arrive as 429s; SDK retries can't hold a deadline (ADR 0046). Doubt review: 24 findings, 14 fixed; httpx timeouts are per phase, so the hard 60 s stop moves to 6a.8.
 
 ### Task 6a.2: Company and period resolvers (pure code)
-- [ ] Alias list: every corpus company's names from `corpCode.xml` (Korean, English, stock code) plus nicknames (삼전, 하이닉스, NC = 엔씨소프트); an ambiguous name (LG, SK) returns candidates; a name outside the corpus returns "not covered"
-- [ ] Periods against the snapshot's "as of" date: 작년, 최근, 3분기, 상반기, FY and quarter labels, multi-year spans → corpus period labels; event questions → a date range; a period the corpus lacks is reported missing, never guessed
-- [ ] A test resolves the company and period words written in each development question to its gold `query`; mismatches listed, unit tests per rule
+- [x] Alias list: every corpus company's names from `corpCode.xml` (Korean, English, stock code) plus nicknames (삼전, 하이닉스, NC = 엔씨소프트); an ambiguous name (LG, SK) returns candidates; a name outside the corpus returns "not covered"
+- [x] Periods against the snapshot's "as of" date: 작년, 최근, 3분기, 상반기, FY and quarter labels, multi-year spans → corpus period labels; event questions → a date range; a period the corpus lacks is reported missing, never guessed
+- [x] A test resolves the company and period words written in each development question to its gold `query`; mismatches listed, unit tests per rule
 - Verify: `uv run pytest tests/test_resolve.py`
 - Files: `backend/agent/resolve.py`, `backend/agent/aliases.json`, `tests/test_resolve.py`
 - Skills: `agent-skills:api-and-interface-design` (the resolved form other nodes read)
 - Depends on: checkpoint 5 (parallel with 6a.0–6a.1) · Size: M
+- Done 2026-11-29: `find_companies`/`resolve_company` (covered / ambiguous / not covered; Korean particles checked, so LG전자 isn't LG) and `resolve_periods` (labels, or a date range for events; `missing` for what the corpus lacks; notes for defaults, Q4, H2). 91 of 94 non-follow-up dev questions match gold; the 3 left are gold judgement calls, listed in the test. Follow-ups wait for 6a.3's rewrite. 전년 is only a comparison base.
 
 ### Task 6a.2a: Probe set (alongside; owner's time)
 - [ ] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2022FY); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
@@ -175,7 +176,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 ### Task 6a.14: Answer-level eval runner
 - [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, run record
 - [ ] Rates with Wilson intervals by outcome and type, paired comparison between two answer runs, results saved under the run spend cap with progress logged; the cutoff set by 6a.13's rule
-- Verify: `uv run pytest tests/test_answer_eval.py`; a 10-question run
+- Verify: `uv run pytest tests/test_answer_eval.py`; a 10-question run, whose measured cost per question resets the caps in `backend/llm/settings.py` (ADR 0044's estimates; no question can run in 6a.1)
 - Files: `evals/answer.py`, `evals/scoring.py`, `evals/compare.py`, `tests/test_answer_eval.py`, `backend/search/rerank.py`
 - Skills: `agent-skills:api-and-interface-design` (result format), `agent-skills:doubt-driven-development` (outcome scoring), `agent-skills:observability-and-instrumentation` (unattended runs)
 - Depends on: 6a.13 · Size: M

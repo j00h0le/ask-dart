@@ -1,0 +1,518 @@
+"""Company and period resolvers: the words of a question → corpus companies and period labels.
+
+Pure code, no model (SPEC §10.3 step 1): the understand node's model writes the mentions, and code
+decides what they mean, so a nickname or a relative date can't be resolved differently from one
+run to the next. Two entry points per kind:
+
+- `find_companies(text)` scans any text for corpus names; `resolve_company(mention)` resolves one
+  name the model extracted. Each returns `CompanyMatch`es: covered (one company), ambiguous
+  (a group name such as LG: the corpus companies it may mean, for the ask-back) or not covered.
+- `resolve_periods(text, coverage, event=...)` reads the period words against the corpus "as of"
+  date: regular reports resolve to labels such as 2025FY, 2026H1, 2026Q3; event questions to a
+  date range. A period the corpus lacks is reported in `missing`, never swapped for a nearby one.
+
+Names come from `aliases.json`: DART's Korean and English names per corpus company (refreshed from
+corpCode.xml with `python -m backend.agent.resolve [corpCode.zip]`) plus hand-kept nicknames and
+group names.
+"""
+
+from __future__ import annotations
+
+import argparse
+import calendar
+import json
+import re
+import sys
+import zipfile
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from functools import cache
+from pathlib import Path
+from typing import Literal
+
+from lxml import etree
+
+from backend.ingest.corpus import COMPANIES, PERIOD_ORDER, CorpusCompany
+from backend.ingest.dart_client import PERIOD_RE, REPORT_PERIODS
+
+ALIASES = Path(__file__).with_name("aliases.json")
+CORP_CODE_ZIP = Path(__file__).resolve().parents[2] / "data" / "raw" / "corpCode.zip"
+
+# ---- companies ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Company:
+    stock_code: str
+    corp_code: str
+    name: str  # DART's Korean name
+
+
+@dataclass(frozen=True)
+class CompanyMatch:
+    text: str  # the name as written
+    status: Literal["covered", "ambiguous", "not_covered"]
+    companies: tuple[Company, ...]  # one if covered, the candidates if ambiguous, none if not covered
+
+
+# Korean particles that may follow a name: "삼성전자가", "SK하이닉스에서", "제주항공이랑". The Hangul
+# right after a name must be particles only, so "LG전자" and "카카오뱅크" don't read as LG or 카카오.
+_PARTICLES = (
+    r"(?:이랑|랑|하고|에서|에게|으로|로|보다|처럼|까지|부터|이나|나"
+    r"|와|과|은|는|이|가|을|를|의|에|도|만|쪽|측|요)+"
+)
+_LEFT = r"(?<![A-Za-z0-9가-힣])"
+_RIGHT = rf"(?![A-Za-z0-9])(?:(?![가-힣])|(?={_PARTICLES}(?![가-힣])))"
+_LEGAL_SUFFIX = re.compile(r"[\s,.]*(?:co[\s,.]*ltd|corporation|corp|inc|ltd|company|co)[\s,.]*$", re.I)
+
+
+def _key(name: str) -> str:
+    """Lookup key: case, spaces, dots and commas don't matter ("JYP Ent." = "jyp ent")."""
+    return re.sub(r"[\s.,]", "", name).casefold()
+
+
+def _english_short(eng_name: str) -> str:
+    """'SAMSUNG ELECTRONICS CO,.LTD' → 'SAMSUNG ELECTRONICS'."""
+    prev = None
+    while prev != eng_name:
+        prev, eng_name = eng_name, _LEGAL_SUFFIX.sub("", eng_name).strip()
+    return eng_name
+
+
+def _pattern(alias: str) -> str:
+    body = re.escape(alias).replace(r"\ ", r"\s*")
+    # Short Latin names (NC, LG, APR) match only as written: "Apr" in a date is not 에이피알.
+    if alias.isascii() and len(alias) <= 3:
+        return body
+    return f"(?i:{body})"
+
+
+@dataclass(frozen=True)
+class _AliasTable:
+    index: dict[str, tuple[Company, ...]]  # key → companies; more than one, or a group, = ambiguous
+    groups: frozenset[str]  # keys that are group names
+    regex: re.Pattern[str]
+
+    def match(self, text: str, key: str) -> CompanyMatch:
+        companies = self.index[key]
+        status = "ambiguous" if key in self.groups else "covered"
+        return CompanyMatch(text, status, companies)
+
+
+@cache
+def _aliases(path: Path = ALIASES) -> _AliasTable:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    by_code = {code: Company(code, row["corp_code"], row["name"]) for code, row in data["companies"].items()}
+    forms: dict[str, tuple[str, tuple[Company, ...]]] = {}
+
+    def add(alias: str, companies: tuple[Company, ...]) -> None:
+        key = _key(alias)
+        if key in forms and forms[key][1] != companies:
+            raise ValueError(f"alias {alias!r} names two different things in {path.name}")
+        forms.setdefault(key, (alias, companies))
+
+    for code, row in data["companies"].items():
+        one = (by_code[code],)
+        for alias in (row["name"], code, row["eng_name"], _english_short(row["eng_name"]), *row["nicknames"]):
+            add(alias, one)
+    for alias, members in data["groups"].items():
+        add(alias, tuple(by_code[m] for m in members))
+
+    aliases = sorted((alias for alias, _ in forms.values()), key=len, reverse=True)
+    regex = re.compile(_LEFT + "(?:" + "|".join(_pattern(a) for a in aliases) + ")" + _RIGHT)
+    return _AliasTable(
+        index={key: companies for key, (_, companies) in forms.items()},
+        groups=frozenset(_key(g) for g in data["groups"]),
+        regex=regex,
+    )
+
+
+def find_companies(text: str) -> list[CompanyMatch]:
+    """Every corpus company or group name in a text, in order, each once (longest name wins)."""
+    table = _aliases()
+    seen: set[tuple[Company, ...]] = set()
+    matches = []
+    for m in table.regex.finditer(text):
+        match = table.match(m.group(0), _key(m.group(0)))
+        if match.companies not in seen:
+            seen.add(match.companies)
+            matches.append(match)
+    return matches
+
+
+def resolve_company(mention: str) -> CompanyMatch:
+    """One company name the understand form extracted → covered, ambiguous or not covered."""
+    text = mention.strip()
+    table = _aliases()
+    if _key(text) in table.index:
+        return table.match(text, _key(text))
+    found = find_companies(text)
+    if len(found) == 1:
+        return found[0]
+    if found:  # two names in one mention: let the user pick
+        return CompanyMatch(text, "ambiguous", tuple(c for m in found for c in m.companies))
+    return CompanyMatch(text, "not_covered", ())
+
+
+def refresh_aliases(
+    corp_code_zip: Path, path: Path | None = None, corpus: Sequence[CorpusCompany] | None = None
+) -> None:
+    """Rewrite each corpus company's DART names from corpCode.xml, keeping nicknames and groups.
+
+    Matches by stock code, never by name (unlisted companies share listed names, ADR 0005).
+    Companies that left the corpus are dropped; a corpus company missing from the file fails.
+    """
+    path = path or ALIASES
+    corpus = COMPANIES if corpus is None else corpus
+    with zipfile.ZipFile(corp_code_zip) as zf:
+        root = etree.fromstring(zf.read(zf.namelist()[0]))
+    listed = {
+        (item.findtext("stock_code") or "").strip(): item
+        for item in root.iter("list")
+        if (item.findtext("stock_code") or "").strip()
+    }
+    old = json.loads(path.read_text(encoding="utf-8"))
+    companies = {}
+    for c in corpus:
+        if c.stock_code not in listed:
+            raise LookupError(f"{c.stock_code} {c.name} is not a listed company in {corp_code_zip.name}")
+        item = listed[c.stock_code]
+        companies[c.stock_code] = {
+            "corp_code": item.findtext("corp_code").strip(),
+            "name": item.findtext("corp_name").strip(),
+            "eng_name": (item.findtext("corp_eng_name") or "").strip(),
+            "nicknames": old["companies"].get(c.stock_code, {}).get("nicknames", []),
+        }
+    out = {**old, "companies": companies}
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _aliases.cache_clear()
+
+
+# ---- periods ------------------------------------------------------------------
+
+
+def _order(label: str) -> tuple[int, int]:
+    return int(label[:4]), PERIOD_ORDER[label[4:]]
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """What the corpus holds: its "as of" date, its period labels and where its event window starts."""
+
+    as_of: date
+    periods: frozenset[str]
+    event_start: date
+
+    @classmethod
+    def from_snapshot(cls, path: Path) -> Coverage:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        labels = set()
+        for f in data["filings"]:
+            months = REPORT_PERIODS.get(f["report_type"])
+            m = PERIOD_RE.search(f["report_name"])
+            if months and m and int(m.group(2)) in months:
+                labels.add(f"{m.group(1)}{months[int(m.group(2))]}")
+        first_fy = min(int(label[:4]) for label in labels if label.endswith("FY"))
+        return cls(date.fromisoformat(data["as_of"]), frozenset(labels), date(first_fy, 1, 1))
+
+    def latest(self) -> str:
+        return max(self.periods, key=_order)
+
+    def latest_fy(self) -> str | None:
+        annual = [p for p in self.periods if p.endswith("FY")]
+        return max(annual, key=_order) if annual else None
+
+    def latest_of_year(self, year: int) -> str | None:
+        labels = [p for p in self.periods if int(p[:4]) == year]
+        return max(labels, key=_order) if labels else None
+
+
+@dataclass(frozen=True)
+class PeriodResolution:
+    periods: tuple[str, ...]  # in the corpus, in time order
+    missing: tuple[str, ...]  # asked for, not in the corpus: labels, or "from..to" for event dates
+    date_range: tuple[date, date] | None  # event questions only
+    notes: tuple[str, ...]  # how a period was read, for the answer to state
+
+
+_YR = (
+    r"(?:(?<!\d)(?:19|20)\d{2}(?!\d)(?:\s*년도?)?|재작년|작년|지난\s*해|올해|금년"
+    r"|the\s+year\s+before\s+last|last\s+year|this\s+year)"
+)
+_Y4 = r"(?<!\d)((?:19|20)\d{2})(?!\d)(?:\s*년도?)?"
+_MON = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+)
+_NUM = r"([1-9]|한|두|세|네|다섯|one|two|three|four|five)"
+_DASH = r"[~\-–—]"
+_WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4}
+_ANNUAL_REPORT = re.compile(r"사업\s*보고서|annual\s+report", re.I)
+
+
+def _number(word: str) -> int:
+    return int(word) if word.isdigit() else _WORDS[word.lower()]
+
+
+def _month(word: str) -> int:
+    return [m.lower() for m in calendar.month_abbr].index(word[:3].lower())
+
+
+def _shift(day: date, years: int = 0, months: int = 0) -> date:
+    """`day` moved back by whole years and months, clamped to the month's last day."""
+    total = day.year * 12 + day.month - 1 - years * 12 - months
+    y, m = divmod(total, 12)
+    return date(y, m + 1, min(day.day, calendar.monthrange(y, m + 1)[1]))
+
+
+@dataclass
+class _Reader:
+    """One pass over a question's period words; each rule blanks the words it used."""
+
+    text: str
+    cover: Coverage
+    labels: set[str] = field(default_factory=set)
+    ranges: list[tuple[date, date]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def year(self) -> int:
+        return self.cover.as_of.year
+
+    def take(self, pattern: str, rule: Callable[[re.Match[str]], None]) -> None:
+        def used(m: re.Match[str]) -> str:
+            rule(m)
+            return " " * len(m.group(0))
+
+        self.text = re.sub(pattern, used, self.text, flags=re.I)
+
+    def year_of(self, word: str | None, month_end: int = 12) -> int:
+        """A year word → the year; none → the latest year whose `month_end` is on or before as of."""
+        if not word:
+            ends = date(self.year, month_end, calendar.monthrange(self.year, month_end)[1])
+            return self.year if ends <= self.cover.as_of else self.year - 1
+        if digits := re.match(r"\d{4}", word):
+            return int(digits.group(0))
+        word = re.sub(r"\s+", " ", word.lower())
+        if word in ("재작년", "the year before last"):
+            return self.year - 2
+        if word in ("작년", "지난 해", "지난해", "last year"):
+            return self.year - 1
+        return self.year  # 올해, 금년, this year
+
+    def by_month_end(self, year_word: str | None, month: int, start: int | None = None) -> None:
+        """The report that ends with `month` (3 → Q1, 6 → H1, 9 → Q3, 12 → FY)."""
+        end = next(e for e in (3, 6, 9, 12) if month <= e)
+        if end != month:
+            self.notes.append(f"no report ends in month {month}: used the one ending in month {end}")
+        y = self.year_of(year_word, end)
+        period = {3: "Q1", 6: "H1", 9: "Q3", 12: "FY"}[end]
+        if start == end - 2 and end in (6, 12):
+            q = "Q2" if end == 6 else "Q4"
+            self.notes.append(f"{y}{q}: the three months come from the {y}{period} report")
+        self.labels.add(f"{y}{period}")
+
+    def quarter(self, year_word: str | None, q: int) -> None:
+        self.by_month_end(year_word, q * 3, start=q * 3 - 2)
+
+    def recent_years(self, n: int) -> None:
+        latest = self.cover.latest_fy()
+        last = int(latest[:4]) if latest else self.year - 1
+        self.labels.update(f"{y}FY" for y in range(last - n + 1, last + 1))
+
+    # -- regular reports --
+
+    def regular(self) -> None:
+        self.take(
+            # 전년 means the year before the one in context, so it is only ever a comparison base.
+            r"(?:작년|전년|지난\s*해)\s*(?:같은|동기|동일)\s*(?:기간|분기|시기)?|전년\s*(?:동기|대비)?"
+            r"|year[-\s]on[-\s]year|\byoy\b|(?:compared\s+with|versus|vs\.?)\s+the\s+(?:previous|prior)\s+year"
+            r"|(?:the\s+)?same\s+(?:period|quarter|months?)\s+(?:of\s+|a\s+)?(?:last|the\s+previous|the\s+prior)"
+            r"\s+year|a\s+year\s+(?:earlier|ago)",
+            lambda m: self.notes.append("a year earlier: read from the same report's prior-year columns"),
+        )
+        self.take(r"\bFY\s?((?:19|20)\d{2})(?!\d)", lambda m: self.labels.add(f"{m.group(1)}FY"))
+        self.take(
+            r"(?<!\d)((?:19|20)\d{2})\s?(FY|Q[1-4]|H[12])\b", lambda m: self.label(m.group(1), m.group(2))
+        )
+        self.take(r"\b(Q[1-4]|H[12])\s?((?:19|20)\d{2})(?!\d)", lambda m: self.label(m.group(2), m.group(1)))
+        self.take(rf"{_Y4}\s*(?:부터|{_DASH}|to|through)\s*{_Y4}\s*(?:까지)?", self.year_span)
+        self.take(rf"between\s+{_Y4}\s+and\s+{_Y4}", self.year_span)
+        self.take(
+            rf"(?:최근|지난)\s*{_NUM}\s*(?:개\s*)?년(?:\s*(?:동안|간))?",
+            lambda m: self.recent_years(_number(m.group(1))),
+        )
+        self.take(r"(?<!\d)([1-9])\s*년\s*(?:동안|간)", lambda m: self.recent_years(int(m.group(1))))
+        self.take(
+            rf"(?:the\s+)?(?:last|past)\s+{_NUM}\s+(?:fiscal\s+)?years",
+            lambda m: self.recent_years(_number(m.group(1))),
+        )
+        self.take(
+            r"최근\s*분기|(?:the\s+)?(?:latest|most\s+recent|last)\s+quarter",
+            lambda m: self.labels.add(self.cover.latest()),
+        )
+        self.take(
+            rf"(?:({_YR})\s*)?(?<!\d)(\d{{1,2}})\s*월?\s*{_DASH}\s*(\d{{1,2}})\s*월",
+            lambda m: self.by_month_end(m.group(1), int(m.group(3)), start=int(m.group(2))),
+        )
+        self.take(
+            rf"(?:from\s+)?({_MON})\s*(?:{_DASH}|to|through|until)\s*({_MON})(?:\s+(?:of\s+)?({_YR}))?",
+            lambda m: self.by_month_end(m.group(3), _month(m.group(2)), start=_month(m.group(1))),
+        )
+        self.take(
+            rf"(?:({_YR})\s*)?(?<!\d)(\d{{1,2}})\s*월\s*말",
+            lambda m: self.by_month_end(m.group(1), int(m.group(2))),
+        )
+        self.take(
+            rf"(?:the\s+)?end\s+of\s+({_MON})(?:\s+({_YR}))?",
+            lambda m: self.by_month_end(m.group(2), _month(m.group(1))),
+        )
+        self.take(
+            rf"(?:({_YR})\s*)?(상|하)반기", lambda m: self.half(m.group(1), 1 if m.group(2) == "상" else 2)
+        )
+        self.take(
+            rf"(?:the\s+)?(first|second)\s+half(?:\s+(?:of\s+)?({_YR}))?",
+            lambda m: self.half(m.group(2), 1 if m.group(1).lower() == "first" else 2),
+        )
+        self.take(
+            rf"(?:({_YR})\s*)?(?<!\d)([1-4])\s*분기", lambda m: self.quarter(m.group(1), int(m.group(2)))
+        )
+        self.take(
+            rf"(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter(?:\s+(?:of\s+)?({_YR}))?",
+            lambda m: self.quarter(m.group(2), _ORDINALS[m.group(1).lower()]),
+        )
+        self.take(
+            rf"\bQ([1-4])\b(?:\s+(?:of\s+)?({_YR}))?", lambda m: self.quarter(m.group(2), int(m.group(1)))
+        )
+        self.take(
+            rf"({_YR})\s*말|(?:the\s+)?end\s+of\s+({_YR})|({_YR})\s+year[-\s]end",
+            lambda m: self.labels.add(f"{self.year_of(m.group(1) or m.group(2) or m.group(3))}FY"),
+        )
+        self.take(rf"({_YR})", self.whole_year)
+        if not self.labels:
+            if _ANNUAL_REPORT.search(self.text) and (fy := self.cover.latest_fy()):
+                self.labels.add(fy)
+                self.notes.append(f"no year named: used the latest annual report ({fy})")
+            else:
+                self.labels.add(self.cover.latest())
+                self.notes.append(f"no period named: used the latest report ({self.cover.latest()})")
+
+    def label(self, year: str, period: str) -> None:
+        if period.startswith("Q"):
+            self.quarter(year, int(period[1]))
+        elif period.startswith("H"):
+            self.half(year, int(period[1]))
+        else:
+            self.labels.add(f"{year}FY")
+
+    def half(self, year_word: str | None, h: int) -> None:
+        if h == 1:
+            self.by_month_end(year_word, 6)
+            return
+        y = self.year_of(year_word, 12)
+        self.notes.append(f"{y}H2: the second half is the {y}FY report less its first half")
+        self.labels.add(f"{y}FY")
+
+    def year_span(self, m: re.Match[str]) -> None:
+        first, last = int(m.group(1)), int(m.group(2))
+        if first <= last <= first + 30:
+            self.labels.update(f"{y}FY" for y in range(first, last + 1))
+
+    def whole_year(self, m: re.Match[str]) -> None:
+        y = self.year_of(m.group(1))
+        if y == self.year and not re.match(r"\d", m.group(1)) and (latest := self.cover.latest_of_year(y)):
+            self.labels.add(latest)  # 올해: the latest report of this year
+            self.notes.append(f"this year: used the latest report ({latest})")
+        else:
+            self.labels.add(f"{y}FY")
+
+    # -- event questions --
+
+    def events(self) -> None:
+        self.take(r"\bFY\s?((?:19|20)\d{2})(?!\d)", lambda m: self.labels.add(f"{m.group(1)}FY"))
+        self.take(
+            rf"({_YR})\s*말|(?:the\s+)?end\s+of\s+({_YR})",
+            lambda m: self.labels.add(f"{self.year_of(m.group(1) or m.group(2))}FY"),
+        )
+        self.take(
+            rf"({_YR})\s*(?<!\d)(\d{{1,2}})\s*월(?!\s*말)",
+            lambda m: self.month(self.year_of(m.group(1)), int(m.group(2))),
+        )
+        self.take(
+            rf"({_MON})\s+(?:of\s+)?((?:19|20)\d{{2}})(?!\d)",
+            lambda m: self.month(int(m.group(2)), _month(m.group(1))),
+        )
+        self.take(rf"{_Y4}\s*(?:부터|{_DASH}|to|through)\s*{_Y4}\s*(?:까지)?", self.year_range)
+        self.take(
+            rf"(?:최근|지난)\s*{_NUM}\s*(년|개월|달)(?:\s*(?:동안|간|사이))?|(?:the\s+)?(?:last|past)\s+{_NUM}\s+(years?|months?)",
+            self.recent_span,
+        )
+        self.take(rf"({_YR})", lambda m: self.year_range_of(self.year_of(m.group(1))))
+        if not self.ranges:
+            self.ranges.append((self.cover.event_start, self.cover.as_of))
+            self.notes.append(f"no date named: searched every event from {self.cover.event_start}")
+
+    def month(self, y: int, month: int) -> None:
+        if 1 <= month <= 12:
+            self.ranges.append((date(y, month, 1), date(y, month, calendar.monthrange(y, month)[1])))
+
+    def year_range(self, m: re.Match[str]) -> None:
+        first, last = int(m.group(1)), int(m.group(2))
+        if first <= last:
+            self.ranges.append((date(first, 1, 1), date(last, 12, 31)))
+
+    def year_range_of(self, y: int) -> None:
+        self.ranges.append((date(y, 1, 1), date(y, 12, 31)))
+
+    def recent_span(self, m: re.Match[str]) -> None:
+        n, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        years = unit.startswith(("년", "year"))
+        n_years, n_months = (_number(n), 0) if years else (0, _number(n))
+        start = _shift(self.cover.as_of, years=n_years, months=n_months)
+        self.ranges.append((start, self.cover.as_of))
+
+
+def resolve_periods(text: str, coverage: Coverage, *, event: bool = False) -> PeriodResolution:
+    """The period words of a question → corpus labels (and a date range for an event question).
+
+    `event` comes from the understand form's intent: an event question (자사주 매입, 합병, ...) asks
+    about 주요사항보고서 filed in a date range; a year-end or annual report named beside it still
+    resolves to its label.
+    """
+    reader = _Reader(re.sub(r"[～∼〜]", "~", text), coverage)
+    reader.events() if event else reader.regular()
+
+    ordered = sorted(reader.labels, key=_order)
+    missing = [label for label in ordered if label not in coverage.periods]
+    date_range = None
+    if reader.ranges:
+        start = min(s for s, _ in reader.ranges)
+        end = min(max(e for _, e in reader.ranges), coverage.as_of)
+        if end < coverage.event_start:
+            missing.append(f"{start}..{end}")
+        else:
+            if start < coverage.event_start:
+                missing.append(f"{start}..{coverage.event_start - timedelta(days=1)}")
+                start = coverage.event_start
+            date_range = (start, end)
+    return PeriodResolution(
+        periods=tuple(label for label in ordered if label in coverage.periods),
+        missing=tuple(missing),
+        date_range=date_range,
+        notes=tuple(reader.notes),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Refresh DART names in aliases.json from corpCode.xml.")
+    parser.add_argument("corp_code_zip", nargs="?", type=Path, default=CORP_CODE_ZIP)
+    args = parser.parse_args(argv)
+    refresh_aliases(args.corp_code_zip)
+    print(f"Refreshed {ALIASES.name} from {args.corp_code_zip}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

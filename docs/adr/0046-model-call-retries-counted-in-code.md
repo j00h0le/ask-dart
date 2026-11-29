@@ -1,11 +1,11 @@
 # ADR 0046: The model-call layer counts its own retries so every try stops at the role's deadline
 
-Date: 2026-11-29 · Status: proposed (task 6a.1; awaiting the owner) · Amends ADR 0029 ("the SDKs' own retry settings are used rather than a hand-written loop") and ADR 0044 decision 5 ("the SDK retries, `max_retries=2`")
+Date: 2026-11-29 · Status: accepted (owner, 2026-11-29) · Task 6a.1 · Amends ADR 0029 ("the SDKs' own retry settings are used rather than a hand-written loop") and ADR 0044 decision 5 ("the SDK retries, `max_retries=2`")
 
 ## Context
 - ADR 0029 and ADR 0044 decision 5 want three things at once: up to three tries per call, retries only on 429, 5xx and dropped connections, and every try inside the role's deadline (understand 10 s, generate 25 s, verify 20 s), leaving time for the fallback.
 - The SDKs can't do the third. In `anthropic` 2.14 and `openai` 3.60 the `timeout` applies to each try, and the built-in retry starts the next try with the full timeout again, after its own backoff. With `max_retries=2`, a 10 s deadline can run to about 30 s plus backoff before the fallback starts.
-- The SDKs' retry lists also include 408 and 409 and retry on their own timeouts. ADR 0044 retries neither: once a try times out, the deadline is spent.
+- The SDKs' retry lists also include 409 and retry on their own timeouts. ADR 0044 retries neither: once a try times out, the deadline is spent. A 408 (the provider dropping a slow request) counts here as a dropped connection and is retried.
 - Two error cases that look retryable are not: Anthropic reports spending limits as 429 subclasses (`EnforcedSpendLimitReachedError`, `ContractSpendLimitReachedError`), and OpenAI reports an exhausted quota as a 429 with code `insufficient_quota`. Both must stop the run (ADR 0044 decision 4), so they are sorted out before any retry.
 
 ## Decision
