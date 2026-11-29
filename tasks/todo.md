@@ -34,13 +34,14 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - Done 2026-11-28: ADR 0044 (Haiku 5.5 answers, Sonnet 5.5 judges with no fallback, gpt-5-mini backs up the pipeline; ~$0.04 a question with thinking counted; $30 a month split Anthropic $25 / OpenAI $3 / Voyage $2) and ADR 0045 (checkpointer in memory in 6a, Postgres in a private schema in 6b; Langfuse Cloud Hobby). Doubt review: 18 findings, all taken (the first cost table left out thinking). Added `anthropic` (now main), `openai`, `langgraph`, `langfuse`.
 
 ### Task 6a.1: Model-call layer
-- [ ] `backend/llm/`: a call per role with a timeout under the per-question time cap, retries only on errors that can pass (rate limit, 5xx, dropped connection), then the role's fallback; Pydantic structured outputs, a schema failure is an error (SPEC §10.3)
-- [ ] Prompts in files, fixed part first (cache-friendly); untrusted text wrapped as data with `<`/`>` escaped; each call returns usage, cost, latency, model id, fallback used; a spend budget object stops a question or an eval run at its cap (6a.0)
-- [ ] A run record (git commit, prompt files' hash, model id per role, embedding model, reranker) for traces and eval results (SPEC §10.4, §12.5); fake-client tests cover retry, fallback, schema failure, timeout, budget stop
+- [x] `backend/llm/`: a call per role with a timeout under the per-question time cap, retries only on errors that can pass (rate limit, 5xx, dropped connection), then the role's fallback; Pydantic structured outputs, a schema failure is an error (SPEC §10.3)
+- [x] Prompts in files, fixed part first (cache-friendly); untrusted text wrapped as data with `<`/`>` escaped; each call returns usage, cost, latency, model id, fallback used; a spend budget object stops a question or an eval run at its cap (6a.0)
+- [x] A run record (git commit, prompt files' hash, model id per role, embedding model, reranker) for traces and eval results (SPEC §10.4, §12.5); fake-client tests cover retry, fallback, schema failure, timeout, budget stop
 - Verify: `uv run pytest tests/test_llm.py`
-- Files: `backend/llm/__init__.py`, `backend/llm/call.py`, `backend/llm/prompts.py`, `backend/llm/record.py`, `tests/test_llm.py`
+- Files: `backend/llm/__init__.py`, `backend/llm/call.py`, `backend/llm/prompts.py`, `backend/llm/record.py`, `tests/test_llm.py` (also `backend/llm/settings.py`, ADR 0046)
 - Skills: `claude-api`, `agent-skills:source-driven-development` (structured outputs in each SDK), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (untrusted text), `agent-skills:observability-and-instrumentation`, `agent-skills:doubt-driven-development` (caps)
 - Depends on: 6a.0 · Size: M
+- Done 2026-11-29: `call(role, prompt, user, schema, budgets)` with fallback, stops and per-role counts; 81 tests on fakes and stand-in HTTP for both SDKs. Surprises: Anthropic's `parse` reads a refusal as a schema error; spend limits arrive as 429s; SDK retries can't hold a deadline (ADR 0046, proposed). Doubt review: 24 findings, 14 fixed; httpx timeouts are per phase, so the hard 60 s stop moves to 6a.8.
 
 ### Task 6a.2: Company and period resolvers (pure code)
 - [ ] Alias list: every corpus company's names from `corpCode.xml` (Korean, English, stock code) plus nicknames (삼전, 하이닉스, NC = 엔씨소프트); an ambiguous name (LG, SK) returns candidates; a name outside the corpus returns "not covered"
@@ -117,7 +118,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
 - [ ] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
-- [ ] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code; CLI: `uv run python -m backend.agent "<question>"`
+- [ ] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code (the graph cancels a question at its 60 s cap: a model call's timeout is per httpx phase, not a total, ADR 0046); CLI: `uv run python -m backend.agent "<question>"`
 - [ ] Graph tests with fake model calls and a fake search; three development questions answered and read by hand
 - Verify: `uv run pytest tests/test_graph.py tests/test_generate.py`
 - Files: `backend/agent/generate.py`, `backend/agent/citations.py`, `backend/agent/graph.py`, `backend/agent/__main__.py`, `tests/test_graph.py`, `tests/test_generate.py`

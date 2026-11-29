@@ -1,0 +1,84 @@
+"""Models, prices, deadlines and spend caps per role: the one settings file ADR 0044 names (decision 8).
+
+The run record (`backend.llm.record`) copies all of it into every trace and eval result, so a score can
+always be tied to the models and caps that produced it. Change a model or a price here and nowhere else.
+
+Prices are US dollars per million tokens, checked 2026-11-28/29: Anthropic's model table and caching
+rates (Claude Haiku 5.5: a second rate card when the prompt passes 100K tokens; cache reads 0.1x input,
+5-minute cache writes 1.25x; Claude Sonnet 5.5: cache reads $0.10); OpenAI's pricing page for
+`gpt-5-mini` (cached input $0.025, no write surcharge). Thinking and reasoning tokens bill as output, and
+both providers already count them in the output tokens they report.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Price:
+    input: float  # $ per million uncached input tokens
+    output: float  # $ per million output tokens (thinking included)
+    cache_read: float
+    cache_write: float
+    long_threshold: int | None = None  # prompt tokens (input + cache) above which `long` applies
+    long: Price | None = None
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    provider: str  # "anthropic" | "openai"
+    model: str  # the id sent to the API (OpenAI: a dated snapshot)
+    effort: str  # Anthropic output_config.effort / OpenAI reasoning.effort
+    max_tokens: int  # thinking counts against it
+    price: Price
+
+
+@dataclass(frozen=True)
+class RoleSpec:
+    name: str
+    primary: ModelSpec
+    fallback: ModelSpec | None  # None: no fallback (the judge, ADR 0044 decision 2)
+    deadline_s: float  # for the primary's tries, retries included; the fallback gets its own
+
+
+HAIKU_PRICE = Price(
+    input=0.10,
+    output=0.50,
+    cache_read=0.01,
+    cache_write=0.125,
+    long_threshold=100_000,
+    long=Price(input=0.50, output=2.50, cache_read=0.05, cache_write=0.625),
+)
+SONNET_PRICE = Price(input=2.0, output=10.0, cache_read=0.10, cache_write=2.50)
+GPT5_MINI_PRICE = Price(input=0.25, output=2.0, cache_read=0.025, cache_write=0.25)
+
+HAIKU = "claude-haiku-5-5"
+SONNET = "claude-sonnet-5-5"
+GPT5_MINI = "gpt-5-mini-2025-08-07"  # pinned snapshot; the record also keeps the model the API reports
+
+
+def _haiku(effort: str, max_tokens: int) -> ModelSpec:
+    return ModelSpec("anthropic", HAIKU, effort, max_tokens, HAIKU_PRICE)
+
+
+def _gpt5_mini(effort: str, max_tokens: int) -> ModelSpec:
+    return ModelSpec("openai", GPT5_MINI, effort, max_tokens, GPT5_MINI_PRICE)
+
+
+ROLES: dict[str, RoleSpec] = {
+    "understand": RoleSpec("understand", _haiku("low", 4000), _gpt5_mini("low", 4000), deadline_s=10),
+    "generate": RoleSpec("generate", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
+    "verify": RoleSpec("verify", _haiku("medium", 6000), _gpt5_mini("medium", 6000), deadline_s=20),
+    # Outside the per-question cap; never falls back, so two judges never mix in one comparison.
+    "judge": RoleSpec(
+        "judge", ModelSpec("anthropic", SONNET, "low", 8000, SONNET_PRICE), None, deadline_s=90
+    ),
+}
+
+# Caps (ADR 0044 decision 6): each is a stop, saved as partial when reached.
+QUESTION_MAX_USD = 0.15
+QUESTION_MAX_SECONDS = 60
+RUN_MAX_USD = 8.0  # default for an eval run; `--max-spend` overrides it
+
+API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

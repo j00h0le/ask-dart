@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.16 planned in `tasks/todo.md`; task 6a.0 done (ADR 0044 models and spend caps, ADR 0045 memory and Langfuse). Step 5 merged to `main` 2026-11-28.
-- **Next:** task 6a.1 (model-call layer); 6a.2 (resolvers) and 6a.2a (probe set) can run alongside. Owner: set the console limits (Anthropic $25, OpenAI $3, Voyage $2), add `OPENAI_API_KEY` and the Langfuse keys to `.env`.
+- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.16 planned in `tasks/todo.md`; tasks 6a.0 (ADR 0044, 0045) and 6a.1 (model-call layer `backend/llm/`; ADR 0046 proposed) done. Step 5 merged to `main` 2026-11-28.
+- **Next:** task 6a.2 (resolvers), then checkpoint A; 6a.2a (probe set) alongside. Owner: accept or change ADR 0046 (own retry loop; fallback gets its own deadline). Owner: set the console limits (Anthropic $25, OpenAI $3, Voyage $2), add `OPENAI_API_KEY` and the Langfuse keys to `.env`.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
