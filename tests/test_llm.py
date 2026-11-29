@@ -936,3 +936,16 @@ def test_budget_charges_from_many_threads_are_not_lost():
         list(pool.map(lambda _: budget.charge("anthropic", 0.001), range(2000)))
 
     assert budget.spent_usd == pytest.approx(2.0)
+
+
+def test_auth_stops_keep_only_the_error_type_status_and_code():
+    """A wrong-key message echoes part of the key; stops log the type, status and code only."""
+    leak = "Incorrect API key provided: sk-proj-abcd****wxyz. You can find your API key at ..."
+    body = {"error": {"message": leak, "type": "x", "param": None, "code": "bad"}}
+    with pytest.raises(BillingOrAuth) as openai_err:
+        complete(openai_provider(401, body))
+    assert "sk-proj" not in str(openai_err.value)
+    assert "401" in str(openai_err.value) and "bad" in str(openai_err.value)
+    with pytest.raises(BillingOrAuth) as anthropic_err:
+        complete(anthropic_provider(401, anthropic_error(401, "authentication_error", leak)))
+    assert "sk-proj" not in str(anthropic_err.value) and "401" in str(anthropic_err.value)

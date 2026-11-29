@@ -41,7 +41,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - Files: `backend/llm/__init__.py`, `backend/llm/call.py`, `backend/llm/prompts.py`, `backend/llm/record.py`, `tests/test_llm.py` (also `backend/llm/settings.py`, ADR 0046)
 - Skills: `claude-api`, `agent-skills:source-driven-development` (structured outputs in each SDK), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (untrusted text), `agent-skills:observability-and-instrumentation`, `agent-skills:doubt-driven-development` (caps)
 - Depends on: 6a.0 · Size: M
-- Done 2026-11-29: `call(role, prompt, user, schema, budgets)` with fallback, stops and per-role counts; 81 tests on fakes and stand-in HTTP for both SDKs. Surprises: Anthropic's `parse` reads a refusal as a schema error; spend limits arrive as 429s; SDK retries can't hold a deadline (ADR 0046). Doubt review: 24 findings, 14 fixed; httpx timeouts are per phase, so the hard 60 s stop moves to 6a.8.
+- Done 2026-11-29: `call(role, prompt, user, schema, budgets)` with fallback, stops and per-role counts; 81 tests on fakes and stand-in HTTP for both SDKs. Surprises: Anthropic's `parse` reads a refusal as a schema error; spend limits arrive as 429s; SDK retries can't hold a deadline (ADR 0046). Doubt review: 24 found, 14 fixed; the hard 60 s stop moves to 6a.8. Review 6a-A: auth stops drop the provider's text (it can echo the key).
 
 ### Task 6a.2: Company and period resolvers (pure code)
 - [x] Alias list: every corpus company's names from `corpCode.xml` (Korean, English, stock code) plus nicknames (삼전, 하이닉스, NC = 엔씨소프트); an ambiguous name (LG, SK) returns candidates; a name outside the corpus returns "not covered"
@@ -52,9 +52,10 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - Skills: `agent-skills:api-and-interface-design` (the resolved form other nodes read)
 - Depends on: checkpoint 5 (parallel with 6a.0–6a.1) · Size: M
 - Done 2026-11-29: `find_companies`/`resolve_company` (covered / ambiguous / not covered; Korean particles checked, so LG전자 isn't LG) and `resolve_periods` (labels, or a date range for events; `missing` for what the corpus lacks; notes for defaults, Q4, H2). 91 of 94 non-follow-up dev questions match gold; the 3 left are gold judgement calls, listed in the test. Follow-ups wait for 6a.3's rewrite. 전년 is only a comparison base.
+  Checkpoint 6a-A review fixes: a bare quarter or half takes the year named before it (else bare ones share the latest year); two-digit years, 3Q25/1H 2026, months; quarters, halves and months narrow event ranges; unreadable period words come back `unresolved`, not defaulted; pre-corpus years the 2023 report's earlier columns still show resolve to it; possessive particle match (was exponential); atomic, checked alias refresh. The dev-set test now checks `missing` exactly and found `par-003` (gold keeps its gap in prose; listed). 164 tests.
 
 ### Task 6a.2a: Probe set (alongside; owner's time)
-- [ ] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2022FY); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
+- [ ] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2020FY; 2021–2022 resolve to the 2023 report's earlier columns, task 6a.2); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
 - [ ] Templates for 30–40 probes (SPEC §12.2: companies outside the corpus, uncovered periods, false premises, near-miss metrics, ambiguous names), with expected outcomes and a tuning/judging split marked per probe (6a.13), approved by the owner in a probes section of `evals/templates.md`
 - [ ] A fresh agent blind to the code and the development questions writes the probes; the owner checks every expected outcome; locked (`evals/README.md` change log)
 - Verify: `uv run pytest tests/test_evals.py tests/test_floor_guard.py`; owner's check recorded

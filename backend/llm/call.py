@@ -34,9 +34,10 @@ What happens on a call:
   `call` raises carries the call's `cost_usd` and `attempts` so far.
 - **Spend.** At least one budget is required. Each try that returns tokens (a refusal and a schema
   failure included) is charged to every budget passed in. A budget is checked before each try, so it
-  stops the next try, not one in flight (the overshoot is at most one try). A try that times out may
-  still be billed by the provider and isn't counted (its usage never arrives). Every call, failed ones
-  included, is counted per role, with fallbacks and failures apart.
+  stops the next try, not one in flight: the overshoot is at most one try per call running at once,
+  so 6b's parallel calls need a reservation first. A try that times out may still be billed by the
+  provider and isn't counted (its usage never arrives). Every call, failed ones included, is counted
+  per role, with fallbacks and failures apart.
 - **Logs.** `llm_retry` (info), `llm_fallback` (warning), `llm_stop` (error) and one `llm_call` per call
   (info) as structured fields: role, provider, model, tries, cost, latency. Prompt text and replies are
   never logged: a schema error names the failing fields and error types, not their values.
@@ -393,6 +394,14 @@ _ANTHROPIC_STOPS = (
 )
 
 
+def _stop_message(exc: anthropic.APIError | openai.APIError) -> str:
+    """A billing or auth stop, described without the provider's text: a wrong-key message echoes part
+    of the key, and stop messages reach logs, result files and traces."""
+    status = getattr(exc, "status_code", None)
+    code = getattr(exc, "code", None)
+    return f"{type(exc).__name__}: status {status}" + (f", code {code}" if code else "")
+
+
 def _sort_anthropic(exc: anthropic.APIError) -> ProviderError:
     message = f"{type(exc).__name__}: {str(exc)[:300]}"
     if isinstance(exc, anthropic.APITimeoutError):
@@ -400,11 +409,11 @@ def _sort_anthropic(exc: anthropic.APIError) -> ProviderError:
     if isinstance(exc, anthropic.APIConnectionError):
         return Transient(message)
     if isinstance(exc, _ANTHROPIC_STOPS):
-        return BillingOrAuth(message)
+        return BillingOrAuth(_stop_message(exc))
     # A low credit balance comes back as a plain 400 with no error code of its own, so only its wording
     # tells it apart; if the wording changes it surfaces as LLMRequestError, which also stops the run.
     if isinstance(exc, anthropic.BadRequestError) and "credit balance" in str(exc).lower():
-        return BillingOrAuth(message)
+        return BillingOrAuth(_stop_message(exc))
     if isinstance(exc, anthropic.APIStatusError) and _passing(exc.status_code):
         return Transient(message, retry_after=_retry_after(exc.response))
     return BadRequest(message)
@@ -473,10 +482,10 @@ def _sort_openai(exc: openai.APIError) -> ProviderError:
     if isinstance(exc, openai.APIConnectionError):
         return Transient(message)
     if isinstance(exc, openai.AuthenticationError | openai.PermissionDeniedError):
-        return BillingOrAuth(message)
+        return BillingOrAuth(_stop_message(exc))
     # OpenAI reports an exhausted quota as a 429 with this code: retrying can't fix it.
     if isinstance(exc, openai.RateLimitError) and getattr(exc, "code", None) == "insufficient_quota":
-        return BillingOrAuth(message)
+        return BillingOrAuth(_stop_message(exc))
     if isinstance(exc, openai.APIStatusError) and _passing(exc.status_code):
         return Transient(message, retry_after=_retry_after(exc.response))
     return BadRequest(message)

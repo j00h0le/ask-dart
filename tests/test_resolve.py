@@ -1,6 +1,7 @@
 """Company and period resolvers (task 6a.2): pure code, no model, no database."""
 
 import json
+import time
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -99,6 +100,41 @@ def test_refresh_aliases_fails_on_a_corpus_company_missing_from_corp_code_xml(tm
         refresh_aliases(zip_path, aliases, (COMPANIES[0],))
 
 
+def test_refresh_aliases_leaves_the_file_alone_when_the_new_names_clash(tmp_path):
+    """A DART rename that collides with another company's nickname fails before anything is written."""
+    xml = (
+        "<result>"
+        "<list><corp_code>00126380</corp_code><corp_name>하이닉스</corp_name>"
+        "<corp_eng_name>SAMSUNG ELECTRONICS CO,.LTD</corp_eng_name><stock_code>005930</stock_code></list>"
+        "<list><corp_code>00164779</corp_code><corp_name>SK하이닉스</corp_name>"
+        "<corp_eng_name>SK hynix Inc.</corp_eng_name><stock_code>000660</stock_code></list>"
+        "</result>"
+    )
+    zip_path = tmp_path / "corpCode.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("CORPCODE.xml", xml)
+    aliases = tmp_path / "aliases.json"
+    before = json.dumps(
+        {
+            "companies": {
+                "005930": {"corp_code": "x", "name": "삼성전자", "eng_name": "S", "nicknames": []},
+                "000660": {
+                    "corp_code": "y",
+                    "name": "SK하이닉스",
+                    "eng_name": "H",
+                    "nicknames": ["하이닉스"],
+                },
+            },
+            "groups": {},
+        }
+    )
+    aliases.write_text(before, encoding="utf-8")
+    with pytest.raises(ValueError, match="하이닉스"):
+        refresh_aliases(zip_path, aliases, COMPANIES[:2])
+    assert aliases.read_text(encoding="utf-8") == before
+    assert {p.name for p in tmp_path.iterdir()} == {"corpCode.zip", "aliases.json"}  # no temp file left
+
+
 def test_refresh_command_rewrites_the_alias_file(tmp_path, monkeypatch, capsys):
     xml = (
         "<result><list><corp_code>00126380</corp_code><corp_name>삼성전자</corp_name>"
@@ -179,6 +215,14 @@ def test_a_name_running_on_into_another_word_is_not_a_match(text):
     # LG전자 is not "LG" + particle: the Hangul after a name must be particles only.
     assert all(m.companies[0].name not in ("LG화학", "SK하이닉스", "카카오") for m in find_companies(text))
     assert codes(text) - {"068270"} == set()
+
+
+def test_a_long_run_of_particles_is_matched_in_linear_time():
+    """The particle group can't backtrack exponentially (review 6a-A, finding 3): 0.7 s at 22 before."""
+    started = time.perf_counter()
+    assert find_companies("삼성전자" + "이랑" * 200 + "뱅") == []
+    assert find_companies("삼성전자" + "이랑" * 200)[0].companies[0].stock_code == "005930"
+    assert time.perf_counter() - started < 0.5
 
 
 def test_short_latin_names_match_only_in_capitals():
@@ -316,11 +360,8 @@ def test_this_year_alone_is_the_latest_report_of_this_year():
     [
         ("2027년 매출", [], ["2027FY"]),
         ("2026년 연간 매출", [], ["2026FY"]),  # the year isn't over: no annual report yet
-        (
-            "2018년부터 2025년까지",
-            ["2023FY", "2024FY", "2025FY"],
-            ["2018FY", "2019FY", "2020FY", "2021FY", "2022FY"],
-        ),
+        # 2021 and 2022 sit in the 2023 annual report's earlier-year columns; 2018-2020 in none.
+        ("2018년부터 2025년까지", ["2023FY", "2024FY", "2025FY"], ["2018FY", "2019FY", "2020FY"]),
         ("2025년 3분기", [], ["2025Q3"]),  # past quarterlies roll out of the corpus (ADR 0013)
     ],
 )
@@ -328,6 +369,13 @@ def test_a_period_the_corpus_lacks_is_reported_missing_never_guessed(text, perio
     res = resolve_periods(text, COVER)
     assert list(res.periods) == periods
     assert list(res.missing) == missing
+
+
+def test_a_year_before_the_corpus_comes_from_a_later_annual_reports_earlier_columns():
+    res = resolve_periods("2022년 매출", COVER)
+    assert res.periods == ("2023FY",) and res.missing == ()
+    assert any("2022FY" in n and "2023FY" in n for n in res.notes)
+    assert resolve_periods("2020년 매출", COVER).missing == ("2020FY",)
 
 
 def test_fourth_quarter_and_second_half_come_from_the_annual_report_with_a_note():
@@ -366,6 +414,85 @@ def test_periods_come_back_in_time_order_without_repeats():
     assert labels("2025년과 2023년, 그리고 다시 2025년") == ["2023FY", "2025FY"]
 
 
+@pytest.mark.parametrize(
+    ("text", "periods", "missing"),
+    [
+        # A bare quarter or half takes the year named before it (review 6a-A, finding 1).
+        ("2024년 3분기와 4분기", ["2024FY"], ["2024Q3"]),
+        ("2024년 상반기와 하반기", ["2024FY"], ["2024H1"]),
+        ("2024년 1~3분기 매출", [], ["2024Q3"]),
+        ("올해 1~3분기 매출", ["2026Q3"], []),
+        ("2026년 1분기 대비 3분기", ["2026Q1", "2026Q3"], []),
+        # With no year at all, the bare words share one: the latest year that has all of them.
+        ("상반기 대비 하반기", ["2025FY"], ["2025H1"]),
+        ("1분기 대비 3분기", ["2026Q1", "2026Q3"], []),
+        # A later year word starts a new context.
+        ("2024년 4분기와 2025년 4분기", ["2024FY", "2025FY"], []),
+    ],
+)
+def test_a_bare_quarter_or_half_takes_the_year_in_context(text, periods, missing):
+    res = resolve_periods(text, COVER)
+    assert (list(res.periods), list(res.missing)) == (periods, missing)
+
+
+@pytest.mark.parametrize(
+    ("text", "periods", "missing"),
+    [
+        # Two-digit years and the 3Q25 / 1H 2026 shorthand (finding 2).
+        ("25년 매출", ["2025FY"], []),
+        ("'24 revenue", ["2024FY"], []),
+        ("FY25 revenue", ["2025FY"], []),
+        ("23년도 영업이익", ["2023FY"], []),
+        ("3Q25 실적", [], ["2025Q3"]),
+        ("3Q26 실적", ["2026Q3"], []),
+        ("2025년 3Q 실적", [], ["2025Q3"]),
+        ("1H 2026 revenue", ["2026H1"], []),
+        ("2Q 2026", ["2026H1"], []),
+        ("1Q 실적", ["2026Q1"], []),
+        ("May 2026 revenue", ["2026H1"], []),
+        ("2026년 5월 매출", ["2026H1"], []),
+        ("last fiscal year revenue", ["2025FY"], []),
+        ("전년도 매출", ["2025FY"], []),
+        ("5월에 낸 실적", ["2026H1"], []),
+        ("2024년과 전년도 비교", ["2023FY", "2024FY"], []),
+        ("최근 10년 배당", ["2023FY", "2024FY", "2025FY"], [f"{y}FY" for y in range(2016, 2021)]),
+        ("10년간 배당", ["2023FY", "2024FY", "2025FY"], [f"{y}FY" for y in range(2016, 2021)]),
+    ],
+)
+def test_short_year_forms_resolve_instead_of_falling_back(text, periods, missing):
+    res = resolve_periods(text, COVER)
+    assert (list(res.periods), list(res.missing)) == (periods, missing)
+    assert not any("no period named" in n for n in res.notes)
+
+
+def test_period_words_no_rule_reads_are_returned_unresolved_not_defaulted():
+    res = resolve_periods("13분기 실적", COVER)  # no such quarter
+    assert res.periods == () and res.missing == ()
+    assert res.unresolved == ("13분기",)
+    assert not any("no period named" in n for n in res.notes)
+
+
+@pytest.mark.parametrize(
+    "text", ["10년 만에 최대 실적", "3개월 연속 적자", "20년째 1위", "12월 결산법인의 배당"]
+)
+def test_counts_of_years_and_fiscal_year_ends_are_not_periods(text):
+    assert resolve_periods(text, COVER).periods == ("2026Q3",)  # the latest report, as with no period
+
+
+def test_a_question_with_no_period_words_has_nothing_unresolved():
+    assert resolve_periods("최대주주는 누구인가요?", COVER).unresolved == ()
+
+
+def test_a_report_ending_on_the_as_of_day_counts_as_out():
+    """Boundary: a report period that ends on the as-of day is the latest of its name (finding 8)."""
+    month_end = Coverage(
+        as_of=date(2026, 9, 30),
+        periods=frozenset({"2025FY", "2026H1", "2026Q3"}),
+        event_start=date(2023, 1, 1),
+    )
+    assert resolve_periods("3분기 매출", month_end).periods == ("2026Q3",)
+
+
 # ---- periods: events ----------------------------------------------------------
 
 
@@ -392,6 +519,30 @@ def span(text):
     ],
 )
 def test_event_questions_resolve_to_a_date_range(text, expected):
+    assert span(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Quarters, halves and calendar months narrow an event range (finding 4).
+        ("2024년 하반기 자사주 매입", ("2024-07-01", "2024-12-31")),
+        ("2025년 3분기 유상증자", ("2025-07-01", "2025-09-30")),
+        ("작년 상반기 합병", ("2025-01-01", "2025-06-30")),
+        ("올해 1분기 자사주", ("2026-01-01", "2026-03-31")),
+        ("Q3 2026 buyback", ("2026-07-01", "2026-09-30")),
+        ("3Q25 유상증자", ("2025-07-01", "2025-09-30")),
+        ("1H 2024 buyback", ("2024-01-01", "2024-06-30")),
+        ("지난달 공시", ("2026-10-01", "2026-10-31")),
+        ("이번 달 자사주", ("2026-11-01", "2026-11-25")),
+        ("last month's buyback", ("2026-10-01", "2026-10-31")),
+        ("2024년 3월부터 6월까지 자사주", ("2024-03-01", "2024-06-30")),
+        # No year: the latest quarter of that name that has begun, cut at the as-of date.
+        ("3분기 유상증자", ("2026-07-01", "2026-09-30")),
+        ("4분기 자사주 매입", ("2026-10-01", "2026-11-25")),
+    ],
+)
+def test_event_ranges_narrow_to_quarters_halves_and_months(text, expected):
     assert span(text) == expected
 
 
@@ -423,6 +574,8 @@ EXPECTED_MISMATCHES = {
     "text-004": "'지금 휘말린 소송' is gold as the last two reports; the resolver takes the latest one",
     "un-002": "an out-of-scope question (buy advice) is gold with no period; the form's intent refuses first",
     "ev-007": "gold adds 2025FY to an event range; no annual report is named in the question",
+    "par-003": "gold keeps the 2018-2020 gap in its `missing` text, not in `periods`; the resolver reports "
+    "exactly those years missing (2021-2022 come from the 2023 report's earlier columns)",
 }
 
 
@@ -442,9 +595,14 @@ def mismatch(q):
         return f"companies {sorted(found)} != {sorted(gold.companies)}"
     res = resolve_periods(q.question, COVER, event=gold.date_range is not None)
     # Every in-corpus period resolved is gold; every gold period is resolved or reported missing.
-    resolved, reachable = set(res.periods), set(res.periods) | set(res.missing)
-    if not resolved <= set(gold.periods) or not set(gold.periods) <= reachable:
+    # In-corpus gold periods are resolved exactly; every other gold period, and nothing else, is
+    # reported missing (an extra missing period would turn an answer into a partial or a refusal).
+    want_missing = set(gold.periods) - COVER.periods
+    got_missing = {m for m in res.missing if ".." not in m}
+    if set(res.periods) != set(gold.periods) & COVER.periods or got_missing != want_missing:
         return f"periods {list(res.periods)} (missing {list(res.missing)}) != {gold.periods}"
+    if gold.date_range is None and len(got_missing) != len(res.missing):
+        return f"date range missing {list(res.missing)} on a question with no event range"
     if res.date_range != gold.date_range:
         got, want = res.date_range, gold.date_range
         return f"date range {got} != {want}"
