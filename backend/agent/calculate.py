@@ -387,6 +387,9 @@ class Ledger:
         self._items: dict[str, Operand] = {}
         self._count = 0
 
+    def __contains__(self, id: object) -> bool:
+        return id in self._items
+
     def add(self, operand: Operand) -> None:
         """A figure a tool returned, made by `figure()`; nothing else enters but the ledger's own results."""
         if operand.id.startswith(CALC_PREFIX):

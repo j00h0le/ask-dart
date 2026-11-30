@@ -1,0 +1,201 @@
+"""The 6a graph (task 6a.8): understand → search (+ financials) → generate, with caps in code; fake model
+calls, a fake search and reranker, a fake financials tool (no database, no network)."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from backend.agent import graph
+from backend.agent.financials import FinancialsResult
+from backend.agent.generate import Draft, DraftClaim
+from backend.agent.graph import Deps, answer_question, financial_accounts
+from backend.agent.understand import QueryForm, Turn
+from backend.llm.call import BadRequest, Reply, Usage
+from tests.test_generate import REV, REV_ID
+from tests.test_retrieve import Reranker, Search
+from tests.test_understand import COVER, form
+
+PASSAGE_ID = "20260101000001#1"  # the fake search's first hit
+
+
+class Provider:
+    """Answers the understand call with `form` and the generate call with `draft`; can fail or stall."""
+
+    def __init__(self, form: QueryForm, draft: Draft | None = None, error=None, delay=0.0):
+        self.form, self.draft, self.error, self.delay = form, draft, error, delay
+        self.schemas: list[type] = []
+
+    def complete(self, spec, system, user, schema, timeout):
+        self.schemas.append(schema)
+        time.sleep(self.delay)
+        if self.error:
+            raise self.error
+        reply = self.form if schema is QueryForm else self.draft
+        return Reply(reply, Usage(input_tokens=2000, output_tokens=300), spec.model)
+
+
+class Financials:
+    def __init__(self, result=None, error=None):
+        self.result = result or FinancialsResult((REV,), ())
+        self.error = error
+        self.calls: list[tuple] = []
+
+    def __call__(self, conn, companies, periods, accounts, basis):
+        self.calls.append((tuple(companies), tuple(periods), tuple(accounts), basis))
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def deps(provider, *, search=None, financials=None, providers=None) -> Deps:
+    return Deps(
+        coverage=COVER,
+        providers=providers or {"anthropic": provider},
+        search=search or Search(),
+        reranker=Reranker(),
+        conn=None,
+        get_financials=financials or Financials(),
+    )
+
+
+DRAFT = Draft(
+    claims=[
+        DraftClaim(text="삼성전자의 2025년 연결 매출액은 300조원입니다.", sources=[REV_ID]),
+        DraftClaim(text="본문에 따르면 반도체가 주력입니다.", sources=[f"[{PASSAGE_ID}]"]),
+    ],
+    calculations=[],
+    missing=[],
+)
+QUESTION = "삼성전자의 2025년 매출액은?"
+
+
+def test_a_figure_question_runs_understand_search_financials_and_generate():
+    provider, fin = Provider(form(), DRAFT), Financials()
+    steps = []
+    r = answer_question(QUESTION, deps=deps(provider, financials=fin), on_step=lambda n, s: steps.append(n))
+    assert r.outcome == "answer", r
+    assert steps == ["understand", "search", "generate"]
+    assert fin.calls == [(("00126380",), ("2025FY",), ("revenue",), "연결")]
+    assert provider.schemas == [QueryForm, Draft]
+    assert r.answer is not None and r.answer.repaired == 1
+    assert r.text.startswith("삼성전자의 2025년 연결 매출액은 300조원입니다.[1]")
+    assert "재무 수치는 연결 기준입니다." in r.text
+    assert r.spend["calls"] == {"generate": 1, "understand": 1}
+
+
+def test_a_text_question_skips_the_financials_tool():
+    provider, fin = Provider(form(measure="text", metric="최대주주"), DRAFT), Financials()
+    answer_question("삼성전자의 2025년 최대주주는?", deps=deps(provider, financials=fin))
+    assert fin.calls == []
+
+
+def test_a_failing_financials_call_leaves_the_text_answer_standing(caplog):
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider, financials=Financials(error=ValueError("too many"))))
+    assert r.outcome == "partial"  # the figure claim cites an id no longer in the evidence
+    assert [c.text for c in r.answer.claims] == ["본문에 따르면 반도체가 주력입니다."]
+    assert "financials_failed" in caplog.text
+
+
+def test_a_group_name_asks_back_without_searching():
+    provider, search = Provider(form(companies=["LG"], standalone_question="LG 매출은?")), Search()
+    r = answer_question("LG의 2025년 매출은?", deps=deps(provider, search=search))
+    assert r.outcome == "clarify" and "LG화학" in r.options
+    assert search.calls == [] and provider.schemas == [QueryForm]
+
+
+def test_a_company_outside_the_corpus_is_refused_without_searching():
+    provider, search = Provider(form(companies=["TSMC"], standalone_question="TSMC 매출은?")), Search()
+    r = answer_question("TSMC의 2025년 매출은?", deps=deps(provider, search=search))
+    assert (r.outcome, r.reason) == ("refuse", "not_covered")
+    assert "TSMC" in r.text and search.calls == []
+
+
+def test_history_reaches_the_understand_node():
+    provider = Provider(form(standalone_question=QUESTION), DRAFT)
+    turns = [Turn("user", "삼성전자 2024년 매출은?"), Turn("assistant", "...")]
+    r = answer_question("2025년은?", turns, deps=deps(provider))
+    assert r.understanding is not None and r.understanding.question == QUESTION
+
+
+def test_the_question_is_stopped_at_its_time_cap():
+    class SlowSearch(Search):
+        def __call__(self, query, filters, k):
+            time.sleep(2)
+            return super().__call__(query, filters, k)
+
+    provider = Provider(form(), DRAFT)
+    start = time.monotonic()
+    r = answer_question(QUESTION, deps=deps(provider, search=SlowSearch()), max_seconds=0.3)
+    assert time.monotonic() - start < 1.5
+    assert (r.outcome, r.reason) == ("error", "time_cap")
+    assert "시간" in r.text
+
+
+def test_the_question_is_stopped_at_its_spend_cap():
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider), max_usd=1e-9)
+    assert (r.outcome, r.reason) == ("error", "spend_cap")
+
+
+def test_a_model_failure_is_an_error_result_without_its_details():
+    provider = Provider(form(), error=BadRequest("secret detail"))
+    r = answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    assert (r.outcome, r.reason) == ("error", "model_error")
+    assert "secret detail" not in r.text
+
+
+def test_an_english_question_gets_english_notes_and_messages():
+    provider = Provider(form(language="en", standalone_question="Samsung revenue in 2025?"), DRAFT)
+    r = answer_question("What was Samsung Electronics' revenue in 2025?", deps=deps(provider))
+    assert "Financial figures are consolidated." in r.text
+
+
+def test_the_compiled_graph_carries_a_recursion_limit():
+    assert 3 <= graph.RECURSION_LIMIT <= 20
+
+
+@pytest.mark.parametrize(
+    ("metric", "accounts"),
+    [
+        ("매출액", ("revenue",)),
+        ("영업이익률", ("operating_income", "revenue")),
+        ("부채 비율", ("total_liabilities", "total_equity")),
+        ("ROE", ("net_income_owners", "equity_owners")),
+        ("연구개발비", ()),  # not in the catalog: the passages answer it
+        (None, ()),
+    ],
+)
+def test_financial_accounts_maps_a_metric_to_catalog_accounts(metric, accounts):
+    assert financial_accounts(metric) == accounts
+
+
+def test_the_cli_prints_the_steps_and_the_answer(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+    from backend.ingest import store
+
+    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    code = cli.main([QUESTION], deps=lambda conn: deps(Provider(form(), DRAFT)))
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert "· understood: 삼성전자 · 2025FY · proceed" in err
+    assert out.startswith("삼성전자의 2025년 연결 매출액은 300조원입니다.[1]")
+    assert "— answer · " in out and "출처:" in out
+
+
+def test_the_cli_exits_1_on_an_error_result(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+    from backend.ingest import store
+
+    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    failing = Provider(form(), error=BadRequest("x"))
+    code = cli.main(
+        [QUESTION], deps=lambda conn: deps(failing, providers={"anthropic": failing, "openai": failing})
+    )
+    assert code == 1 and "— error" in capsys.readouterr().out

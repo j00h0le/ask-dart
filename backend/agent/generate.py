@@ -1,0 +1,417 @@
+"""Generate node (task 6a.8, SPEC §10.3 step 5): one model call drafts claims, code makes the answer.
+
+    from backend.agent.generate import gather, generate
+    evidence = gather(retrieval, financials, names, english=False)
+    answer = generate(understanding, evidence, providers=..., budgets=[...])
+    answer.outcome          # "answer" | "partial" | "refuse" (provisional; 6a.9's verify decides)
+    answer.markdown()       # claims with [n] marks, notes, what's missing, the numbered sources
+
+The model drafts; code decides (ADR 0042):
+- **Evidence** is numbered by source id: each passage the search node kept, each `get_financials`
+  figure (its table cell or its DART-data line, ADR 0049). A derived figure (Q4, Q2, H2) is worked out
+  through `calculate` and cited as that calculation, with its inputs.
+- **Claims** cite ids only. Near-miss formats are repaired to a known id first (`citations`); a claim
+  with no known id left is dropped. Both counts are kept on the answer and logged.
+- **Numbers the evidence doesn't print** come from `calculate`: the draft names each calculation and
+  its figure ids, and the claim holds `[[name]]` where code writes the result with its unit. A claim
+  whose calculation is refused, unknown or left half-written is dropped, with the reason.
+- **Missing** is stated: what code knows (skipped searches, figures not found, uncovered companies and
+  periods) and what the model says the evidence doesn't answer.
+
+Untrusted text: the question, passages and figures go into the changing part of the prompt as data
+(`as_data`). Claim text is shown to the visitor as plain text; it is never run, queried or used as a
+filter. Ids and calculation inputs are checked against what code put in the evidence.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+from typing import Literal
+
+from backend.agent.calculate import Calculation, CalculationError, Ledger, Op
+from backend.agent.calculate import figure as calc_figure
+from backend.agent.citations import Registry, Source, render_citations
+from backend.agent.financials import ACCOUNTS, Figure, FinancialsResult
+from backend.agent.retrieve import Retrieval
+from backend.agent.understand import Understanding
+from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
+from backend.llm.prompts import as_data, load_prompt
+from backend.llm.settings import ROLES
+
+log = logging.getLogger("generate")
+
+PROMPT = Path(__file__).parent / "prompts" / "generate.md"
+MAX_CLAIMS = 12
+MAX_CALCULATIONS = 8
+MAX_CLAIM_CHARS = 600
+MAX_MISSING = 5
+MAX_MISSING_CHARS = 300
+MAX_PASSAGE_CHARS = 1500  # of each passage's text shown to the model (header kept whole)
+CALC_NAME = re.compile(r"[a-z][a-z0-9_]{0,15}")
+PLACEHOLDER = re.compile(r"\[\[([a-z][a-z0-9_]{0,15})\]\]")
+LEFTOVER = re.compile(r"\[\[|\]\]|[{}]")  # left after filling: a placeholder the model mangled
+KIND_WORDS = {"three_month": "3개월", "ytd": "누적", "balance": "기말 잔액"}
+
+Outcome = Literal["answer", "partial", "refuse"]
+REFUSE = {
+    "ko": "문서에서 충분한 근거를 찾지 못했습니다.",
+    "en": "I couldn't find enough support in the filings to answer this.",
+}
+
+
+class CalcRequest(StrictOutput):
+    name: str
+    op: Op
+    inputs: list[str]
+    years: int | None
+
+
+class DraftClaim(StrictOutput):
+    text: str
+    sources: list[str]
+
+
+class Draft(StrictOutput):
+    """What the generate model fills (field meanings: `prompts/generate.md`)."""
+
+    claims: list[DraftClaim]
+    calculations: list[CalcRequest]
+    missing: list[str]
+
+
+@dataclass(frozen=True)
+class Claim:
+    text: str  # with every calculation written in
+    source_ids: tuple[str, ...]  # known ids, a calculation's own id included
+
+
+@dataclass(frozen=True)
+class Drop:
+    """A claim or calculation the code dropped, and why."""
+
+    what: str  # the claim text or the calculation name
+    reason: str  # empty | unknown_id | no_citation | calculation | bad_name
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class Evidence:
+    registry: Registry
+    ledger: Ledger
+    figures: tuple[str, ...]  # one line per figure, as the model reads it
+    passages: tuple[str, ...]  # one block per passage
+    gaps: tuple[str, ...]  # what code already knows is missing
+
+    @property
+    def empty(self) -> bool:
+        return not (self.figures or self.passages)
+
+
+@dataclass(frozen=True)
+class Answer:
+    outcome: Outcome
+    claims: tuple[Claim, ...]
+    text: str  # the claims with their citation numbers
+    citations: tuple[str, ...]  # one rendered line per number
+    numbers: Mapping[str, int]
+    missing: tuple[str, ...]
+    notes: tuple[str, ...]
+    drops: tuple[Drop, ...] = ()
+    repaired: int = 0  # citations repaired to a known id
+    unknown_ids: tuple[str, ...] = ()  # citations that matched nothing
+    calculations: tuple[Calculation, ...] = ()
+    call: CallResult[Draft] | None = field(default=None, compare=False)
+    language: str = "ko"
+
+    def markdown(self) -> str:
+        english = self.language == "en"
+        parts = [self.text or REFUSE[self.language]]
+        if self.notes:
+            parts.append("\n".join(f"- {n}" for n in self.notes))
+        if self.missing:
+            head = "Not found in the filings:" if english else "공시에서 찾지 못한 부분:"
+            parts.append(head + "\n" + "\n".join(f"- {m}" for m in self.missing))
+        if self.citations:
+            parts.append(("Sources:" if english else "출처:") + "\n" + "\n".join(self.citations))
+        return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------- amounts for display
+
+
+def _decimal_text(v: Decimal, places: int) -> str:
+    q = v.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    text = f"{q:,}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def show_amount(value: Decimal | int, unit: str, *, english: bool = False) -> str:
+    """An amount as an answer writes it, half up: 원 in 조원 or 억원 above them, else as is."""
+    v = Decimal(value)
+    if unit in ("%", "%p"):
+        return f"{_decimal_text(v, 2)}{unit}"
+    if unit == "원":
+        big = abs(v)
+        if english:
+            for size, word in ((10**12, "trillion"), (10**9, "billion"), (10**6, "million")):
+                if big >= size:
+                    return f"KRW {_decimal_text(v / size, 2)} {word}"
+            return f"KRW {_decimal_text(v, 0)}"
+        if big >= 10**12:
+            return f"{_decimal_text(v / 10**12, 2)}조원"
+        if big >= 10**8:
+            return f"{_decimal_text(v / 10**8, 1)}억원"
+        return f"{_decimal_text(v, 0)}원"
+    if unit == "원/주":
+        return f"KRW {_decimal_text(v, 0)} per share" if english else f"{_decimal_text(v, 0)}원/주"
+    if unit == "주":
+        return f"{_decimal_text(v, 0)} shares" if english else f"{_decimal_text(v, 0)}주"
+    raise ValueError(f"no display rule for unit {unit!r}")
+
+
+# ---------------------------------------------------------------- evidence
+
+
+def _figure_source(f: Figure, company: str) -> Source:
+    c = f.citation
+    assert c is not None, "a figure a report prints is always cited"
+    if c.mapped:
+        return Source(
+            f.source_id or "",
+            "cell",
+            c.rcept_no,
+            company,
+            None,
+            c.section_path,
+            detail=f"{c.row_label} / {c.column_label}",
+        )
+    return Source(f.source_id or "", "dart_data", c.rcept_no, company, None, c.section_path)
+
+
+def _add_figure(f: Figure, company: str, registry: Registry, ledger: Ledger) -> str:
+    source = _figure_source(f, company)
+    registry.add(source)
+    unit = "원/주" if f.per_share else "원"
+    label = f"{company} {f.period} {f.account_name}"
+    ledger.add(calc_figure(source.id, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
+    return source.id
+
+
+def _calc_source(calc: Calculation, english: bool) -> Source:
+    assert calc.id is not None
+    detail = f"{calc.expression} = {show_amount(calc.value, calc.unit, english=english)}"
+    return Source(calc.id, "calculation", None, None, None, (), detail=detail, inputs=calc.source_ids)
+
+
+def gather(
+    retrieval: Retrieval | None,
+    financials: FinancialsResult | None,
+    names: Mapping[str, str],
+    *,
+    english: bool = False,
+    gaps: Sequence[str] = (),
+) -> Evidence:
+    """Number every passage and figure by its source id; work out derived figures through `calculate`.
+    `names` maps corp codes to company names."""
+    registry, ledger = Registry(), Ledger()
+    figure_lines: list[str] = []
+    known_gaps = list(gaps)
+    for f in financials.figures if financials else ():
+        company = names.get(f.corp_code, f.corp_code)
+        if f.citation is not None:
+            figure_id = _add_figure(f, company, registry, ledger)
+        else:  # derived: Q4 = FY − Q3, or Q2 / H2 as a difference of year-to-date figures
+            end, prev = (_add_figure(i, company, registry, ledger) for i in f.inputs)
+            op = "q4" if f.period.endswith("Q4") and not f.per_share else "difference"
+            calc = ledger.calculate(op, [end, prev])
+            assert calc.value == f.value, "calculate and get_financials agree on a derived figure"
+            registry.add(_calc_source(calc, english))
+            figure_id = calc.id or ""
+        unit = "원/주" if f.per_share else "원"
+        figure_lines.append(
+            f"{figure_id} | {company} | {f.period} | {f.account_name} ({f.basis}) | "
+            f"{KIND_WORDS[f.kind]} | {show_amount(f.value, unit, english=english)}"
+        )
+    for m in financials.missing if financials else ():
+        account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
+        known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")
+
+    passage_blocks: list[str] = []
+    for result in retrieval.results if retrieval else ():
+        for p in result.passages:
+            if p.source_id in registry:
+                continue
+            hit = p.hit
+            registry.add(
+                Source(
+                    p.source_id,
+                    "passage",
+                    hit.rcept_no,
+                    hit.company,
+                    hit.report_name,
+                    tuple(hit.section_path),
+                )
+            )
+            passage_blocks.append(f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}")
+    for t in retrieval.skipped if retrieval else ():
+        known_gaps.append(
+            f"{'Not searched (search cap)' if english else '검색 상한으로 찾지 않음'}: {t.label()}"
+        )
+    return Evidence(
+        registry, ledger, tuple(figure_lines), tuple(passage_blocks), tuple(dict.fromkeys(known_gaps))
+    )
+
+
+def user_message(question: str, evidence: Evidence, *, english: bool) -> str:
+    parts = [
+        as_data("question", question),
+        as_data("figures", "\n".join(evidence.figures) or "(none)"),
+        as_data("passages", "\n\n---\n\n".join(evidence.passages) or "(none)"),
+        as_data("gaps", "\n".join(evidence.gaps) or "(none)"),
+        f"Answer language: {'English' if english else 'Korean'}.",
+    ]
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------- the node
+
+
+def generate(
+    u: Understanding,
+    evidence: Evidence,
+    *,
+    providers: Mapping[str, Provider],
+    budgets: Sequence[Budget],
+    notes: Sequence[str] = (),
+) -> Answer:
+    """One generate call over the evidence, then `assemble`. With no evidence, a refusal and no call.
+    Model errors (`LLMError`) propagate to the graph."""
+    language = u.form.language if u.form else "ko"
+    english = language == "en"
+    if evidence.empty:
+        return assemble(
+            Draft(claims=[], calculations=[], missing=[]), evidence, language=language, notes=notes
+        )
+    result = call(
+        ROLES["generate"],
+        prompt=load_prompt(PROMPT),
+        user=user_message(u.question, evidence, english=english),
+        schema=Draft,
+        providers=providers,
+        budgets=budgets,
+    )
+    return replace(assemble(result.output, evidence, language=language, notes=notes), call=result)
+
+
+def _run_calculations(
+    requests: Sequence[CalcRequest], evidence: Evidence, english: bool
+) -> tuple[dict[str, Calculation | str], list[Drop]]:
+    """Each named calculation through the ledger, in order; a refusal keeps its reason under the name."""
+    done: dict[str, Calculation | str] = {}
+    drops: list[Drop] = []
+    for req in requests[:MAX_CALCULATIONS]:
+        if not CALC_NAME.fullmatch(req.name) or req.name in done:
+            drops.append(Drop(req.name, "bad_name", "names are c1, c2, … each used once"))
+            continue
+        ids: list[str] = []
+        problem = ""
+        for raw in req.inputs:
+            earlier = done.get(raw)
+            if isinstance(earlier, Calculation) and earlier.id:
+                ids.append(earlier.id)
+                continue
+            found = evidence.registry.resolve(raw).ids
+            if len(found) != 1 or found[0] not in evidence.ledger:
+                problem = f"input {raw!r} is not one figure id"
+                break
+            ids.append(found[0])
+        try:
+            if problem:
+                raise CalculationError(problem)
+            calc = evidence.ledger.calculate(req.op, ids, years=req.years)
+        except CalculationError as exc:
+            done[req.name] = str(exc)
+            drops.append(Drop(req.name, "calculation", str(exc)))
+            continue
+        evidence.registry.add(_calc_source(calc, english))
+        done[req.name] = calc
+    return done, drops
+
+
+def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence[str] = ()) -> Answer:
+    """The draft → kept claims with known ids and written-in calculations, rendered citations, what's
+    missing and the provisional outcome. Pure code."""
+    english = language == "en"
+    calcs, drops = _run_calculations(draft.calculations, evidence, english)
+    claims: list[Claim] = []
+    repaired, unknown = 0, []
+    for c in draft.claims[:MAX_CLAIMS]:
+        text = c.text.strip()[:MAX_CLAIM_CHARS]
+        if not text:
+            drops.append(Drop("", "empty"))
+            continue
+        used = list(dict.fromkeys(PLACEHOLDER.findall(text)))
+        refused = [n for n in used if not isinstance(calcs.get(n), Calculation)]
+        if refused:
+            detail = "; ".join(f"{n}: {calcs.get(n) or 'no such calculation'}" for n in refused)
+            drops.append(Drop(text, "calculation", detail))
+            continue
+        filled = PLACEHOLDER.sub(lambda m: _shown(calcs[m.group(1)], english), text)
+        if LEFTOVER.search(filled):
+            drops.append(Drop(text, "calculation", "a placeholder is not [[c1]]-shaped"))
+            continue
+        resolved = evidence.registry.resolve_all(c.sources)
+        repaired += resolved.repaired
+        unknown += resolved.dropped
+        calc_ids = tuple(calc.id for n in used if isinstance(calc := calcs[n], Calculation) and calc.id)
+        ids = tuple(dict.fromkeys((*resolved.ids, *calc_ids)))
+        if not ids:
+            reason = "unknown_id" if resolved.dropped else "no_citation"
+            drops.append(Drop(text, reason, ", ".join(resolved.dropped)))
+            continue
+        claims.append(Claim(filled, ids))
+
+    numbers, lines = render_citations(
+        evidence.registry, [i for c in claims for i in c.source_ids], english=english
+    )
+    text = " ".join(f"{c.text}" + "".join(f"[{numbers[i]}]" for i in c.source_ids) for c in claims)
+    said = [m.strip()[:MAX_MISSING_CHARS] for m in draft.missing[:MAX_MISSING] if m.strip()]
+    missing = tuple(dict.fromkeys((*evidence.gaps, *said)))
+    outcome: Outcome = "refuse" if not claims else ("partial" if missing or drops else "answer")
+    answer = Answer(
+        outcome=outcome,
+        claims=tuple(claims),
+        text=text,
+        citations=tuple(lines),
+        numbers=numbers,
+        missing=missing,
+        notes=tuple(notes),
+        drops=tuple(drops),
+        repaired=repaired,
+        unknown_ids=tuple(unknown),
+        calculations=tuple(c for c in calcs.values() if isinstance(c, Calculation)),
+        language=language,
+    )
+    log.info(
+        "answer_assembled",
+        extra={
+            "fields": {
+                "outcome": outcome,
+                "claims": len(claims),
+                "dropped": [{"reason": d.reason, "detail": d.detail[:200]} for d in drops],
+                "citations_repaired": repaired,
+                "citations_unknown": len(unknown),
+            }
+        },
+    )
+    return answer
+
+
+def _shown(calc: Calculation | str, english: bool) -> str:
+    assert isinstance(calc, Calculation)
+    return show_amount(calc.value, calc.unit, english=english)

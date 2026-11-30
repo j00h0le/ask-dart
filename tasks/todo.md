@@ -136,14 +136,15 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-11-30: `calculate` + a `Ledger` (unknown ids refused, results chain as `calc:N`, ≤ 4 steps); `get_financials` derives Q4/Q2/H2 through it. ADR 0050 (proposed): figures carry kind and basis; like with like; sign changes refused with 흑자전환/적자전환/자본잠식; half-up `rounded()`. Two doubt cycles: 10 + 5 findings, 12 fixed, 3 accepted. 99 tests. For 6a.8: text figures need kind and basis.
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
-- [ ] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
-- [ ] Near-miss id formats (brackets, spacing, full-width marks, ranges) are repaired to a known id before the unknown-id rule runs; both counts (repaired, dropped) logged on the run's state (RAGFlow needs about seven repair patterns, `research/findings/agentic-rag-references.md`)
-- [ ] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code (the graph cancels a question at its 60 s cap: a model call's timeout is per httpx phase, not a total, ADR 0046); CLI: `uv run python -m backend.agent "<question>"`
-- [ ] Graph tests with fake model calls and a fake search; three development questions answered and read by hand
+- [x] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
+- [x] Near-miss id formats (brackets, spacing, full-width marks, ranges) are repaired to a known id before the unknown-id rule runs; both counts (repaired, dropped) logged on the run's state (RAGFlow needs about seven repair patterns, `research/findings/agentic-rag-references.md`)
+- [x] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code (the graph cancels a question at its 60 s cap: a model call's timeout is per httpx phase, not a total, ADR 0046); CLI: `uv run --group embed python -m backend.agent "<question>"`
+- [x] Graph tests with fake model calls and a fake search; three development questions answered and read by hand
 - Verify: `uv run pytest tests/test_graph.py tests/test_generate.py`
 - Files: `backend/agent/generate.py`, `backend/agent/citations.py`, `backend/agent/graph.py`, `backend/agent/__main__.py`, `tests/test_graph.py`, `tests/test_generate.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (LangGraph), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: 6a.4, 6a.7 · Size: M
+- Done 2026-11-30: `citations` (7 repair shapes, DART links), `generate` (claims cite ids; numbers not printed come from named `calculate` calls written in as `[[c1]]`; drops kept with reasons), graph with a $0.15 / 60 s budget and a worker-thread hard stop. Hand run: num-001, num-002 right at under $0.002 each; text-001 honestly partial (gold section not retrieved). 106 new tests.
 
 ### Checkpoint 6a-C: first answers
 - [ ] All tests pass; the owner reads a handful of CLI answers before verification is added

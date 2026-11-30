@@ -1,0 +1,320 @@
+"""The 6a pipeline as a LangGraph `StateGraph` (task 6a.8, ADR 0014, 0035): understand → search (+
+financials) → generate. Task 6a.9 adds verify after generate.
+
+    from backend.agent.graph import Deps, answer_question
+    result = answer_question(question, turns, deps=Deps(...), on_step=print)
+    result.outcome     # answer | partial | refuse | clarify | error
+    result.text        # what the visitor sees (markdown)
+
+The graph is explicit, per ADR 0014 (no `create_agent`, no Deep Agents): `understand` decides in code
+whether to go on; on anything but "proceed" the graph ends and the result carries the refusal or the
+ask-back with its options. `search` runs one search per company × period (`retrieve`) and, for a figure
+question whose metric is in the catalog, one `get_financials` call; a failed financials call is logged
+and the text answer goes on without it. `generate` drafts and assembles the answer (`generate`).
+
+Caps live in code (SPEC §10.3, ADR 0044, 0046):
+- **Spend and time:** each question gets its own `Budget` ($0.15, 60 s); every model call checks it
+  and every node checks it on entry, so a question past either cap stops as `spend_cap` / `time_cap`.
+- **The hard stop:** a model call's timeout is per HTTP phase, not a total (ADR 0046), so the graph
+  runs in a worker thread and the caller stops waiting at the time cap. The worker is told to stop
+  (a cancel flag every node checks, and the budget refuses further calls); whatever it is doing
+  finishes in the background and its result is discarded.
+- **Steps:** `recursion_limit` on every run, a backstop for the loops 6b adds.
+
+Errors are results, never raised to the caller, and their text names no internals: the detail goes to
+the log only.
+
+Sources (LangGraph 1.2.24, checked against the installed package): `StateGraph`, `add_node`,
+`add_edge`, `add_conditional_edges`, `compile`, `stream(..., stream_mode="updates")` and the
+`recursion_limit` config key, https://docs.langchain.com/oss/python/langgraph/graph-api and
+https://docs.langchain.com/oss/python/langgraph/streaming
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass, field
+from typing import Any, Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
+from backend.agent.financials import get_financials as real_get_financials
+from backend.agent.generate import Answer, gather, generate
+from backend.agent.resolve import Coverage
+from backend.agent.retrieve import Retrieval, retrieve
+from backend.agent.understand import Turn, Understanding, understand
+from backend.llm.call import Budget, BudgetExceeded, LLMError, Provider
+from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
+from backend.search.keyword import SearchFilters
+from backend.search.multi_query import Search
+from backend.search.rerank import Reranker
+
+log = logging.getLogger("graph")
+
+RECURSION_LIMIT = 10  # 3 nodes in 6a; a backstop for 6b's loops (SPEC §10.3)
+FIGURE_MEASURES = ("flow", "balance", "cash_or_equity")
+# metrics that are ratios of catalog accounts: the figures the answer's calculation needs
+RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
+    "영업이익률": ("operating_income", "revenue"),
+    "순이익률": ("net_income", "revenue"),
+    "당기순이익률": ("net_income", "revenue"),
+    "매출총이익률": ("gross_profit", "revenue"),
+    "부채비율": ("total_liabilities", "total_equity"),
+    "유동비율": ("current_assets", "current_liabilities"),
+    "roe": ("net_income_owners", "equity_owners"),
+    "자기자본이익률": ("net_income_owners", "equity_owners"),
+    "roa": ("net_income", "total_assets"),
+    "총자산이익률": ("net_income", "total_assets"),
+}
+
+Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]
+MESSAGES = {
+    "time_cap": ("답변 시간 한도(60초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
+                 "Stopped at the 60-second limit. Please try a narrower question."),
+    "spend_cap": ("질문당 비용 한도에 도달해 중단했습니다.", "Stopped at the per-question cost limit."),
+    "model_error": ("답변을 만드는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.",
+                    "Something went wrong while answering. Please try again shortly."),
+}  # fmt: skip
+
+
+class Cancelled(Exception):
+    """The caller stopped waiting (time cap); the worker stops at the next node."""
+
+
+@dataclass
+class Deps:
+    """What the graph's nodes use, injected so tests run without a database or network."""
+
+    coverage: Coverage
+    providers: Mapping[str, Provider]
+    search: Search
+    reranker: Reranker
+    conn: Any  # for get_financials
+    base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
+    get_financials: Callable[..., FinancialsResult] = real_get_financials
+
+
+class State(TypedDict, total=False):
+    question: str
+    turns: list[Turn]
+    understanding: Understanding
+    retrieval: Retrieval
+    financials: FinancialsResult | None
+    answer: Answer
+
+
+@dataclass(frozen=True)
+class Result:
+    outcome: Outcome
+    text: str  # markdown for the visitor
+    reason: str = ""  # a code: the understand node's, or time_cap / spend_cap / model_error
+    options: tuple[str, ...] = ()  # ask-back choices
+    answer: Answer | None = None
+    understanding: Understanding | None = None
+    steps: tuple[str, ...] = ()
+    spend: dict[str, Any] = field(default_factory=dict)
+    seconds: float = 0.0
+
+
+def financial_accounts(metric: str | None) -> tuple[str, ...]:
+    """Catalog accounts a metric needs: a ratio's parts, or the account itself; none for a metric the
+    catalog doesn't hold (its figure comes from the passages, not a 'not found' gap)."""
+    if not metric:
+        return ()
+    key = re.sub(r"\s", "", metric).casefold()
+    if key in RATIO_ACCOUNTS:
+        return RATIO_ACCOUNTS[key]
+    account = resolve_account(metric)
+    return (account.key,) if account.key in ACCOUNTS else ()
+
+
+def _language(u: Understanding | None) -> str:
+    return u.form.language if u and u.form else "ko"
+
+
+def _gaps(u: Understanding, english: bool) -> list[str]:
+    gaps = [
+        f"{'Not among the covered companies' if english else '수록 대상이 아닌 회사'}: {n}"
+        for n in u.not_covered
+    ]
+    gaps += [
+        f"{'Period not in the filings' if english else '수록되지 않은 기간'}: {p}" for p in u.periods.missing
+    ]
+    return gaps
+
+
+def _notes(u: Understanding, financials: FinancialsResult | None, english: bool) -> list[str]:
+    notes = list(u.periods.notes)
+    if financials and financials.figures and u.basis:
+        word = {"연결": "consolidated", "별도": "separate"}[u.basis]
+        notes.append(f"Financial figures are {word}." if english else f"재무 수치는 {u.basis} 기준입니다.")
+    return notes
+
+
+def build_graph(deps: Deps, budget: Budget, cancel: threading.Event):
+    """The compiled graph for one question (its budget and cancel flag are bound in)."""
+
+    def guard() -> None:
+        if cancel.is_set():
+            raise Cancelled
+        budget.check()
+
+    def understand_node(state: State) -> State:
+        guard()
+        u = understand(
+            state["question"],
+            state.get("turns", []),
+            coverage=deps.coverage,
+            providers=deps.providers,
+            budgets=[budget],
+        )
+        return {"understanding": u}
+
+    def route(state: State) -> str:
+        return "search" if state["understanding"].decision == "proceed" else END
+
+    def search_node(state: State) -> State:
+        guard()
+        u = state["understanding"]
+        retrieval = retrieve(u, search=deps.search, reranker=deps.reranker, base=deps.base)
+        guard()
+        return {"retrieval": retrieval, "financials": _financials(u)}
+
+    def _financials(u: Understanding) -> FinancialsResult | None:
+        form = u.form
+        accounts = financial_accounts(form.metric if form else None)
+        periods = u.periods.asked or u.periods.periods
+        if not (form and form.measure in FIGURE_MEASURES and not form.event and accounts and periods):
+            return None
+        try:
+            return deps.get_financials(
+                deps.conn, [c.corp_code for c in u.companies], list(periods), list(accounts), u.basis
+            )
+        except Exception as exc:  # the text answer goes on; the log keeps why
+            log.warning("financials_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
+            return None
+
+    def generate_node(state: State) -> State:
+        guard()
+        u = state["understanding"]
+        english = _language(u) == "en"
+        financials = state.get("financials")
+        names = {c.corp_code: c.name for c in u.companies}
+        evidence = gather(state.get("retrieval"), financials, names, english=english, gaps=_gaps(u, english))
+        answer = generate(
+            u, evidence, providers=deps.providers, budgets=[budget], notes=_notes(u, financials, english)
+        )
+        return {"answer": answer}
+
+    g = StateGraph(State)
+    g.add_node("understand", understand_node)
+    g.add_node("search", search_node)
+    g.add_node("generate", generate_node)
+    g.add_edge(START, "understand")
+    g.add_conditional_edges("understand", route, ["search", END])
+    g.add_edge("search", "generate")
+    g.add_edge("generate", END)
+    return g.compile()
+
+
+def _step_summary(node: str, update: Mapping[str, Any]) -> str:
+    if node == "understand":
+        u: Understanding = update["understanding"]
+        names = ", ".join(c.name for c in u.companies) or "-"
+        return f"understood: {names} · {', '.join(u.periods.periods) or '-'} · {u.decision}"
+    if node == "search":
+        r: Retrieval = update["retrieval"]
+        fin = update.get("financials")
+        figures = f" · {len(fin.figures)} figures" if fin else ""
+        return f"searched {len(r.results)}× · {sum(len(x.passages) for x in r.results)} passages{figures}"
+    a: Answer = update["answer"]
+    return f"answered: {a.outcome} · {len(a.claims)} claims · {len(a.drops)} dropped"
+
+
+def _from_state(state: State, steps: list[str], budget: Budget, start: float) -> Result:
+    u = state.get("understanding")
+    common = {
+        "understanding": u,
+        "steps": tuple(steps),
+        "spend": budget.summary(),
+        "seconds": round(time.monotonic() - start, 2),
+    }
+    answer = state.get("answer")
+    if answer is not None:
+        return Result(answer.outcome, answer.markdown(), answer=answer, **common)
+    assert u is not None
+    if u.decision == "ask_back":
+        options = "\n".join(f"- {o}" for o in u.options)
+        return Result(
+            "clarify", "\n".join(p for p in (u.detail, options) if p), u.reason, u.options, **common
+        )
+    return Result("refuse", u.detail, u.reason, **common)
+
+
+def answer_question(
+    question: str,
+    turns: Sequence[Turn] = (),
+    *,
+    deps: Deps,
+    max_seconds: float = QUESTION_MAX_SECONDS,
+    max_usd: float = QUESTION_MAX_USD,
+    on_step: Callable[[str, str], None] | None = None,
+) -> Result:
+    """Run one question through the graph within its caps; every failure comes back as a result."""
+    start = time.monotonic()
+    budget = Budget("question", max_usd, max_seconds)
+    cancel = threading.Event()
+    app = build_graph(deps, budget, cancel)
+    state: State = {}
+    steps: list[str] = []
+    english = [False]
+
+    def work() -> None:
+        inputs: State = {"question": question, "turns": list(turns)}
+        config = {"recursion_limit": RECURSION_LIMIT}
+        for update in app.stream(inputs, config=config, stream_mode="updates"):
+            for node, out in update.items():
+                state.update(out)
+                if node == "understand":
+                    english[0] = _language(out["understanding"]) == "en"
+                steps.append(_step_summary(node, out))
+                if on_step:
+                    on_step(node, steps[-1])
+
+    def failed(reason: str, exc: BaseException | None = None) -> Result:
+        if exc is not None:
+            log.error("question_failed", extra={"fields": {"reason": reason, "error": type(exc).__name__}})
+        text = MESSAGES[reason][1 if english[0] else 0]
+        return Result(
+            "error",
+            text,
+            reason,
+            understanding=state.get("understanding"),
+            steps=tuple(steps),
+            spend=budget.summary(),
+            seconds=round(time.monotonic() - start, 2),
+        )
+
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="question")
+    future = pool.submit(work)
+    try:
+        future.result(timeout=max_seconds)
+    except FutureTimeout:
+        cancel.set()
+        return failed("time_cap")
+    except Cancelled:
+        return failed("time_cap")
+    except BudgetExceeded as exc:
+        return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
+    except LLMError as exc:
+        return failed("model_error", exc)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return _from_state(state, steps, budget, start)
