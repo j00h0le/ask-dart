@@ -55,29 +55,33 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
   Checkpoint 6a-A review fixes: a bare quarter or half takes the year named before it (else bare ones share the latest year); two-digit years, 3Q25/1H 2026, months; quarters, halves and months narrow event ranges; unreadable period words come back `unresolved`, not defaulted; pre-corpus years the 2023 report's earlier columns still show resolve to it; possessive particle match (was exponential); atomic, checked alias refresh. The dev-set test now checks `missing` exactly and found `par-003` (gold keeps its gap in prose; listed). 164 tests.
 
 ### Task 6a.2a: Probe set (alongside; owner's time)
-- [ ] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2020FY; 2021–2022 resolve to the 2023 report's earlier columns, task 6a.2); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
-- [ ] Templates for 30–40 probes (SPEC §12.2: companies outside the corpus, uncovered periods, false premises, near-miss metrics, ambiguous names), with expected outcomes and a tuning/judging split marked per probe (6a.13), approved by the owner in a probes section of `evals/templates.md`
-- [ ] A fresh agent blind to the code and the development questions writes the probes; the owner checks every expected outcome; locked (`evals/README.md` change log)
+- [x] Format: `evals/testset.py` accepts a `probe` set, a not-covered company marker, ambiguous-name candidates and out-of-range period labels (2026Q4, 2020FY; 2021–2022 resolve to the 2023 report's earlier columns, task 6a.2); ADR amending ADR 0031; the floor guard locks `evals/probes.jsonl`
+- [x] Templates for 30–40 probes (SPEC §12.2: companies outside the corpus, uncovered periods, false premises, near-miss metrics, ambiguous names), with expected outcomes and a tuning/judging split marked per probe (6a.13), approved by the owner in a probes section of `evals/templates.md`
+- [x] A fresh agent blind to the code and the development questions writes the probes; the owner checks every expected outcome; locked (`evals/README.md` change log)
 - Verify: `uv run pytest tests/test_evals.py tests/test_floor_guard.py`; owner's check recorded
 - Files: `evals/testset.py`, `evals/templates.md`, `evals/probes.jsonl`, `scripts/floor_guard.py`, `tests/test_floor_guard.py`
 - Skills: `agent-skills:doubt-driven-development` (probe-set design), `agent-skills:api-and-interface-design` (test set format)
 - Depends on: checkpoint 5 · Size: M
+- Done 2026-11-30: `evals/probes.jsonl`, 40 probes in 20 matched pairs (each half: refuse 7, answer 7, partial 3, clarify 3; 3 English), 26 companies, every quote found; format and split in ADR 0047. Template doubt review (10 findings, all taken): controls and a covered-but-absent kind added, subsidiaries not "uncovered", matched pairs, the split binds every probe-driven change. Surprise: Q3 reports print last year's quarter-end cash and equity; resolver gaps (작년 3분기, 10년 전) moved to 6a.3.
 
 ### Task 6a.2b: Notes diagnostic set (alongside; owner's time)
-- [ ] 12–15 notes questions, half numbers and half prose (ADR 0037), templates approved by the owner in a notes section of `evals/templates.md`, written blind by a fresh agent in the test set format, its own file beside the locked set
-- [ ] The owner checks every answer; locked like the probes
+- [x] 12–15 notes questions, half numbers and half prose (ADR 0037), templates approved by the owner in a notes section of `evals/templates.md`, written blind by a fresh agent in the test set format, its own file beside the locked set
+- [x] The owner checks every answer; locked like the probes
 - Verify: `uv run pytest tests/test_evals.py`
 - Files: `evals/templates.md`, `evals/notes_set.jsonl`, `scripts/floor_guard.py`, `evals/README.md`
 - Skills: `agent-skills:doubt-driven-development` (scoring design)
 - Depends on: 6a.2a (format) · Size: S
+- Done 2026-11-30: `evals/notes_set.jsonl`, 15 questions (10 numbers, 5 prose) across 13 companies, 4 on the 별도 basis, every number off the statement face and every quote found. The stage B rule was set before any run (owner: at least 2 more number questions right and cited, no losses on prose or the locked set's notes questions); `get_facts` is frozen before scoring; loose citations counted apart.
 
 ### Checkpoint 6a-A: foundations
-- [ ] Decisions in; model-call layer and resolvers tested; the owner approves before the pipeline is built
+- [x] Decisions in; model-call layer and resolvers tested; the owner approves before the pipeline is built
+- Done 2026-11-29: `/review` (two fresh-context reviewers): 6a.1 approved, 6a.2 changes requested; fixes in e4ed394. Owner approved.
 
 ### Task 6a.3: Understand node
 - [ ] One structured call returns the query form: standalone question (thread history), companies and periods as written, basis, metric, intent (lookup / comparison / trend / out of scope), language, optional section, 1–3 report-term queries; the resolvers turn it into corp codes and period labels or a date range
 - [ ] Outcome in code: proceed, ask back (ambiguous company, with options) or refuse (not covered, out of scope), each with its reason
 - [ ] `evals.understand`: company / period / basis accuracy against the gold `query`, ask-back and refuse decisions, cost; on the development set, and the probe set once 6a.2a lands (A6); saved to `evals/results/`
+- [ ] Resolver fixes found by 6a.2a: last year's Q1/H1/Q3 flows read from this year's report for that quarter (balances stay missing except cash and equity; owner, 2026-11-30); "10년 전" read as a year, not the latest report; 현대 stays a group name (owner). Probe-driven changes use the probes' tuning half only (ADR 0047)
 - Verify: `uv run pytest tests/test_understand.py`; `uv run python -m evals.understand`
 - Files: `backend/agent/understand.py`, `backend/agent/prompts/understand.md`, `evals/understand.py`, `tests/test_understand.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (visitor text as data)

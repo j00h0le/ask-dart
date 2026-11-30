@@ -251,6 +251,99 @@ def test_malformed_optional_fields_are_refused(overrides, message):
         parse_question(_line(**overrides), "t")
 
 
+# ---- probe and notes sets (task 6a.2a) ----------------------------------------------------
+
+_NO_QUERY = {"companies": [], "periods": [], "date_range": None, "basis": None}
+
+
+def _probe(**overrides) -> dict:
+    return (
+        _line(
+            id="pr-001",
+            set="probe",
+            split="tuning",
+            type="unanswerable",
+            outcome="refuse",
+            sources=[],
+            title_overlap=None,
+            question="애플의 2025년 매출은?",
+            answer="애플은 다루는 기업이 아닙니다.",
+            query=_NO_QUERY | {"periods": ["2025FY"], "not_covered": ["애플"]},
+            tags=["uncovered_company"],
+        )
+        | overrides
+    )
+
+
+def test_a_probe_carries_its_split_and_what_the_query_cant_resolve():
+    q = parse_question(
+        _probe(
+            query={
+                "companies": [],
+                "periods": [],
+                "date_range": None,
+                "basis": None,
+                "not_covered": ["LG전자"],
+                "ambiguous": {"LG": ["373220", "051910"]},
+                "missing_periods": ["2026FY", "2019-01-01..2019-12-31"],
+            }
+        ),
+        "t",
+    )
+
+    assert q.set == "probe"
+    assert q.split == "tuning"
+    assert q.query.not_covered == ("LG전자",)
+    assert q.query.ambiguous == (("LG", ("373220", "051910")),)
+    assert q.query.missing_periods == ("2026FY", "2019-01-01..2019-12-31")
+    assert q.tags == frozenset({"uncovered_company"})
+
+
+def test_a_locked_set_line_still_parses_with_no_probe_fields():
+    q = parse_question(_line(), "t")
+
+    assert q.split is None
+    assert q.query.not_covered == ()
+    assert q.query.ambiguous == ()
+    assert hash(q.query)  # still usable as a key
+    assert q.query.missing_periods == ()
+
+
+def test_a_notes_set_question_uses_the_test_set_format():
+    q = parse_question(_line(id="nt-001", set="notes"), "t")
+
+    assert q.set == "notes"
+    assert q.split is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"split": None}, "a probe needs split"),
+        ({"split": "train"}, "split 'train'"),
+        ({"query": _NO_QUERY | {"not_covered": ["  "]}}, "not_covered"),
+        ({"query": _NO_QUERY | {"not_covered": "애플"}}, "not_covered must be a list"),
+        ({"query": _NO_QUERY | {"ambiguous": {"LG": []}}}, "candidates for 'LG'"),
+        ({"query": _NO_QUERY | {"ambiguous": {"LG": ["LG화학"]}}}, "not a stock code"),
+        ({"query": _NO_QUERY | {"ambiguous": ["LG"]}}, "ambiguous must be"),
+        ({"query": _NO_QUERY | {"missing_periods": ["2026Q4"]}}, "missing period '2026Q4'"),
+        ({"query": _NO_QUERY | {"missing_periods": ["2019-12-31..2019-01-01"]}}, "missing period"),
+        ({"query": _NO_QUERY | {"extra": []}}, "query keys"),
+    ],
+)
+def test_malformed_probe_fields_are_refused(overrides, message):
+    line = _probe(**overrides)
+    if line.get("split") is None:
+        del line["split"]
+    with pytest.raises(InvalidTestset, match=message):
+        parse_question(line, "t")
+
+
+def test_only_probes_carry_a_split():
+    with pytest.raises(InvalidTestset, match="split is for probes only"):
+        parse_question(_line(split="judging"), "t")
+
+
 # ---- quote matching ----------------------------------------------------------------------
 
 

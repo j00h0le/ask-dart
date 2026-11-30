@@ -27,6 +27,17 @@
   "assistant", "text": "..."}.
 - `duplicate_of`: for an English duplicate, the id of the Korean question it repeats.
 
+Probe and notes sets (task 6a.2a, ADR 0047) use the same format in their own files
+(`probes.jsonl`, `notes_set.jsonl`), with `set` "probe" or "notes":
+- `split`: "tuning" or "judging", required on every probe and only there. The score cutoff is
+  tuned on the tuning half; refusal rates are read on the judging half (task 6a.13).
+- `query` may add what the question names but the corpus can't resolve, in the resolver's terms
+  (`backend/agent/resolve.py`): `not_covered`, names as written for companies outside the corpus;
+  `ambiguous`, {name as written: [candidate stock codes]}; `missing_periods`, period labels or
+  `YYYY-MM-DD..YYYY-MM-DD` event ranges the corpus doesn't hold. A period is labelled by the report
+  it would need, as the resolver does: a fourth quarter is the FY report (2026 Q4 → "2026FY"), and
+  2021–2022 sit in the 2023 report's earlier columns, so they go in `periods` as "2023FY".
+
 Loading checks every field, so a typo fails loudly instead of scoring as a miss.
 """
 
@@ -53,7 +64,8 @@ TYPES = frozenset(
         "event",
     }
 )
-SETS = frozenset({"development", "held_out"})
+SETS = frozenset({"development", "held_out", "probe", "notes"})
+SPLITS = frozenset({"tuning", "judging"})
 OUTCOMES = frozenset({"answer", "partial", "refuse", "clarify"})
 ROLES = frozenset({"user", "assistant"})
 BASES = frozenset({"연결", "별도"})
@@ -72,10 +84,26 @@ TAGS = frozenset(
         "bank",  # bank accounts (no 매출액)
         "separate_basis",  # 별도 statements asked for
         "no_period",  # no period given: the latest filing in the snapshot is meant
+        "uncovered_company",  # probes (ADR 0047): a company outside the corpus
+        "uncovered_period",  # a period the corpus doesn't hold
+        "near_miss",  # a metric next to one the filing reports, but not it
+        "ambiguous_name",  # a name that fits several companies
     }
 )
 FIELDS = {"id", "question", "language", "type", "set", "outcome", "answer", "sources", "query"}
-OPTIONAL = {"turns", "duplicate_of", "title_overlap", "figures", "missing", "clarify_options", "tags"}
+OPTIONAL = {
+    "turns",
+    "duplicate_of",
+    "title_overlap",
+    "figures",
+    "missing",
+    "clarify_options",
+    "tags",
+    "split",
+}
+QUERY_FIELDS = {"companies", "periods", "date_range", "basis"}
+QUERY_OPTIONAL = {"not_covered", "ambiguous", "missing_periods"}
+DATE_SPAN = re.compile(r"^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$")
 LOCATION_KEYS = {"rcept_no", "section", "page", "quote"}
 
 
@@ -105,6 +133,9 @@ class ExpectedQuery:
     periods: tuple[str, ...]  # e.g. "2025FY", "2026Q3"
     date_range: tuple[date, date] | None
     basis: str | None
+    not_covered: tuple[str, ...] = ()  # names as written, outside the corpus (probes)
+    ambiguous: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (name, candidate codes) pairs
+    missing_periods: tuple[str, ...] = ()  # labels or "from..to" ranges the corpus lacks
 
 
 @dataclass(frozen=True)
@@ -131,6 +162,7 @@ class Question:
     missing: tuple[str, ...] = ()
     clarify_options: tuple[str, ...] = ()
     tags: frozenset[str] = frozenset()
+    split: str | None = None  # probes only: "tuning" or "judging"
 
 
 def _require(ok: bool, where: str, message: str) -> None:
@@ -186,11 +218,10 @@ def _figure(raw: object, where: str) -> Figure:
 
 def _query(raw: object, where: str) -> ExpectedQuery:
     _require(isinstance(raw, dict), where, "query must be an object")
-    _require(set(raw) == {"companies", "periods", "date_range", "basis"}, where, f"query keys {sorted(raw)}")
+    _require(QUERY_FIELDS <= set(raw) <= QUERY_FIELDS | QUERY_OPTIONAL, where, f"query keys {sorted(raw)}")
     companies = raw["companies"]
     _require(isinstance(companies, list), where, "query companies must be a list")
-    for code in companies:
-        _require(STOCK_CODE.match(str(code)) is not None, where, f"company {code!r} is not a stock code")
+    _stock_codes(companies, where)
     periods = raw["periods"]
     _require(isinstance(periods, list), where, "query periods must be a list")
     for period in periods:
@@ -210,7 +241,46 @@ def _query(raw: object, where: str) -> ExpectedQuery:
         date_range = (start, end)
     basis = raw["basis"]
     _require(basis is None or basis in BASES, where, f"basis {basis!r} is not 연결, 별도 or null")
-    return ExpectedQuery(tuple(companies), tuple(periods), date_range, basis)
+    ambiguous = raw.get("ambiguous", {})
+    _require(isinstance(ambiguous, dict), where, "ambiguous must be {name: [stock codes]}")
+    for name, codes in ambiguous.items():
+        _text(name, where, "ambiguous name")
+        _require(
+            isinstance(codes, list) and codes, where, f"candidates for {name!r} must be a non-empty list"
+        )
+        _stock_codes(codes, where)
+    missing_periods = _texts(raw.get("missing_periods", []), where, "missing_periods")
+    for label in missing_periods:
+        _require(
+            _is_period_or_span(label), where, f"missing period {label!r} (e.g. 2026FY or from..to dates)"
+        )
+    return ExpectedQuery(
+        tuple(companies),
+        tuple(periods),
+        date_range,
+        basis,
+        not_covered=_texts(raw.get("not_covered", []), where, "not_covered"),
+        ambiguous=tuple((name, tuple(codes)) for name, codes in ambiguous.items()),
+        missing_periods=missing_periods,
+    )
+
+
+def _stock_codes(codes: list[object], where: str) -> None:
+    for code in codes:
+        _require(STOCK_CODE.match(str(code)) is not None, where, f"company {code!r} is not a stock code")
+
+
+def _is_period_or_span(label: str) -> bool:
+    if PERIOD.match(label):
+        return True
+    span = DATE_SPAN.match(label)
+    if span is None:
+        return False
+    try:
+        start, end = (date.fromisoformat(d) for d in span.groups())
+    except ValueError:
+        return False
+    return start <= end
 
 
 def parse_question(raw: object, where: str) -> Question:
@@ -247,6 +317,12 @@ def parse_question(raw: object, where: str) -> Question:
     tags = _texts(raw.get("tags", []), where, "tags")
     for tag in tags:
         _choice(tag, TAGS, where, "tag")
+    split = raw.get("split")
+    if raw["set"] == "probe":
+        _require(split is not None, where, "a probe needs split (tuning or judging)")
+        split = _choice(split, SPLITS, where, "split")
+    else:
+        _require(split is None, where, "split is for probes only")
     return Question(
         id=_text(raw["id"], where, "id"),
         question=_text(raw["question"], where, "question"),
@@ -267,6 +343,7 @@ def parse_question(raw: object, where: str) -> Question:
         missing=missing_parts,
         clarify_options=options,
         tags=frozenset(tags),
+        split=split,
     )
 
 

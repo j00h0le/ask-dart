@@ -13,7 +13,8 @@ files) and flags:
                      in its place (same hunk). Replacements are listed, not failed: no script can tell
                      a stricter assert from a weaker one, so review checks them (CONSTRAINTS.md)
   new-exception      a new row in the CONSTRAINTS.md Exceptions table
-  locked-eval-edited a line changed or removed in the locked eval test set or corpus snapshot
+  locked-eval-edited a line changed or removed in a locked eval file (test set, corpus snapshot,
+                     probe set, notes set)
                      (adding the file is fine; editing it needs the owner's OK, CLAUDE.md)
   rule-removed / threshold-loosened / threshold-removed / threshold-changed
                      a rule in CONSTRAINTS.md weakened or dropped
@@ -49,7 +50,12 @@ SKIPS = re.compile(
     r"pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|\bunittest\.skip|\.(skip|todo)\(|\bxit\("
 )
 ASSERTION = re.compile(r"\bassert\b|pytest\.raises|pytest\.approx|\bexpect\(")
-LOCKED_EVAL = {"evals/testset.jsonl", "evals/corpus_snapshot.json"}
+LOCKED_EVAL = {
+    "evals/testset.jsonl",
+    "evals/corpus_snapshot.json",
+    "evals/probes.jsonl",  # task 6a.2a
+    "evals/notes_set.jsonl",  # task 6a.2b
+}
 EXCEPTION_ROW = re.compile(r"^\|\s*[WE]\d+\s*\|")
 
 MIN_BEFORE = re.compile(r"(>=|>|≥|at least|minimum|\bmin\b|no less than|not fall|not drop)\s*$")
