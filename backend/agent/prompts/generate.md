@@ -15,6 +15,7 @@ You write the answer to a visitor's question using only the evidence in the requ
 - `claims`: the answer, one sentence per claim, in order, in the answer language.
   - `text`: one sentence that states one thing the evidence supports. No citation marks, ids or URLs in the text, and no brackets except a calculation's `[[c1]]`: code adds the numbers.
   - `sources`: the ids that support the sentence, copied exactly from the evidence (at most 3). Every claim needs at least one. Cite a figure by its figure id, a passage by its passage id.
+  - A sentence that draws a conclusion from calculated numbers (따라서 …, which company is more profitable) writes those numbers again as placeholders, so it carries its own support: "따라서 영업이익률은 SK하이닉스([[c1]])가 한미반도체([[c2]])보다 높습니다." A conclusion from figures cites those figures.
 - `calculations`: every number that is not written in the evidence (a ratio such as 영업이익률, a growth rate, a difference, a sum, a CAGR, a fourth quarter) comes from here, never from your own arithmetic.
   - `name`: c1, c2, … in order.
   - `op`: one of `sum`, `difference` (first − second), `ratio` (first / second × 100, a percentage), `percent_change` (from the first to the second), `cagr` (from the first to the second), `q4` (the year's 누적 figure, then its Q3 누적 figure).

@@ -336,3 +336,27 @@ def test_a_claim_generate_dropped_makes_a_partial():
     a, _ = run([("2025년 매출액은 300조원입니다.", [REV_ID]), ("영업이익은 많습니다.", ["nope"])])
     assert a.outcome == "partial" and DROPPED_LINE["ko"] in a.missing
     assert [(d.stage, d.reason) for d in a.drops] == [("generate", "unknown_id")]
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("2025년 1~9월 누적 매출액은 225조원입니다.", True),
+        ("2025년 1~9월 매출액은 225조원입니다.", True),  # 1~9월 says nine months to date
+        ("2025년 7~9월 매출액은 225조원입니다.", False),  # the quarter alone is not nine months
+        ("2025년 1~6월 매출액은 225조원입니다.", False),
+    ],
+)
+def test_a_month_range_names_its_period(text, ok):
+    a, _ = run([(text, [REV_Q3.source_id])], figures=(REV_Q3,))
+    assert (a.outcome == "answer") is ok
+
+
+def test_the_model_sees_a_calculation_with_its_basis_period_and_inputs():
+    _, model = run(
+        [("2025년 연결 영업이익률은 [[c1]]입니다.", [OI_ID, REV_ID])],
+        calculations=[("c1", "ratio", [OI_ID, REV_ID])],
+    )
+    user = model.calls[0]["user"]
+    assert "calc:1 | calculation (연결, 2025FY):" in user
+    assert f"input {OI_ID} | 삼성전자 | 2025FY | 영업이익 (연결)" in user

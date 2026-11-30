@@ -172,12 +172,15 @@ def matches(amount: Amount, value: Decimal) -> bool:
 _PERIOD_PHRASE = re.compile(
     r"FY\s?'?(?P<fy>(?:19|20)\d{2})"
     r"|(?:Q(?P<eq>[1-4])|H(?P<eh>[12]))\s?(?P<ey>(?:19|20)\d{2})"
-    r"|(?P<y>(?:19|20)\d{2})\s?년?\s?(?:(?:1\s?[~∼-]\s?)?(?P<q>[1-4])\s?(?:분기|Q)|Q(?P<q2>[1-4])"
+    r"|(?P<y>(?:19|20)\d{2})\s?년?\s?(?:(?P<m1>1[0-2]|[1-9])\s?[~∼-]\s?(?P<m2>1[0-2]|[1-9])\s?월"
+    r"|(?:1\s?[~∼-]\s?)?(?P<q>[1-4])\s?(?:분기|Q)|Q(?P<q2>[1-4])"
     r"|(?P<h>[상하])반기|H(?P<h2>[12])|(?P<annual>연간|사업연도))?",
     re.IGNORECASE,
 )
 _CUMULATIVE = re.compile(
-    r"누적|누계|1\s?[~∼-]\s?[2-4]\s?분기|year[- ]to[- ]date|cumulative|nine months", re.I
+    r"누적|누계|1\s?[~∼-]\s?[2-4]\s?분기|1\s?[~∼-]\s?(?:6|9|12)\s?월|year[- ]to[- ]date|cumulative"
+    r"|nine months",
+    re.I,
 )
 _LOSS = re.compile(r"손실|적자|유출|마이너스|loss|deficit|outflow|negative|minus", re.IGNORECASE)
 _FALL = re.compile(r"감소|하락|줄|떨어|decrease|decline|fell|down|drop", re.IGNORECASE)
@@ -202,8 +205,18 @@ def _named_periods(text: str) -> list[Named]:
         q = g.get("q") or g.get("q2") or g.get("eq")
         h = {"상": "1", "하": "2"}.get(g.get("h", ""), "") or g.get("h2") or g.get("eh")
         part = "FY" if ("fy" in g or "annual" in g) else (f"Q{q}" if q else (f"H{h}" if h else None))
+        if "m1" in g:  # a month range: 1~9월 is nine months to date, 7~9월 the third quarter
+            part = _month_part(int(g["m1"]), int(g["m2"]))
         out.append(Named(year, part, False, m.end()))
     return out
+
+
+def _month_part(first: int, last: int) -> str:
+    if first == 1 and last in (3, 6, 9, 12):
+        return {3: "Q1", 6: "H1", 9: "Q3", 12: "FY"}[last]
+    if last - first == 2 and last % 3 == 0:
+        return f"Q{last // 3}"
+    return "?"  # a range no report period is: not checked
 
 
 @dataclass(frozen=True)
@@ -255,6 +268,8 @@ def _period_problem(named: Named | None, c: Cited, cumulative: bool) -> str:
     wanted = named.part
     if wanted and wanted.startswith("Q") and cumulative:
         wanted = {"Q1": "Q1", "Q2": "H1", "Q3": "Q3", "Q4": "FY"}[wanted]
+    if wanted == "?":
+        return ""
     if wanted is None:  # a year alone reads as the year, or its end for a balance
         return "" if part == "FY" else f"names the year only, the value is {c.period}"
     if wanted != part:
@@ -358,8 +373,11 @@ def _source_text(i: str, evidence: Evidence, english: bool) -> str:
     if i in evidence.texts:
         return evidence.texts[i]
     source = evidence.registry[i]
-    if source.kind == "calculation":
-        return f"{i} | calculation: {source.detail}"
+    if source.kind == "calculation":  # with what it is and the figures it took
+        o = evidence.ledger.get(i)
+        head = f"{i} | calculation ({o.basis or '-'}, {o.period or '-'}): {source.detail}"
+        inputs = [f"  input {_source_text(j, evidence, english)}" for j in source.inputs]
+        return "\n".join([head, *inputs])
     o = evidence.ledger.get(i)
     shown = show_amount(o.value, o.unit, english=english)
     return f"{i} | {o.label} ({o.basis or '-'}) | {o.kind or '-'} | {shown}"

@@ -163,7 +163,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: checkpoint 6a-C · Size: M
-- Done 2026-12-01: ADR 0051 (proposed). `verify` after generate: numbers checked in code against cited figures and calculations (rounding capped at 0.5 % / 0.05 %p; period, kind, sign per amount), calculations rerun, one Haiku call for support and unneeded ids, uncovered companies stated; drops on the result by stage. 65 tests. Doubt review: 12 found, 10 taken. Not run live yet (local DB down).
+- Done 2026-12-01: ADR 0051 (proposed). `verify` after generate: numbers checked in code against cited figures and calculations (rounding capped at 0.5 % / 0.05 %p; period, kind, sign per amount), calculations rerun, one Haiku call for support and unneeded ids, uncovered companies stated; drops by stage. 70 tests. Doubt review: 12 found, 10 taken. Hand run of 13 dev questions: two false drops fixed (month ranges, calculation shown without basis).
 
 ### Task 6a.10: Conversation memory and ask-back
 - [ ] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand
