@@ -132,7 +132,7 @@ Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step
 backend/            Python package (ADR 0003)
   ingest/           DART client, XML → markdown, chunker, loaders, financials
   search/           keyword, vector, RRF, reranker (the agent's search tool)
-  agent/            query understanding (incl. follow-ups), pipeline (6a), router, research loop, tools, verification (6b)
+  agent/            query understanding (incl. follow-ups), pipeline and verification (6a), router, research loop, tools (6b)
   api/              FastAPI app with streaming (step 6b)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples and recorded DART JSON
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
@@ -286,7 +286,7 @@ question (+ thread history)
   → 4. Evidence check       rules first (a reranked passage above the cutoff, or the figure found);  (cap in code; 6b)
                             LLM grade only when unclear; weak → rewrite + retry, ≤2
   → 5. Generate             answer with numbered citations, in the question's language
-  → 6. Verify               each claim vs. its passage; numbers recomputed
+  → 6. Verify               each claim vs. its cited sources; numbers checked in code
         → answer | partial (states what's missing) | refuse
   → stream every step to the UI; trace to Langfuse
 ```

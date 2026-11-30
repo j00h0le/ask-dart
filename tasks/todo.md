@@ -169,6 +169,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - [ ] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand
 - [ ] Ask-back pauses the graph with a LangGraph `interrupt` and resumes from the same point with the user's choice
 - [ ] Tests replay the development set's follow-up turns and its clarify question with fake model calls
+- Watch (6a.9): the graph state now also holds `evidence` (a `Registry` and a `Ledger`, plain classes) and `drops`; check the checkpointer serialises them on a resume, or keep them out of the checkpointed state
 - Verify: `uv run pytest tests/test_memory.py` (and `supabase test db` if a migration lands)
 - Files: `backend/memory/checkpointer.py`, `backend/agent/graph.py`, `tests/test_memory.py`, `supabase/migrations/*` (if Postgres)
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (checkpointer, `interrupt`), `supabase`, `supabase-postgres-best-practices` (if Postgres)
@@ -184,6 +185,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Checkpoint 6a-D: the pipeline complete
 - [ ] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval
+- [ ] ADR 0051 (verify) accepted or changed by the owner; the generate carry list in `.ade/state.md` fixed or moved to a task
 
 ### Task 6a.12: AI judge
 - [ ] Own judge prompt on the judge model: claim supported by its passage (A2) and text-answer correctness against the gold answer; structured verdicts with reasons, under the run spend cap
@@ -203,10 +205,11 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Depends on: 6a.12, 6a.2a · Size: S
 
 ### Task 6a.14: Answer-level eval runner
-- [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, run record
+- [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, drops by stage and class from `Result.drops` (ADR 0051), run record
 - [ ] An oracle-evidence run: the same questions answered from their gold sources' chunks and figures instead of search, so each miss is split into search vs. generation or verification, including the cause of each false refusal (A4) (FinanceBench: 50% with retrieval vs. 85% with the gold evidence, `research/findings/agentic-rag-references.md`)
 - [ ] The confidently-wrong rate (an answer given with a wrong figure or unsupported claim) reported as its own headline number, apart from refusals and partials
 - [ ] Rates with Wilson intervals by outcome and type, paired comparison between two answer runs, results saved under the run spend cap with progress logged; the cutoff set by 6a.13's rule
+- Note (6a.9): `backend/agent/verify.py` already reads amounts with units (`read_amounts`) and matches them within display rounding (`matches`); reuse them for A5 where gold `figures` fit, rather than a second parser
 - Verify: `uv run pytest tests/test_answer_eval.py`; a 10-question run, whose measured cost per question resets the caps in `backend/llm/settings.py` (ADR 0044's estimates; no question can run in 6a.1)
 - Files: `evals/answer.py`, `evals/scoring.py`, `evals/compare.py`, `tests/test_answer_eval.py`, `backend/search/rerank.py`
 - Skills: `agent-skills:api-and-interface-design` (result format), `agent-skills:doubt-driven-development` (outcome scoring), `agent-skills:observability-and-instrumentation` (unattended runs)
