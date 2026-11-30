@@ -275,13 +275,19 @@ _WORDS = {
 }
 _ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4}
 _ANNUAL_REPORT = re.compile(r"사업\s*보고서|annual\s+report", re.I)
-# Period-looking words left after every rule: returned as unresolved rather than defaulted.
-_LEFTOVER = re.compile(r"(?<!\d)\d+\s*(?:분기|반기)|\b[QH]\d+\b|\b\d+[QH]\b|\bFY\w*", re.I)
-_EARLIER_COLUMNS = 2  # an annual report also shows the two years before it (요약재무정보)
-# "10년 전" / "two years ago"; not 10년 전통, 5년 전후, 30년 전 창업 (no year meant). "N년 전부터" is a span.
-_YEARS_AGO = (
-    rf"(?<!\d)(\d{{1,2}}|한|두|세|네|다섯)\s*년\s*전(?!통|후|부터|\s*(?:창업|설립))|\b{_NUM}\s+years?\s+ago\b"
+# What may follow "N년 전" when it means a year: the end, a space, punctuation or a particle. A list of
+# allowed endings, not of words to skip: 전체, 전략, 전환, 전통, 전후 all start with 전.
+_AGO_END = r"(?=$|[\s,.?!)]|에|의|과|와|보다|대비|까지|만)(?!\s*(?:창업|설립))"
+# Period-looking words left after every rule: returned as unresolved rather than defaulted, including
+# "N years ago" in words no rule reads (삼 년 전, 두 해 전, 수년 전).
+_LEFTOVER = re.compile(
+    r"(?<!\d)\d+\s*(?:분기|반기)|\b[QH]\d+\b|\b\d+[QH]\b|\bFY\w*"
+    rf"|(?:[일이삼사오육칠팔구십수몇]+\s*년|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*해)\s*전{_AGO_END}",
+    re.I,
 )
+_EARLIER_COLUMNS = 2  # an annual report also shows the two years before it (요약재무정보)
+# "10년 전" / "two years ago"; "N년 전부터" is a span (taken first).
+_YEARS_AGO = rf"(?<!\d)(\d{{1,2}}|한|두|세|네|다섯)\s*년\s*전{_AGO_END}|\b{_NUM}\s+years?\s+ago\b"
 _YEARS_AGO_ON = r"(?<!\d)(\d{1,2}|한|두|세|네|다섯)\s*년\s*전\s*부터"
 
 

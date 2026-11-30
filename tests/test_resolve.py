@@ -690,6 +690,31 @@ def test_years_ago_words_that_name_no_year_are_not_periods(text):
     assert res.missing == () and res.periods == ("2026Q3",)
 
 
+@pytest.mark.parametrize(
+    ("text", "periods"),
+    [
+        ("삼성전자 최근 3년 전체 매출", ("2023FY", "2024FY", "2025FY")),
+        ("지난 3년 전체 배당금", ("2023FY", "2024FY", "2025FY")),
+        ("삼성전자의 10년 전략은?", ("2026Q3",)),
+        ("삼성전자 3년 전환사채", ("2026Q3",)),
+    ],
+)
+def test_words_that_start_with_jeon_after_n_years_are_not_years_ago(text, periods):
+    res = resolve_periods(text, COVER)
+    assert (res.periods, res.missing) == (periods, ())
+
+
+@pytest.mark.parametrize("text", ["3년 전에 매출은", "3년 전의 매출", "3년 전보다 매출이", "3년 전, 매출"])
+def test_years_ago_followed_by_a_particle_or_a_stop_is_a_year(text):
+    assert resolve_periods(text, COVER).periods == ("2023FY",)
+
+
+@pytest.mark.parametrize("text", ["삼성전자 삼 년 전 매출", "이년 전 매출", "두 해 전 매출"])
+def test_years_ago_in_words_no_rule_reads_asks_back_instead_of_the_latest_report(text):
+    res = resolve_periods(text, COVER)
+    assert res.unresolved and res.periods == ()
+
+
 def test_years_ago_counts_back_from_a_year_named_before_it():
     assert resolve_periods("2025년 매출, 2년 전 대비", COVER).periods == ("2023FY", "2025FY")
 

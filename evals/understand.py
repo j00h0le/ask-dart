@@ -253,7 +253,7 @@ def select(sets: Sequence[str], ids: Sequence[str] | None) -> list[Question]:
 def print_summary(result: Mapping[str, Any]) -> None:
     for name, s in result["summary"].items():
         cells = "  ".join(f"{m} {s[m]['rate']} ({s[m]['k']}/{s[m]['n']})" for m in METRICS)
-        print(f"{name:<16} n={s['n']:<4} {cells}  ${s['cost_usd']:.4f}")
+        print(f"{name:<16} n={s['n']:<4} errors={s['errors']:<3} {cells}  ${s['cost_usd']:.4f}")
     for r in result["questions"]:
         if r.get("mismatch") or "error" in r:
             print(f"  {r['id']}: {r.get('error') or '; '.join(r['mismatch'].values())}")

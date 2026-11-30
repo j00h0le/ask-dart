@@ -88,6 +88,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (visitor text as data)
 - Depends on: checkpoint 6a-A · Size: M
 - Done 2026-11-30: `understand()` = one Haiku call + pure `interpret()` (proceed / ask back / refuse, reasons in code); single-turn questions resolve from their own words. A6 (143 questions, $0.017): company 1.00, period 0.97 dev / 0.95 probes, basis 0.89 / 0.93, decisions and ask-backs right; every miss left is a gold call (listed in `evals/results/README.md`). Resolver: `prior_year_columns`, N년 전. Doubt review: 8 found, 5 fixed (N년 전통, slow regex on long input, empty rewrites, made-up names).
+  Checkpoint 6a-B review fixes: every company name must be written by the visitor (question, or history for a follow-up), so the model can't pick one and the LG in LG화학 isn't a group; "N년 전" takes only particles or a stop after 전 (전체, 전략, 전환 were read as years ago, a regression), unread forms (삼 년 전, 두 해 전) ask back; question and the latest 6 turns cut before the model; eval prints errors. The old run's forms re-interpreted: 0 of 143 outcomes change.
 
 ### Task 6a.4: Search node with resolved filters
 - [x] One search per resolved company × period over the report-term queries and the question, reranked against the question, top 5 with the provisional cutoff; each passage carries a source id (`rcept_no`, chunk index) and its scores; passages under the cutoff logged as dropped
@@ -99,6 +100,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Depends on: 6a.3 · Size: M
 - Done 2026-11-30: `search_filings` + `retrieve` (top 5, provisional cutoff, source ids, drops logged, ≤ 6 searches); `--resolved` eval. Row 6a-rr vs 3ps-rq: R@5 −0.003, R@10 −0.053 [−0.103, −0.016] (6 worse: 2 gold period calls, 4 short queries). Owner chose one retry inside 2 s (ADR 0048): 23 of 149 calls served by it, 2 fell back (was 10).
 - Surprise: the understand node's queries are fewer and shorter than task 4.9's rewrites; basis filters only when written (별도-only companies).
+  Checkpoint 6a-B review fixes: a retry that ends in a malformed or miscounted reply is counted as retried (ADR 0048 decision 3); `--resolved` refuses a rerank depth other than the node's and records the node's settings only when reranked; a test that `retrieve` passes `base` to every search.
 
 ### Task 6a.5: Number citations ADR and figure map
 - [x] ADR: a figure (from `get_financials` or an XBRL fact) maps to the statement or note table chunk that shows it (value at the table's unit, period check, labels; ADR 0035, ADR 0037 item 9); no match → statement section + filing link, marked as DART data, counted apart for A1
@@ -109,6 +111,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Depends on: checkpoint 6a-A · Size: M
 - Done 2026-11-30: ADR 0049 (proposed): cite the statement cell on exact label, value at the table's unit, current-period column; else section + DART data. 68/68 dev figures, 99.65% of corpus statement figures; wrong-amount controls ≤ 0.2%. Also `evals/figure_map.py`. Doubt review: 7 findings, all taken (labels gated, cell in the citation, CIS table, titles fail closed).
 - For 6a.6: 별도 figures and prior-year quarter columns have no `financials` row (num-008, rq-001).
+  Checkpoint 6a-B review fixes: each figure has its own source id (cell `#chunk:rNcM`, or `#finN:kind` for a fallback) beside the chunk id, plus the printed value, unit and a fallback reason; `map_figures` maps several filings, reading each once, and refuses cross-filing figures; figures carry `line_no` and `account_id`; annual income test; dead title exclusion removed. Rerun: same numbers.
 
 ### Checkpoint 6a-B: measured before answering
 - [ ] Query-understanding accuracy, recall with resolved filters and the figure map's hit rate read with the owner; approval before the answer path

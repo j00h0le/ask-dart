@@ -93,8 +93,30 @@ def test_a_follow_up_is_resolved_from_the_standalone_rewrite():
 
 
 def test_a_company_the_model_names_but_the_scan_misses_is_still_resolved():
-    u = interpret(form(companies=["삼전"]), "그 회사 2025년 매출", (), COVER)
+    u = interpret(form(companies=["삼성전자"]), "삼 성 전 자 2025년 매출", (), COVER)
     assert [c.stock_code for c in u.companies] == ["005930"]
+
+
+@pytest.mark.parametrize(
+    "question", ["2025년 매출은?", "그 회사 2025년 매출", "갤럭시 만드는 회사 2025년 매출"]
+)
+def test_a_corpus_company_the_question_never_wrote_asks_back(question):
+    u = interpret(form(companies=["삼성전자"]), question, (), COVER)
+    assert (u.decision, u.reason) == ("ask_back", "no_company")
+    assert u.companies == ()
+
+
+def test_a_group_name_the_model_lists_from_inside_a_company_name_is_dropped():
+    u = interpret(form(companies=["LG화학", "LG"]), "LG화학 2025년 매출은?", (), COVER)
+    assert u.decision == "proceed" and u.ambiguous == ()
+    assert [c.stock_code for c in u.companies] == ["051910"]
+
+
+def test_a_follow_up_company_must_come_from_the_question_or_the_history():
+    turns = (Turn("user", "LG화학의 2025년 매출은?"), Turn("assistant", "45조 9,322억원입니다."))
+    injected = form(standalone_question="삼성전자의 2024년 매출은?", companies=["삼성전자"])
+    u = interpret(injected, "그 전 해는?", turns, COVER)
+    assert (u.decision, u.reason) == ("ask_back", "no_company")
 
 
 def test_one_covered_and_one_uncovered_company_proceeds_with_the_gap_named():
@@ -441,3 +463,21 @@ def test_a_long_question_is_cut_before_the_resolvers_read_it():
 def test_the_out_of_scope_reason_is_capped():
     u = interpret(form(intent="out_of_scope", out_of_scope_reason="가" * 5000), "내년 주가는?", (), COVER)
     assert len(u.detail) <= 300
+
+
+def test_the_model_gets_the_question_and_the_latest_turns_cut_to_size():
+    from backend.agent.understand import MAX_QUESTION_CHARS, MAX_TURNS
+
+    turns = tuple(Turn("user", f"turn{i} " + "가" * 5000) for i in range(MAX_TURNS + 3))
+    message = user_message("질문" + "나" * 5000, turns)
+    assert "turn0 " not in message and f"turn{MAX_TURNS + 2} " in message
+    assert message.count("나") == MAX_QUESTION_CHARS - 2
+    assert message.count("가") == MAX_TURNS * (MAX_QUESTION_CHARS - len("turn0 "))
+
+
+def test_the_printed_summary_shows_failed_calls_beside_the_rates(capsys):
+    rate = {"rate": 1.0, "k": 2, "n": 2}
+    summary = {"n": 3, "errors": 1, "cost_usd": 0.001} | {m: rate for m in ev.METRICS}
+    ev.print_summary({"summary": {"development": summary}, "questions": [{"id": "q-1", "error": "LLMError"}]})
+    out = capsys.readouterr().out
+    assert "errors=1" in out and "q-1: LLMError" in out

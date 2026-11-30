@@ -1,17 +1,20 @@
 """Figure map (task 6a.5, ADR 0049): a statement figure → the statement table chunk that shows it.
 
-    from backend.agent.figure_map import StatementFigure, map_filing
-    cites = map_filing(conn, rcept_no, figures)   # one FigureCitation per figure, in order
-    c.source_id                                   # "rcept_no#chunk_index" when mapped, else None
-    c.source                                      # "chunk", or "dart_structured_data" (the fallback)
-    c.section_path, c.row_label, c.column_label   # what the citation shows (and row/column index)
+    from backend.agent.figure_map import figures_for_filing, map_figures
+    cites = map_figures(conn, figures)            # one FigureCitation per figure, in order, any filings
+    c.source_id                                   # the figure's own id: "rcept_no#chunk:rNcM" (its cell)
+                                                  #   or "rcept_no#finN:kind" (its financials line)
+    c.chunk_source_id                             # the cited chunk's id, as a search hit's, or None
+    c.source                                      # "chunk", or "dart_structured_data" (with c.reason)
+    c.section_path, c.row_label, c.column_label   # what the citation shows
+    c.shown_value, c.unit                         # the number as printed, e.g. 4,533,071 백만원
 
 DART's structured financials (the `financials` table, ADR 0023) carry no location in the filing, so a
 figure `get_financials` returns is cited through the statement table cell that prints it (ADR 0035,
 ADR 0049). A wrong citation is worse than a fallback, so every rule narrows:
 1. tables: the same filing and basis, statement section only (`N. 연결재무제표` for 연결,
    `N. 재무제표` for 별도; never the notes), whose title (read without spaces) names the figure's
-   statement; a title naming none is not read, nor are 이익잉여금처분계산서 / 결손금처리계산서;
+   statement; a title naming none is not read (so neither are 이익잉여금처분계산서 / 결손금처리계산서);
    자본변동표 figures are not mapped (its columns are equity components, not periods);
 2. label: the row's label equals the account's once normalised (spaces, note references, ordinals
    and parentheses dropped, 분기/반기/연결 net income and 순손익 read as 당기순이익); no near
@@ -31,12 +34,13 @@ apart). Citations key on `(rcept_no, chunk_index)`, never the chunk id, which re
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
 Kind = Literal["balance", "ytd", "three_month"]
+Loader = Callable[[Any, str], list["TableChunk"]]
 
 STATEMENT_WORDS = {
     "BS": ("재무상태표", "대차대조표"),
@@ -45,7 +49,6 @@ STATEMENT_WORDS = {
     "CF": ("현금흐름표",),
     "SCE": ("자본변동표",),
 }
-EXCLUDED_TITLES = ("이익잉여금처분계산서", "결손금처리계산서")  # prior year's, in a quarterly report too
 SECTION = {"연결": re.compile(r"^\d+\.\s*연결재무제표$"), "별도": re.compile(r"^\d+\.\s*재무제표$")}
 DEFAULT_SECTION = {"연결": "2. 연결재무제표", "별도": "4. 재무제표"}  # 사업보고서 standard numbering
 TOP = "III. 재무에 관한 사항"
@@ -66,6 +69,8 @@ class StatementFigure:
     account_name: str
     amount: int
     kind: Kind
+    line_no: int = 0  # the `financials` row's place in its filing: the fallback's id
+    account_id: str | None = None  # XBRL id; 6a.6 matches accounts by it first
 
 
 @dataclass(frozen=True)
@@ -79,15 +84,26 @@ class TableChunk:
     content: str
 
 
+Reason = Literal["equity_statement", "no_match", "no_clear_winner"]
+
+
 @dataclass(frozen=True)
 class FigureCitation:
+    """Where one figure is shown. Mapped: a statement table cell. Not mapped: the statement section
+    and the filing, with `reason`."""
+
     rcept_no: str
     section_path: tuple[str, ...]
+    line_no: int
+    kind: Kind
     chunk_index: int | None = None  # None: not mapped, cite the section and the filing
     row_label: str | None = None
     row_index: int | None = None  # the row's place among the chunk's table body rows, from 0
     column_index: int | None = None  # the column after the label column, from 0
     column_label: str | None = None  # e.g. "제 51 기 반기 3개월"
+    shown_value: int | None = None  # the number as the cell prints it, unsigned
+    unit: str | None = None  # the unit it prints in, e.g. "백만원"
+    reason: Reason | None = None  # why it fell back
 
     @property
     def mapped(self) -> bool:
@@ -98,7 +114,16 @@ class FigureCitation:
         return "chunk" if self.mapped else "dart_structured_data"
 
     @property
-    def source_id(self) -> str | None:
+    def source_id(self) -> str:
+        """This figure's own id (ADR 0042): its cell, `rcept_no#chunk:rNcM`, or its `financials` line,
+        `rcept_no#finN:kind`. Two figures never share one, even in the same chunk."""
+        if self.mapped:
+            return f"{self.rcept_no}#{self.chunk_index}:r{self.row_index}c{self.column_index}"
+        return f"{self.rcept_no}#fin{self.line_no}:{self.kind}"
+
+    @property
+    def chunk_source_id(self) -> str | None:
+        """The cited chunk's id, the same as a search hit's (`rcept_no#chunk_index`), for the link."""
         return f"{self.rcept_no}#{self.chunk_index}" if self.mapped else None
 
 
@@ -179,13 +204,17 @@ def _add_sub(table: Table, cells: list[str]) -> None:
             col.sub = f"{col.sub} {text}".strip()
 
 
-def table_scale(unit: str | None, content: str) -> int:
+def table_unit(unit: str | None, content: str) -> str:
     """The table's money unit: the chunk's own, else the one its caption states, else the won."""
     for u in (unit or "").split(","):
         if u.strip() in SCALES:
-            return SCALES[u.strip()]
+            return u.strip()
     m = UNIT_IN_TEXT.search(content)
-    return SCALES[m.group(1)] if m else 1
+    return m.group(1) if m else "원"
+
+
+def table_scale(unit: str | None, content: str) -> int:
+    return SCALES[table_unit(unit, content)]
 
 
 def shown_values(amount: int, unit: str | None, content: str = "") -> set[int]:
@@ -197,7 +226,7 @@ def shown_values(amount: int, unit: str | None, content: str = "") -> set[int]:
 
 NOTE_REF = re.compile(r"\((주석?|Note)[^)]*\)")
 PARENS = re.compile(r"\([^)]*\)")
-ORDINAL = re.compile(r"^([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫIVXL]+|\d+|[가-하])[.)]\s*|^\(\d+\)\s*")
+ORDINAL = re.compile(r"^([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫIVXL]+|\d+|[가나다라마바사아자차카타파하])[.)]\s*|^\(\d+\)\s*")
 # The same account named by period or presentation: 분기순이익 / 반기순이익 / 연결당기순이익 → 당기순이익,
 # 당기순손익 → 당기순이익
 SYNONYMS = (
@@ -218,10 +247,6 @@ def normal_label(label: str) -> str:
     return s
 
 
-def bigrams(s: str) -> set[str]:
-    return {s[i : i + 2] for i in range(len(s) - 1)}
-
-
 def labels_agree(row_label: str, account_name: str) -> bool:
     """The row is the account: equal once normalised. No near matches: accounts that differ by a
     syllable are opposites (유동 / 비유동, 유입 / 유출, 유형 / 무형, 장기 / 단기)."""
@@ -232,9 +257,10 @@ def labels_agree(row_label: str, account_name: str) -> bool:
 def title_rank(title: str, statement: str) -> int | None:
     """How well a table title fits the figure's statement: 0 its own table, 1 the other income
     statement (a CIS line in the separate 손익계산서, or the reverse), None not a candidate. Titles are
-    read without spaces (`연 결 재 무 상 태 표`); a title naming no statement is never a candidate."""
+    read without spaces (`연 결 재 무 상 태 표`); a title naming no statement is never a candidate, which
+    also keeps out 이익잉여금처분계산서 and 결손금처리계산서 (no statement word in either)."""
     t = re.sub(r"\s", "", title)
-    if any(w in t for w in EXCLUDED_TITLES) or not any(w in t for w in STATEMENT_WORDS[statement]):
+    if not any(w in t for w in STATEMENT_WORDS[statement]):
         return None
     if statement in ("IS", "CIS"):
         comprehensive = "포괄손익계산서" in t
@@ -265,6 +291,8 @@ class _Match:
     row_label: str
     column_index: int
     column_label: str
+    shown_value: int
+    unit: str
 
 
 def _candidates(figure: StatementFigure, chunks: Sequence[TableChunk]) -> list[_Match]:
@@ -281,7 +309,8 @@ def _candidates(figure: StatementFigure, chunks: Sequence[TableChunk]) -> list[_
         rank = title_rank(table.title, figure.statement)
         if rank is None or not table.rows:
             continue
-        wanted = shown_values(figure.amount, "원" if per_share else c.unit, c.content)
+        unit = "원" if per_share else table_unit(c.unit, c.content)
+        wanted = shown_values(figure.amount, unit)
         for r, row in enumerate(table.rows):
             if not labels_agree(row.label, figure.account_name):
                 continue
@@ -290,32 +319,40 @@ def _candidates(figure: StatementFigure, chunks: Sequence[TableChunk]) -> list[_
                 if v is not None and v == v.to_integral_value() and int(abs(v)) in wanted:
                     col = table.columns[i]
                     label = f"{col.period} {col.sub}".strip()
-                    out.append(_Match(rank, c, r, row.label, i, label))
+                    out.append(_Match(rank, c, r, row.label, i, label, int(abs(v)), unit))
                     break
     return out
 
 
 def map_figure(figure: StatementFigure, chunks: Sequence[TableChunk]) -> FigureCitation:
     """Cite one figure from its filing's table chunks (any order; only statement tables are read)."""
-    fallback = FigureCitation(figure.rcept_no, statement_section(chunks, figure.basis))
+
+    def fallback(reason: Reason) -> FigureCitation:
+        section = statement_section(chunks, figure.basis)
+        return FigureCitation(figure.rcept_no, section, figure.line_no, figure.kind, reason=reason)
+
     if figure.statement == "SCE":
-        return fallback
+        return fallback("equity_statement")
     found = _candidates(figure, chunks)
     if not found:
-        return fallback
+        return fallback("no_match")
     best = min(m.rank for m in found)
     found = [m for m in found if m.rank == best]
     if len(found) != 1:
-        return fallback  # several cells fit equally well: no clear winner (ADR 0037)
+        return fallback("no_clear_winner")  # several cells fit equally well (ADR 0037)
     m = found[0]
     return FigureCitation(
         figure.rcept_no,
         tuple(m.chunk.section_path),
-        m.chunk.chunk_index,
-        m.row_label,
-        m.row_index,
-        m.column_index,
-        m.column_label,
+        figure.line_no,
+        figure.kind,
+        chunk_index=m.chunk.chunk_index,
+        row_label=m.row_label,
+        row_index=m.row_index,
+        column_index=m.column_index,
+        column_label=m.column_label,
+        shown_value=m.shown_value,
+        unit=m.unit,
     )
 
 
@@ -327,7 +364,7 @@ where rcept_no = %s and kind = 'table' and section_path[2] ~ '^[0-9]+\\.\\s*(연
 order by chunk_index
 """
 FINANCIAL_ROWS = """
-select basis, statement, account_name, balance, ytd_amount, three_month_amount
+select line_no, basis, statement, account_id, account_name, balance, ytd_amount, three_month_amount
 from public.financials where rcept_no = %s order by line_no
 """
 
@@ -340,14 +377,37 @@ def load_statement_chunks(conn: Any, rcept_no: str) -> list[TableChunk]:
 def figures_for_filing(conn: Any, rcept_no: str) -> list[StatementFigure]:
     """Every amount of a filing's `financials` rows, one figure per filled amount column."""
     out = []
-    for basis, statement, name, balance, ytd, three in conn.execute(FINANCIAL_ROWS, (rcept_no,)):
+    rows = conn.execute(FINANCIAL_ROWS, (rcept_no,))
+    for line, basis, statement, account_id, name, balance, ytd, three in rows:
         for kind, amount in (("balance", balance), ("ytd", ytd), ("three_month", three)):
             if amount is not None:
-                out.append(StatementFigure(rcept_no, basis, statement, name, amount, kind))
+                out.append(StatementFigure(rcept_no, basis, statement, name, amount, kind, line, account_id))
     return out
 
 
-def map_filing(conn: Any, rcept_no: str, figures: Sequence[StatementFigure]) -> list[FigureCitation]:
-    """Cite figures of one filing, reading its statement chunks once."""
-    chunks = load_statement_chunks(conn, rcept_no)
+def map_filing(
+    conn: Any, rcept_no: str, figures: Sequence[StatementFigure], *, load: Loader | None = None
+) -> list[FigureCitation]:
+    """Cite figures of one filing, reading its statement chunks once. A figure of another filing is
+    refused: matched against these chunks it would get a valid-looking wrong citation."""
+    others = sorted({f.rcept_no for f in figures if f.rcept_no != rcept_no})
+    if others:
+        raise ValueError(f"figures of {', '.join(others)} passed to map_filing for {rcept_no}")
+    chunks = (load or load_statement_chunks)(conn, rcept_no)
     return [map_figure(f, chunks) for f in figures]
+
+
+def map_figures(
+    conn: Any, figures: Sequence[StatementFigure], *, load: Loader | None = None
+) -> list[FigureCitation]:
+    """Cite figures of any filings, in order, reading each filing's statement chunks once (the shape
+    `get_financials` needs: several companies and periods in one call)."""
+    by_filing: dict[str, list[int]] = {}
+    for i, f in enumerate(figures):
+        by_filing.setdefault(f.rcept_no, []).append(i)
+    out: list[FigureCitation | None] = [None] * len(figures)
+    for rcept_no, indexes in by_filing.items():
+        cites = map_filing(conn, rcept_no, [figures[i] for i in indexes], load=load)
+        for i, cite in zip(indexes, cites, strict=True):
+            out[i] = cite
+    return [c for c in out if c is not None]

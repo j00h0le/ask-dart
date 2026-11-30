@@ -335,6 +335,47 @@ def test_a_fallback_after_the_retry_is_still_marked_retried():
     assert "HTTPStatusError" in out.error
 
 
+def _then(second):
+    """A handler: a 429 first, then `second` (a response, or an exception to raise)."""
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, json={})
+        if isinstance(second, Exception):
+            raise second
+        return second
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("down"),
+        httpx.Response(200, json={"data": []}),
+        httpx.Response(200, content=b"not json"),
+    ],
+)
+def test_a_retry_that_fails_any_way_still_counts_as_retried(second):
+    reranker = _voyage_clocked(_then(second), Clock())
+
+    out = rerank.rerank("q", pool("a"), k=1, reranker=reranker)
+
+    assert (out.fallback, out.retried) == (True, True)
+
+
+def test_a_retry_whose_reply_scores_the_wrong_number_still_counts_as_retried():
+    reply = httpx.Response(200, json={"data": [{"index": 0, "relevance_score": 0.7}]})
+    reranker = _voyage_clocked(_then(reply), Clock())
+
+    out = rerank.rerank("q", pool("a", "b"), k=1, reranker=reranker)
+
+    assert (out.fallback, out.retried) == (True, True)
+
+
 @pytest.mark.parametrize(
     "body",
     [

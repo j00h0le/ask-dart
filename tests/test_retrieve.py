@@ -291,6 +291,15 @@ def test_the_node_runs_one_search_per_target_with_the_standalone_question_and_it
     assert [q for q, _ in reranker.calls] == ["두 회사 2025년 연구개발비는?"] * 2
 
 
+def test_the_node_narrows_every_search_to_the_base_filters():
+    search = Search()
+    u = understanding(companies=(SAMSUNG, HYNIX))
+
+    retrieve.retrieve(u, search=search, reranker=Reranker(), base=SearchFilters(rcept_nos=("r1", "r2")))
+
+    assert search.calls and {c[1].rcept_nos for c in search.calls} == {("r1", "r2")}
+
+
 def test_the_node_counts_fallbacks_and_retries_and_reports_skipped_targets():
     companies = [Company(f"00000{i}", f"0000000{i}", f"회사{i}") for i in range(7)]
     u = understanding(companies=companies)

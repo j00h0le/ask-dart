@@ -6,7 +6,8 @@
   rows of its question's gold filings (the amount as the figure's unit prints it, or within DART's
   천원 rounding of a won figure; labels break ties; a row outside the 자본변동표 first): those are the
   figures `get_financials` would return. Each is mapped; the cited cell (row and column) is listed for
-  reading by hand, and checked against the gold quotes where the gold quoted the statement itself.
+  reading by hand, and checked against the gold quotes: the cited chunk holds the gold quote showing
+  the value, the gold quoted that value from another passage, or no gold quote shows it as printed.
   Counted per figure and per distinct figure (the English duplicates and repeats removed).
 - **Corpus:** every amount of every filing's `financials` rows, by statement and amount kind.
 - **Controls** (a wrong amount should map almost never; any map is a wrong citation):
@@ -33,7 +34,6 @@ from backend.agent.figure_map import (
     SECTION,
     StatementFigure,
     TableChunk,
-    bigrams,
     figures_for_filing,
     load_statement_chunks,
     map_figure,
@@ -67,6 +67,10 @@ def _rate(k: int, n: int) -> dict[str, Any]:
 
 def _squash(text: str) -> str:
     return re.sub(r"[\s|]", "", text)
+
+
+def bigrams(s: str) -> set[str]:
+    return {s[i : i + 2] for i in range(len(s) - 1)}
 
 
 def label_score(figure_label: str, account: str) -> float:
@@ -142,8 +146,12 @@ def development(conn: Any, questions: list[Question]) -> dict[str, Any]:
                 value = f"{abs(int(fig.value)):,}"
                 content = _squash(next(c.content for c in chunks if c.chunk_index == cite.chunk_index))
                 shown = [qt for qt in quotes if value in qt]
-                in_chunk = any(qt in content for qt in shown)
-                outcome = "gold_quote_in_cited_chunk" if in_chunk else "gold_quoted_elsewhere"
+                if not shown:
+                    outcome = "no_gold_quote_with_value"  # gold quoted it another way (won, a sentence)
+                elif any(qt in content for qt in shown):
+                    outcome = "gold_quote_in_cited_chunk"
+                else:
+                    outcome = "gold_quoted_elsewhere"
                 counts[outcome] += 1
             details.append(
                 {
@@ -157,6 +165,8 @@ def development(conn: Any, questions: list[Question]) -> dict[str, Any]:
                     "basis": row.basis,
                     "outcome": outcome,
                     "source_id": cite.source_id,
+                    "shown_value": cite.shown_value,
+                    "shown_unit": cite.unit,
                     "row_label": cite.row_label,
                     "column_label": cite.column_label,
                     "control_mapped": control.mapped,
@@ -172,6 +182,7 @@ def development(conn: Any, questions: list[Question]) -> dict[str, Any]:
         "hit_rate_distinct": _rate(sum(distinct.values()), len(distinct)),
         "gold_quote_in_cited_chunk": counts["gold_quote_in_cited_chunk"],
         "gold_quoted_elsewhere": counts["gold_quoted_elsewhere"],
+        "no_gold_quote_with_value": counts["no_gold_quote_with_value"],
         "control_nudge": _rate(counts["control_mapped"], counts["backed"]),
         "details": details,
     }

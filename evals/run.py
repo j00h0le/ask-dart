@@ -578,6 +578,13 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
+    if args.resolved and args.rerank_depth != retrieve.RERANK_DEPTH:
+        print(
+            f"--resolved reranks at the search node's depth ({retrieve.RERANK_DEPTH});"
+            " leave --rerank-depth out",
+            file=sys.stderr,
+        )
+        return 1
     if args.resolved is LATEST_UNDERSTAND:
         found = sorted(RESULTS_DIR.glob("*_understand_development*.json"))
         if not found:
@@ -689,7 +696,8 @@ def main(argv: list[str]) -> int:
         "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant)
         | {
             "rewrites": rewrite_settings(rewrites, args.rewrites, args.with_question),
-            "resolved": resolved_run.settings() | {"search_node": retrieve.settings()}
+            # the node's top k, cutoff and depth apply only to a reranked run
+            "resolved": resolved_run.settings() | ({"search_node": retrieve.settings()} if reorder else {})
             if resolved_run
             else None,
             "k": list(k_values),

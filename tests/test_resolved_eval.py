@@ -239,3 +239,12 @@ def test_resolved_mode_needs_hybrid_and_takes_no_gold_filters_or_other_rewrites(
 
     assert main(argv) == 1
     assert "--resolved needs --layer hybrid" in capsys.readouterr().err
+
+
+def test_resolved_mode_reranks_at_the_search_nodes_depth_only(capsys):
+    """The run records the search node's settings, so it must search the way the node does."""
+    from evals.run import main
+
+    argv = ["--layer", "hybrid", "--resolved", "u.json", "--rerank", "--rerank-depth", "100"]
+    assert main(argv) == 1
+    assert "--rerank-depth" in capsys.readouterr().err

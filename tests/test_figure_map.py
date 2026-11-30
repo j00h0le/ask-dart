@@ -46,9 +46,15 @@ def chunk(index, content, section=STMT, unit="원", basis="연결"):
     return TableChunk(chunk_index=index, section_path=section, unit=unit, basis=basis, content=content)
 
 
-def fig(account, amount, statement="BS", kind="balance", basis="연결"):
+def fig(account, amount, statement="BS", kind="balance", basis="연결", line_no=0, rcept_no="r1"):
     return StatementFigure(
-        rcept_no="r1", basis=basis, statement=statement, account_name=account, amount=amount, kind=kind
+        rcept_no=rcept_no,
+        basis=basis,
+        statement=statement,
+        account_name=account,
+        amount=amount,
+        kind=kind,
+        line_no=line_no,
     )
 
 
@@ -248,11 +254,83 @@ def test_the_fallback_section_without_any_chunk_uses_the_standard_title():
     )
 
 
-def test_a_mapped_figure_carries_the_source_id_citations_resolve():
+def test_a_mapped_figure_carries_its_own_cell_id_and_its_chunks_id():
     cite = map_figure(fig("유동자산", 872_933_619_483), [chunk(105, BS)])
     assert cite.source == "chunk"
-    assert cite.source_id == "r1#105"
-    assert map_figure(fig("유동자산", 1), [chunk(105, BS)]).source_id is None
+    assert cite.source_id == "r1#105:r1c0"
+    assert cite.chunk_source_id == "r1#105"
+
+
+def test_two_figures_in_one_chunk_get_two_ids():
+    chunks = [chunk(97, IS_HALF, unit="백만원")]
+    q = map_figure(fig("매출액", 2_353_743_000_000, "IS", "three_month", line_no=3), chunks)
+    ytd = map_figure(fig("매출액", 4_533_071_000_000, "IS", "ytd", line_no=3), chunks)
+    assert q.source_id != ytd.source_id
+    assert q.chunk_source_id == ytd.chunk_source_id == "r1#97"
+
+
+def test_a_fallback_figure_is_cited_by_its_financials_line():
+    cite = map_figure(fig("유동자산", 1, line_no=12), [chunk(105, BS)])
+    assert cite.source_id == "r1#fin12:balance"
+    assert cite.chunk_source_id is None
+
+
+def test_the_citation_carries_the_number_as_printed_and_its_unit():
+    cite = map_figure(fig("매출액", 4_533_071_400_000, "IS", "ytd"), [chunk(97, IS_HALF, unit="백만원")])
+    assert (cite.shown_value, cite.unit) == (4_533_071, "백만원")
+
+
+def test_a_fallback_says_why():
+    two = [chunk(110, BS), chunk(105, BS)]
+    assert map_figure(fig("유동자산", 1, "SCE", "ytd"), two).reason == "equity_statement"
+    assert map_figure(fig("유동자산", 1), two).reason == "no_match"
+    assert map_figure(fig("유동자산", 872_933_619_483), two).reason == "no_clear_winner"
+    assert map_figure(fig("유동자산", 872_933_619_483), two[1:]).reason is None
+
+
+def test_figures_of_several_filings_map_each_against_its_own_filing():
+    from backend.agent.figure_map import map_figures
+
+    chunks = {"r1": [chunk(105, BS)], "r2": [chunk(7, BS)]}
+    loaded = []
+
+    def load(conn, rcept_no):
+        loaded.append(rcept_no)
+        return chunks[rcept_no]
+
+    figures = [
+        fig("유동자산", 872_933_619_483, rcept_no="r2"),
+        fig("유동자산", 872_933_619_483),
+        fig("현금및현금성자산", 332_840_576_772, rcept_no="r2"),
+    ]
+    cites = map_figures(None, figures, load=load)
+    assert [c.source_id for c in cites] == ["r2#7:r1c0", "r1#105:r1c0", "r2#7:r2c0"]
+    assert sorted(loaded) == ["r1", "r2"]  # each filing read once
+
+
+def test_mapping_a_figure_against_another_filings_chunks_is_refused():
+    from backend.agent.figure_map import map_filing
+
+    with pytest.raises(ValueError, match="r2"):
+        map_filing(None, "r1", [fig("유동자산", 1, rcept_no="r2")])
+
+
+def test_an_annual_income_statement_figure_maps_to_the_current_year_column():
+    annual = (
+        "2-2. 연결 손익계산서\n\n연결 손익계산서 제 57 기 (단위 : 백만원)\n\n"
+        "|  | 제 57 기 | 제 56 기 |\n| --- | --- | --- |\n"
+        "| 매출액 | 300,870,903 | 258,935,494 |\n"
+    )
+    chunks = [chunk(9, annual, unit="백만원")]
+    assert map_figure(fig("매출액", 300_870_903_000_000, "IS", "ytd"), chunks).column_label == "제 57 기"
+    assert not map_figure(fig("매출액", 258_935_494_000_000, "IS", "ytd"), chunks).mapped
+
+
+def test_an_ordinal_is_only_a_listed_ordinal_syllable():
+    from backend.agent.figure_map import normal_label
+
+    assert normal_label("마. 매출액") == "매출액"
+    assert normal_label("매.각예정자산") == "매각예정자산"
 
 
 def test_a_chunk_with_no_table_is_ignored():
@@ -264,7 +342,7 @@ def test_a_chunk_with_no_table_is_ignored():
 
 @pytest.mark.integration
 def test_statement_figures_of_one_filing_map_through_the_database():
-    from backend.agent.figure_map import figures_for_filing, map_filing
+    from backend.agent.figure_map import figures_for_filing, map_figures
     from backend.ingest import store
 
     with store.connect() as conn:
@@ -272,13 +350,14 @@ def test_statement_figures_of_one_filing_map_through_the_database():
             "select rcept_no from public.financials where period = 'FY' order by rcept_no desc limit 1"
         ).fetchone()[0]
         figures = figures_for_filing(conn, rcept)
-        cites = map_filing(conn, rcept, figures)
+        cites = map_figures(conn, figures)
     assert figures and len(cites) == len(figures)
     flows = [c for f, c in zip(figures, cites, strict=True) if f.statement != "SCE"]
     mapped = [c for c in flows if c.mapped]
     assert len(mapped) / len(flows) > 0.95
     for c in mapped[:20]:
         assert c.rcept_no == rcept and c.chunk_index is not None and c.section_path[1].endswith("재무제표")
+    assert len({c.source_id for c in cites}) == len(cites)  # every figure its own id
 
 
 def test_a_per_share_figure_prints_in_won_inside_a_million_won_table():

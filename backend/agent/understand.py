@@ -16,7 +16,8 @@ What the resolvers read: a question with no history is resolved from its own wor
 rewrite can't move a period or drop a company; a follow-up is resolved from the model's standalone
 rewrite (its words are spread over the turns), plus any company the follow-up itself names. Company
 names the model lists are resolved too, which is how a name outside the corpus (TSMC, 진에어) is found:
-the alias scan only knows corpus names; a listed name the question never wrote is dropped. Questions
+the alias scan only knows corpus names. Every name must be written by the visitor (the question, or
+for a follow-up the history): a name the model lists or a rewrite brings in otherwise is dropped. Questions
 are cut to 2,000 characters before the resolvers read them.
 
 Decision, first rule that applies:
@@ -36,6 +37,7 @@ search text or a message, never as an instruction or a filter value we didn't pr
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -59,7 +61,8 @@ PROMPT = Path(__file__).parent / "prompts" / "understand.md"
 MAX_QUERIES = 3
 MAX_QUERY_CHARS = 200
 MAX_NAME_CHARS = 100  # a company name longer than this is not a name; dropped before resolving
-MAX_QUESTION_CHARS = 2000  # the resolvers read at most this much of a question or rewrite
+MAX_QUESTION_CHARS = 2000  # the model and the resolvers read at most this much of a question or turn
+MAX_TURNS = 6  # earlier turns sent to the model and read for written names: the latest ones
 MAX_REASON_CHARS = 300  # the model's out-of-scope reason, shown to the visitor
 
 Decision = Literal["proceed", "ask_back", "refuse"]
@@ -105,8 +108,15 @@ class Understanding:
     call: CallResult[QueryForm] | None = None
 
 
+def recent_turns(turns: Sequence[Turn]) -> tuple[Turn, ...]:
+    """The latest `MAX_TURNS` turns, each cut to `MAX_QUESTION_CHARS` (assistant turns quote filings)."""
+    return tuple(Turn(t.role, t.text[:MAX_QUESTION_CHARS]) for t in turns[-MAX_TURNS:])
+
+
 def user_message(question: str, turns: Sequence[Turn]) -> str:
-    """The changing part of the prompt: earlier turns, then the question, each as escaped data."""
+    """The changing part of the prompt: earlier turns, then the question, each as escaped data and cut
+    to size, so a long question or history can't overrun the call's budget or context."""
+    question, turns = question[:MAX_QUESTION_CHARS], recent_turns(turns)
     parts = []
     if turns:
         parts.append(as_data("history", "\n".join(f"{t.role}: {t.text}" for t in turns)))
@@ -142,7 +152,10 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
     question = question[:MAX_QUESTION_CHARS]
     text = (form.standalone_question if turns else question)[:MAX_QUESTION_CHARS].strip()
     # A follow-up's own words count too: a company it names is kept even if the rewrite drops it.
-    covered, not_covered, ambiguous = _companies(text, form.companies, also=question if turns else "")
+    written = "\n".join([question, *(t.text for t in recent_turns(turns))])
+    covered, not_covered, ambiguous = _companies(
+        text, form.companies, written=written, also=question if turns else ""
+    )
     periods = resolve_periods(
         text, coverage, event=form.event, prior_year_columns=form.measure in ("flow", "cash_or_equity")
     )
@@ -228,18 +241,31 @@ def clean_queries(raw: Sequence[str], question: str) -> tuple[str, ...]:
     return queries or (question.strip()[:MAX_QUERY_CHARS],)
 
 
+def _squash(text: str) -> str:
+    return re.sub(r"\s", "", text).casefold()
+
+
 def _companies(
-    text: str, mentions: Sequence[str], also: str = ""
+    text: str, mentions: Sequence[str], *, written: str, also: str = ""
 ) -> tuple[tuple[Company, ...], tuple[str, ...], tuple[CompanyMatch, ...]]:
     """Names found in the text (and `also`), then names the model listed; each company or name once.
-    A listed name the text never wrote can't be "not covered": the model made it up, so it's dropped."""
-    written = f"{text}\n{also}".casefold()
-    matches = list(find_companies(text)) + (list(find_companies(also)) if also else [])
+
+    Every name must be written by the visitor: in the question, or for a follow-up in the history
+    (`written`), compared without spaces or case. So the model can't pick a company the question never
+    named (from a product, or from nothing), and a follow-up's rewrite can't bring in a new one. A group
+    name the model lists counts only if the alias scan of the written text finds that group too, so the
+    LG inside LG화학 isn't a second, ambiguous company."""
+    seen = _squash(written)
+    scanned = find_companies(written)
+    groups = {m.companies for m in scanned if m.status == "ambiguous"}
+    matches = [m for m in find_companies(text) if _squash(m.text) in seen]
+    matches += find_companies(also) if also else []
     for mention in mentions:
-        if mention.strip() and len(mention) <= MAX_NAME_CHARS:
-            match = resolve_company(mention)
-            if match.status != "not_covered" or mention.strip().casefold() in written:
-                matches.append(match)
+        if not mention.strip() or len(mention) > MAX_NAME_CHARS or _squash(mention) not in seen:
+            continue
+        match = resolve_company(mention)
+        if match.status != "ambiguous" or match.companies in groups:
+            matches.append(match)
     covered: dict[str, Company] = {}
     not_covered: dict[str, str] = {}
     ambiguous: dict[tuple[Company, ...], CompanyMatch] = {}

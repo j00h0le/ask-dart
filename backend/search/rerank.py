@@ -122,13 +122,14 @@ def rerank(
     start = time.perf_counter()
     if not hits:
         return Reranked([], [], False, None, None, None, 0.0)
+    scored = None
     try:
         scored = reranker.score(query, [embed_text(h.header, h.content, "full") for h in hits])
         if len(scored.scores) != len(hits):
             raise ValueError(f"{len(scored.scores)} scores for {len(hits)} candidates")
     except (httpx.HTTPError, ValueError) as exc:
         ms = _ms(start)
-        retried = RETRIED_NOTE in getattr(exc, "__notes__", ())
+        retried = RETRIED_NOTE in getattr(exc, "__notes__", ()) or bool(scored and scored.retried)
         error = f"{type(exc).__name__}: {str(exc)[:300]}"
         log.warning(
             "rerank_fallback",
@@ -236,7 +237,12 @@ class VoyageReranker:
             if retried:
                 exc.add_note(RETRIED_NOTE)
             raise
-        scored = _parse(response.json(), len(documents))
+        try:
+            scored = _parse(response.json(), len(documents))
+        except ValueError as exc:  # a malformed reply (bad JSON is a ValueError too)
+            if retried:
+                exc.add_note(RETRIED_NOTE)
+            raise
         return replace(scored, retried=retried)
 
     def _try(self, query: str, documents: list[str], timeout_s: float) -> httpx.Response:
