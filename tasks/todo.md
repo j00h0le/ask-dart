@@ -101,12 +101,14 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Surprise: the understand node's queries are fewer and shorter than task 4.9's rewrites; basis filters only when written (별도-only companies).
 
 ### Task 6a.5: Number citations ADR and figure map
-- [ ] ADR: a figure (from `get_financials` or an XBRL fact) maps to the statement or note table chunk that shows it (value at the table's unit, period check, labels; ADR 0035, ADR 0037 item 9); no match → statement section + filing link, marked as DART data, counted apart for A1
-- [ ] Measured before it stands: hit rate on the development set's expected `figures`; doubt review findings in the ADR
+- [x] ADR: a figure (from `get_financials` or an XBRL fact) maps to the statement or note table chunk that shows it (value at the table's unit, period check, labels; ADR 0035, ADR 0037 item 9); no match → statement section + filing link, marked as DART data, counted apart for A1
+- [x] Measured before it stands: hit rate on the development set's expected `figures`; doubt review findings in the ADR
 - Verify: `uv run pytest tests/test_figure_map.py`; `uv run pytest -m integration tests/test_figure_map.py`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `backend/agent/figure_map.py`, `tests/test_figure_map.py`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (number citations)
 - Depends on: checkpoint 6a-A · Size: M
+- Done 2026-11-30: ADR 0049 (proposed): cite the statement cell on exact label, value at the table's unit, current-period column; else section + DART data. 68/68 dev figures, 99.65% of corpus statement figures; wrong-amount controls ≤ 0.2%. Also `evals/figure_map.py`. Doubt review: 7 findings, all taken (labels gated, cell in the citation, CIS table, titles fail closed).
+- For 6a.6: 별도 figures and prior-year quarter columns have no `financials` row (num-008, rq-001).
 
 ### Checkpoint 6a-B: measured before answering
 - [ ] Query-understanding accuracy, recall with resolved filters and the figure map's hit rate read with the owner; approval before the answer path
