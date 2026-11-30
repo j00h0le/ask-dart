@@ -378,7 +378,8 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - AI may draft questions, but **every answer is checked by hand**.
 - Answers to number questions come from DART's structured financial data (the `financials` table) or the filing's own tables.
 - **Written (task 3.4):** 123 questions in `evals/testset.jsonl`: 103 development (87 Korean, 1 English, 15 English duplicates of Korean ones) and 20 held-out (Korean); rules in `evals/README.md`, format additions in ADR 0031. Expected outcomes: 106 answer, 10 partial, 6 refuse, 1 clarify.
-- **Probe set (before the step 6a checkpoint, ADR 0034):** the locked set has too few refusals and ask-backs to measure them, so a separate `evals/probes.jsonl` of 30–40 questions covers companies outside the corpus, periods not covered (FY2022, 2026 Q4), false premises, near-miss metrics and ambiguous names (LG, SK). Written blind by a fresh agent under the same rules; the owner approves the templates and checks every expected outcome; locked once written.
+- **Probe set (ADR 0034, 0047):** the locked set has too few refusals and ask-backs to measure them, so `evals/probes.jsonl` holds 40 probes: companies outside the corpus, periods not covered (2020, 2026 Q4), false premises, near-miss metrics, ambiguous names (LG, SK, 현대), topics no filing covers, and answerable look-alikes as controls. Probes come in matched pairs split tuning / judging; every probe-driven change is made on the tuning half only. Same format and writing rules as the test set; locked.
+- **Notes set (ADR 0037, 0047):** `evals/notes_set.jsonl`, 15 questions answered only in the financial statement notes (10 numbers, 5 prose), the diagnostic for `get_facts`; locked.
 
 ### 12.3 Metrics
 - **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions

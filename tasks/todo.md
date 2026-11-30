@@ -19,7 +19,7 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), re
    ─ 6a.9 verify ─ 6a.10 memory + ask-back ─ 6a.11 page flag ─ CP D
    ─ 6a.12 judge ─ 6a.13 cutoff rule ADR ─ 6a.14 answer runner ─ CP E
    ─ 6a.15 get_facts stage A ─ 6a.16 Langfuse ─ checkpoint 6a
-alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before 6a.15)
+alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 ```
 
 ### Task 6a.0: Models, spending limit, memory store, traces (decisions)
@@ -80,8 +80,9 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 ### Task 6a.3: Understand node
 - [ ] One structured call returns the query form: standalone question (thread history), companies and periods as written, basis, metric, intent (lookup / comparison / trend / out of scope), language, optional section, 1–3 report-term queries; the resolvers turn it into corp codes and period labels or a date range
 - [ ] Outcome in code: proceed, ask back (ambiguous company, with options) or refuse (not covered, out of scope), each with its reason
-- [ ] `evals.understand`: company / period / basis accuracy against the gold `query`, ask-back and refuse decisions, cost; on the development set, and the probe set once 6a.2a lands (A6); saved to `evals/results/`
+- [ ] `evals.understand`: company / period / basis accuracy against the gold `query`, ask-back and refuse decisions, cost; on the development set, and the probe set (A6); saved to `evals/results/`
 - [ ] Resolver fixes found by 6a.2a: last year's Q1/H1/Q3 flows read from this year's report for that quarter (balances stay missing except cash and equity; owner, 2026-11-30); "10년 전" read as a year, not the latest report; 현대 stays a group name (owner). Probe-driven changes use the probes' tuning half only (ADR 0047)
+- Watch (6a.2a review, left for this task): the owner approved the probes' outcomes from a summary, not their gold `query` lines; when `evals.understand` first runs on the probes, a mismatch may be a gold error (fix through the change log, owner's OK; e.g. `pr-e3-j` lacks the "other 현대 companies not covered" option `pr-e1-t` has). Last year's Q3 flows vs balances depends on the item asked, so the period resolver alone can't decide it
 - Verify: `uv run pytest tests/test_understand.py`; `uv run python -m evals.understand`
 - Files: `backend/agent/understand.py`, `backend/agent/prompts/understand.md`, `evals/understand.py`, `tests/test_understand.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (visitor text as data)
@@ -138,6 +139,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 - [ ] Each claim checked against its cited passage (structured call); each number checked against the structured financials and each derived figure recomputed with `calculate`
 - [ ] Answer (all supported), partial (supported claims plus what's missing) or refuse (nothing supported); every drop (cutoff, verification) recorded with its reason on the run's state
 - [ ] Tests cover the three outcomes, a wrong number, and a two-company question with one company missing (partial)
+- Watch (6a.2b review): a percentage may be printed as a fraction (`nt-nn4`: answer 23.18 %, filing 0.2318); decide whether the number check treats them as equal
 - Verify: `uv run pytest tests/test_verify.py`
 - Files: `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
@@ -173,6 +175,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 
 ### Task 6a.13: Score cutoff rule, fixed before any probe run
 - [ ] ADR: how the final reranker cutoff and its refusal side are set (one value or per language, task 5.4's English finding), on the probes' tuning half plus the development set's answerable side, judged on the judging half only (no tuning on what A3 is scored on, ADR 0041 finding 3); the evidence-check rule 6b uses; doubt review findings in it
+- Watch (6a.2a review): the probe halves share names (현대 in `e1-t`/`e3-j`, LG in `e1-j`/`e3-t`), so probe-driven fixes must be general rules, never name-specific entries; read the judging half's ask-back rate as optimistic
 - Verify: docs lint; `uv run pytest tests/test_cutoff.py`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `evals/rerank_eval.py`, `tests/test_cutoff.py`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the cutoff feeds refuse)
@@ -192,6 +195,7 @@ alongside: 6a.2a probe format + probes (before 6a.13) · 6a.2b notes set (before
 ### Task 6a.15: XBRL notes facts, stage A
 - [ ] `get_facts(company, period, query, basis)` prototype reading the cached XBRL ZIPs, cited through 6a.5's map (no migration)
 - [ ] The pipeline scored with and without it on the notes set (6a.2b) and the locked set's notes questions; the paired outcomes go to the owner for the stage B call at checkpoint 6a (ADR 0037); no gain → dropped and noted for the write-up
+- Watch (6a.2b review): `nt-nn10`'s value is 1 (백만원), easy to match by chance, so it shouldn't decide the call; the +2-of-10 rule is a low bar (2 wins, 0 losses happens by luck about 1 time in 4): fine for go/no-go, not proof the feature works
 - Verify: `uv run pytest tests/test_facts.py`; paired runs saved in `evals/results/`
 - Files: `backend/agent/facts.py`, `backend/agent/graph.py`, `tests/test_facts.py`
 - Skills: `agent-skills:source-driven-development` (XBRL formats), `agent-skills:doubt-driven-development` (scoring), `agent-skills:api-and-interface-design` (tool shape)

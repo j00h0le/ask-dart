@@ -45,7 +45,7 @@ same check after a parser or chunker change.
 
 ## The lock
 
-The test set, the snapshot, the probe set and the notes set are **locked**. Any edit to either (a question, an answer, a
+The test set, the snapshot, the probe set and the notes set are **locked**. Any edit to any of them (a question, an answer, a
 quote, a filing) needs the owner's OK, with the reason recorded in the commit message and in the
 change log below. Never edit them to make scores look better: fix the system, and log the failure
 for the write-up. A new snapshot starts a new results series. The floor guard flags any changed
