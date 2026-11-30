@@ -10,7 +10,8 @@ won, three amount columns that each mean one thing. Rules (SPEC §10.3, ADR 0023
   prior-year columns, so a report that stands in for another period would answer with its own year.
   A Q1, H1 or Q3 report gives the quarter alone and the year to date; an annual report the full year.
   Q2 is the half-year report's three months; Q4 and H2 are the year to date less the earlier report's
-  (Q4 = FY − Q3), with both inputs cited. A balance in any period is the balance at its end.
+  (Q4 = FY − Q3, by `calculate`'s own op), with both inputs cited. A balance in any period is the
+  balance at its end.
 - **Citations:** each figure carries its source id through the figure map (ADR 0049): its statement
   table cell, or its `financials` line marked as DART data. A derived figure has no id of its own; it
   cites its inputs.
@@ -23,8 +24,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any, Literal
 
+from backend.agent.calculate import Calculation, calculate
+from backend.agent.calculate import figure as calc_figure
 from backend.agent.figure_map import FigureCitation, Kind, StatementFigure, map_figures, normal_label
 
 MAX_COMPANIES = 5
@@ -523,6 +527,23 @@ def _figure(plan: _Plan, row: FinancialRow, kind: Kind, cite: FigureCitation, pe
     )
 
 
+def _derive(period: str, end: Figure, prev: Figure) -> Calculation:
+    """A period inside a report, by `calculate`: Q4 by its own op (FY − Q3), Q2 and H2 as differences."""
+    op = "q4" if period.endswith("Q4") and not end.per_share else "difference"
+    unit = "원/주" if end.per_share else "원"
+    inputs = []
+    for f in (end, prev):
+        assert f.source_id, "a report's own figure is always cited"
+        label = f"{f.period} {f.kind}"
+        inputs.append(calc_figure(f.source_id, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
+    return calculate(op, inputs)
+
+
+def _whole(value: Decimal) -> int:
+    assert value == value.to_integral_value(), f"a difference of won amounts is whole: {value}"
+    return int(value)
+
+
 # ---------- the tool ----------
 
 FINANCIAL_ROWS = """
@@ -595,6 +616,7 @@ def get_financials(
         ]
         if plan.derived:
             end, prev = made
+            derived = _derive(plan.period, end, prev)
             figures.append(
                 Figure(
                     plan.corp_code,
@@ -604,10 +626,10 @@ def get_financials(
                     end.statement,
                     end.basis,
                     "three_month",
-                    end.value - prev.value,
+                    _whole(derived.value),
                     end.per_share,
                     None,
-                    f"{end.period} ytd − {prev.period} ytd",
+                    derived.expression,
                     (end, prev),
                 )
             )

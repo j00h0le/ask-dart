@@ -467,3 +467,14 @@ def test_most_figures_cite_a_table_cell(db):
     )
     mapped = [f for f in result.figures if f.citation.mapped]
     assert len(result.figures) >= 12 and len(mapped) / len(result.figures) >= 0.9
+
+
+def test_a_per_share_q4_is_a_difference_of_per_share_figures_not_the_won_only_q4_op():
+    from backend.agent.financials import Figure, _derive
+
+    def eps(period: str, value: int, line: int) -> Figure:
+        cite = FigureCitation(f"r{period}", ("재무제표",), line, "ytd")
+        return Figure(SAMSUNG, period, "x", "주당배당금", "IS", "연결", "ytd", value, True, cite)
+
+    c = _derive("2026Q4", eps("2026FY", 1_000, 1), eps("2026Q3", 700, 2))
+    assert (c.op, c.value, c.unit, c.expression) == ("difference", 300, "원/주", "2026FY ytd − 2026Q3 ytd")

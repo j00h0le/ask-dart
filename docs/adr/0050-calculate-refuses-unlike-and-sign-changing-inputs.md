@@ -1,0 +1,25 @@
+# ADR 0050: `calculate` checks like against like and refuses sign changes instead of printing a percentage
+
+Date: 2026-11-30 · Status: proposed (owner to accept at checkpoint 6a-C) · Task 6a.7 · Details ADR 0042's `calculate`
+
+## Context
+- ADR 0042 makes `calculate` the only source of derived figures: the model picks an operation and input ids, code does the arithmetic with exact decimals and named unit conversions. It left open which inputs an operation may take.
+- Two fresh-context doubt reviews (task 6a.7) found ways a valid-looking number comes out of valid-looking inputs: a period label alone doesn't say whether a Q3 figure is the quarter or the nine months to date, so Q4 = FY − Q3 or a growth rate could silently compare nine months with a year; 연결 and 별도 figures could mix; a Q4 result kept the inputs' "year to date" kind; growth into a loss printed −150 %, and a loss over negative equity printed a positive return.
+- Korean filings and analysts don't express these cases as percentages: they say 흑자전환, 적자전환, 적자지속, 자본잠식.
+
+## Decision
+1. **Figures carry what a label doesn't:** `figure()` takes an optional kind (`three_month`, `ytd`, `balance`) and basis (`연결`, `별도`). `get_financials` fills both.
+2. **Like with like:** `q4` takes the FY and Q3 year-to-date figures of one year only. A percent change or CAGR needs both kinds, equal, and the same period length (FY with FY, Q3 with Q3); balances may compare any two period ends, except in a CAGR, which spans whole years. The base period may not end after the new one; one period for both is a comparison across companies and is allowed. Any input with a basis means all must have the same one.
+3. **A result describes itself:** a Q4 is `three_month` for that quarter; other results keep the period and kind only when every input shares them, never for a growth rate, so chained steps meet the same checks.
+4. **Signs:** percent change from a base ≤ 0 or into a new value < 0, a ratio over a denominator ≤ 0, and a CAGR with a non-positive end are refused; the message names the word the answer should use.
+5. **One rounding:** shown values round half up; `Calculation.rounded(places)` is what answers and the 6a.9 number check both use. Inputs above 10²⁰ 원 are refused, so every value shows exactly within 34 digits.
+
+## Alternatives considered
+- **Compute everything and let verification judge.** Rejected: verification recomputes with the same code, so it would confirm the misleading number.
+- **Infer the kind from the period label.** Rejected: "2025Q3" is both the quarter and the nine months to date in the same report.
+- **Print growth across a sign change (e.g. −150 %).** Rejected: readers of Korean filings expect 적자전환; a percentage misleads.
+
+## Consequences
+- 6a.8's generation must pass kind and basis for figures it takes from text, or growth rates on them are refused; `get_financials` figures already carry both.
+- Not checked (accepted): mixing companies (comparisons across companies are legitimate), a sum over overlapping periods, and one number entered under two source ids (ADR 0049 gives each figure one id). The 6a.9 number check compares against the stored financials.
+- Results are in `tests/test_calculate.py`; the review findings are in task 6a.7's done note.

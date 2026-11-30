@@ -127,12 +127,13 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-11-30: 24-account catalog keyed by XBRL ids; Q2 from the half-year report, Q4 and H2 derived with both inputs cited; misses come back with a reason (a bank's revenue points to 순이자이익). New `PeriodResolution.asked`: structured figures keep no prior-year columns, so the tool takes 2025Q3, not the 2026Q3 report. 57 tests; every company's 2025FY core lines found. For 6a.7: share the Q4 op.
 
 ### Task 6a.7: calculate
-- [ ] `calculate(op, inputs)` (ADR 0042): sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, exact decimals, explicit units; inputs must be figures with source ids (an unknown id is rejected); returns result, formula and input ids
-- [ ] Unit conversion is explicit: inputs in 억 / 백만 / 천원 are converted to 원 by a named step in the formula, never by the model; tests include 3-step chains (e.g. margin change between two years from four figures) and mixed-unit inputs (FinQA: accuracy falls to 22.78 past 2 steps and 43.88 with constants; `research/findings/agentic-rag-references.md`)
+- [x] `calculate(op, inputs)` (ADR 0042): sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, exact decimals, explicit units; inputs must be figures with source ids (an unknown id is rejected); returns result, formula and input ids
+- [x] Unit conversion is explicit: inputs in 억 / 백만 / 천원 are converted to 원 by a named step in the formula, never by the model; tests include 3-step chains (e.g. margin change between two years from four figures) and mixed-unit inputs (FinQA: accuracy falls to 22.78 past 2 steps and 43.88 with constants; `research/findings/agentic-rag-references.md`)
 - Verify: `uv run pytest tests/test_calculate.py`
 - Files: `backend/agent/calculate.py`, `tests/test_calculate.py`
 - Skills: `agent-skills:api-and-interface-design`, `agent-skills:doubt-driven-development` (number logic)
 - Depends on: 6a.6 · Size: S
+- Done 2026-11-30: `calculate` + a `Ledger` (unknown ids refused, results chain as `calc:N`, ≤ 4 steps); `get_financials` derives Q4/Q2/H2 through it. ADR 0050 (proposed): figures carry kind and basis; like with like; sign changes refused with 흑자전환/적자전환/자본잠식; half-up `rounded()`. Two doubt cycles: 10 + 5 findings, 12 fixed, 3 accepted. 99 tests. For 6a.8: text figures need kind and basis.
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
 - [ ] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
