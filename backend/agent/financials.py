@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Literal
 
-from backend.agent.calculate import Calculation, calculate
+from backend.agent.calculate import DERIVED, DERIVED_KIND, Calculation, DerivedKind, derive_period
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.figure_map import FigureCitation, Kind, StatementFigure, map_figures, normal_label
 
@@ -40,7 +40,6 @@ PERIOD = re.compile(r"^((?:19|20)\d{2})(Q1|Q2|H1|Q3|Q4|H2|FY)$")
 CORP_CODE = re.compile(r"^\d{8}$")
 REPORTED = ("Q1", "H1", "Q3", "FY")  # periods with their own report
 # a period inside a report: (the report whose end it shares, the earlier report its flows start after)
-DERIVED = {"Q2": ("H1", "Q1"), "Q4": ("FY", "Q3"), "H2": ("FY", "H1")}
 INCOME = ("IS", "CIS")
 ANY_STATEMENT = ("IS", "CIS", "BS", "CF")  # never the 자본변동표: its columns are equity components
 
@@ -366,7 +365,7 @@ class Figure:
     account_name: str  # as the filing names it
     statement: str
     basis: str
-    kind: Kind  # three_month | ytd | balance
+    kind: Kind | DerivedKind  # three_month | ytd | balance; six_month for a derived H2
     value: int
     per_share: bool
     citation: FigureCitation | None  # None for a derived figure: its inputs are cited
@@ -528,15 +527,14 @@ def _figure(plan: _Plan, row: FinancialRow, kind: Kind, cite: FigureCitation, pe
 
 
 def _derive(period: str, end: Figure, prev: Figure) -> Calculation:
-    """A period inside a report, by `calculate`: Q4 by its own op (FY − Q3), Q2 and H2 as differences."""
-    op = "q4" if period.endswith("Q4") and not end.per_share else "difference"
+    """A period inside a report, by `calculate.derive_period` (Q4 = FY − Q3, Q2 = H1 − Q1, H2 = FY − H1)."""
     unit = "원/주" if end.per_share else "원"
     inputs = []
     for f in (end, prev):
         assert f.source_id, "a report's own figure is always cited"
         label = f"{f.period} {f.kind}"
         inputs.append(calc_figure(f.source_id, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
-    return calculate(op, inputs)
+    return derive_period(period, *inputs)
 
 
 def _whole(value: Decimal) -> int:
@@ -625,7 +623,7 @@ def get_financials(
                     end.account_name,
                     end.statement,
                     end.basis,
-                    "three_month",
+                    DERIVED_KIND[plan.period[4:]],
                     _whole(derived.value),
                     end.per_share,
                     None,

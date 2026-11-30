@@ -134,6 +134,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `agent-skills:api-and-interface-design`, `agent-skills:doubt-driven-development` (number logic)
 - Depends on: 6a.6 · Size: S
 - Done 2026-11-30: `calculate` + a `Ledger` (unknown ids refused, results chain as `calc:N`, ≤ 4 steps); `get_financials` derives Q4/Q2/H2 through it. ADR 0050 (proposed): figures carry kind and basis; like with like; sign changes refused with 흑자전환/적자전환/자본잠식; half-up `rounded()`. Two doubt cycles: 10 + 5 findings, 12 fixed, 3 accepted. 99 tests. For 6a.8: text figures need kind and basis.
+  Checkpoint 6a-C review fixes: one `derive_period` (and `Ledger.derive`) works out Q2, Q4 and H2 for both `get_financials` and generation, so the op rule lives once; the result is that period, `three_month` for Q2/Q4 and a new `six_month` for H2 (was labelled 3개월, and a per-share Q4 lost its kind), so H2 vs H2 growth now works.
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
 - [x] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
@@ -145,6 +146,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (LangGraph), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: 6a.4, 6a.7 · Size: M
 - Done 2026-11-30: `citations` (7 repair shapes, DART links), `generate` (claims cite ids; numbers not printed come from named `calculate` calls written in as `[[c1]]`; drops kept with reasons), graph with a $0.15 / 60 s budget and a worker-thread hard stop. Hand run: num-001, num-002 right at under $0.002 each; text-001 honestly partial (gold section not retrieved). 106 new tests.
+  Checkpoint 6a-C review fixes: any other failure (a database error, a bug) comes back as an `internal_error` result with nothing of the error shown, logged with its type; model-written claims and missing lines with markup (links, images, HTML, URLs, `[1]`-style marks) are dropped, so the page can't show a link the filings never gave.
 
 ### Checkpoint 6a-C: first answers
 - [ ] All tests pass; the owner reads a handful of CLI answers before verification is added
@@ -192,6 +194,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 ### Task 6a.13: Score cutoff rule, fixed before any probe run
 - [ ] ADR: how the final reranker cutoff and its refusal side are set (one value or per language, task 5.4's English finding), on the probes' tuning half plus the development set's answerable side, judged on the judging half only (no tuning on what A3 is scored on, ADR 0041 finding 3); the evidence-check rule 6b uses; doubt review findings in it
 - Watch (6a.2a review): the probe halves share names (현대 in `e1-t`/`e3-j`, LG in `e1-j`/`e3-t`), so probe-driven fixes must be general rules, never name-specific entries; read the judging half's ask-back rate as optimistic
+- Recheck (6a.8 hand run): `text-001` came back partial because only 2 passages cleared the provisional cutoff and the gold section (II. 사업의 내용 > 5. 위험관리 및 파생거래) never reached generation; see whether it was below the cutoff (the new rule may fix it) or never retrieved (then it's 6b's evidence check and section tools)
 - Verify: docs lint; `uv run pytest tests/test_cutoff.py`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `evals/rerank_eval.py`, `tests/test_cutoff.py`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the cutoff feeds refuse)

@@ -14,6 +14,7 @@ from backend.agent.calculate import (
     Ledger,
     Operand,
     calculate,
+    derive_period,
     figure,
 )
 
@@ -492,3 +493,54 @@ def test_cagr_between_unlike_period_ends_is_refused_whatever_the_years():
 def test_rounded_takes_0_to_10_places(places):
     with pytest.raises(CalculationError, match="places"):
         calculate("ratio", [won("a", 1), won("b", 3)]).rounded(places)
+
+
+# ---------- periods inside a report (review 6a-C) ----------
+
+
+@pytest.mark.parametrize(
+    ("period", "end", "prev", "op", "kind"),
+    [
+        ("2025Q4", "2025FY", "2025Q3", "q4", "three_month"),
+        ("2025Q2", "2025H1", "2025Q1", "difference", "three_month"),
+        ("2025H2", "2025FY", "2025H1", "difference", "six_month"),
+    ],
+)
+def test_derive_period_is_that_period_alone(period, end, prev, op, kind):
+    c = derive_period(period, flow("e", 500, end), flow("p", 300, prev))
+    assert (c.op, c.value, c.period, c.kind) == (op, Decimal(200), period, kind)
+
+
+def test_a_per_share_q4_is_a_difference_with_its_period_kept():
+    e, p = flow("e", 1_000, "2025FY", unit="원/주"), flow("p", 700, "2025Q3", unit="원/주")
+    c = derive_period("2025Q4", e, p)
+    assert (c.op, c.unit, c.period, c.kind) == ("difference", "원/주", "2025Q4", "three_month")
+
+
+@pytest.mark.parametrize(
+    ("period", "end", "prev"),
+    [("2025FY", "2025FY", "2025Q3"), ("2025Q4", "2025FY", "2025H1"), ("2025Q4", "2025FY", "2024Q3")],
+)
+def test_derive_period_refuses_inputs_that_are_not_its_two_reports(period, end, prev):
+    with pytest.raises(CalculationError, match="derive"):
+        derive_period(period, flow("e", 500, end), flow("p", 300, prev))
+
+
+def test_growth_between_two_derived_halves_is_allowed():
+    ledger = Ledger()
+    for id_, v, p in [
+        ("fy24", 100, "2024FY"),
+        ("h124", 40, "2024H1"),
+        ("fy25", 131, "2025FY"),
+        ("h125", 50, "2025H1"),
+    ]:
+        ledger.add(flow(id_, v, p))
+    h2_24 = ledger.derive("2024H2", "fy24", "h124")
+    h2_25 = ledger.derive("2025H2", "fy25", "h125")
+    assert h2_24.id == "calc:1" and h2_24.kind == "six_month"
+    assert ledger.calculate("percent_change", [h2_24.id, h2_25.id]).value == Decimal(35)
+
+
+def test_derive_period_takes_year_to_date_figures_only():
+    with pytest.raises(CalculationError, match="year to date"):
+        derive_period("2025H2", flow("e", 500, "2025FY"), flow("p", 300, "2025H1", kind="three_month"))

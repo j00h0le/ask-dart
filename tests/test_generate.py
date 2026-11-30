@@ -113,6 +113,13 @@ def test_a_derived_quarter_is_worked_out_by_calculate_and_cited_as_that_calculat
     assert ev.registry[f"{R3}#fin1:ytd"].kind == "dart_data"
 
 
+def test_a_derived_half_is_shown_as_six_months():
+    h1 = figure("revenue", "매출액", 140_000_000_000_000, "2025H1", FigureCitation(R3, SECTION, 2, "ytd"))
+    h2 = replace(REV_Q4, period="2025H2", kind="six_month", value=160_000_000_000_000, inputs=(REV, h1))
+    (line,) = evidence(figures=(h2,)).figures
+    assert line.startswith("calc:1 | 삼성전자 | 2025H2 | 매출액 (연결) | 6개월 | 160조원")
+
+
 def test_passages_are_numbered_once_and_cut_to_size():
     long = passage(12, "가" * 5000)
     ev = evidence(figures=(), passages=(long, long, passage(13, "본문")))
@@ -341,3 +348,46 @@ def test_no_evidence_is_a_refusal_without_a_call():
     ev = evidence(figures=(), gaps=("missing period: 2026Q4",))
     a = generate(understanding(), ev, providers={"anthropic": provider}, budgets=[Budget("q", 1.0)])
     assert provider.calls == [] and a.outcome == "refuse" and a.missing == ("missing period: 2026Q4",)
+
+
+# ---------- markup in model text (review 6a-C) ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "자세한 내용은 [여기](https://evil.example/?q=1)를 보세요.",
+        "![](https://evil.example/px.png) 매출은 300조원입니다.",
+        "매출은 <img src=x onerror=alert(1)> 300조원입니다.",
+        "매출은 300조원입니다 <a href='x'>링크</a>",
+        "매출은 300조원입니다. https://evil.example",
+        "매출은 300조원입니다. www.evil.example",
+        "매출은 300조원입니다.[1]",
+        "매출은 300조원입니다 [2].",
+        "[참고][1] 매출은 300조원입니다.",
+    ],
+)
+def test_a_claim_with_links_images_html_or_typed_citation_marks_is_dropped(text):
+    a = assemble(draft([(text, [REV_ID])]), evidence(), language="ko")
+    assert a.claims == () and a.drops[0].reason == "markup"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "매출(연결 기준)은 300조원입니다.",
+        "영업이익률 10% < 15% 입니다.",
+        "*주요* 제품은 HBM입니다.",
+        "a_b 부문 매출",
+    ],
+)
+def test_ordinary_punctuation_is_kept(text):
+    a = assemble(draft([(text, [REV_ID])]), evidence(), language="ko")
+    assert [c.text for c in a.claims] == [text]
+
+
+def test_a_missing_line_with_markup_is_dropped():
+    d = draft(
+        [("매출은 300조원입니다.", [REV_ID])], missing=["[여기](https://evil.example)", "2026년 수치 없음"]
+    )
+    assert assemble(d, evidence(), language="ko").missing == ("2026년 수치 없음",)

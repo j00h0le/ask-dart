@@ -199,3 +199,23 @@ def test_the_cli_exits_1_on_an_error_result(monkeypatch, capsys):
         [QUESTION], deps=lambda conn: deps(failing, providers={"anthropic": failing, "openai": failing})
     )
     assert code == 1 and "— error" in capsys.readouterr().out
+
+
+def test_any_other_failure_is_an_internal_error_result_and_logged(caplog):
+    class BrokenSearch(Search):
+        def __call__(self, query, filters, k):
+            raise ConnectionError("db at 10.0.0.5 is down")
+
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider, search=BrokenSearch()))
+    assert (r.outcome, r.reason) == ("error", "internal_error")
+    assert "10.0.0.5" not in r.text and r.steps == ("understood: 삼성전자 · 2025FY · proceed",)
+    (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
+    assert record.fields == {"reason": "internal_error", "error": "ConnectionError"}
+
+
+def test_a_model_failure_is_logged_with_its_type(caplog):
+    provider = Provider(form(), error=BadRequest("x"))
+    answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
+    assert record.fields == {"reason": "model_error", "error": "LLMRequestError"}

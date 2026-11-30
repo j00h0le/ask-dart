@@ -19,7 +19,8 @@ The model drafts; code decides (ADR 0042):
   periods) and what the model says the evidence doesn't answer.
 
 Untrusted text: the question, passages and figures go into the changing part of the prompt as data
-(`as_data`). Claim text is shown to the visitor as plain text; it is never run, queried or used as a
+(`as_data`). Claim and "missing" text is published as markdown, so a claim with a link, an image, HTML,
+a URL or a citation mark of its own is dropped (`MARKUP`); it is never run, queried or used as a
 filter. Ids and calculation inputs are checked against what code put in the evidence.
 """
 
@@ -54,8 +55,12 @@ MAX_MISSING_CHARS = 300
 MAX_PASSAGE_CHARS = 1500  # of each passage's text shown to the model (header kept whole)
 CALC_NAME = re.compile(r"[a-z][a-z0-9_]{0,15}")
 PLACEHOLDER = re.compile(r"\[\[([a-z][a-z0-9_]{0,15})\]\]")
+# Markup the model may not type: a link, an image, HTML, a bare URL, a citation mark of its own. Its
+# text is published as markdown (`Answer.markdown`); a passage carrying instructions must not get a
+# live link, a tracking image or a fake [n] into the answer.
+MARKUP = re.compile(r"\]\s*[(\[]|!\[|<\s*[a-zA-Z/!]|https?://|www\.|\[\s*\d+\s*\]", re.IGNORECASE)
 LEFTOVER = re.compile(r"\[\[|\]\]|[{}]")  # left after filling: a placeholder the model mangled
-KIND_WORDS = {"three_month": "3개월", "ytd": "누적", "balance": "기말 잔액"}
+KIND_WORDS = {"three_month": "3개월", "six_month": "6개월", "ytd": "누적", "balance": "기말 잔액"}
 
 Outcome = Literal["answer", "partial", "refuse"]
 REFUSE = {
@@ -227,8 +232,7 @@ def gather(
             figure_id = _add_figure(f, company, registry, ledger)
         else:  # derived: Q4 = FY − Q3, or Q2 / H2 as a difference of year-to-date figures
             end, prev = (_add_figure(i, company, registry, ledger) for i in f.inputs)
-            op = "q4" if f.period.endswith("Q4") and not f.per_share else "difference"
-            calc = ledger.calculate(op, [end, prev])
+            calc = ledger.derive(f.period, end, prev)
             assert calc.value == f.value, "calculate and get_financials agree on a derived figure"
             registry.add(_calc_source(calc, english))
             figure_id = calc.id or ""
@@ -365,6 +369,9 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         if LEFTOVER.search(filled):
             drops.append(Drop(text, "calculation", "a placeholder is not [[c1]]-shaped"))
             continue
+        if MARKUP.search(filled):
+            drops.append(Drop(text, "markup", "links, images, HTML and citation marks are code's to write"))
+            continue
         resolved = evidence.registry.resolve_all(c.sources)
         repaired += resolved.repaired
         unknown += resolved.dropped
@@ -380,7 +387,11 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         evidence.registry, [i for c in claims for i in c.source_ids], english=english
     )
     text = " ".join(f"{c.text}" + "".join(f"[{numbers[i]}]" for i in c.source_ids) for c in claims)
-    said = [m.strip()[:MAX_MISSING_CHARS] for m in draft.missing[:MAX_MISSING] if m.strip()]
+    said = [
+        m.strip()[:MAX_MISSING_CHARS]
+        for m in draft.missing[:MAX_MISSING]
+        if m.strip() and not MARKUP.search(m)
+    ]
     missing = tuple(dict.fromkeys((*evidence.gaps, *said)))
     outcome: Outcome = "refuse" if not claims else ("partial" if missing or drops else "answer")
     answer = Answer(

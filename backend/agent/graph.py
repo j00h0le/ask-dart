@@ -79,6 +79,8 @@ MESSAGES = {
     "time_cap": ("답변 시간 한도(60초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
                  "Stopped at the 60-second limit. Please try a narrower question."),
     "spend_cap": ("질문당 비용 한도에 도달해 중단했습니다.", "Stopped at the per-question cost limit."),
+    "internal_error": ("답변을 만드는 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.",
+                       "Something went wrong on our side. Please try again shortly."),
     "model_error": ("답변을 만드는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.",
                     "Something went wrong while answering. Please try again shortly."),
 }  # fmt: skip
@@ -315,6 +317,8 @@ def answer_question(
         return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
     except LLMError as exc:
         return failed("model_error", exc)
+    except Exception as exc:  # anything else (a dropped database connection, a broken invariant)
+        return failed("internal_error", exc)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     return _from_state(state, steps, budget, start)

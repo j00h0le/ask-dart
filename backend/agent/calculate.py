@@ -40,8 +40,8 @@ MAX_OPS = 4  # operations behind one figure, counting the chain that led to it
 PRECISION = 34
 MAX_ABS_WON = Decimal(10) ** 20  # 1억 조원: past any filing's amount, inside what 34 digits show exactly
 CALC_PREFIX = "calc:"
-KINDS = ("three_month", "ytd", "balance")
-BASES = ("연결", "별도")  # the quarter alone, the year to date, a balance at the end
+KINDS = ("three_month", "six_month", "ytd", "balance")  # a quarter alone, a half alone, the year to
+BASES = ("연결", "별도")  # date, a balance at the end
 
 MONEY = {"원": 1, "천원": 10**3, "백만원": 10**6, "억원": 10**8, "조원": 10**12}
 UNIT_ALIASES = {"천": "천원", "백만": "백만원", "억": "억원", "조": "조원"}
@@ -57,6 +57,10 @@ BASE_UNIT = {"money": "원", "per_share": "원/주", "shares": "주", "percent":
 ADDITIVE = ("money", "per_share", "shares")  # dimensions a sum, ratio or growth rate means something in
 PERIOD = re.compile(r"^((?:19|20)\d{2})(Q1|Q2|H1|Q3|Q4|H2|FY)$")
 PERIOD_END = {"Q1": 1, "Q2": 2, "H1": 2, "Q3": 3, "Q4": 4, "H2": 4, "FY": 4}  # quarter it ends in
+# a period inside a report, worked out from two of the same year's: (end, earlier), and what it is
+DERIVED = {"Q2": ("H1", "Q1"), "Q4": ("FY", "Q3"), "H2": ("FY", "H1")}
+DerivedKind = Literal["three_month", "six_month"]
+DERIVED_KIND: dict[str, DerivedKind] = {"Q2": "three_month", "Q4": "three_month", "H2": "six_month"}
 ARITY = {"difference": 2, "ratio": 2, "percent_change": 2, "cagr": 2, "q4": 2}
 
 
@@ -379,6 +383,22 @@ def _check_q4(inputs: Sequence[Operand]) -> None:
         raise CalculationError(f"q4 takes FY and Q3 of one year, got {fy.period}, {q3.period}")
 
 
+def derive_period(period: str, end: Operand, prev: Operand) -> Calculation:
+    """Q2, Q4 or H2 alone, from the same year's two year-to-date figures: Q4 = FY − Q3 by its own op
+    (money only; a per-share Q4 is a plain difference), Q2 = H1 − Q1, H2 = FY − H1. The result is that
+    period, of kind three_month (Q2, Q4) or six_month (H2), so growth between two of them is like for like."""
+    m = PERIOD.match(period or "")
+    year, part = m.groups() if m else ("", "")
+    wanted = tuple(year + p for p in DERIVED[part]) if part in DERIVED else None
+    if wanted is None or (end.period, prev.period) != wanted:
+        raise CalculationError(f"can't derive {period!r} from {end.period}, {prev.period}")
+    if end.kind != "ytd" or prev.kind != "ytd":
+        raise CalculationError(f"derive {period} takes year to date figures, got {end.kind}, {prev.kind}")
+    op = "q4" if part == "Q4" and DIMENSIONS[end.unit] == "money" else "difference"
+    result = calculate(op, [end, prev])
+    return Calculation(**{**result.__dict__, "period": period, "kind": DERIVED_KIND[part]})
+
+
 class Ledger:
     """The values one question may calculate with: figures the tools returned, by source id, and every
     result so far, as `calc:N`. An id it doesn't hold is refused, so an invented figure can't enter."""
@@ -403,10 +423,20 @@ class Ledger:
         self._items.setdefault(operand.id, operand)
 
     def calculate(self, op: str, ids: Sequence[str], *, years: int | None = None) -> Calculation:
+        self._known(ids)
+        return self._register(calculate(op, [self._items[i] for i in ids], years=years))
+
+    def derive(self, period: str, end_id: str, prev_id: str) -> Calculation:
+        """`derive_period` on two figures the ledger holds, registered as `calc:N`."""
+        self._known([end_id, prev_id])
+        return self._register(derive_period(period, self._items[end_id], self._items[prev_id]))
+
+    def _known(self, ids: Sequence[str]) -> None:
         unknown = [i for i in ids if i not in self._items]
         if unknown:
             raise CalculationError(f"unknown ids {unknown}: use the source ids the tools returned")
-        result = calculate(op, [self._items[i] for i in ids], years=years)
+
+    def _register(self, result: Calculation) -> Calculation:
         self._count += 1
         result = Calculation(**{**result.__dict__, "id": f"{CALC_PREFIX}{self._count}"})
         self._items[result.id] = result.operand()
