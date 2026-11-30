@@ -239,22 +239,45 @@ def _check_inputs(op: str, inputs: Sequence[Operand], years: object) -> str:
     return dim
 
 
+def _months(o: Operand) -> int | None:
+    """How long a flow figure runs: a quarter alone 3, a half alone 6, a year to date from January to
+    its period's end (Q1 3, H1 6, Q3 9, FY 12). None for a balance, or a year to date with no period."""
+    if o.kind == "three_month":
+        return 3
+    if o.kind == "six_month":
+        return 6
+    if o.kind == "ytd" and o.period:
+        return 3 * _period_key(o.period)[1]
+    return None
+
+
 def _like_for_like(op: str, a: Operand, b: Operand) -> None:
-    """A growth rate compares one kind of figure over one length of period: never nine months against a
-    full year, or a quarter against a year to date. Balances compare at any two period ends."""
+    """A growth rate compares one length of time: a quarter with any quarter (Q3 → Q4 is quarter on
+    quarter), never nine months with a full year or a quarter with a half. Balances compare at any two
+    period ends. A CAGR spans whole years, so its two figures also end in the same quarter."""
     if not (a.kind and b.kind):
-        raise CalculationError(f"{op} needs each input's kind (three_month, ytd or balance)")
-    if a.kind != b.kind:
+        raise CalculationError(f"{op} needs each input's kind (three_month, six_month, ytd or balance)")
+    if (a.kind == "balance") != (b.kind == "balance"):
         raise CalculationError(f"{op} compares like with like: {a.kind} vs {b.kind}")
-    both_balances = a.kind == "balance" and op != "cagr"  # a CAGR spans whole years
-    if a.period and b.period and not both_balances and a.period[4:] != b.period[4:]:
-        raise CalculationError(f"{op} compares like with like: {a.period} vs {b.period}")
+    if a.kind != "balance":
+        months = (_months(a), _months(b))
+        if None in months and a.kind != b.kind:
+            raise CalculationError(f"{op} compares like with like: {a.kind} vs {b.kind}")
+        if None not in months and months[0] != months[1]:
+            raise CalculationError(
+                f"{op} compares like with like: {a.period} {a.kind} ({months[0]} months) "
+                f"vs {b.period} {b.kind} ({months[1]} months)"
+            )
+    if op == "cagr" and a.period and b.period and _period_key(a.period)[1] != _period_key(b.period)[1]:
+        raise CalculationError(
+            f"{op} compares like with like: {a.period} and {b.period} end in different quarters"
+        )
 
 
 def _cagr_years(start: Operand, end: Operand, years: object) -> int:
     from_periods = None
-    if start.period and end.period and start.period[4:] == end.period[4:]:
-        from_periods = int(end.period[:4]) - int(start.period[:4])
+    if start.period and end.period:
+        from_periods = int(end.period[:4]) - int(start.period[:4])  # same end quarter: checked before
     if years is None:
         if from_periods is None:
             raise CalculationError("cagr needs years, or two like periods (e.g. 2023FY, 2025FY)")

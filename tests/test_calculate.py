@@ -544,3 +544,48 @@ def test_growth_between_two_derived_halves_is_allowed():
 def test_derive_period_takes_year_to_date_figures_only():
     with pytest.raises(CalculationError, match="year to date"):
         derive_period("2025H2", flow("e", 500, "2025FY"), flow("p", 300, "2025H1", kind="three_month"))
+
+
+# ---------- like with like means the same length of time (checkpoint 6a-C) ----------
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (("2025Q3", "three_month"), ("2025Q4", "three_month")),  # quarter on quarter
+        (("2024Q4", "three_month"), ("2025Q1", "three_month")),  # across a year end
+        (("2025Q1", "ytd"), ("2025Q2", "three_month")),  # Q1 to date is Q1 alone
+        (("2025H1", "ytd"), ("2025H2", "six_month")),  # H1 to date is the first half alone
+    ],
+)
+def test_growth_between_periods_of_one_length_is_allowed(a, b):
+    c = calculate("percent_change", [flow("a", 100, a[0], kind=a[1]), flow("b", 110, b[0], kind=b[1])])
+    assert c.value == Decimal(10)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (("2025Q2", "three_month"), ("2025H2", "six_month")),  # 3 months vs 6
+        (("2025H1", "ytd"), ("2025Q3", "ytd")),  # 6 months vs 9
+        (("2025Q3", "three_month"), ("2025Q3", "balance")),  # a flow vs a balance
+        (("2025Q3", "balance"), ("2025Q3", "three_month")),  # a balance vs a flow
+    ],
+)
+def test_growth_between_periods_of_different_lengths_is_refused(a, b):
+    with pytest.raises(CalculationError, match="like"):
+        calculate("percent_change", [flow("a", 100, a[0], kind=a[1]), flow("b", 110, b[0], kind=b[1])])
+
+
+def test_cagr_needs_like_periods_ending_in_the_same_quarter():
+    with pytest.raises(CalculationError, match="like"):
+        calculate(
+            "cagr",
+            [flow("s", 100, "2023Q3", kind="three_month"), flow("e", 121, "2025Q4", kind="three_month")],
+            years=2,
+        )
+
+
+def test_cagr_takes_its_years_from_periods_ending_in_the_same_quarter():
+    c = calculate("cagr", [flow("s", 100, "2023H1"), flow("e", 121, "2025Q2")])  # both 6 months to June
+    assert c.value.quantize(Decimal("0.000001")) == Decimal("10.000000")

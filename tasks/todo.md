@@ -134,7 +134,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `agent-skills:api-and-interface-design`, `agent-skills:doubt-driven-development` (number logic)
 - Depends on: 6a.6 · Size: S
 - Done 2026-11-30: `calculate` + a `Ledger` (unknown ids refused, results chain as `calc:N`, ≤ 4 steps); `get_financials` derives Q4/Q2/H2 through it. ADR 0050 (proposed): figures carry kind and basis; like with like; sign changes refused with 흑자전환/적자전환/자본잠식; half-up `rounded()`. Two doubt cycles: 10 + 5 findings, 12 fixed, 3 accepted. 99 tests. For 6a.8: text figures need kind and basis.
-  Checkpoint 6a-C review fixes: one `derive_period` (and `Ledger.derive`) works out Q2, Q4 and H2 for both `get_financials` and generation, so the op rule lives once; the result is that period, `three_month` for Q2/Q4 and a new `six_month` for H2 (was labelled 3개월, and a per-share Q4 lost its kind), so H2 vs H2 growth now works.
+  Checkpoint 6a-C review fixes: one `derive_period` (and `Ledger.derive`) works out Q2, Q4 and H2 for both `get_financials` and generation, so the op rule lives once; the result is that period, `three_month` for Q2/Q4 and a new `six_month` for H2 (was labelled 3개월, and a per-share Q4 lost its kind), so H2 vs H2 growth now works. Like with like now means the same number of months, not the same label: quarter on quarter (Q3 → Q4) and H1 → H2 are allowed (ADR 0050 decision 2).
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
 - [x] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim

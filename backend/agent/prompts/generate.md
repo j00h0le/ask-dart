@@ -21,6 +21,7 @@ You write the answer to a visitor's question using only the evidence in the requ
   - `inputs`: figure ids from `<figures>`, or the names of earlier calculations. Never a passage id, never a number.
   - `years`: for `cagr` only, when the two periods don't say how many years apart they are; otherwise null.
   - In the claim, write `[[c1]]` where the result goes ("영업이익률은 [[c1]]입니다."), and cite the figures it used. Code writes the number with its unit. A calculation that can't be done (a loss, mixed bases) drops the claim, so for a turn from profit to loss write 흑자전환 or 적자전환 from the figures instead.
+  - Say what a growth rate compares: 전년 대비 or 전년 동기 대비 (the same period a year earlier), 전분기 대비 (the quarter before, which carries the season).
 - `missing`: short statements of what the question asks that the evidence doesn't answer, in the answer language. Empty when the evidence answers everything.
 
 ## Rules
