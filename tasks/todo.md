@@ -149,7 +149,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
   Checkpoint 6a-C review fixes: any other failure (a database error, a bug) comes back as an `internal_error` result with nothing of the error shown, logged with its type; model-written claims and missing lines with markup (links, images, HTML, URLs, `[1]`-style marks) are dropped, so the page can't show a link the filings never gave. Hand run (8 questions, $0.007): period notes were English in Korean answers, now each has a Korean wording (`Note(en, ko)`); refusals and ask-backs pick 은/는 from the name as read.
 
 ### Checkpoint 6a-C: first answers
-- [ ] All tests pass; the owner reads a handful of CLI answers before verification is added
+- [x] All tests pass; the owner reads a handful of CLI answers before verification is added
+- Approved 2026-11-30 by the owner, with ADR 0050, after `/review` (2 required and 2 consider findings fixed, quarter-on-quarter growth allowed) and a hand run of 8 questions (English notes and the 은(는) particle fixed).
 
 ### Task 6a.9: Verify node and the outcome
 - [ ] ADR before the code: the claim check and the number check below, with the tolerance; doubt review findings in it

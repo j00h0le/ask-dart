@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.16 planned in `tasks/todo.md`; tasks 6a.0–6a.8 done, checkpoints 6a-A (2026-11-29) and 6a-B (2026-11-30) approved; probe set (6a.2a) and notes set (6a.2b) locked 2026-11-30 (ADR 0047). Step 5 merged to `main` 2026-11-28.
-- **Next:** checkpoint 6a-C: `/review` done and its fixes committed; the owner reads a handful of CLI answers (`uv run --group embed python -m backend.agent "<question>"`) and accepts ADR 0050; then 6a.9 (verify). Owner: read the gold labelling calls tasks 6a.3–6a.4 found (basis on refused / clarify questions, FY beside event ranges, text-004's half year; `evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month).
+- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.16 planned in `tasks/todo.md`; tasks 6a.0–6a.8 done, checkpoints 6a-A (2026-11-29), 6a-B and 6a-C (2026-11-30) approved; probe set (6a.2a) and notes set (6a.2b) locked 2026-11-30 (ADR 0047). Step 5 merged to `main` 2026-11-28.
+- **Next:** task 6a.9 (verify node and the outcome; its ADR comes first). Carry from the 6a-C hand run: amounts copied in raw won, a doubled "전분기 대비", citation order. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (basis on refused / clarify questions, FY beside event ranges, text-004's half year; `evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month).
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
