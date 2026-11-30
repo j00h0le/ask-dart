@@ -153,16 +153,17 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Approved 2026-11-30 by the owner, with ADR 0050, after `/review` (2 required and 2 consider findings fixed, quarter-on-quarter growth allowed) and a hand run of 8 questions (English notes and the 은(는) particle fixed).
 
 ### Task 6a.9: Verify node and the outcome
-- [ ] ADR before the code: the claim check and the number check below, with the tolerance; doubt review findings in it
-- [ ] Each claim checked the ALCE way (structured call): its cited ids together must support it (recall), and each id must be needed (precision); at most 3 ids per claim; an unneeded id is dropped, not the claim (`research/findings/agentic-rag-references.md`)
-- [ ] Each number compared on value, unit, sign and period against the structured financials, with a tolerance written in the ADR before the first run; each derived figure recomputed with `calculate`; unit errors and sign errors recorded as their own classes
-- [ ] Answer (all supported), partial (supported claims plus what's missing) or refuse (nothing supported); every drop (cutoff, verification) recorded with its reason on the run's state
-- [ ] Tests cover the three outcomes, a wrong number, a wrong unit, a flipped sign, an unneeded citation dropped while its claim stays, and a two-company question with one company missing (partial)
+- [x] ADR before the code: the claim check and the number check below, with the tolerance; doubt review findings in it
+- [x] Each claim checked the ALCE way (structured call): its cited ids together must support it (recall), and each id must be needed (precision); at most 3 ids per claim; an unneeded id is dropped, not the claim (`research/findings/agentic-rag-references.md`)
+- [x] Each number compared on value, unit, sign and period against the structured financials, with a tolerance written in the ADR before the first run; each derived figure recomputed with `calculate`; unit errors and sign errors recorded as their own classes
+- [x] Answer (all supported), partial (supported claims plus what's missing) or refuse (nothing supported); every drop (cutoff, verification) recorded with its reason on the run's state
+- [x] Tests cover the three outcomes, a wrong number, a wrong unit, a flipped sign, an unneeded citation dropped while its claim stays, and a two-company question with one company missing (partial)
 - Watch (6a.2b review): a percentage may be printed as a fraction (`nt-nn4`: answer 23.18 %, filing 0.2318); decide whether the number check treats them as equal
 - Verify: `uv run pytest tests/test_verify.py`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: checkpoint 6a-C · Size: M
+- Done 2026-12-01: ADR 0051 (proposed). `verify` after generate: numbers checked in code against cited figures and calculations (rounding capped at 0.5 % / 0.05 %p; period, kind, sign per amount), calculations rerun, one Haiku call for support and unneeded ids, uncovered companies stated; drops on the result by stage. 65 tests. Doubt review: 12 found, 10 taken. Not run live yet (local DB down).
 
 ### Task 6a.10: Conversation memory and ask-back
 - [ ] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand

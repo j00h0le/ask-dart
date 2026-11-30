@@ -12,6 +12,7 @@ from backend.agent.financials import FinancialsResult
 from backend.agent.generate import Draft, DraftClaim
 from backend.agent.graph import Deps, answer_question, financial_accounts
 from backend.agent.understand import QueryForm, Turn
+from backend.agent.verify import ClaimVerdict, Verdicts
 from backend.llm.call import BadRequest, Reply, Usage
 from tests.test_generate import REV, REV_ID
 from tests.test_retrieve import Reranker, Search
@@ -21,7 +22,7 @@ PASSAGE_ID = "20260101000001#1"  # the fake search's first hit
 
 
 class Provider:
-    """Answers the understand call with `form` and the generate call with `draft`; can fail or stall."""
+    """Answers understand with `form`, generate with `draft`, verify with all supported; can fail or stall."""
 
     def __init__(self, form: QueryForm, draft: Draft | None = None, error=None, delay=0.0):
         self.form, self.draft, self.error, self.delay = form, draft, error, delay
@@ -32,7 +33,12 @@ class Provider:
         time.sleep(self.delay)
         if self.error:
             raise self.error
-        reply = self.form if schema is QueryForm else self.draft
+        if schema is Verdicts:  # every claim supported
+            n = user.count("Claim ")
+            reply = Verdicts(verdicts=[ClaimVerdict(claim=i, supported=True, unneeded=[], reason="ok")
+                                       for i in range(1, n + 1)])  # fmt: skip
+        else:
+            reply = self.form if schema is QueryForm else self.draft
         return Reply(reply, Usage(input_tokens=2000, output_tokens=300), spec.model)
 
 
@@ -49,12 +55,12 @@ class Financials:
         return self.result
 
 
-def deps(provider, *, search=None, financials=None, providers=None) -> Deps:
+def deps(provider, *, search=None, financials=None, providers=None, reranker=None) -> Deps:
     return Deps(
         coverage=COVER,
         providers=providers or {"anthropic": provider},
         search=search or Search(),
-        reranker=Reranker(),
+        reranker=reranker or Reranker(),
         conn=None,
         get_financials=financials or Financials(),
     )
@@ -76,13 +82,13 @@ def test_a_figure_question_runs_understand_search_financials_and_generate():
     steps = []
     r = answer_question(QUESTION, deps=deps(provider, financials=fin), on_step=lambda n, s: steps.append(n))
     assert r.outcome == "answer", r
-    assert steps == ["understand", "search", "generate"]
+    assert steps == ["understand", "search", "generate", "verify"]
     assert fin.calls == [(("00126380",), ("2025FY",), ("revenue",), "연결")]
-    assert provider.schemas == [QueryForm, Draft]
+    assert provider.schemas == [QueryForm, Draft, Verdicts]
     assert r.answer is not None and r.answer.repaired == 1
     assert r.text.startswith("삼성전자의 2025년 연결 매출액은 300조원입니다.[1]")
     assert "재무 수치는 연결 기준입니다." in r.text
-    assert r.spend["calls"] == {"generate": 1, "understand": 1}
+    assert r.spend["calls"] == {"generate": 1, "understand": 1, "verify": 1}
 
 
 def test_a_text_question_skips_the_financials_tool():
@@ -230,3 +236,20 @@ def test_a_period_note_is_in_the_answer_language():
     en = form(standalone_question=en_q, period_words=[], measure="text", metric="최대주주", language="en")
     r = answer_question(en_q, deps=deps(Provider(en, DRAFT)))
     assert "- no period named: used the latest report (2026Q3)" in r.text
+
+
+def test_every_drop_is_on_the_result_with_its_stage():
+    draft = Draft(
+        claims=[*DRAFT.claims, DraftClaim(text="영업이익은 많습니다.", sources=["nope"])],
+        calculations=[],
+        missing=[],
+    )
+    r = answer_question(QUESTION, deps=deps(Provider(form(), draft)))
+    assert r.outcome == "partial"
+    assert [(d.stage, d.reason) for d in r.drops] == [("generate", "unknown_id")]
+
+
+def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
+    cutoff = [d for d in r.drops if d.stage == "cutoff"]
+    assert cutoff and all(d.target == "passage" and d.reason == "cutoff" for d in cutoff)

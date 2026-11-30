@@ -3,7 +3,7 @@
     from backend.agent.generate import gather, generate
     evidence = gather(retrieval, financials, names, english=False)
     answer = generate(understanding, evidence, providers=..., budgets=[...])
-    answer.outcome          # "answer" | "partial" | "refuse" (provisional; 6a.9's verify decides)
+    answer.outcome          # "answer" | "partial" | "refuse" (provisional; verify decides, ADR 0051)
     answer.markdown()       # claims with [n] marks, notes, what's missing, the numbered sources
 
 The model drafts; code decides (ADR 0042):
@@ -99,9 +99,11 @@ class Claim:
 class Drop:
     """A claim or calculation the code dropped, and why."""
 
-    what: str  # the claim text or the calculation name
-    reason: str  # empty | unknown_id | no_citation | calculation | bad_name
+    what: str  # the claim text, the calculation name, or the id
+    reason: str  # generate: empty | unknown_id | no_citation | calculation | bad_name | markup
     detail: str = ""
+    stage: str = "generate"  # cutoff | generate | verify (ADR 0051)
+    target: str = "claim"  # claim | calculation | citation | passage: what was dropped
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,7 @@ class Evidence:
     figures: tuple[str, ...]  # one line per figure, as the model reads it
     passages: tuple[str, ...]  # one block per passage
     gaps: tuple[str, ...]  # what code already knows is missing
+    texts: Mapping[str, str] = field(default_factory=dict)  # id → what the model read for it
 
     @property
     def empty(self) -> bool:
@@ -131,6 +134,7 @@ class Answer:
     unknown_ids: tuple[str, ...] = ()  # citations that matched nothing
     calculations: tuple[Calculation, ...] = ()
     call: CallResult[Draft] | None = field(default=None, compare=False)
+    verify_call: CallResult | None = field(default=None, compare=False)  # set by verify (ADR 0051)
     language: str = "ko"
 
     def markdown(self) -> str:
@@ -225,6 +229,7 @@ def gather(
     `names` maps corp codes to company names."""
     registry, ledger = Registry(), Ledger()
     figure_lines: list[str] = []
+    texts: dict[str, str] = {}
     known_gaps = list(gaps)
     for f in financials.figures if financials else ():
         company = names.get(f.corp_code, f.corp_code)
@@ -241,6 +246,7 @@ def gather(
             f"{figure_id} | {company} | {f.period} | {f.account_name} ({f.basis}) | "
             f"{KIND_WORDS[f.kind]} | {show_amount(f.value, unit, english=english)}"
         )
+        texts[figure_id] = figure_lines[-1]
     for m in financials.missing if financials else ():
         account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
         known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")
@@ -262,12 +268,18 @@ def gather(
                 )
             )
             passage_blocks.append(f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}")
+            texts[p.source_id] = passage_blocks[-1]
     for t in retrieval.skipped if retrieval else ():
         known_gaps.append(
             f"{'Not searched (search cap)' if english else '검색 상한으로 찾지 않음'}: {t.label()}"
         )
     return Evidence(
-        registry, ledger, tuple(figure_lines), tuple(passage_blocks), tuple(dict.fromkeys(known_gaps))
+        registry,
+        ledger,
+        tuple(figure_lines),
+        tuple(passage_blocks),
+        tuple(dict.fromkeys(known_gaps)),
+        texts,
     )
 
 
@@ -320,7 +332,9 @@ def _run_calculations(
     drops: list[Drop] = []
     for req in requests[:MAX_CALCULATIONS]:
         if not CALC_NAME.fullmatch(req.name) or req.name in done:
-            drops.append(Drop(req.name, "bad_name", "names are c1, c2, … each used once"))
+            drops.append(
+                Drop(req.name, "bad_name", "names are c1, c2, … each used once", target="calculation")
+            )
             continue
         ids: list[str] = []
         problem = ""
@@ -340,7 +354,7 @@ def _run_calculations(
             calc = evidence.ledger.calculate(req.op, ids, years=req.years)
         except CalculationError as exc:
             done[req.name] = str(exc)
-            drops.append(Drop(req.name, "calculation", str(exc)))
+            drops.append(Drop(req.name, "calculation", str(exc), target="calculation"))
             continue
         evidence.registry.add(_calc_source(calc, english))
         done[req.name] = calc
@@ -383,10 +397,7 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
             continue
         claims.append(Claim(filled, ids))
 
-    numbers, lines = render_citations(
-        evidence.registry, [i for c in claims for i in c.source_ids], english=english
-    )
-    text = " ".join(f"{c.text}" + "".join(f"[{numbers[i]}]" for i in c.source_ids) for c in claims)
+    text, numbers, lines = render(claims, evidence.registry, english=english)
     said = [
         m.strip()[:MAX_MISSING_CHARS]
         for m in draft.missing[:MAX_MISSING]
@@ -421,6 +432,15 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         },
     )
     return answer
+
+
+def render(
+    claims: Sequence[Claim], registry: Registry, *, english: bool
+) -> tuple[str, dict[str, int], list[str]]:
+    """The claims with their citation numbers, the numbers by id, and one source line per number."""
+    numbers, lines = render_citations(registry, [i for c in claims for i in c.source_ids], english=english)
+    text = " ".join(c.text + "".join(f"[{numbers[i]}]" for i in c.source_ids) for c in claims)
+    return text, numbers, lines
 
 
 def _shown(calc: Calculation | str, english: bool) -> str:

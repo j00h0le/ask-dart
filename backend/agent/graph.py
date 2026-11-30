@@ -1,5 +1,5 @@
 """The 6a pipeline as a LangGraph `StateGraph` (task 6a.8, ADR 0014, 0035): understand → search (+
-financials) → generate. Task 6a.9 adds verify after generate.
+financials) → generate → verify.
 
     from backend.agent.graph import Deps, answer_question
     result = answer_question(question, turns, deps=Deps(...), on_step=print)
@@ -10,7 +10,9 @@ The graph is explicit, per ADR 0014 (no `create_agent`, no Deep Agents): `unders
 whether to go on; on anything but "proceed" the graph ends and the result carries the refusal or the
 ask-back with its options. `search` runs one search per company × period (`retrieve`) and, for a figure
 question whose metric is in the catalog, one `get_financials` call; a failed financials call is logged
-and the text answer goes on without it. `generate` drafts and assembles the answer (`generate`).
+and the text answer goes on without it. `generate` drafts and assembles the answer (`generate`);
+`verify` checks its claims and numbers and decides the outcome (`verify`, ADR 0051). Every drop (the
+reranker's cutoff, generate's, verify's) is kept on the state and the result, with its stage and reason.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
 - **Spend and time:** each question gets its own `Budget` ($0.15, 60 s); every model call checks it
@@ -46,10 +48,11 @@ from langgraph.graph import END, START, StateGraph
 
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
-from backend.agent.generate import Answer, gather, generate
+from backend.agent.generate import Answer, Drop, Evidence, gather, generate
 from backend.agent.resolve import Coverage
 from backend.agent.retrieve import Retrieval, retrieve
 from backend.agent.understand import Turn, Understanding, understand
+from backend.agent.verify import verify
 from backend.llm.call import Budget, BudgetExceeded, LLMError, Provider
 from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
 from backend.search.keyword import SearchFilters
@@ -58,7 +61,7 @@ from backend.search.rerank import Reranker
 
 log = logging.getLogger("graph")
 
-RECURSION_LIMIT = 10  # 3 nodes in 6a; a backstop for 6b's loops (SPEC §10.3)
+RECURSION_LIMIT = 10  # 4 nodes in 6a; a backstop for 6b's loops (SPEC §10.3)
 FIGURE_MEASURES = ("flow", "balance", "cash_or_equity")
 # metrics that are ratios of catalog accounts: the figures the answer's calculation needs
 RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
@@ -109,7 +112,9 @@ class State(TypedDict, total=False):
     understanding: Understanding
     retrieval: Retrieval
     financials: FinancialsResult | None
+    evidence: Evidence
     answer: Answer
+    drops: list[Drop]  # every drop with its stage: cutoff, generate, verify (ADR 0051)
 
 
 @dataclass(frozen=True)
@@ -120,6 +125,7 @@ class Result:
     options: tuple[str, ...] = ()  # ask-back choices
     answer: Answer | None = None
     understanding: Understanding | None = None
+    drops: tuple[Drop, ...] = ()
     steps: tuple[str, ...] = ()
     spend: dict[str, Any] = field(default_factory=dict)
     seconds: float = 0.0
@@ -213,17 +219,38 @@ def build_graph(deps: Deps, budget: Budget, cancel: threading.Event):
         answer = generate(
             u, evidence, providers=deps.providers, budgets=[budget], notes=_notes(u, financials, english)
         )
-        return {"answer": answer}
+        return {"answer": answer, "evidence": evidence}
+
+    def verify_node(state: State) -> State:
+        guard()
+        checked = verify(
+            state["answer"],
+            state["evidence"],
+            state["understanding"],
+            providers=deps.providers,
+            budgets=[budget],
+        )
+        return {"answer": checked, "drops": [*_cutoff_drops(state.get("retrieval")), *checked.drops]}
 
     g = StateGraph(State)
     g.add_node("understand", understand_node)
     g.add_node("search", search_node)
     g.add_node("generate", generate_node)
+    g.add_node("verify", verify_node)
     g.add_edge(START, "understand")
     g.add_conditional_edges("understand", route, ["search", END])
     g.add_edge("search", "generate")
-    g.add_edge("generate", END)
+    g.add_edge("generate", "verify")
+    g.add_edge("verify", END)
     return g.compile()
+
+
+def _cutoff_drops(retrieval: Retrieval | None) -> list[Drop]:
+    return [
+        Drop(p.source_id, "cutoff", f"rerank score {p.rerank_score}", stage="cutoff", target="passage")
+        for r in (retrieval.results if retrieval else ())
+        for p in r.dropped
+    ]
 
 
 def _step_summary(node: str, update: Mapping[str, Any]) -> str:
@@ -237,7 +264,10 @@ def _step_summary(node: str, update: Mapping[str, Any]) -> str:
         figures = f" · {len(fin.figures)} figures" if fin else ""
         return f"searched {len(r.results)}× · {sum(len(x.passages) for x in r.results)} passages{figures}"
     a: Answer = update["answer"]
-    return f"answered: {a.outcome} · {len(a.claims)} claims · {len(a.drops)} dropped"
+    if node == "generate":
+        return f"drafted: {len(a.claims)} claims · {len(a.drops)} dropped"
+    checked = sum(1 for d in a.drops if d.stage == "verify")
+    return f"verified: {a.outcome} · {len(a.claims)} claims · {checked} dropped"
 
 
 def _from_state(state: State, steps: list[str], budget: Budget, start: float) -> Result:
@@ -250,7 +280,8 @@ def _from_state(state: State, steps: list[str], budget: Budget, start: float) ->
     }
     answer = state.get("answer")
     if answer is not None:
-        return Result(answer.outcome, answer.markdown(), answer=answer, **common)
+        drops = tuple(state.get("drops", answer.drops))
+        return Result(answer.outcome, answer.markdown(), answer=answer, drops=drops, **common)
     assert u is not None
     if u.decision == "ask_back":
         options = "\n".join(f"- {o}" for o in u.options)

@@ -105,6 +105,7 @@ class Calculation:
     period: str | None = None  # kept when every input shares it, so a chain is checked like figures
     kind: str | None = None
     basis: str | None = None
+    years: int | None = None  # a CAGR's years as given (None: from its periods), so it can be rerun
     id: str | None = None  # given by the ledger
 
     @property
@@ -393,6 +394,7 @@ def calculate(op: str, inputs: Sequence[Operand], *, years: int | None = None) -
         period,
         kind,
         shared("basis"),
+        years,
     )
 
 
@@ -453,6 +455,11 @@ class Ledger:
         """`derive_period` on two figures the ledger holds, registered as `calc:N`."""
         self._known([end_id, prev_id])
         return self._register(derive_period(period, self._items[end_id], self._items[prev_id]))
+
+    def get(self, id: str) -> Operand:
+        """A figure or result the ledger holds (verification reruns calculations from these)."""
+        self._known([id])
+        return self._items[id]
 
     def _known(self, ids: Sequence[str]) -> None:
         unknown = [i for i in ids if i not in self._items]

@@ -589,3 +589,21 @@ def test_cagr_needs_like_periods_ending_in_the_same_quarter():
 def test_cagr_takes_its_years_from_periods_ending_in_the_same_quarter():
     c = calculate("cagr", [flow("s", 100, "2023H1"), flow("e", 121, "2025Q2")])  # both 6 months to June
     assert c.value.quantize(Decimal("0.000001")) == Decimal("10.000000")
+
+
+def test_a_calculation_keeps_the_years_it_was_given_so_it_can_be_rerun():
+    ledger = Ledger()
+    ledger.add(figure("a", 100, "원", "start", kind="balance"))
+    ledger.add(figure("b", 121, "원", "end", kind="balance"))
+    calc = ledger.calculate("cagr", ["a", "b"], years=2)
+    assert calc.years == 2
+    again = calculate(calc.op, [ledger.get(i) for i in calc.input_ids], years=calc.years)
+    assert again.value == calc.value
+
+
+def test_the_ledger_hands_back_what_it_holds_and_refuses_an_unknown_id():
+    ledger = Ledger()
+    ledger.add(figure("a", 100, "원", "start"))
+    assert ledger.get("a").value == 100
+    with pytest.raises(CalculationError):
+        ledger.get("nope")
