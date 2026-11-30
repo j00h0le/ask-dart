@@ -25,7 +25,7 @@ import os
 import re
 import sys
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import cache
@@ -244,6 +244,11 @@ class PeriodResolution:
     date_range: tuple[date, date] | None  # event questions only
     notes: tuple[str, ...]  # how a period was read, for the answer to state
     unresolved: tuple[str, ...] = ()  # period-looking words no rule could read (ask back)
+    # (asked, read) where another report stands in for the asked period: a quarter or half inside a
+    # report, or last year's figures in a later report's columns; `get_financials` reads the asked one
+    read_from: tuple[tuple[str, str], ...] = ()
+    # the periods as asked, before any stand-in (`get_financials` reads these), in time order
+    asked: tuple[str, ...] = ()
 
 
 _YEAR_AFTER = r"(?!\s*(?:동안|간|만|째|이상|이내|후|뒤|전|넘|가까이|연속|차))"  # "10년 만에" is no year
@@ -310,6 +315,26 @@ def _month_end(y: int, month: int) -> date:
     return date(y, month, calendar.monthrange(y, month)[1])
 
 
+_ASKED_ORDER = {"Q1": 1, "Q2": 2, "H1": 3, "Q3": 4, "Q4": 5, "H2": 6, "FY": 7}
+
+
+class _Labels(set[str]):
+    """Report labels, remembering which were asked directly (a stand-in adds with `set.add`)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.direct: set[str] = set()
+
+    def add(self, label: str) -> None:
+        self.direct.add(label)
+        super().add(label)
+
+    def update(self, *labels: Iterable[str]) -> None:
+        for group in labels:
+            for label in group:
+                self.add(label)
+
+
 @dataclass
 class _Reader:
     """One pass over a question's period words; each rule blanks the words it used.
@@ -324,9 +349,10 @@ class _Reader:
     cover: Coverage
     event: bool = False
     prior_year_columns: bool = False
-    labels: set[str] = field(default_factory=set)
+    labels: _Labels = field(default_factory=lambda: _Labels())
     ranges: list[tuple[date, date]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    read_from: list[tuple[str, str]] = field(default_factory=list)
     pos: int = 0  # where the rule being applied matched
     marks: list[tuple[int, int]] = field(default_factory=list)  # (end, year) of each year word
     pending: list[tuple[int, Callable[[int], None]]] = field(default_factory=list)  # (month end, add)
@@ -403,7 +429,7 @@ class _Reader:
             return
         if first == 7 and last == 12:
             self.notes.append(f"{y}H2: the second half is the {y}FY report less its first half")
-            self.labels.add(f"{y}FY")
+            self.stand_in(f"{y}H2", f"{y}FY")
             return
         end = next(e for e in (3, 6, 9, 12) if last <= e)
         if end != last:
@@ -412,6 +438,8 @@ class _Reader:
         if first == end - 2 and end in (6, 12):
             q = "Q2" if end == 6 else "Q4"
             self.notes.append(f"{y}{q}: the three months come from the {y}{period} report")
+            self.stand_in(f"{y}{q}", f"{y}{period}")
+            return
         self.labels.add(f"{y}{period}")
 
     def by_month_end(self, year_word: str | None, month: int, start: int | None = None) -> None:
@@ -531,6 +559,18 @@ class _Reader:
                 self.labels.add(self.cover.latest())
                 self.notes.append(f"no period named: used the latest report ({self.cover.latest()})")
 
+    def stand_in(self, asked: str, read: str) -> None:
+        """Read `asked` from the `read` report (a quarter inside it, or its earlier columns)."""
+        self.read_from.append((asked, read))
+        set.add(self.labels, read)  # not a direct ask: `asked` is
+
+    def asked(self) -> tuple[str, ...]:
+        """The periods as asked: direct labels and stand-ins' asked labels, never a report that was only
+        read for another period (2025Q3 read from the 2026Q3 report asks for 2025Q3 alone)."""
+        read_only = {r for _, r in self.read_from} - self.labels.direct
+        labels = (self.labels.direct | {a for a, _ in self.read_from}) - read_only
+        return tuple(sorted(labels, key=lambda label: (int(label[:4]), _ASKED_ORDER[label[4:]])))
+
     def earlier_columns(self) -> None:
         """A year before the corpus whose figures a later annual report in it still shows → that report.
         With `prior_year_columns`, a missing Q1, H1 or Q3 whose next year's report of the same period is
@@ -542,7 +582,7 @@ class _Reader:
                 later = f"{int(label[:4]) + 1}{label[4:]}"
                 if self.prior_year_columns and later in self.cover.periods:
                     self.labels.discard(label)
-                    self.labels.add(later)
+                    self.stand_in(label, later)
                     self.notes.append(f"{label}: read from the {later} report's prior-year columns")
                 continue
             y = int(label[:4])
@@ -551,7 +591,7 @@ class _Reader:
             ]
             if later and int(later[0][:4]) <= self.cover.as_of.year:
                 self.labels.discard(label)
-                self.labels.add(later[0])
+                self.stand_in(label, later[0])
                 self.notes.append(f"{label}: read from the {later[0]} report's earlier-year columns")
 
     def unresolved(self) -> tuple[str, ...]:
@@ -669,6 +709,8 @@ def resolve_periods(
         date_range=date_range,
         notes=tuple(reader.notes),
         unresolved=reader.unresolved(),
+        read_from=tuple(dict.fromkeys(reader.read_from)),
+        asked=() if event else reader.asked(),
     )
 
 

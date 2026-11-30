@@ -114,18 +114,21 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
   Checkpoint 6a-B review fixes: each figure has its own source id (cell `#chunk:rNcM`, or `#finN:kind` for a fallback) beside the chunk id, plus the printed value, unit and a fallback reason; `map_figures` maps several filings, reading each once, and refuses cross-filing figures; figures carry `line_no` and `account_id`; annual income test; dead title exclusion removed. Rerun: same numbers.
 
 ### Checkpoint 6a-B: measured before answering
-- [ ] Query-understanding accuracy, recall with resolved filters and the figure map's hit rate read with the owner; approval before the answer path
+- [x] Query-understanding accuracy, recall with resolved filters and the figure map's hit rate read with the owner; approval before the answer path
+- Approved 2026-11-30 by the owner, with ADR 0049, after `/review` (6a.4 passed; 6a.3 and 6a.5 had 2 required findings each, all fixed in the review-fix commit). The quarter-label question it left open was settled in 6a.6 (`PeriodResolution.asked`).
 
 ### Task 6a.6: get_financials
-- [ ] `get_financials(companies, periods, accounts, basis)`: several companies and periods per call, accounts by XBRL `account_id` first, `CIS` when there's no `IS`, banks' own accounts, Q4 = FY − Q3, one unit; each figure carries a source id through 6a.5's map
-- [ ] Integration tests on the financials table for each rule
+- [x] `get_financials(companies, periods, accounts, basis)`: several companies and periods per call, accounts by XBRL `account_id` first, `CIS` when there's no `IS`, banks' own accounts, Q4 = FY − Q3, one unit; each figure carries a source id through 6a.5's map
+- [x] Integration tests on the financials table for each rule
 - Verify: `uv run pytest tests/test_financials_tool.py`; `uv run pytest -m integration tests/test_financials_tool.py`
 - Files: `backend/agent/financials.py`, `tests/test_financials_tool.py`
 - Skills: `agent-skills:api-and-interface-design` (tool shape 6b reuses), `supabase`, `supabase-postgres-best-practices` (queries)
 - Depends on: checkpoint 6a-B · Size: S
+- Done 2026-11-30: 24-account catalog keyed by XBRL ids; Q2 from the half-year report, Q4 and H2 derived with both inputs cited; misses come back with a reason (a bank's revenue points to 순이자이익). New `PeriodResolution.asked`: structured figures keep no prior-year columns, so the tool takes 2025Q3, not the 2026Q3 report. 57 tests; every company's 2025FY core lines found. For 6a.7: share the Q4 op.
 
 ### Task 6a.7: calculate
 - [ ] `calculate(op, inputs)` (ADR 0042): sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, exact decimals, explicit units; inputs must be figures with source ids (an unknown id is rejected); returns result, formula and input ids
+- [ ] Unit conversion is explicit: inputs in 억 / 백만 / 천원 are converted to 원 by a named step in the formula, never by the model; tests include 3-step chains (e.g. margin change between two years from four figures) and mixed-unit inputs (FinQA: accuracy falls to 22.78 past 2 steps and 43.88 with constants; `research/findings/agentic-rag-references.md`)
 - Verify: `uv run pytest tests/test_calculate.py`
 - Files: `backend/agent/calculate.py`, `tests/test_calculate.py`
 - Skills: `agent-skills:api-and-interface-design`, `agent-skills:doubt-driven-development` (number logic)
@@ -133,6 +136,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Task 6a.8: Generate with citations; the graph runs end to end
 - [ ] Generation in the question's language citing source ids only, figures from `get_financials` for number intents and derived figures from `calculate`; code renders each citation (section path + DART viewer link, ADR 0021, 0042); an unknown id drops its claim
+- [ ] Near-miss id formats (brackets, spacing, full-width marks, ranges) are repaired to a known id before the unknown-id rule runs; both counts (repaired, dropped) logged on the run's state (RAGFlow needs about seven repair patterns, `research/findings/agentic-rag-references.md`)
 - [ ] `StateGraph` understand → search (+ financials) → generate, with time and cost caps per question in code (the graph cancels a question at its 60 s cap: a model call's timeout is per httpx phase, not a total, ADR 0046); CLI: `uv run python -m backend.agent "<question>"`
 - [ ] Graph tests with fake model calls and a fake search; three development questions answered and read by hand
 - Verify: `uv run pytest tests/test_graph.py tests/test_generate.py`
@@ -144,13 +148,15 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - [ ] All tests pass; the owner reads a handful of CLI answers before verification is added
 
 ### Task 6a.9: Verify node and the outcome
-- [ ] Each claim checked against its cited passage (structured call); each number checked against the structured financials and each derived figure recomputed with `calculate`
+- [ ] ADR before the code: the claim check and the number check below, with the tolerance; doubt review findings in it
+- [ ] Each claim checked the ALCE way (structured call): its cited ids together must support it (recall), and each id must be needed (precision); at most 3 ids per claim; an unneeded id is dropped, not the claim (`research/findings/agentic-rag-references.md`)
+- [ ] Each number compared on value, unit, sign and period against the structured financials, with a tolerance written in the ADR before the first run; each derived figure recomputed with `calculate`; unit errors and sign errors recorded as their own classes
 - [ ] Answer (all supported), partial (supported claims plus what's missing) or refuse (nothing supported); every drop (cutoff, verification) recorded with its reason on the run's state
-- [ ] Tests cover the three outcomes, a wrong number, and a two-company question with one company missing (partial)
+- [ ] Tests cover the three outcomes, a wrong number, a wrong unit, a flipped sign, an unneeded citation dropped while its claim stays, and a two-company question with one company missing (partial)
 - Watch (6a.2b review): a percentage may be printed as a fraction (`nt-nn4`: answer 23.18 %, filing 0.2318); decide whether the number check treats them as equal
 - Verify: `uv run pytest tests/test_verify.py`
-- Files: `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
-- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `backend/agent/verify.py`, `backend/agent/prompts/verify.md`, `backend/agent/graph.py`, `tests/test_verify.py`
+- Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (answer/partial/refuse and number-check logic), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: checkpoint 6a-C · Size: M
 
 ### Task 6a.10: Conversation memory and ask-back
@@ -175,7 +181,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Task 6a.12: AI judge
 - [ ] Own judge prompt on the judge model: claim supported by its passage (A2) and text-answer correctness against the gold answer; structured verdicts with reasons, under the run spend cap
-- [ ] Checked on 10 hand-scored answers before use; Ragas or DeepEval only if they beat it (SPEC §3)
+- [ ] Checked on more than 10 hand-scored answers before use (the count fixed before scoring), reporting Cohen's kappa beside percent agreement, for support (recall-type) and needed-citation (precision-type) verdicts apart; expect the second to agree less (ALCE: kappa 0.70 vs 0.53, `research/findings/agentic-rag-references.md`); Ragas or DeepEval only if they beat it (SPEC §3)
 - Verify: `uv run pytest tests/test_judge.py`
 - Files: `evals/judge.py`, `evals/prompts/judge.md`, `tests/test_judge.py`
 - Skills: `claude-api`, `agent-skills:doubt-driven-development` (eval and scoring design)
@@ -191,6 +197,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Task 6a.14: Answer-level eval runner
 - [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, run record
+- [ ] An oracle-evidence run: the same questions answered from their gold sources' chunks and figures instead of search, so each miss is split into search vs. generation or verification, including the cause of each false refusal (A4) (FinanceBench: 50% with retrieval vs. 85% with the gold evidence, `research/findings/agentic-rag-references.md`)
+- [ ] The confidently-wrong rate (an answer given with a wrong figure or unsupported claim) reported as its own headline number, apart from refusals and partials
 - [ ] Rates with Wilson intervals by outcome and type, paired comparison between two answer runs, results saved under the run spend cap with progress logged; the cutoff set by 6a.13's rule
 - Verify: `uv run pytest tests/test_answer_eval.py`; a 10-question run, whose measured cost per question resets the caps in `backend/llm/settings.py` (ADR 0044's estimates; no question can run in 6a.1)
 - Files: `evals/answer.py`, `evals/scoring.py`, `evals/compare.py`, `tests/test_answer_eval.py`, `backend/search/rerank.py`

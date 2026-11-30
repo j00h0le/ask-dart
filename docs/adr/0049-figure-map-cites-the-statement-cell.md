@@ -1,6 +1,6 @@
 # ADR 0049: A statement figure is cited by the statement table cell that prints it, matched on exact label, value and current-period column
 
-Date: 2026-11-30 · Status: proposed (owner reads it at checkpoint 6a-B) · Task 6a.5 · Settles ADR 0035's number citations and ADR 0037 item 9 for statement figures
+Date: 2026-11-30 · Status: accepted (owner, 2026-11-30, checkpoint 6a-B) · Task 6a.5 · Settles ADR 0035's number citations and ADR 0037 item 9 for statement figures
 
 ## Context
 - DART's structured financials (`financials`, ADR 0023) carry no location in the filing. ADR 0035 asked for a map from a `get_financials` figure to the statement table chunk that shows it, falling back to the statement section and the filing, marked as DART data and counted apart for A1. ADR 0037 item 9 left the method open: value at the table's unit, period check, then labels, tested only on note tables.

@@ -734,3 +734,41 @@ def test_a_long_run_of_digits_resolves_quickly():
     start = time.perf_counter()
     resolve_periods("1" * 20_000 + " 매출", COVER)
     assert time.perf_counter() - start < 0.5
+
+
+# ---- read_from: which report stands in for an asked period (task 6a.6) -------------
+
+
+@pytest.mark.parametrize(
+    ("text", "flags", "read_from"),
+    [
+        ("작년 3분기 영업이익", {"prior_year_columns": True}, (("2025Q3", "2026Q3"),)),
+        ("2022년 매출", {}, (("2022FY", "2023FY"),)),
+        ("올해 2분기 매출", {}, (("2026Q2", "2026H1"),)),
+        ("2025년 4분기 매출", {}, (("2025Q4", "2025FY"),)),
+        ("2025년 하반기 매출", {}, (("2025H2", "2025FY"),)),
+        ("2025년 매출", {}, ()),
+    ],
+)
+def test_read_from_pairs_each_asked_period_with_the_report_read_for_it(text, flags, read_from):
+    """`get_financials` needs the asked period: DART's structured figures keep no prior-year columns,
+    so a borrowed report's own figures would be another period's numbers."""
+    assert resolve_periods(text, COVER, **flags).read_from == read_from
+
+
+@pytest.mark.parametrize(
+    ("text", "flags", "asked"),
+    [
+        ("작년 3분기 영업이익", {"prior_year_columns": True}, ("2025Q3",)),
+        ("2022년 매출", {}, ("2022FY",)),
+        ("2022년부터 2024년까지 매출", {}, ("2022FY", "2023FY", "2024FY")),  # 2023 asked and read
+        ("올해 2분기 매출", {}, ("2026Q2",)),
+        ("올해 상반기와 2분기 매출", {}, ("2026Q2", "2026H1")),
+        ("작년 2분기 매출", {"prior_year_columns": True}, ("2025Q2",)),  # Q2 → 2025H1 → 2026H1
+        ("2025년 4분기 매출", {}, ("2025Q4",)),
+        ("2025년 3분기 매출", {}, ("2025Q3",)),  # missing, still asked
+        ("2024년과 2025년 매출", {}, ("2024FY", "2025FY")),
+    ],
+)
+def test_asked_lists_the_periods_the_question_means_before_any_stand_in(text, flags, asked):
+    assert resolve_periods(text, COVER, **flags).asked == asked
