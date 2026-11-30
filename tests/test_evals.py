@@ -1674,9 +1674,26 @@ def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
     assert record["rerank_fallbacks"] == 0
     assert waits == [rerank_eval.RETRY_WAIT_S]
     settings = reorder.settings()
-    assert (settings["retries"], settings["eval_retries"]) == (0, 3)  # the request path never retries
+    # the request path's one retry (ADR 0048) sits inside each try; the eval's retries come on top
+    assert (settings["retries"], settings["eval_retries"]) == (1, 3)
     assert (settings["first_try_fallbacks"], settings["fallbacks"]) == (1, 0)
+    assert settings["request_path_retries"] == 0
     assert settings["first_try_errors"] == {"ValueError": 1}
+
+
+def test_the_eval_counts_calls_the_request_paths_own_retry_served():
+    from dataclasses import replace as _replace
+
+    class RetriedOnce(ScoreByContent):
+        def score(self, query, documents):
+            return _replace(super().score(query, documents), retried=True)
+
+    reorder = rerank_eval.Reorder(RetriedOnce(), 50)
+
+    reorder("q", [_chunk(0), _chunk(1)])
+
+    settings = reorder.settings()
+    assert (settings["request_path_retries"], settings["first_try_fallbacks"]) == (1, 0)
 
 
 def test_a_call_that_fails_every_retry_falls_back():

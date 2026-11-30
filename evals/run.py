@@ -44,6 +44,12 @@ that keeps an expected source for 95% of the sub-questions with one in the top 5
 counted apart, the share of all sub-questions it keeps, and what step 6a's evidence check would do.
 Every run also counts near-duplicates in each search's top 10 (a chunk repeating word for word one
 listed above it from another filing of the same company).
+--resolved (task 6a.4; hybrid layer, `evals.resolved`) searches the way the search node does, with a
+cached understand run's own companies, periods, written basis and report-term queries instead of
+the gold filters: one search per resolved company × period, the standalone question plus its queries
+merged by equal RRF, reranked (with --rerank) against the standalone question. A source no resolved
+search covers counts as missed, so the row is query understanding and search together; no cutoff
+report (the probe set sets the cutoff, task 6a.13).
 --companies (stock codes) scores only the questions whose sources all sit in those companies: the
 way to compare layers while only some companies are embedded (task 4.3's slice).
 
@@ -69,10 +75,12 @@ from pathlib import Path
 
 import psycopg
 
+from backend.agent import retrieve
 from backend.ingest import store
 from backend.ingest.dart_client import REPO_ROOT
 from backend.search import embed, hybrid, keyword, rerank, vector
 from backend.search.keyword import SearchFilters
+from evals import resolved
 from evals.rerank_eval import EVAL_RERANK_RETRIES, Reorder, cutoff_report, expected_scores, print_cutoff
 from evals.scoring import (
     Retrieved,
@@ -90,6 +98,7 @@ TESTSET_PATH = REPO_ROOT / "evals" / "testset.jsonl"
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
 K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
 RERANK_K_VALUES = (*K_VALUES, 100)  # with --rerank: R@100 is the whole pool's recall
+LATEST_UNDERSTAND = Path("latest")  # --resolved with no file: the newest development understand result
 RERANK_DEPTHS = (50, 100)  # 50 fixed by ADR 0041; 100 reported
 TABLE_VARIANTS = ("full", "labels", "no-notes")  # task 4.8
 
@@ -233,6 +242,23 @@ def _search_split(question: Question, snapshot: Snapshot, search: Search, k: int
     return ranks, [indexes for _, indexes in groups], first
 
 
+def _search_groups(
+    question: Question, text: str, groups: Sequence[tuple[SearchFilters, list[int]]], search: Search, k: int
+):
+    """Each source's best rank over the searches listing it (None if none does), each search's source
+    indexes, and the first search's results."""
+    ranks: list[int | None] = [None] * len(question.sources)
+    first: Sequence[Retrieved] = []
+    for n, (filters, indexes) in enumerate(groups):
+        retrieved = search(text, filters, k)
+        first = retrieved if n == 0 else first
+        for i in indexes:
+            rank = source_rank(question.sources[i], retrieved)
+            if rank is not None and (ranks[i] is None or rank < ranks[i]):
+                ranks[i] = rank
+    return ranks, [indexes for _, indexes in groups], first
+
+
 def score_questions(
     questions: Sequence[Question],
     snapshot: Snapshot,
@@ -241,10 +267,13 @@ def score_questions(
     periods: bool = False,
     split: bool = False,
     reorder: Reorder | None = None,
+    groups: Callable[[Question], tuple[str, list[tuple[SearchFilters, list[int]]]]] | None = None,
 ) -> list[dict]:
     """One record per question: each source's rank, recall at each k, the top chunks (of the first
     search, when split), the number of searches, latency per question and per search. With
-    `reorder`, each search's pool is reranked, timed apart from the search."""
+    `reorder`, each search's pool is reranked, timed apart from the search. With `groups` (task 6a.4's
+    resolved filters, `evals.resolved`), each question's searches and search text come from it, and a
+    source is ranked in the searches listing it (unlisted: missed)."""
     records = []
     company = {f.rcept_no: f.corp_code for f in snapshot.filings}
     for q in questions:
@@ -264,13 +293,15 @@ def score_questions(
 
         start = time.monotonic()
         if not q.sources:
-            ranks, groups, retrieved = [], [], []
+            ranks, searched, retrieved = [], [], []
+        elif groups:
+            ranks, searched, retrieved = _search_groups(q, *groups(q), find, max(k_values))
         elif split:
-            ranks, groups, retrieved = _search_split(q, snapshot, find, max(k_values), periods)
+            ranks, searched, retrieved = _search_split(q, snapshot, find, max(k_values), periods)
         else:
             retrieved = find(search_text(q), filters_for(q, snapshot, periods), max(k_values))
-            ranks, groups = question_ranks(q, retrieved), [list(range(len(q.sources)))]
-        searches = len(groups)
+            ranks, searched = question_ranks(q, retrieved), [list(range(len(q.sources)))]
+        searches = len(searched)
         ms = round((time.monotonic() - start) * 1000, 1)
         calls = reorder.calls[before:] if reorder else []  # one per search
         reranked = (
@@ -279,7 +310,7 @@ def score_questions(
                 "rerank_fallbacks": sum(c["fallback"] for c in calls),
                 "rerank_scores": [
                     expected_scores(c["scores"], c["fallback"], [ranks[i] for i in indexes])
-                    for c, indexes in zip(calls, groups, strict=True)
+                    for c, indexes in zip(calls, searched, strict=True)
                 ],
             }
             if reorder
@@ -513,6 +544,14 @@ def main(argv: list[str]) -> int:
         "--with-question", action="store_true", help="with --rewrites: also search the question itself"
     )
     parser.add_argument(
+        "--resolved",
+        type=Path,
+        nargs="?",
+        const=LATEST_UNDERSTAND,
+        help="hybrid layer: search with the understand run's own filters and queries (task 6a.4;"
+        " default: the latest development understand result)",
+    )
+    parser.add_argument(
         "--companies", default="", help="stock codes, comma-separated: score only their questions"
     )
     parser.add_argument(
@@ -525,13 +564,26 @@ def main(argv: list[str]) -> int:
         "--rerank-retries",
         type=int,
         default=EVAL_RERANK_RETRIES,
-        help="eval only: retries of a failed rerank call (the request path has none)",
+        help="eval only: retries of a failed rerank call, on top of the request path's one (ADR 0048)",
     )
     args = parser.parse_args(argv)
     companies = tuple(c.strip() for c in args.companies.split(",") if c.strip())
     if args.rerank and args.layer != "hybrid":
         print("--rerank needs --layer hybrid", file=sys.stderr)
         return 1
+    if args.resolved and (args.layer != "hybrid" or args.periods or args.split or args.rewrites):
+        print(
+            "--resolved needs --layer hybrid, without --periods, --split or --rewrites"
+            " (the understand run picks the searches and queries)",
+            file=sys.stderr,
+        )
+        return 1
+    if args.resolved is LATEST_UNDERSTAND:
+        found = sorted(RESULTS_DIR.glob("*_understand_development*.json"))
+        if not found:
+            print("No understand result in evals/results/; run evals.understand first", file=sys.stderr)
+            return 1
+        args.resolved = found[-1]
     reorder = None
     if args.rerank:
         try:
@@ -562,7 +614,15 @@ def main(argv: list[str]) -> int:
             )
             return 1
 
-        rewrites, by_text = None, {}
+        rewrites, by_text, resolved_run, groups = None, {}, None, None
+        if args.resolved:
+            try:
+                resolved_run = resolved.load(args.resolved, questions)
+                by_text = resolved.queries_by_text(questions, resolved_run.records)
+            except resolved.ResolvedMissing as exc:
+                print(f"Can't use the understand run: {exc}", file=sys.stderr)
+                return 1
+            groups = resolved.grouper(snapshot, resolved_run.records)
         if args.rewrites:
             from evals.rewrite import RewriteFailed, load_rewrites  # evals.rewrite imports this module
 
@@ -578,7 +638,9 @@ def main(argv: list[str]) -> int:
         if args.layer != "keyword":  # embed up front, so search latency is the database's alone
             for q in questions:
                 start = time.perf_counter()
-                embedder.embed([search_text(q), *by_text.get(search_text(q), [])])
+                record = resolved_run.records.get(q.id) if resolved_run else None
+                text = record["resolved"]["question"] if record else search_text(q)
+                embedder.embed([text, *by_text.get(text, [])])
                 embed_ms.append((time.perf_counter() - start) * 1000)
 
         spec = spec_for(args.variant)
@@ -594,12 +656,21 @@ def main(argv: list[str]) -> int:
                 )
             return keyword.search_keyword(conn, query, filters, k)
 
+        if resolved_run:
+            search = resolved.pipeline_search(search, by_text)
         if rewrites:
             from evals.rewrite import rewritten_search
 
             search = rewritten_search(search, by_text, with_question=args.with_question)
         records = score_questions(
-            questions, snapshot, search, k_values, periods=args.periods, split=args.split, reorder=reorder
+            questions,
+            snapshot,
+            search,
+            k_values,
+            periods=args.periods,
+            split=args.split,
+            reorder=reorder,
+            groups=groups,
         )
         corpus = corpus_size(conn, snapshot)
 
@@ -618,6 +689,9 @@ def main(argv: list[str]) -> int:
         "settings": run_settings(args.layer, args.periods, args.split, args.scan, companies, args.variant)
         | {
             "rewrites": rewrite_settings(rewrites, args.rewrites, args.with_question),
+            "resolved": resolved_run.settings() | {"search_node": retrieve.settings()}
+            if resolved_run
+            else None,
             "k": list(k_values),
             "reranker": reorder.settings() if reorder else None,
         },
@@ -635,6 +709,7 @@ def main(argv: list[str]) -> int:
         + (f"_{args.variant}" if args.layer != "keyword" and args.variant != "full" else "")
         + (("_rewrites-q" if args.with_question else "_rewrites") if rewrites else "")
         + (f"_rerank{'' if args.rerank_depth == 50 else args.rerank_depth}" if reorder else "")
+        + ("_resolved" if resolved_run else "")
         + ("_periods" if args.periods else "")
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")

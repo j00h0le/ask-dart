@@ -18,6 +18,8 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 <!-- report:layers start -->
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
+| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq) | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
+| 6a-r. 6a-rr's merged pool before reranking (the outer RRF merge read again, ADR 0038) | `2026-11-30T122205_hybrid_resolved_development.json` | 81 | 0.65 [0.55–0.74] | 0.74 [0.65–0.83] | 0.85 [0.77–0.92] | 0.91 [0.84–0.96] | 0.91 (16) | 45 / 94 |
 | **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
 | 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
 | **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
@@ -49,6 +51,19 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 
 Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
+### Search with the pipeline's own filters (task 6a.4)
+
+`uv run --group embed python -m evals.run --layer hybrid --resolved [--rerank]` searches the way the search node (`backend/agent/retrieve.py`) does, with task 6a.3's cached understand run (`2026-11-30T121011_understand_development-probe.json`, no new model calls): one search per resolved company × period, the standalone question plus its report-term queries merged by equal RRF, the top 50 reranked against the standalone question. A source no resolved search covers counts as missed, so rows 6a-r and 6a-rr measure query understanding and search together. Paired against the gold-filter ceilings, `evals.compare --language ko`, n = 81:
+
+| Row vs | R@5 | R@10 | R@20 | R@50 |
+|---|---|---|---|---|
+| 6a-rr vs 3ps-rq | −0.003 [−0.060, +0.053], 5 better, 5 worse | −0.053 [−0.103, −0.016], 0 / 6 | −0.053 [−0.103, −0.012], 0 / 6 | |
+| 6a-r vs 2ps-rq | | | | −0.058 [−0.107, −0.016], 0 / 6 |
+
+- **Where the 6 losses come from:** 2 are periods the understand node didn't resolve (text-004's 2026H1, ev-007's FY beside an event range), both gold labelling calls already on the owner's list above; 4 are query wording (num-008, text-006, cmp-010, cmp-015): the understand node writes fewer, shorter report-term queries than task 4.9's rewrites (num-008 gets only "영업이익"), and the source falls past rank 50.
+- **The outer merge, read again (ADR 0038's note):** reranking keeps the top 50's membership, so 6a-r's R@50 is 6a-rr's pool. Every R@50 loss traces to a filter or a query, none to the merge, so equal RRF stays.
+- **Reranker retries (ADR 0048):** 23 of 149 calls were served by the request path's one retry; 2 still fell back on the first try, against 10 of 150 without the retry (3ps-rq). Retries move the rerank p95 to 1.29 s (median 0.44 s), inside the 2 s cap.
+
 ### Query understanding (task 6a.3, target A6)
 
 `uv run python -m evals.understand` on the development set (103) and the probe set (40): the understand node (Haiku 5.5, one call per question, 0 fallbacks, $0.017 for all 143) against each question's gold `query` and expected outcome; scoring rules in `evals/understand.py`. Run `2026-11-30T121011_understand_development-probe.json` (`dirty: true`: it ran on the task's code before its commit). Rates with Wilson 95% intervals:
@@ -66,7 +81,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
 
-Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path keeps 2 s and no retry. All rows below ended with 0 fallbacks.
+Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path then kept 2 s and no retry (one retry inside the 2 s since ADR 0048). All rows below ended with 0 fallbacks.
 
 | Row vs | R@5 | R@10 | R@20 | English R@10 |
 |---|---|---|---|---|
@@ -81,7 +96,7 @@ Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each s
 - **Keep rule passed** (ADR 0041's Outcome): the reranker stays. Row 3ps agrees: **S1 met** (R@10 interval above 0) and **S3 met** (R@10 0.88 ≥ 0.65 and ≥ 0.72 = 0.80 × 2ps's R@50; on 3ps-rq 0.91 ≥ 0.78). The gain is biggest where the pool holds the answer but not near the top: 3ps's R@10 reaches its own R@50 (0.88 vs 0.90).
 - **Depth 100 adds nothing** over 50 and is slower (rerank p95 1,086 ms vs 691 ms); depth 50 stays as fixed.
 - **S5 proxy met:** rerank call p95 **691 ms** for 50 candidates on task 5.3's 3ps-rq run (median 422 ms; Voyage from this laptop; 726 ms at checkpoint 5), against 1.5 s; per row 753–866 ms. Rechecked from the deployed region at step 7.
-- **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget).
+- **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget). Settled at task 6a.4: one retry inside the 2 s (ADR 0048).
 - **Run to run:** 3ps-rq ran twice (the first run, row 3ps-rq-a, fell back on 16 calls with no retry). On every Korean question reranked both times, recall is identical at every k; a few ranks moved within the same k.
 - **Near-duplicates** (SPEC §15 item 6), share of top-10 slots repeating word for word a chunk listed above it from another filing of the same company, Korean questions: without period filters, row 3 25 of 810 (13 questions) against row 2's 19 (13); 3s 31 of 1,000 (14) against 2s's 24 (14); 3p 5 of 805 against 2p's 5; every `ps` row 0. The reranker adds a few repeats where several years are searched together; the period filters step 6a supplies remove them. Rows 2, 2p, 2s and 2ps-rq were rerun on this commit for these counts (`2026-11-28T1742*`, `2026-11-28T172101_*`), with every rank equal to their step 4 runs.
 

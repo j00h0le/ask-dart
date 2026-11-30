@@ -90,13 +90,15 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-11-30: `understand()` = one Haiku call + pure `interpret()` (proceed / ask back / refuse, reasons in code); single-turn questions resolve from their own words. A6 (143 questions, $0.017): company 1.00, period 0.97 dev / 0.95 probes, basis 0.89 / 0.93, decisions and ask-backs right; every miss left is a gold call (listed in `evals/results/README.md`). Resolver: `prior_year_columns`, N년 전. Doubt review: 8 found, 5 fixed (N년 전통, slow regex on long input, empty rewrites, made-up names).
 
 ### Task 6a.4: Search node with resolved filters
-- [ ] One search per resolved company × period over the report-term queries and the question, reranked against the question, top 5 with the provisional cutoff; each passage carries a source id (`rcept_no`, chunk index) and its scores; passages under the cutoff logged as dropped
-- [ ] Recall row with the pipeline's own resolved filters and rewrites beside the 3ps-rq ceiling, the outer RRF merge read again on this pool (ADR 0038's note); rows in `evals/results/rows.json`
-- [ ] Voyage rate limits on the request path settled with the owner (pacing, one retry or a higher tier), tested with a fake reranker; reranker fallbacks counted
-- Verify: `uv run pytest tests/test_retrieve.py`; `uv run --group embed python -m evals.run --periods --split --resolved`
-- Files: `backend/agent/retrieve.py`, `evals/run.py`, `evals/results/rows.json`, `tests/test_retrieve.py`
+- [x] One search per resolved company × period over the report-term queries and the question, reranked against the question, top 5 with the provisional cutoff; each passage carries a source id (`rcept_no`, chunk index) and its scores; passages under the cutoff logged as dropped
+- [x] Recall row with the pipeline's own resolved filters and rewrites beside the 3ps-rq ceiling, the outer RRF merge read again on this pool (ADR 0038's note); rows in `evals/results/rows.json`
+- [x] Voyage rate limits on the request path settled with the owner (pacing, one retry or a higher tier), tested with a fake reranker; reranker fallbacks counted
+- Verify: `uv run pytest tests/test_retrieve.py tests/test_resolved_eval.py`; `uv run --group embed python -m evals.run --layer hybrid --resolved --rerank`
+- Files: `backend/agent/retrieve.py`, `evals/run.py`, `evals/results/rows.json`, `tests/test_retrieve.py` (also `evals/resolved.py`, `tests/test_resolved_eval.py`, `backend/search/rerank.py`, ADR 0048)
 - Skills: `agent-skills:api-and-interface-design` (the `search_filings` shape 6b reuses), `agent-skills:source-driven-development` (Voyage limits)
 - Depends on: 6a.3 · Size: M
+- Done 2026-11-30: `search_filings` + `retrieve` (top 5, provisional cutoff, source ids, drops logged, ≤ 6 searches); `--resolved` eval. Row 6a-rr vs 3ps-rq: R@5 −0.003, R@10 −0.053 [−0.103, −0.016] (6 worse: 2 gold period calls, 4 short queries). Owner chose one retry inside 2 s (ADR 0048): 23 of 149 calls served by it, 2 fell back (was 10).
+- Surprise: the understand node's queries are fewer and shorter than task 4.9's rewrites; basis filters only when written (별도-only companies).
 
 ### Task 6a.5: Number citations ADR and figure map
 - [ ] ADR: a figure (from `get_financials` or an XBRL fact) maps to the statement or note table chunk that shows it (value at the table's unit, period check, labels; ADR 0035, ADR 0037 item 9); no match → statement section + filing link, marked as DART data, counted apart for A1

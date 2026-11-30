@@ -19,7 +19,9 @@ from backend.search import rerank
 from evals.scoring import Retrieved
 
 RETRY_WAIT_S = 5.0  # eval only: first wait before retrying a failed rerank call, doubling each time
-EVAL_RERANK_RETRIES = 3  # --rerank-retries default (task 5.3, owner); the request path never retries
+EVAL_RERANK_RETRIES = (
+    3  # --rerank-retries default (task 5.3, owner); on top of the request path's one (ADR 0048)
+)
 
 
 def _error_type(out: rerank.Reranked) -> str | None:
@@ -61,6 +63,7 @@ class Reorder:
                 "error_type": _error_type(out),
                 "first_try_fallback": first.fallback,
                 "first_try_error_type": _error_type(first),
+                "retried": first.retried,  # the request path's own retry served or failed the first try
                 "model": out.model,
                 "total_tokens": out.total_tokens,
                 "scores": [r.score for r in out.hits],
@@ -74,6 +77,7 @@ class Reorder:
             "served_models": sorted({c["model"] for c in self.calls if c["model"]}),
             "total_tokens": sum(c["total_tokens"] or 0 for c in self.calls),
             "calls": len(self.calls),
+            "request_path_retries": sum(c["retried"] for c in self.calls),
             "first_try_fallbacks": sum(c["first_try_fallback"] for c in self.calls),
             "first_try_errors": dict(
                 Counter(c["first_try_error_type"] for c in self.calls if c["first_try_fallback"])
