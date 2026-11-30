@@ -237,12 +237,38 @@ class Coverage:
         return max(labels, key=_order) if labels else None
 
 
+_KO_PART = {"Q1": "1분기", "Q2": "2분기", "Q3": "3분기", "Q4": "4분기", "H1": "상반기", "H2": "하반기"}
+_KO_REPORT = {"Q1": "1분기보고서", "H1": "반기보고서", "Q3": "3분기보고서", "FY": "사업보고서"}
+
+
+def _ko_period(label: str) -> str:
+    """2026Q2 → 2026년 2분기, 2025FY → 2025년."""
+    part = _KO_PART.get(label[4:])
+    return f"{label[:4]}년 {part}" if part else f"{label[:4]}년"
+
+
+def _ko_report(label: str) -> str:
+    """The report a label names: 2026H1 → 2026년 반기보고서."""
+    return f"{label[:4]}년 {_KO_REPORT.get(label[4:], label[4:])}"
+
+
+@dataclass(frozen=True)
+class Note:
+    """How a period was read, for the answer to state in its language; evals keep `en`."""
+
+    en: str
+    ko: str
+
+    def text(self, english: bool) -> str:
+        return self.en if english else self.ko
+
+
 @dataclass(frozen=True)
 class PeriodResolution:
     periods: tuple[str, ...]  # in the corpus, in time order
     missing: tuple[str, ...]  # asked for, not in the corpus: labels, or "from..to" for event dates
     date_range: tuple[date, date] | None  # event questions only
-    notes: tuple[str, ...]  # how a period was read, for the answer to state
+    notes: tuple[Note, ...]  # how a period was read, for the answer to state
     unresolved: tuple[str, ...] = ()  # period-looking words no rule could read (ask back)
     # (asked, read) where another report stands in for the asked period: a quarter or half inside a
     # report, or last year's figures in a later report's columns; `get_financials` reads the asked one
@@ -351,7 +377,7 @@ class _Reader:
     prior_year_columns: bool = False
     labels: _Labels = field(default_factory=lambda: _Labels())
     ranges: list[tuple[date, date]] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
+    notes: list[Note] = field(default_factory=list)
     read_from: list[tuple[str, str]] = field(default_factory=list)
     pos: int = 0  # where the rule being applied matched
     marks: list[tuple[int, int]] = field(default_factory=list)  # (end, year) of each year word
@@ -428,16 +454,31 @@ class _Reader:
             self.ranges.append((date(y, first, 1), _month_end(y, last)))
             return
         if first == 7 and last == 12:
-            self.notes.append(f"{y}H2: the second half is the {y}FY report less its first half")
+            self.notes.append(
+                Note(
+                    f"{y}H2: the second half is the {y}FY report less its first half",
+                    f"{y}년 하반기: {y}년 사업보고서 수치에서 상반기를 뺀 값입니다",
+                )
+            )
             self.stand_in(f"{y}H2", f"{y}FY")
             return
         end = next(e for e in (3, 6, 9, 12) if last <= e)
         if end != last:
-            self.notes.append(f"no report ends in month {last}: used the one ending in month {end}")
+            self.notes.append(
+                Note(
+                    f"no report ends in month {last}: used the one ending in month {end}",
+                    f"{last}월에 끝나는 보고서가 없어 {end}월에 끝나는 보고서를 썼습니다",
+                )
+            )
         period = {3: "Q1", 6: "H1", 9: "Q3", 12: "FY"}[end]
         if first == end - 2 and end in (6, 12):
             q = "Q2" if end == 6 else "Q4"
-            self.notes.append(f"{y}{q}: the three months come from the {y}{period} report")
+            self.notes.append(
+                Note(
+                    f"{y}{q}: the three months come from the {y}{period} report",
+                    f"{_ko_period(f'{y}{q}')}: 3개월 수치는 {_ko_report(f'{y}{period}')}에서 구했습니다",
+                )
+            )
             self.stand_in(f"{y}{q}", f"{y}{period}")
             return
         self.labels.add(f"{y}{period}")
@@ -498,7 +539,12 @@ class _Reader:
             r"|(?:the\s+)?same\s+(?:period|quarter|months?)\s+(?:of\s+|a\s+)?(?:last|the\s+previous|the\s+prior)"
             r"\s+year|a\s+year\s+(?:earlier|ago)|(?:versus|vs\.?|compared\s+with)\s+one\s+year\s+ago"
             r"|(?<!\d)(?:1|한)\s*년\s*전\s*(?:과|와|대비|보다|에\s*비해)",
-            lambda m: self.notes.append("a year earlier: read from the same report's prior-year columns"),
+            lambda m: self.notes.append(
+                Note(
+                    "a year earlier: read from the same report's prior-year columns",
+                    "전년 수치: 같은 보고서의 전기 열에서 읽었습니다",
+                )
+            ),
         )
         self.mark_years()
         self.take(_YEARS_AGO_ON, self.since_years_ago)
@@ -554,10 +600,21 @@ class _Reader:
         if not self.labels and not self.unresolved():
             if _ANNUAL_REPORT.search(self.text) and (fy := self.cover.latest_fy()):
                 self.labels.add(fy)
-                self.notes.append(f"no year named: used the latest annual report ({fy})")
+                self.notes.append(
+                    Note(
+                        f"no year named: used the latest annual report ({fy})",
+                        f"연도가 없어 최신 사업보고서({fy[:4]}년)를 기준으로 했습니다",
+                    )
+                )
             else:
                 self.labels.add(self.cover.latest())
-                self.notes.append(f"no period named: used the latest report ({self.cover.latest()})")
+                latest = self.cover.latest()
+                self.notes.append(
+                    Note(
+                        f"no period named: used the latest report ({latest})",
+                        f"기간이 없어 최신 보고서({_ko_report(latest)})를 기준으로 했습니다",
+                    )
+                )
 
     def stand_in(self, asked: str, read: str) -> None:
         """Read `asked` from the `read` report (a quarter inside it, or its earlier columns)."""
@@ -583,7 +640,12 @@ class _Reader:
                 if self.prior_year_columns and later in self.cover.periods:
                     self.labels.discard(label)
                     self.stand_in(label, later)
-                    self.notes.append(f"{label}: read from the {later} report's prior-year columns")
+                    self.notes.append(
+                        Note(
+                            f"{label}: read from the {later} report's prior-year columns",
+                            f"{_ko_period(label)}: {_ko_report(later)}의 전년 동기 열에서 읽었습니다",
+                        )
+                    )
                 continue
             y = int(label[:4])
             later = [
@@ -592,7 +654,12 @@ class _Reader:
             if later and int(later[0][:4]) <= self.cover.as_of.year:
                 self.labels.discard(label)
                 self.stand_in(label, later[0])
-                self.notes.append(f"{label}: read from the {later[0]} report's earlier-year columns")
+                self.notes.append(
+                    Note(
+                        f"{label}: read from the {later[0]} report's earlier-year columns",
+                        f"{_ko_period(label)}: {_ko_report(later[0])}의 이전 연도 열에서 읽었습니다",
+                    )
+                )
 
     def unresolved(self) -> tuple[str, ...]:
         return tuple(m.group(0) for m in _LEFTOVER.finditer(self.text))
@@ -607,7 +674,12 @@ class _Reader:
         relative = not re.match(r"'?\d", m[1])
         if y == self.year and relative and (latest := self.cover.latest_of_year(y)):
             self.labels.add(latest)  # 올해: the latest report of this year
-            self.notes.append(f"this year: used the latest report ({latest})")
+            self.notes.append(
+                Note(
+                    f"this year: used the latest report ({latest})",
+                    f"올해: 최신 보고서({_ko_report(latest)})를 기준으로 했습니다",
+                )
+            )
         else:
             self.labels.add(f"{y}FY")
 
@@ -644,7 +716,13 @@ class _Reader:
         self.take(rf"({_YR})", lambda m: self.year_range_of(self.year_of(m[1])))
         if not self.ranges:
             self.ranges.append((self.cover.event_start, self.cover.as_of))
-            self.notes.append(f"no date named: searched every event from {self.cover.event_start}")
+            start = self.cover.event_start
+            self.notes.append(
+                Note(
+                    f"no date named: searched every event from {start}",
+                    f"날짜가 없어 {start} 이후 모든 주요사항보고서를 찾았습니다",
+                )
+            )
 
     def last_month(self) -> tuple[int, int]:
         d = _shift(self.cover.as_of.replace(day=1), months=1)

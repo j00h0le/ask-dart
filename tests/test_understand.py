@@ -13,6 +13,7 @@ from backend.agent.understand import (
     Turn,
     clean_queries,
     interpret,
+    topic_particle,
     understand,
     user_message,
 )
@@ -481,3 +482,21 @@ def test_the_printed_summary_shows_failed_calls_beside_the_rates(capsys):
     ev.print_summary({"summary": {"development": summary}, "questions": [{"id": "q-1", "error": "LLMError"}]})
     out = capsys.readouterr().out
     assert "errors=1" in out and "q-1: LLMError" in out
+
+
+# ---- Korean topic particle (checkpoint 6a-C hand run) ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "particle"),
+    [("테슬라", "는"), ("구글", "은"), ("TSMC", "는"), ("LG", "는"), ("3M", "은"), ("Apple", "은(는)")],
+)
+def test_the_topic_particle_follows_the_name_as_read(name, particle):
+    assert topic_particle(name) == particle
+
+
+def test_a_company_outside_the_corpus_is_refused_with_the_right_particle():
+    u = interpret(
+        form(companies=["테슬라"], standalone_question="테슬라 매출은?"), "테슬라 매출은?", (), COVER
+    )
+    assert u.detail == "테슬라는 수록된 30개 회사에 없습니다."

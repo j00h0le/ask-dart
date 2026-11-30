@@ -108,6 +108,23 @@ class Understanding:
     call: CallResult[QueryForm] | None = None
 
 
+# letters and digits whose Korean reading ends in a consonant (받침), so take 은:
+# 엘, 엠, 엔, 알; 영, 일, 삼, 육, 칠, 팔
+_CLOSED = set("LMNR013678")
+
+
+def topic_particle(name: str) -> str:
+    """은 or 는 after `name`, as it is read: a Hangul syllable by its final consonant, a capital letter or
+    digit by its Korean reading (LG → 엘지 → 는, 3M → 쓰리엠 → 은). An English word can't be told
+    from its spelling, so it gets both, 은(는)."""
+    last = name.rstrip()[-1:] or " "
+    if "가" <= last <= "힣":
+        return "은" if (ord(last) - ord("가")) % 28 else "는"
+    if last.isdigit() or "A" <= last <= "Z":
+        return "은" if last in _CLOSED else "는"
+    return "은(는)"
+
+
 def recent_turns(turns: Sequence[Turn]) -> tuple[Turn, ...]:
     """The latest `MAX_TURNS` turns, each cut to `MAX_QUESTION_CHARS` (assistant turns quote filings)."""
     return tuple(Turn(t.role, t.text[:MAX_QUESTION_CHARS]) for t in turns[-MAX_TURNS:])
@@ -198,7 +215,8 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
         detail = (
             f"'{names}' may mean more than one company; other {names} companies are not covered."
             if english
-            else f"'{names}'는 여러 회사를 뜻할 수 있습니다. 그 밖의 {names} 계열사는 수록 대상이 아닙니다."
+            else f"'{names}'{topic_particle(names)} 여러 회사를 뜻할 수 있습니다. "
+            f"그 밖의 {names} 계열사는 수록 대상이 아닙니다."
         )
         return done("ask_back", "ambiguous_company", detail, options)
     if not covered:
@@ -207,7 +225,7 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
             detail = (
                 f"{names} is not among the {len(COMPANIES)} covered companies."
                 if english
-                else f"{names}은(는) 수록된 {len(COMPANIES)}개 회사에 없습니다."
+                else f"{names}{topic_particle(names)} 수록된 {len(COMPANIES)}개 회사에 없습니다."
             )
             return done("refuse", "not_covered", detail)
         detail = "Which company do you mean?" if english else "어느 회사에 대한 질문인가요?"

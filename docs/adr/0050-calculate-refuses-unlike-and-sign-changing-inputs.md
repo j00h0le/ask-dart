@@ -21,6 +21,6 @@ Date: 2026-11-30 · Status: proposed (owner to accept at checkpoint 6a-C) · Tas
 - **Print growth across a sign change (e.g. −150 %).** Rejected: readers of Korean filings expect 적자전환; a percentage misleads.
 
 ## Consequences
-- 6a.8's generation must pass kind and basis for figures it takes from text, or growth rates on them are refused; `get_financials` figures already carry both.
+- Only `get_financials` figures enter the ledger (they carry kind and basis), so a figure quoted from filing text (e.g. 연구개발비) can't be calculated with yet: the answer can only quote a rate the filing states. A later task decides how text figures enter. And when a sign change is refused, the model writes 흑자전환/적자전환 from the prompt; code knows the signs and could write that wording itself (6a.9 or 6b).
 - Not checked (accepted): mixing companies (comparisons across companies are legitimate), a sum over overlapping periods, and one number entered under two source ids (ADR 0049 gives each figure one id). The 6a.9 number check compares against the stored financials.
 - Results are in `tests/test_calculate.py`; the review findings are in task 6a.7's done note.

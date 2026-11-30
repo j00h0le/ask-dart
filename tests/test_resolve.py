@@ -1,6 +1,7 @@
 """Company and period resolvers (task 6a.2): pure code, no model, no database."""
 
 import json
+import re
 import time
 import zipfile
 from datetime import date
@@ -343,7 +344,7 @@ def test_english_period_words(text, expected):
 def test_no_period_word_uses_the_latest_report_and_says_so():
     res = resolve_periods("최대주주는 누구인가요?", COVER)
     assert res.periods == ("2026Q3",)
-    assert any("2026Q3" in n for n in res.notes)
+    assert any("2026Q3" in n.en for n in res.notes)
 
 
 def test_annual_report_mentioned_without_a_year_uses_the_latest_annual_report():
@@ -374,17 +375,17 @@ def test_a_period_the_corpus_lacks_is_reported_missing_never_guessed(text, perio
 def test_a_year_before_the_corpus_comes_from_a_later_annual_reports_earlier_columns():
     res = resolve_periods("2022년 매출", COVER)
     assert res.periods == ("2023FY",) and res.missing == ()
-    assert any("2022FY" in n and "2023FY" in n for n in res.notes)
+    assert any("2022FY" in n.en and "2023FY" in n.en for n in res.notes)
     assert resolve_periods("2020년 매출", COVER).missing == ("2020FY",)
 
 
 def test_fourth_quarter_and_second_half_come_from_the_annual_report_with_a_note():
     q4 = resolve_periods("2025년 4분기 영업이익", COVER)
     assert q4.periods == ("2025FY",)
-    assert any("Q4" in n for n in q4.notes)
+    assert any("Q4" in n.en for n in q4.notes)
     h2 = resolve_periods("2025년 하반기", COVER)
     assert h2.periods == ("2025FY",)
-    assert any("H2" in n for n in h2.notes)
+    assert any("H2" in n.en for n in h2.notes)
 
 
 def test_second_quarter_comes_from_the_half_year_report():
@@ -462,14 +463,14 @@ def test_a_bare_quarter_or_half_takes_the_year_in_context(text, periods, missing
 def test_short_year_forms_resolve_instead_of_falling_back(text, periods, missing):
     res = resolve_periods(text, COVER)
     assert (list(res.periods), list(res.missing)) == (periods, missing)
-    assert not any("no period named" in n for n in res.notes)
+    assert not any("no period named" in n.en for n in res.notes)
 
 
 def test_period_words_no_rule_reads_are_returned_unresolved_not_defaulted():
     res = resolve_periods("13분기 실적", COVER)  # no such quarter
     assert res.periods == () and res.missing == ()
     assert res.unresolved == ("13분기",)
-    assert not any("no period named" in n for n in res.notes)
+    assert not any("no period named" in n.en for n in res.notes)
 
 
 @pytest.mark.parametrize(
@@ -641,7 +642,7 @@ def test_the_ambiguous_development_question_is_the_clarify_one():
 def test_last_years_quarter_flows_come_from_this_years_report_for_that_quarter(text, periods):
     res = resolve_periods(text, COVER, prior_year_columns=True)
     assert (list(res.periods), res.missing) == (periods, ())
-    assert any("prior-year columns" in n for n in res.notes)
+    assert any("prior-year columns" in n.en for n in res.notes)
 
 
 def test_last_years_quarter_end_balance_stays_missing():
@@ -727,7 +728,7 @@ def test_years_ago_onwards_is_a_span_to_the_latest_annual_report():
 def test_one_year_ago_beside_a_quarter_is_the_comparison_base(text):
     res = resolve_periods(text, COVER)
     assert res.periods == ("2026Q3",)
-    assert any("a year earlier" in n for n in res.notes)
+    assert any("a year earlier" in n.en for n in res.notes)
 
 
 def test_a_long_run_of_digits_resolves_quickly():
@@ -772,3 +773,31 @@ def test_read_from_pairs_each_asked_period_with_the_report_read_for_it(text, fla
 )
 def test_asked_lists_the_periods_the_question_means_before_any_stand_in(text, flags, asked):
     assert resolve_periods(text, COVER, **flags).asked == asked
+
+
+# ---- notes in the answer's language (checkpoint 6a-C hand run) ---------------------
+
+NOTE_QUESTIONS = [
+    "최대주주는 누구인가요?",  # no period named
+    "사업보고서에서 꼽은 주요 위험",  # no year named
+    "2025년 4분기 영업이익",  # a quarter inside the annual report
+    "2025년 하반기 매출",  # the second half
+    "올해 매출",  # this year
+    "2022년 매출",  # earlier-year columns
+    "2025년 매출은 전년 대비 어떻게 변했나",  # a year earlier
+]
+
+
+@pytest.mark.parametrize("question", NOTE_QUESTIONS)
+def test_every_note_has_a_korean_wording_without_english_words(question):
+    res = resolve_periods(question, COVER)
+    assert res.notes, "each question here leads to a note"
+    for n in res.notes:
+        assert re.search(r"[가-힣]", n.ko) and not re.search(r"[a-z]{3,}", n.ko), n.ko
+        assert n.text(english=True) == n.en and n.text(english=False) == n.ko
+
+
+def test_an_event_question_without_a_date_says_so_in_korean():
+    res = resolve_periods("유상증자 결정이 있었나요?", COVER, event=True)
+    (note,) = res.notes
+    assert note.ko == "날짜가 없어 2023-01-01 이후 모든 주요사항보고서를 찾았습니다"

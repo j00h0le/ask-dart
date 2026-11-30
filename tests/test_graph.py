@@ -219,3 +219,14 @@ def test_a_model_failure_is_logged_with_its_type(caplog):
     answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
     (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
     assert record.fields == {"reason": "model_error", "error": "LLMRequestError"}
+
+
+def test_a_period_note_is_in_the_answer_language():
+    q = "삼성전자의 최대주주는?"
+    ko = form(standalone_question=q, period_words=[], measure="text", metric="최대주주")
+    r = answer_question(q, deps=deps(Provider(ko, DRAFT)))
+    assert "- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다" in r.text
+    en_q = "Who is Samsung Electronics' largest shareholder?"
+    en = form(standalone_question=en_q, period_words=[], measure="text", metric="최대주주", language="en")
+    r = answer_question(en_q, deps=deps(Provider(en, DRAFT)))
+    assert "- no period named: used the latest report (2026Q3)" in r.text

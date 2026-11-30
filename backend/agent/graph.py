@@ -153,7 +153,7 @@ def _gaps(u: Understanding, english: bool) -> list[str]:
 
 
 def _notes(u: Understanding, financials: FinancialsResult | None, english: bool) -> list[str]:
-    notes = list(u.periods.notes)
+    notes = [n.text(english) for n in u.periods.notes]
     if financials and financials.figures and u.basis:
         word = {"연결": "consolidated", "별도": "separate"}[u.basis]
         notes.append(f"Financial figures are {word}." if english else f"재무 수치는 {u.basis} 기준입니다.")

@@ -146,7 +146,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (LangGraph), `agent-skills:security-and-hardening` (filing text in prompts)
 - Depends on: 6a.4, 6a.7 · Size: M
 - Done 2026-11-30: `citations` (7 repair shapes, DART links), `generate` (claims cite ids; numbers not printed come from named `calculate` calls written in as `[[c1]]`; drops kept with reasons), graph with a $0.15 / 60 s budget and a worker-thread hard stop. Hand run: num-001, num-002 right at under $0.002 each; text-001 honestly partial (gold section not retrieved). 106 new tests.
-  Checkpoint 6a-C review fixes: any other failure (a database error, a bug) comes back as an `internal_error` result with nothing of the error shown, logged with its type; model-written claims and missing lines with markup (links, images, HTML, URLs, `[1]`-style marks) are dropped, so the page can't show a link the filings never gave.
+  Checkpoint 6a-C review fixes: any other failure (a database error, a bug) comes back as an `internal_error` result with nothing of the error shown, logged with its type; model-written claims and missing lines with markup (links, images, HTML, URLs, `[1]`-style marks) are dropped, so the page can't show a link the filings never gave. Hand run (8 questions, $0.007): period notes were English in Korean answers, now each has a Korean wording (`Note(en, ko)`); refusals and ask-backs pick 은/는 from the name as read.
 
 ### Checkpoint 6a-C: first answers
 - [ ] All tests pass; the owner reads a handful of CLI answers before verification is added

@@ -146,7 +146,7 @@ def score(q: Question, u: Understanding, coverage: Coverage) -> dict[str, Any]:
             "periods": list(u.periods.periods),
             "missing": list(u.periods.missing),
             "date_range": [d.isoformat() for d in u.periods.date_range] if u.periods.date_range else None,
-            "notes": list(u.periods.notes),
+            "notes": [n.en for n in u.periods.notes],
             "basis": u.basis,
             "queries": list(u.queries),
             "options": list(u.options),
