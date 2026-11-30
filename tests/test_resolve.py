@@ -625,3 +625,87 @@ def test_the_ambiguous_development_question_is_the_clarify_one():
             continue
         ambiguous = any(m.status == "ambiguous" for m in find_companies(q.question))
         assert ambiguous == (q.outcome == "clarify"), q.id
+
+
+# ---- probe-driven fixes (task 6a.3; probes' tuning half, ADR 0047) ----------------
+
+
+@pytest.mark.parametrize(
+    ("text", "periods"),
+    [
+        ("작년 3분기 영업이익", ["2026Q3"]),  # pr-k2-t
+        ("작년 상반기 매출", ["2026H1"]),
+        ("2025년 1분기 매출", ["2026Q1"]),
+    ],
+)
+def test_last_years_quarter_flows_come_from_this_years_report_for_that_quarter(text, periods):
+    res = resolve_periods(text, COVER, prior_year_columns=True)
+    assert (list(res.periods), res.missing) == (periods, ())
+    assert any("prior-year columns" in n for n in res.notes)
+
+
+def test_last_years_quarter_end_balance_stays_missing():
+    """pr-b2-j: a balance at last year's Q3 end isn't in this year's Q3 report (owner, 2026-11-30)."""
+    res = resolve_periods("작년 3분기 말 재고자산", COVER)
+    assert (res.periods, res.missing) == ((), ("2025Q3",))
+
+
+def test_a_quarter_two_years_back_has_no_report_to_borrow_from():
+    res = resolve_periods("2024년 3분기 매출", COVER, prior_year_columns=True)
+    assert (res.periods, res.missing) == ((), ("2024Q3",))
+
+
+@pytest.mark.parametrize(
+    ("text", "missing", "periods"),
+    [
+        ("카카오의 10년 전 매출", ["2016FY"], []),  # pr-b1-j
+        ("3년 전 영업이익", [], ["2023FY"]),
+        ("two years ago revenue", [], ["2024FY"]),
+        ("10년전 매출", ["2016FY"], []),
+    ],
+)
+def test_years_ago_is_a_year_not_the_latest_report(text, missing, periods):
+    res = resolve_periods(text, COVER)
+    assert (list(res.periods), list(res.missing)) == (periods, missing)
+
+
+def test_years_ago_in_an_event_question_is_that_years_range():
+    res = resolve_periods("2년 전 자사주 매입", COVER, event=True)
+    assert res.date_range == (date(2024, 1, 1), date(2024, 12, 31))
+
+
+def test_hyundai_alone_stays_a_group_name():
+    """현대 asks back between the corpus's 현대 companies (owner, 2026-11-30); 현대차 is one company."""
+    (match,) = find_companies("현대 작년 영업이익은?")
+    assert match.status == "ambiguous"
+    assert {c.stock_code for c in match.companies} == {"005380", "011210", "069960"}
+    assert resolve_company("현대차").status == "covered"
+
+
+@pytest.mark.parametrize(
+    "text", ["10년 전통의 삼성전자 매출", "30년 전 창업 이후 매출 추이", "5년 전후로 비슷"]
+)
+def test_years_ago_words_that_name_no_year_are_not_periods(text):
+    res = resolve_periods(text, COVER)
+    assert res.missing == () and res.periods == ("2026Q3",)
+
+
+def test_years_ago_counts_back_from_a_year_named_before_it():
+    assert resolve_periods("2025년 매출, 2년 전 대비", COVER).periods == ("2023FY", "2025FY")
+
+
+def test_years_ago_onwards_is_a_span_to_the_latest_annual_report():
+    assert resolve_periods("2년 전부터 매출 추이", COVER).periods == ("2024FY", "2025FY")
+
+
+@pytest.mark.parametrize("text", ["올해 3분기 매출, 1년 전과 비교", "Q3 2026 revenue versus one year ago"])
+def test_one_year_ago_beside_a_quarter_is_the_comparison_base(text):
+    res = resolve_periods(text, COVER)
+    assert res.periods == ("2026Q3",)
+    assert any("a year earlier" in n for n in res.notes)
+
+
+def test_a_long_run_of_digits_resolves_quickly():
+    start = time.perf_counter()
+    resolve_periods("1" * 20_000 + " 매출", COVER)
+    assert time.perf_counter() - start < 0.5

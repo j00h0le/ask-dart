@@ -276,8 +276,13 @@ _WORDS = {
 _ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4}
 _ANNUAL_REPORT = re.compile(r"사업\s*보고서|annual\s+report", re.I)
 # Period-looking words left after every rule: returned as unresolved rather than defaulted.
-_LEFTOVER = re.compile(r"\d+\s*(?:분기|반기)|\b[QH]\d+\b|\b\d+[QH]\b|\bFY\w*", re.I)
+_LEFTOVER = re.compile(r"(?<!\d)\d+\s*(?:분기|반기)|\b[QH]\d+\b|\b\d+[QH]\b|\bFY\w*", re.I)
 _EARLIER_COLUMNS = 2  # an annual report also shows the two years before it (요약재무정보)
+# "10년 전" / "two years ago"; not 10년 전통, 5년 전후, 30년 전 창업 (no year meant). "N년 전부터" is a span.
+_YEARS_AGO = (
+    rf"(?<!\d)(\d{{1,2}}|한|두|세|네|다섯)\s*년\s*전(?!통|후|부터|\s*(?:창업|설립))|\b{_NUM}\s+years?\s+ago\b"
+)
+_YEARS_AGO_ON = r"(?<!\d)(\d{1,2}|한|두|세|네|다섯)\s*년\s*전\s*부터"
 
 
 def _number(word: str) -> int:
@@ -312,6 +317,7 @@ class _Reader:
     text: str
     cover: Coverage
     event: bool = False
+    prior_year_columns: bool = False
     labels: set[str] = field(default_factory=set)
     ranges: list[tuple[date, date]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -356,6 +362,17 @@ class _Reader:
         if word == "전년도":  # the year before the one in context
             return (self.context_year() or self.year) - 1
         return self.year  # 올해, 금년, this year
+
+    def years_ago(self, m: re.Match[str]) -> int:
+        """Years back from the year named before it, else from the as-of year: 10년 전, two years ago."""
+        return (self.context_year() or self.year) - _number(m[1] or m[2])
+
+    def since_years_ago(self, m: re.Match[str]) -> None:
+        """2년 전부터: that year through the latest annual report."""
+        first = self.years_ago(m)
+        latest = self.cover.latest_fy()
+        last = int(latest[:4]) if latest else self.year - 1
+        self.labels.update(f"{y}FY" for y in range(first, max(first, last) + 1))
 
     def latest_year(self, month: int) -> int:
         """The latest year whose `month` has ended (regular) or begun (event) by the as-of date."""
@@ -445,10 +462,13 @@ class _Reader:
             r"(?:작년|전년|지난\s*해)\s*(?:같은|동기|동일)\s*(?:기간|분기|시기)?|전년도?\s*(?:동기|대비)|전년(?!도)"
             r"|year[-\s]on[-\s]year|\byoy\b|(?:compared\s+with|versus|vs\.?)\s+the\s+(?:previous|prior)\s+year"
             r"|(?:the\s+)?same\s+(?:period|quarter|months?)\s+(?:of\s+|a\s+)?(?:last|the\s+previous|the\s+prior)"
-            r"\s+year|a\s+year\s+(?:earlier|ago)",
+            r"\s+year|a\s+year\s+(?:earlier|ago)|(?:versus|vs\.?|compared\s+with)\s+one\s+year\s+ago"
+            r"|(?<!\d)(?:1|한)\s*년\s*전\s*(?:과|와|대비|보다|에\s*비해)",
             lambda m: self.notes.append("a year earlier: read from the same report's prior-year columns"),
         )
         self.mark_years()
+        self.take(_YEARS_AGO_ON, self.since_years_ago)
+        self.take(_YEARS_AGO, lambda m: self.labels.add(f"{self.years_ago(m)}FY"))
         self.take(rf"\bFY\s?{_YNUM}", lambda m: self.labels.add(f"{self.year_of(m[1])}FY"))
         self.take(r"(?<!\d)((?:19|20)\d{2})\s?FY\b", lambda m: self.labels.add(f"{m[1]}FY"))
         self.take(rf"{_Y4}\s*(?:부터|{_DASH}|to|through)\s*{_Y4}\s*(?:까지)?", self.year_span)
@@ -506,9 +526,18 @@ class _Reader:
                 self.notes.append(f"no period named: used the latest report ({self.cover.latest()})")
 
     def earlier_columns(self) -> None:
-        """A year before the corpus whose figures a later annual report in it still shows → that report."""
+        """A year before the corpus whose figures a later annual report in it still shows → that report.
+        With `prior_year_columns`, a missing Q1, H1 or Q3 whose next year's report of the same period is
+        in the corpus → that report (its prior-year columns show the period's flows, task 6a.3)."""
         for label in sorted(self.labels):
-            if label in self.cover.periods or not label.endswith("FY"):
+            if label in self.cover.periods:
+                continue
+            if not label.endswith("FY"):
+                later = f"{int(label[:4]) + 1}{label[4:]}"
+                if self.prior_year_columns and later in self.cover.periods:
+                    self.labels.discard(label)
+                    self.labels.add(later)
+                    self.notes.append(f"{label}: read from the {later} report's prior-year columns")
                 continue
             y = int(label[:4])
             later = [
@@ -540,6 +569,7 @@ class _Reader:
 
     def events(self) -> None:
         self.mark_years()
+        self.take(_YEARS_AGO, lambda m: self.year_range_of(self.years_ago(m)))
         self.take(rf"\bFY\s?{_YNUM}", lambda m: self.labels.add(f"{self.year_of(m[1])}FY"))
         self.take(
             rf"({_YR})\s*말|(?:the\s+)?end\s+of\s+({_YR})",
@@ -594,15 +624,24 @@ class _Reader:
         self.ranges.append((start, self.cover.as_of))
 
 
-def resolve_periods(text: str, coverage: Coverage, *, event: bool = False) -> PeriodResolution:
+def resolve_periods(
+    text: str, coverage: Coverage, *, event: bool = False, prior_year_columns: bool = False
+) -> PeriodResolution:
     """The period words of a question → corpus labels (and a date range for an event question).
 
     `event` comes from the understand form's intent: an event question (자사주 매입, 합병, ...) asks
     about 주요사항보고서 filed in a date range; a year-end or annual report named beside it still
     resolves to its label. Period-looking words no rule could read come back in `unresolved` (and a
     regular question then gets no default period), so the caller can ask back instead of guessing.
+
+    `prior_year_columns` says the question asks for a flow (revenue, profit) or a balance a later
+    quarterly report still prints for last year (cash, equity): then a missing quarter or half is read
+    from the next year's report of the same period. Other balances and text stay missing, since the
+    item decides it and only the understand form knows the item (owner, 2026-11-30).
     """
-    reader = _Reader(re.sub(r"[～∼〜]", "~", text), coverage, event=event)
+    reader = _Reader(
+        re.sub(r"[～∼〜]", "~", text), coverage, event=event, prior_year_columns=prior_year_columns
+    )
     reader.events() if event else reader.regular()
 
     ordered = sorted(reader.labels, key=_order)
