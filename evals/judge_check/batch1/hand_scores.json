@@ -1,0 +1,449 @@
+[
+  {
+    "id": "text-005",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260318001314#1028": true,
+          "20260318001314#1027": true,
+          "20260318001439#558": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001314#1027": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260318001439#558": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001314#1028": true,
+          "20260318001314#1027": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "text-006",
+    "correct": "partial",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20261113001344#651": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001439#558": true,
+          "20261113001344#289": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "text-004",
+    "correct": "partial",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20261113001344#289": true,
+          "20261113001344#651": false
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20261113001344#651": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20261113001344#651": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20261113001344#289": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20261113001344#289": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20261113001344#289": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev-001",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20231018000324#1": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20231018000324#1": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20231018000324#2": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20231018000324#2": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20231018000324#1": true,
+          "20231018000324#2": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20231018000324#2": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "ev-006",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20230925000472#1": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20230925000472#3": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20230925000472#1": true,
+          "20230925000472#3": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20230925000472#1": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "cmp-007",
+    "correct": "partial",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260310002820#847": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260310002820#847": true,
+          "20260317000635#869": false
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "calc:1": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260317000635#869": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260310002820#847": true,
+          "20260317000635#869": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "cmp-016",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260311004517#248:r2c0": true,
+          "20260311004517#248:r11c0": true,
+          "calc:1": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260316001503#50": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260316001503#50": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260316001503#50": true,
+          "20260311004517#248:r2c0": true,
+          "20260311004517#248:r11c0": true,
+          "calc:1": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260316001503#50": true,
+          "20260311004517#248:r2c0": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "my-003",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20240318000913#877": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260316001415#941": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20250317000929#944": true,
+          "20260316001415#935": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260316001415#941": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20240318000913#877": true,
+          "20260316001415#935": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "rq-005",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260814003075#81:r13c1": true,
+          "20250321000621#713": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260814003075#81:r13c1": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20250321000621#713": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "num-010",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20250321000621#705": true,
+          "20250321000621#713": true,
+          "20260310002820#50": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20250321000621#705": true,
+          "20250321000621#713": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260310002820#50": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "par-005",
+    "correct": "correct",
+    "claims": [
+      {
+        "supported": false,
+        "needed": {
+          "20260318001082#144": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260310002820#49": true,
+          "20260310002820#50": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260310002820#49": true,
+          "20260310002820#50": true,
+          "20260318001082#144": false
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260310002820#50": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "text-001-en",
+    "correct": "partial",
+    "claims": [
+      {
+        "supported": true,
+        "needed": {
+          "20260318001082#143": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001082#143": true,
+          "20260318001082#144": true
+        }
+      },
+      {
+        "supported": false,
+        "needed": {
+          "20260318001314#1027": false
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001082#143": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001082#143": true
+        }
+      },
+      {
+        "supported": true,
+        "needed": {
+          "20260318001082#143": true,
+          "20260318001082#144": true,
+          "20260318001314#1027": false
+        }
+      }
+    ]
+  }
+]

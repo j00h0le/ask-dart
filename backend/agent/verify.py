@@ -410,14 +410,14 @@ class Verdicts(StrictOutput):
     verdicts: list[ClaimVerdict]
 
 
-def _source_text(i: str, evidence: Evidence, english: bool) -> str:
+def source_text(i: str, evidence: Evidence, english: bool) -> str:
     if i in evidence.texts:
         return evidence.texts[i]
     source = evidence.registry[i]
     if source.kind == "calculation":  # with what it is and the figures it took
         o = evidence.ledger.get(i)
         head = f"{i} | calculation ({o.basis or '-'}, {o.period or '-'}): {source.detail}"
-        inputs = [f"  input {_source_text(j, evidence, english)}" for j in source.inputs]
+        inputs = [f"  input {source_text(j, evidence, english)}" for j in source.inputs]
         return "\n".join([head, *inputs])
     o = evidence.ledger.get(i)
     shown = show_amount(o.value, o.unit, english=english)
@@ -429,7 +429,7 @@ def user_message(
 ) -> str:
     blocks = []
     for n, claim, flagged in items:
-        sources = "\n\n".join(_source_text(i, evidence, english) for i in claim.source_ids)
+        sources = "\n\n".join(source_text(i, evidence, english) for i in claim.source_ids)
         flag = f"\nAmounts not among the cited figures: {', '.join(flagged)}" if flagged else ""
         blocks.append(f"Claim {n}: {claim.text}\nCited ids: {', '.join(claim.source_ids)}{flag}\n{sources}")
     return as_data("claims", "\n\n=====\n\n".join(blocks)) + "\nVerdict language: English."

@@ -1,0 +1,915 @@
+{
+  "batch": 1,
+  "complete": true,
+  "judged": [
+    "text-005",
+    "text-006",
+    "text-004",
+    "ev-001",
+    "ev-006",
+    "cmp-007",
+    "cmp-016",
+    "my-003",
+    "rq-005",
+    "num-010",
+    "par-005",
+    "text-001-en"
+  ],
+  "support": {
+    "n": 58,
+    "skipped": 0,
+    "agree": 54,
+    "percent": 0.931,
+    "kappa": 0.812,
+    "hand_classes": {
+      "False": 13,
+      "True": 45
+    },
+    "minority": 13,
+    "kappa_ci95": [
+      0.6845,
+      0.9497
+    ]
+  },
+  "needed": {
+    "n": 85,
+    "skipped": 0,
+    "agree": 81,
+    "percent": 0.9529,
+    "kappa": 0.8736,
+    "hand_classes": {
+      "False": 20,
+      "True": 65
+    },
+    "minority": 20,
+    "kappa_ci95": [
+      0.6935,
+      1.0
+    ]
+  },
+  "correctness": {
+    "n": 12,
+    "skipped": 0,
+    "agree": 11,
+    "percent": 0.9167,
+    "kappa": 0.8235,
+    "hand_classes": {
+      "correct": 8,
+      "partial": 4
+    },
+    "minority": 4,
+    "kappa_ci95": [
+      0.4,
+      1.0
+    ]
+  },
+  "support_real": {
+    "n": 34,
+    "skipped": 0,
+    "agree": 31,
+    "percent": 0.9118,
+    "kappa": -0.0408
+  },
+  "controls": {
+    "swap": {
+      "n": 12,
+      "hand_expected": 12,
+      "judge_expected": 12
+    },
+    "extra": {
+      "n": 12,
+      "hand_expected": 9,
+      "judge_expected": 12
+    }
+  },
+  "bar": {
+    "support": "pass",
+    "correctness": "inconclusive"
+  },
+  "disagreements": [
+    {
+      "what": "text-005 claim 2: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "The table shows 9 directors but does not state the reference date of 2025-12-31 or name the company."
+    },
+    {
+      "what": "ev-001 claim 5: needed 20231018000324#2",
+      "hand": true,
+      "judge": false,
+      "reason": "supported by #1 alone; #2 adds nothing to the share count, amount or period."
+    },
+    {
+      "what": "ev-006 claim 3: needed 20230925000472#3",
+      "hand": true,
+      "judge": false,
+      "reason": "supported by #1 (amount, purpose, 제3자배정, report date); #3 adds nothing needed for the claim."
+    },
+    {
+      "what": "ev-006 claim 4: needed 20230925000472#1",
+      "hand": false,
+      "judge": true,
+      "reason": "cited source #1 does not state that the amount is 현물출자가액 or the 납입일 2023년 11월 28일."
+    },
+    {
+      "what": "cmp-007 claim 4: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "The 반도체 부문 average pay is not stated as 1.9억원: male is 198, female 159, and the total is 185 million won (1.85억원), so 1.9억원 matches neither the total nor the sources' figure of 1.85억원 after rounding stated for the whole sector."
+    },
+    {
+      "what": "my-003 claim 5: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "The 2023 auditor change and its reason are supported, but the \"(2023년 사업연도)\" label for 제33기 is not stated in the cited sources."
+    },
+    {
+      "what": "my-003 claim 5: needed 20260316001415#935",
+      "hand": true,
+      "judge": false,
+      "reason": "The 2023 auditor change and its reason are supported, but the \"(2023년 사업연도)\" label for 제33기 is not stated in the cited sources."
+    },
+    {
+      "what": "rq-005: correct",
+      "hand": "correct",
+      "judge": "partial",
+      "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won for H1 2026, but omits the net loss attributable to owners of the parent (12.7 billion won)."
+    },
+    {
+      "what": "par-005 claim 4: supported",
+      "hand": false,
+      "judge": true,
+      "reason": "The segment table lists refrigerators only within the DX division and gives no standalone refrigerator revenue."
+    }
+  ],
+  "spend": {
+    "label": "judge_check",
+    "max_usd": 3.0,
+    "max_seconds": null,
+    "spent_usd": 0.200503,
+    "spent_by_provider": {
+      "anthropic": 0.200503
+    },
+    "calls": {
+      "judge": 24
+    },
+    "fallbacks": {},
+    "failures": {}
+  },
+  "run": {
+    "git": {
+      "commit": "34c4625a62efdbf26f1f3a540ed94692ff11f498",
+      "dirty": true
+    },
+    "prompts": {
+      "hash": "8e65a8e383dbcfbf9b87138a04406cfb66ac9a2c5e21866e37dd2ddc2f8acbf6",
+      "files": {
+        "backend/agent/prompts/generate.md": "f0060ea8916cd896d3597c6bea98ac4ba25f4baee32490d200f86bf48f694da0",
+        "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+        "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+        "evals/prompts/judge_answer.md": "c1b7836796b1e466bf04f15545a305fe5cc3be1ad1e694b638ca07033ed93815",
+        "evals/prompts/judge_support.md": "e3f294c7ff15e95dd2f830b61cd0a471c0a260f4381e3d0026d42548a8ae6583"
+      }
+    },
+    "models": {
+      "understand": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "max_tokens": 4000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "low",
+          "max_tokens": 4000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 10
+      },
+      "generate": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "max_tokens": 8000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "medium",
+          "max_tokens": 8000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 25
+      },
+      "verify": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "max_tokens": 6000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "medium",
+          "max_tokens": 6000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 20
+      },
+      "judge": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "max_tokens": 8000,
+          "price": {
+            "input": 2.0,
+            "output": 10.0,
+            "cache_read": 0.1,
+            "cache_write": 2.5,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "fallback": null,
+        "deadline_s": 90
+      }
+    },
+    "caps": {
+      "question_max_usd": 0.15,
+      "question_max_seconds": 60,
+      "run_max_usd": 3.0
+    },
+    "embedding": {
+      "model_id": 1,
+      "name": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dims": 1024,
+      "variant": "full",
+      "skip_notes_tables": false
+    },
+    "reranker": {
+      "model": "voyage/rerank-3",
+      "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+      "cutoff": 0.6678
+    }
+  },
+  "verdicts": [
+    {
+      "id": "text-005",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001314#1028": true,
+            "20260318001314#1027": true,
+            "20260318001439#558": false
+          },
+          "reason": "supported: 1028 states 4 inside and 5 outside directors, and 1027 gives 9 total with 5 outside; the Jeju Air passage is irrelevant."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001314#1027": true
+          },
+          "reason": "The table shows 9 directors but does not state the reference date of 2025-12-31 or name the company."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001439#558": false
+          },
+          "reason": "The only source is about Jeju Air and says nothing about Hyundai Department Store's board size."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001314#1028": true,
+            "20260318001314#1027": true
+          },
+          "reason": "supported: 1028 states 4 inside and 5 outside directors and 1027 gives 9 total with 5 outside."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives a board of 9 with 5 outside and 4 inside directors, matching the gold; the chairperson is background not asked for."
+      }
+    },
+    {
+      "id": "text-006",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20261113001344#651": false
+          },
+          "reason": "The cited Kakao passage covers litigation and says nothing about ASK, RPK or revenue changes."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true,
+            "20261113001344#289": false
+          },
+          "reason": "The Jeju Air passage supports it; the Kakao passage is unrelated."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "사고 이후 안전 최우선의 선제적 운항 감편",
+          "안전 투자 확대",
+          "영업손실 1,260억원 적자 전환",
+          "매출 약 1조 5,001억원"
+        ],
+        "wrong": [],
+        "reason": "The answer gives competition from expanded international supply and the high exchange rate, plus the 19.2% revenue decline, but omits the post-accident proactive flight reductions and safety investment causes and the operating loss figure."
+      }
+    },
+    {
+      "id": "text-004",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true,
+            "20261113001344#651": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20261113001344#651": false
+          },
+          "reason": "The cited source covers only litigation count and value, not the Kakao Bank stock holding exception or the 10% disposal."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#651": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "2024년 5월 개인정보보호위원회의 (주)카카오 과징금 등 15,150백만원 부과",
+          "2023년 6월 공정거래위원회의 (주)카카오모빌리티 과징금 27,120백만원 부과",
+          "경영진은 소송 결과가 연결재무상태에 중요한 영향을 미치지 않을 것으로 본다는 점"
+        ],
+        "wrong": [
+          "소송 결과의 재무 영향은 예측할 수 없다고 공시되어 있다는 진술은 경영진이 중대한 영향이 없다고 본다는 내용과 어긋남",
+          "제재(행정제재)를 확인할 수 없다고 한 점"
+        ],
+        "reason": "The answer gets the 39 cases and the KRW 94.4 billion litigation amount right, but it omits the known sanctions (PIPC and KFTC fines) and says no sanctions could be found."
+      }
+    },
+    {
+      "id": "ev-001",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported: the passage shows the decision date 2023-10-18 and the purpose 주주가치 제고, though board approval is implied by the 취득결정일 and 사외이사 attendance rows."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported: 1,686,219 common shares, 53,453,142,300 won (≈534.5억원), and the period 2023-10-19 to 2024-01-18 all appear."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "supported: the note says the amount is based on the 31,700 won closing price the day before the board resolution and may change with the share price."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "supported: the note says the shares will be retired at the 2024-02-01 board meeting if the share exchange with 디엘건설 is approved."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true,
+            "20231018000324#2": false
+          },
+          "reason": "supported by #1 alone; #2 adds nothing to the share count, amount or period."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "#2 gives the 1,686,219 shares but not the 534.5억원 amount in won or the acquisition period; those appear only in #1, which isn't cited."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the purpose (shareholder value), 1,686,219 common shares, about 534.5억원, and the 2023-10-19 to 2024-01-18 period, all matching the gold answer."
+      }
+    },
+    {
+      "id": "ev-006",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20230925000472#1": true
+          },
+          "reason": "supported: source shows 타법인 증권취득자금 40,411,800,000원 (=404.1억원), 제3자배정증자; the 2023-09-25 decision date is not in #1's visible text but the header gives the report date."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20230925000472#3": true
+          },
+          "reason": "supported: 현물출자가액 40,411,800,000원, 현물출자 yes, 납입일 2023년 11월 28일."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20230925000472#1": true,
+            "20230925000472#3": false
+          },
+          "reason": "supported by #1 (amount, purpose, 제3자배정, report date); #3 adds nothing needed for the claim."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20230925000472#1": true
+          },
+          "reason": "cited source #1 does not state that the amount is 현물출자가액 or the 납입일 2023년 11월 28일."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the 404.1억원 amount, the 타법인 증권취득자금 purpose, the third-party allotment, and the in-kind contribution, all consistent with the gold answer; the share count and price are minor details not stated."
+      }
+    },
+    {
+      "id": "cmp-007",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true
+          },
+          "reason": "The 합계 row shows 1인평균급여액 158 million won (≈1.6억원) on a 본사(별도) basis as of 2025-12-31."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true,
+            "20260317000635#869": false
+          },
+          "reason": "Samsung source supports the claim fully; the SK하이닉스 source supports no part of it."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "calc:1": false
+          },
+          "reason": "The cited calculation is about POSCO홀딩스 debt ratio and says nothing about Samsung or SK하이닉스 table scope."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260317000635#869": true
+          },
+          "reason": "The 반도체 부문 average pay is not stated as 1.9억원: male is 198, female 159, and the total is 185 million won (1.85억원), so 1.9억원 matches neither the total nor the sources' figure of 1.85억원 after rounding stated for the whole sector."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true,
+            "20260317000635#869": true
+          },
+          "reason": "Samsung table covers DX and DS combined on a 본사(별도) basis and SK하이닉스 table shows only the 반도체 segment."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "SK하이닉스 1인 평균 급여액 1억 8,500만원",
+          "SK하이닉스가 더 높다는 결론"
+        ],
+        "wrong": [],
+        "reason": "The answer gives Samsung's ~1.6억원 (consistent with 1.58억) but does not give SK hynix's figure or say which company is higher, so the core comparison is missing."
+      }
+    },
+    {
+      "id": "cmp-016",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260316001503#50": false
+          },
+          "reason": "The cited source is about 세아베스틸지주, not POSCO홀딩스, so it does not support the claim."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true,
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true,
+            "20260311004517#248:r2c0": false
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives POSCO Holdings at 68.64% (matches ~68.6%) and Seah Besteel Holdings at 100.44%, and correctly concludes Seah's ratio is higher, consistent with the gold answer."
+      }
+    },
+    {
+      "id": "my-003",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20240318000913#877": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260316001415#941": false
+          },
+          "reason": "The cited source covers only subsidiary auditor changes and never names the parent's auditor for 제34기 or 제35기."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250317000929#944": true,
+            "20260316001415#935": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001415#941": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20240318000913#877": true,
+            "20260316001415#935": false
+          },
+          "reason": "The 2023 auditor change and its reason are supported, but the \"(2023년 사업연도)\" label for 제33기 is not stated in the cited sources."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer states the change from 한영회계법인 to 삼일회계법인 in 제33기 (2023) and that 삼일회계법인 audited in 2024 and 2025, matching the gold; the extra subsidiary details do not contradict it."
+      }
+    },
+    {
+      "id": "rq-005",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260814003075#81:r13c1": true,
+            "20250321000621#713": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260814003075#81:r13c1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250321000621#713": false
+          },
+          "reason": "The only cited source is a 휴젤 stock option table that says nothing about CJ CGV's net income."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "지배회사지분 순손실 127억 900만원"
+        ],
+        "wrong": [],
+        "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won for H1 2026, but omits the net loss attributable to owners of the parent (12.7 billion won)."
+      }
+    },
+    {
+      "id": "num-010",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250321000621#705": true,
+            "20250321000621#713": true,
+            "20260310002820#50": false
+          },
+          "reason": "supported: #705 shows 차석용 회장 보수총액 2,760백만원 (27.6억원), the highest in the table, and #713 lists him as 등기임원; the Samsung source is irrelevant."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250321000621#705": true,
+            "20250321000621#713": true
+          },
+          "reason": "supported: #705 gives 2,760백만원 as the highest, and #713 confirms 차석용 as 등기임원."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260310002820#50": false
+          },
+          "reason": "The only cited source is about Samsung Electronics' segment revenue, not Hugel's executive pay."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer names 차석용 회장 and a total of 27.6억원, which equals the gold's 27억 6,000만원; the added caveat does not contradict the gold."
+      }
+    },
+    {
+      "id": "par-005",
+      "claims": [
+        {
+          "supported": false,
+          "needed": {
+            "20260318001082#144": false
+          },
+          "reason": "The cited source is a Samyang Foods FX sensitivity table and says nothing about refrigerator sales being undisclosed."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#49": true,
+            "20260310002820#50": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#49": true,
+            "20260310002820#50": true,
+            "20260318001082#144": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#50": true
+          },
+          "reason": "The segment table lists refrigerators only within the DX division and gives no standalone refrigerator revenue."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer says refrigerator-only sales were not found and gives the DX segment revenue of 187조 9,673억원, matching the gold answer."
+      }
+    },
+    {
+      "id": "text-001-en",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true,
+            "20260318001082#144": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001314#1027": false
+          },
+          "reason": "The cited source is about Hyundai Department Store outside directors and says nothing about USD sensitivity."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true,
+            "20260318001082#144": true,
+            "20260318001314#1027": false
+          },
+          "reason": "supported; the Hyundai Department Store outside-director source is irrelevant."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "Exchange-rate moves change selling prices and raw-material costs, affecting gross profit",
+          "Foreign-currency assets and liabilities affect non-operating income",
+          "Preparation measures: exchange-rate monitoring, managing foreign-currency deposits, using currency forwards through banks"
+        ],
+        "wrong": [],
+        "reason": "The answer gives only sensitivity figures and says it could not find the preparation measures, so it misses the gold answer's impact channels and hedging actions without contradicting them."
+      }
+    }
+  ]
+}

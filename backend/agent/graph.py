@@ -158,6 +158,7 @@ class State(TypedDict, total=False):
     financials: Annotated[FinancialsResult | None, _untracked(object)]
     evidence: Annotated[Evidence, _untracked(Evidence)]
     answer: Annotated[Answer, _untracked(Answer)]
+    drafted: Annotated[Answer, _untracked(Answer)]  # generate's answer, before verify (for the judge)
     drops: Annotated[list[Drop], _untracked(list)]  # every drop with its stage (ADR 0051)
 
 
@@ -168,6 +169,8 @@ class Result:
     reason: str = ""  # a code: the understand node's, or time_cap / spend_cap / model_error
     options: tuple[str, ...] = ()  # ask-back choices
     answer: Answer | None = None
+    drafted: Answer | None = None  # before verify: what the judge check scores (task 6a.12)
+    evidence: Evidence | None = None  # what generate read, so each citation's text can be shown
     understanding: Understanding | None = None
     drops: tuple[Drop, ...] = ()
     steps: tuple[str, ...] = ()
@@ -294,7 +297,11 @@ def build_graph(
             providers=deps.providers,
             budgets=[budget],
         )
-        return {"answer": checked, "drops": [*_cutoff_drops(state.get("retrieval")), *checked.drops]}
+        return {
+            "answer": checked,
+            "drafted": state["answer"],
+            "drops": [*_cutoff_drops(state.get("retrieval")), *checked.drops],
+        }
 
     g = StateGraph(State)
     g.add_node("understand", understand_node)
@@ -366,7 +373,15 @@ def _from_state(state: State, steps: list[str], budget: Budget, start: float) ->
     answer = state.get("answer")
     if answer is not None:
         drops = tuple(state.get("drops", answer.drops))
-        return Result(answer.outcome, answer.markdown(), answer=answer, drops=drops, **common)
+        return Result(
+            answer.outcome,
+            answer.markdown(),
+            answer=answer,
+            drafted=state.get("drafted"),
+            evidence=state.get("evidence"),
+            drops=drops,
+            **common,
+        )
     assert u is not None
     if u.decision == "ask_back":
         options = "\n".join(f"- {o}" for o in u.options)

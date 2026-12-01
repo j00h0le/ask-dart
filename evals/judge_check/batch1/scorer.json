@@ -1,0 +1,6 @@
+{
+  "scorer": "a fresh Claude Opus 5.5 agent, not a person",
+  "date": "2026-12-01",
+  "why": "The owner chose an independent agent scorer over hand scoring for task 6a.12; the human check stays at step 9 (SPEC §2 item 7).",
+  "blind": "It saw only sheet.md, a blank hand_scores.json and the scoring rules: not the control-claim list, the judge's or verify's output, or Claude's fact-check; it listed every file it opened."
+}

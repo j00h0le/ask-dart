@@ -37,3 +37,7 @@ Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); decision 5's retries a
 - New dependencies with the owner's OK: `openai` (main); `anthropic` moves from the `llm` group to main. Keys `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env`, empty in `.env.example`.
 - About three full runs a month beside development runs. 6b's router and research loop add calls, so 6b's ADR revisits the caps.
 - One fallback provider covers three roles; an OpenAI outage during an Anthropic outage leaves the pipeline to refuse, as ADR 0029 says. The judge has no cover by design.
+
+## Outcome
+
+- Task 6a.12 (2026-12-01): the judge passed its check before use, scored against blind agent scorers rather than by hand at the owner's choice, with control claims added (ADR 0054); results in `evals/results/README.md` (AI judge check).

@@ -89,6 +89,24 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - **Corpus** (180 filings, every amount except 자본변동표, which is never mapped): **25,115 / 25,204 map** (0.9965 [0.9957–0.9971]): balance sheet 8,446 / 8,446, cash flow 8,768 / 8,787, income statements 7,901 / 7,971.
 - **Wrong-amount controls** (any map is a wrong citation): nudged by 3 printed units 1 / 25,204; another account's amount of the same statement 11 / 25,204; 3개월 ↔ 누적 swapped 0 / 3,054; previous year's amount (the comparison column) 7 / 6,110. Before the doubt review's fixes, the second control mapped most of the time (labels only broke ties), and before exact labels it mapped 280 times (유동 / 비유동 rows read as one account).
 
+### AI judge check (task 6a.12, target A2, ADR 0054)
+
+`uv run python -m evals.judge check --batch 1 2` on 24 development answers (2 batches of 12; generate's claims before verify, plus a swapped-source and an extra-source control claim per answer), each batch scored blind by a fresh Claude Opus agent (`evals/judge_check/batch*/scorer.json`), not a person; the human check is step 9's. Run `20261201-145001_judge_check_batch1-2.json` ($0.36, judge Sonnet 5.5, 0 unscored). Batch 2 had 2 answers in correctness's rarer class, so the pooled batches decide (the rule fixed before batch 2):
+
+| Verdict | n | Agreement | Kappa [95%, resampling answers] | Rarer class | Use rule |
+|---|---|---|---|---|---|
+| Supported, per claim | 121 | 0.975 | 0.92 [0.82–1.00] | 23 | pass |
+| Supported, real claims only | 73 | 0.973 | 0.49 | 2–3 per side | reported |
+| Needed, per citation | 187 | 0.920 | 0.77 [0.60–0.89] | 37 | reported |
+| Correctness, per answer | 24 | 0.917 | 0.80 [0.47–1.00] | 6 | pass |
+
+- **Controls:** swapped sources marked unsupported, judge 22 / 24, scorer 22 / 24; extra sources marked unneeded, judge 22 / 24, scorer 16 / 24 (the scorer keeps a second passage about the same event).
+- **Read with care:** the controls carry most of the support kappa; on real claims both sides flag only 2–3, and not the same ones. The judge is the stricter of the two: dates and bases only implied by a filing's header (ev-006, my-012), and gold points the answer leaves out (rq-005, ev-002 marked partial where the scorer said correct).
+- **Pipeline findings from batch 1's fact-check against the raw filings** (`evals/judge_check/batch1/factcheck_claude.json`; every claim's figures and every cited passage matched the filing, every gold answer held):
+  - cmp-007 published a false claim (SK하이닉스's pay figure "covers only 반도체"): the table's "본사 재직자 기준" note sits in the next chunk, and verify dropped the right figure. num-010's table also lost its heading to the chunk before. A table split from its caption or notes is a chunker issue.
+  - "Not found" lines that are search misses: text-001-en (hedging, chunks 76–77; 6a.13's text-001 recheck), ev-006, text-004, num-010.
+  - Verify dropped supported claims (cmp-007's figure; text-006's main reason and operating loss), for task 6a.14's false-drop count; text-005 came back partial with nothing missing.
+
 ### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
 
 Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path then kept 2 s and no retry (one retry inside the 2 s since ADR 0048). All rows below ended with 0 fallbacks.

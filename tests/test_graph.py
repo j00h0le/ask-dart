@@ -249,6 +249,15 @@ def test_every_drop_is_on_the_result_with_its_stage():
     assert [(d.stage, d.reason) for d in r.drops] == [("generate", "unknown_id")]
 
 
+def test_the_result_keeps_the_drafted_answer_and_its_evidence_for_the_judge():
+    wrong = Draft(claims=[DraftClaim(text="삼성전자의 2025년 매출액은 999조원입니다.", sources=[REV_ID])],
+                  calculations=[], missing=[])  # fmt: skip
+    r = answer_question(QUESTION, deps=deps(Provider(form(), wrong)))  # verify drops it in code
+    assert r.outcome == "refuse" and r.answer is not None and not r.answer.claims
+    assert r.drafted is not None and len(r.drafted.claims) == 1  # before verify dropped it
+    assert r.evidence is not None and r.drafted.claims[0].source_ids[0] in r.evidence.texts
+
+
 def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
     r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
     cutoff = [d for d in r.drops if d.stage == "cutoff"]
