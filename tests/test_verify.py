@@ -10,7 +10,16 @@ import pytest
 
 from backend.agent.generate import REFUSE, CalcRequest, Draft, DraftClaim, assemble
 from backend.agent.resolve import Company
-from backend.agent.verify import DROPPED_LINE, ClaimVerdict, Verdicts, matches, read_amounts, verify
+from backend.agent.verify import (
+    DROPPED_LINE,
+    NOT_COVERED_LINE,
+    ClaimVerdict,
+    Verdicts,
+    check_numbers,
+    matches,
+    read_amounts,
+    verify,
+)
 from backend.llm.call import Budget, Reply, Usage
 from backend.llm.settings import ROLES
 from tests.test_generate import LOSS, OI, OI_ID, REV, REV_ID, REV_Q3, SAMSUNG, R, evidence, passage
@@ -137,14 +146,24 @@ def yes(claim: int, unneeded=()) -> ClaimVerdict:
     return ClaimVerdict(claim=claim, supported=True, unneeded=list(unneeded), reason="supported")
 
 
-def run(claims, verdicts=None, *, figures=(REV, OI), passages=(), calculations=(), u=None, missing=()):
+def run(
+    claims,
+    verdicts=None,
+    *,
+    figures=(REV, OI),
+    passages=(),
+    calculations=(),
+    u=None,
+    missing=(),
+    language="ko",
+):
     ev = evidence(figures=figures, passages=passages)
     d = Draft(
         claims=[DraftClaim(text=t, sources=list(ids)) for t, ids in claims],
         calculations=[CalcRequest(name=n, op=op, inputs=list(i), years=None) for n, op, i in calculations],
         missing=list(missing),
     )
-    drafted = assemble(d, ev, language="ko")
+    drafted = assemble(d, ev, language=language)
     model = Verifier(verdicts)
     budget = Budget("question", 1.0)
     out = verify(drafted, ev, u or understanding(), providers={"anthropic": model}, budgets=[budget])
@@ -360,3 +379,141 @@ def test_the_model_sees_a_calculation_with_its_basis_period_and_inputs():
     user = model.calls[0]["user"]
     assert "calc:1 | calculation (연결, 2025FY):" in user
     assert f"input {OI_ID} | 삼성전자 | 2025FY | 영업이익 (연결)" in user
+
+
+# ---------- checkpoint 6a-D review: direction words, periods after the amount ----------
+
+PRIOR = replace(
+    replace(REV, period="2024FY", value=258_000_000_000_000),
+    citation=replace(REV.citation, rcept_no="20250311001085"),
+)
+PRIOR_ID = PRIOR.source_id
+
+
+@pytest.mark.parametrize(
+    ("text", "op", "inputs", "reason"),
+    [
+        # revenue rose 42조 (16.28 %): a fall word after the amount is a flipped sign
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", [REV_ID, PRIOR_ID], "number_sign"),
+        ("2025년 매출액은 전년 대비 [[c1]] 줄었습니다.", "percent_change", [PRIOR_ID, REV_ID], "number_sign"),
+        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", [REV_ID, PRIOR_ID], None),
+        ("2025년 매출액은 전년 대비 [[c1]] 늘었습니다.", "percent_change", [PRIOR_ID, REV_ID], None),
+        # a fall of 42조, shown with its minus: a rise word disagrees, a fall word agrees
+        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", [PRIOR_ID, REV_ID], "number_sign"),
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", [PRIOR_ID, REV_ID], None),
+        # a parenthesis between the amount and its verb
+        ("2025년 매출액은 [[c1]](전년 대비) 감소했습니다.", "difference", [REV_ID, PRIOR_ID], "number_sign"),
+    ],
+)
+def test_a_direction_word_after_a_change_must_agree_with_its_sign(text, op, inputs, reason):
+    a, _ = run([(text, [REV_ID, PRIOR_ID])], figures=(REV, PRIOR), calculations=[("c1", op, inputs)])
+    assert (a.drops[0].reason if a.drops else None) == reason
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Revenue fell by [[c1]] in 2025.", "number_sign"),
+        ("Revenue rose by [[c1]] in 2025.", None),
+        ("Revenue was [[c1]] lower in 2025.", "number_sign"),
+    ],
+)
+def test_an_english_direction_word_must_agree_too(text, reason):
+    a, _ = run(
+        [(text, [REV_ID, PRIOR_ID])],
+        figures=(REV, PRIOR),
+        calculations=[("c1", "difference", [REV_ID, PRIOR_ID])],
+        language="en",
+    )
+    assert (a.drops[0].reason if a.drops else None) == reason
+
+
+def test_a_fall_written_without_a_minus_reads_from_its_verb():
+    ev = evidence(figures=(REV, PRIOR))
+    fall = ev.ledger.calculate("difference", [PRIOR_ID, REV_ID])  # −42조
+    assert check_numbers("2025년 매출액은 전년보다 42조원 감소했습니다.", [fall.id], ev).problem == ""
+    assert (
+        check_numbers("2025년 매출액은 전년보다 42조원 증가했습니다.", [fall.id], ev).problem == "number_sign"
+    )
+    assert (
+        check_numbers("2025년 매출액은 전년보다 42조원 달라졌습니다.", [fall.id], ev).problem == "number_sign"
+    )
+
+
+def test_a_level_keeps_its_sign_whatever_verb_follows():
+    a, _ = run([("2025년 매출액은 300조원으로 감소했습니다.", [REV_ID])])
+    assert a.outcome == "answer"  # it fell to 300조: the level itself is positive
+
+
+@pytest.mark.parametrize(
+    ("text", "ids", "reason"),
+    [
+        ("Samsung's revenue was KRW 300 trillion in 2024.", [REV_ID], "number_period"),
+        ("Samsung's revenue was KRW 300 trillion in 2025.", [REV_ID], None),
+        ("In 2025, revenue was KRW 300 trillion.", [REV_ID], None),
+        ("Revenue was KRW 258 trillion in 2024 and KRW 300 trillion in 2025.", [REV_ID, PRIOR_ID], None),
+        (
+            "Revenue was KRW 300 trillion in 2024 and KRW 258 trillion in 2025.",
+            [REV_ID, PRIOR_ID],
+            "number_period",
+        ),
+        ("In 2025 revenue was KRW 300 trillion, against KRW 258 trillion in 2024.", [REV_ID, PRIOR_ID], None),
+    ],
+)
+def test_an_english_period_after_the_amount_is_checked(text, ids, reason):
+    a, _ = run([(text, ids)], figures=(REV, PRIOR), language="en")
+    assert (a.drops[0].reason if a.drops else None) == reason
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("삼성전자의 매출액은 300조원(2024년)입니다.", "number_period"),
+        ("삼성전자의 매출액은 300조원(2025년)입니다.", None),
+    ],
+)
+def test_a_korean_period_in_brackets_after_the_amount_is_checked(text, reason):
+    a, _ = run([(text, [REV_ID])])
+    assert (a.drops[0].reason if a.drops else None) == reason
+
+
+def test_a_quarter_alone_is_not_year_to_date():
+    q3 = replace(REV_Q3, kind="three_month", value=75_000_000_000_000)
+    q3 = replace(q3, citation=replace(q3.citation, kind="three_month"))
+    a, _ = run([("2025년 3분기 누적 매출액은 75조원입니다.", [q3.source_id])], figures=(q3,))
+    assert a.drops[0].reason == "number_period"
+    a, _ = run([("2025년 3분기 매출액은 75조원입니다.", [q3.source_id])], figures=(q3,))
+    assert a.outcome == "answer"
+
+
+def test_a_month_range_no_report_period_is_left_unchecked():
+    a, _ = run([("2025년 2~5월 매출액은 225조원입니다.", [REV_Q3.source_id])], figures=(REV_Q3,))
+    assert a.outcome == "answer"
+
+
+def test_a_company_generate_already_named_as_missing_is_not_named_twice():
+    u = understanding(companies=(SAMSUNG, HYNIX), question="삼성전자와 SK하이닉스의 2025년 매출액은?")
+    gap = "SK하이닉스: 2025년 매출액을 찾지 못했습니다."
+    a, _ = run([("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID])], u=u, missing=(gap,))
+    assert sum(m.startswith("SK하이닉스") for m in a.missing) == 1
+    assert NOT_COVERED_LINE["ko"].format(name="SK하이닉스") not in a.missing
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "reason"),
+    [
+        # Korean reads the verb after the amount first, English the word before it
+        ("2025년 매출액은 하락세를 딛고 [[c1]] 증가했습니다.", "ko", None),
+        ("Revenue rose by [[c1]] from a lower base in 2025.", "en", None),
+        # a word in the next clause is not about this amount
+        ("2025년 매출액 변동은 [[c1]]이며 영업이익은 감소했습니다.", "ko", None),
+    ],
+)
+def test_a_direction_word_counts_on_the_languages_side_and_inside_the_clause(text, language, reason):
+    a, _ = run(
+        [(text, [REV_ID, PRIOR_ID])],
+        figures=(REV, PRIOR),
+        calculations=[("c1", "difference", [REV_ID, PRIOR_ID])],
+        language=language,
+    )
+    assert (a.drops[0].reason if a.drops else None) == reason

@@ -28,7 +28,9 @@ A checkpoint holds only `question`, `turns` and the pending `ask`. A turn's work
 checkpoints: they hold plain classes (the evidence's registry and ledger) and filing text, and they are
 needed only within the turn. Nothing reads them after a resume: `ask` reads only checkpointed fields.
 Checkpoints are saved when a run ends or pauses (`durability="exit"`). A failed turn (an error, a cap)
-is not remembered. Without a `thread_id` a question stands alone in a throwaway store.
+adds no reply to the thread, with one exception: when the turn that resumes an ask-back fails, the
+ask-back and its reply stay in the thread (`ask` had already run), so the visitor's retry reads them as
+history. Without a `thread_id` a question stands alone in a throwaway store.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
 - **Spend and time:** each question gets its own `Budget` ($0.15, 60 s); every model call checks it

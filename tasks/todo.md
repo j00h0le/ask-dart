@@ -187,7 +187,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Checkpoint 6a-D: the pipeline complete
 - [ ] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval
-- [ ] ADR 0051 (verify) accepted or changed by the owner; the generate carry list in `.ade/state.md` fixed or moved to a task
+- [ ] ADR 0051 (verify) accepted or changed by the owner (accepted 2026-12-01); the generate carry list in `.ade/state.md` fixed or moved to a task
+- `/review` 2026-12-01: verify ignored a direction word after the amount ("42조원 감소" kept for a rise) and English periods after it; fixed in ADR 0053 (proposed, the owner accepts it with this checkpoint), with tests for 4 checks no test guarded and the graph docstring corrected.
 
 ### Task 6a.12: AI judge
 - [ ] Own judge prompt on the judge model: claim supported by its passage (A2) and text-answer correctness against the gold answer; structured verdicts with reasons, under the run spend cap

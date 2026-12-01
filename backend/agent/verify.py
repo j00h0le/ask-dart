@@ -10,8 +10,9 @@ Code first, then one model call, then code again (ADR 0051):
    citation list shows it as that calculation's input).
 2. **Numbers, in code:** every amount with a unit in a claim that cites a figure or a calculation must
    be one of the values it cites, of its dimension, within display rounding capped at 0.5 % (amounts) or
-   0.05 %p (percentages); the nearest period phrase before it must name that value's period, and its
-   sign must agree. Failures are classed `number_unit`, `number_sign`, `number_period`, `number_value`
+   0.05 %p (percentages); the nearest period phrase in its clause (Korean before it first, English after)
+   must name that value's period, and its sign must agree: for a change, its minus or direction word
+   (ADR 0053). Failures are classed `number_unit`, `number_sign`, `number_period`, `number_value`
    and drop the claim; in a claim that also cites a passage, an unmatched amount goes to the model
    flagged instead. Each cited calculation is rerun through `calculate` (`calc_mismatch`).
 3. **Claims, by the model:** one structured call on the verify role, each claim with only its cited
@@ -185,6 +186,17 @@ _CUMULATIVE = re.compile(
 _LOSS = re.compile(r"손실|적자|유출|마이너스|loss|deficit|outflow|negative|minus", re.IGNORECASE)
 _FALL = re.compile(r"감소|하락|줄|떨어|decrease|decline|fell|down|drop", re.IGNORECASE)
 SIGN_WINDOW = 14  # characters before an amount where its sign word sits
+# which way a change went: Korean says it after the amount ("42조원 감소"), English mostly before
+_DIRECTION = re.compile(
+    r"(?P<up>증가|상승|늘|올랐|오른|올라|개선|성장"
+    r"|\b(?:increase[sd]?|rose|rise[sn]?|grew|grows?|up|higher|gain(?:ed|s)?)\b)"
+    r"|(?P<down>감소|하락|줄|떨어|악화"
+    r"|\b(?:decrease[sd]?|decline[sd]?|fell|falls?|down|drop(?:ped|s)?|lower)\b)",
+    re.IGNORECASE,
+)
+# where an amount's clause ends: the words after it up to here are about it
+_CLAUSE_END = re.compile(r"[,;]|\.(?!\d)|\band\b|및|이며|이고|였고|했고|되었고", re.IGNORECASE)
+CHANGE_OPS = ("difference", "percent_change", "cagr")  # a result with no period from these is a change
 
 
 @dataclass(frozen=True)
@@ -195,6 +207,7 @@ class Named:
     part: str | None  # Q1 Q2 Q3 Q4 H1 H2 FY
     cumulative: bool
     end: int
+    start: int = 0
 
 
 def _named_periods(text: str) -> list[Named]:
@@ -207,7 +220,7 @@ def _named_periods(text: str) -> list[Named]:
         part = "FY" if ("fy" in g or "annual" in g) else (f"Q{q}" if q else (f"H{h}" if h else None))
         if "m1" in g:  # a month range: 1~9월 is nine months to date, 7~9월 the third quarter
             part = _month_part(int(g["m1"]), int(g["m2"]))
-        out.append(Named(year, part, False, m.end()))
+        out.append(Named(year, part, False, m.end(), m.start()))
     return out
 
 
@@ -229,6 +242,7 @@ class Cited:
     period: str | None
     kind: str | None
     years: frozenset[int]  # its own year, or a growth rate's inputs' years
+    change: bool = False  # a change between periods (difference, growth rate): it has a direction
 
 
 def _cited_values(ids: Sequence[str], evidence: Evidence) -> list[Cited]:
@@ -246,13 +260,21 @@ def _cited_values(ids: Sequence[str], evidence: Evidence) -> list[Cited]:
                 src = ledger.get(s)
                 years |= {int(src.period[:4])} if src.period and not o.period else set()
         value = o.value * MONEY.get(o.unit, 1)
-        out[i] = Cited(i, value, DIMENSIONS[o.unit], o.period, o.kind, frozenset(years))
+        out[i] = Cited(i, value, DIMENSIONS[o.unit], o.period, o.kind, frozenset(years), _is_change(o))
         for s in evidence.registry[i].inputs if i in evidence.registry else ():
             add(s)
 
     for i in ids:
         add(i)
     return list(out.values())
+
+
+def _is_change(o: Operand) -> bool:
+    """A calculation across periods: its last step names its op (`calculate`), and a derived quarter or a
+    same-period gap between companies keeps a period, so it is a level."""
+    if not o.id.startswith(CALC_PREFIX) or o.period is not None or not o.steps:
+        return False
+    return o.steps[-1].split(":", 1)[0] in CHANGE_OPS
 
 
 def _period_problem(named: Named | None, c: Cited, cumulative: bool) -> str:
@@ -281,7 +303,37 @@ def _period_problem(named: Named | None, c: Cited, cumulative: bool) -> str:
     return ""
 
 
-def _sign_ok(a: Amount, value: Decimal, before: str) -> bool:
+def _clause_after(text: str) -> str:
+    """The words after an amount that are still about it: up to its clause's end."""
+    m = _CLAUSE_END.search(text)
+    return text[: m.start()] if m else text
+
+
+def _clause_before(text: str) -> str:
+    ends = list(_CLAUSE_END.finditer(text))
+    return text[ends[-1].end() :] if ends else text
+
+
+def _direction(before: str, after: str, english: bool) -> str | None:
+    """'up' | 'down' | None: the direction word nearest the amount, on the side the language puts it
+    first (Korean after, English before), else the other side."""
+    last = [m.lastgroup for m in _DIRECTION.finditer(_clause_before(before[-SIGN_WINDOW:]))]
+    first = _DIRECTION.search(after)
+    sides = [last[-1] if last else None, first.lastgroup if first else None]
+    for said in sides if english else reversed(sides):
+        if said:
+            return said
+    return None
+
+
+def _sign_ok(a: Amount, c: Cited, before: str, after: str, english: bool) -> bool:
+    value = c.value
+    if c.change:  # a minus or a fall word says down, a rise word up; they must agree with the value
+        said = _direction(before, after, english)
+        if a.negative and said == "up":
+            return False
+        down = a.negative or said == "down"
+        return down if value < 0 else (value == 0 or not down)
     window = before[-SIGN_WINDOW:]
     if a.negative:
         return value < 0
@@ -298,8 +350,9 @@ class NumberCheck:
     flagged: tuple[str, ...] = ()  # amounts left to the model (the claim also cites a passage)
 
 
-def check_numbers(text: str, ids: Sequence[str], evidence: Evidence) -> NumberCheck:
-    """Every amount in a claim against the values it cites (ADR 0051 decision 2)."""
+def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english: bool = False) -> NumberCheck:
+    """Every amount in a claim against the values it cites (ADR 0051 decision 2). A period or direction
+    word counts for an amount inside its clause; `english` says which side to read first."""
     cited = _cited_values(ids, evidence)
     if not cited:
         return NumberCheck("")
@@ -308,10 +361,15 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence) -> NumberCh
     matched: set[str] = set()
     flagged: list[str] = []
     previous_end = 0
-    for a in read_amounts(text):
+    amounts = read_amounts(text)
+    for k, a in enumerate(amounts):
+        end = a.start + len(a.text)
         before = text[previous_end : a.start]
-        previous_end = a.start + len(a.text)
-        phrase = next((n for n in reversed(named) if n.end <= a.start), None)
+        after = _clause_after(text[end : amounts[k + 1].start if k + 1 < len(amounts) else len(text)])
+        previous_end = end
+        ahead = next((n for n in reversed(named) if n.end <= a.start), None)
+        behind = next((n for n in named if n.start >= end and n.end <= end + len(after)), None)
+        phrase = (behind or ahead) if english else (ahead or behind)
         cumulative = bool(_CUMULATIVE.search(text[: a.start + len(a.text) + 6]))
         same = [c for c in cited if c.dim == a.dim]
         hits = [c for c in same if matches(a, c.value)]
@@ -327,7 +385,7 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence) -> NumberCh
         fits = [c for c, p in zip(hits, problems, strict=True) if not p]
         if not fits:
             return NumberCheck("number_period", f"{a.text}: {problems[0]}")
-        if not any(_sign_ok(a, c.value, before) for c in fits):
+        if not any(_sign_ok(a, c, before, after, english) for c in fits):
             return NumberCheck("number_sign", f"{a.text}: the sign disagrees with {fits[0].id}")
         matched |= {c.id for c in fits}
     return NumberCheck("", matched=frozenset(matched), flagged=tuple(flagged))
@@ -442,7 +500,7 @@ def verify(
         if bad:
             drop(claim, "calc_mismatch", bad)
             continue
-        check = check_numbers(claim.text, claim.source_ids, evidence)
+        check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
         if check.problem:
             drop(claim, check.problem, check.detail)
             continue
@@ -459,7 +517,7 @@ def verify(
             providers=providers,
             budgets=budgets,
         )
-        work = _apply(work, verdict_call.output, evidence, drop, drops)
+        work = _apply(work, verdict_call.output, evidence, drop, drops, english=english)
 
     kept = [w.claim for w in work]
     missing = list(answer.missing)
@@ -487,7 +545,9 @@ def verify(
     return verified
 
 
-def _apply(work: list[_Work], verdicts: Verdicts, evidence: Evidence, drop, drops: list[Drop]) -> list[_Work]:
+def _apply(
+    work: list[_Work], verdicts: Verdicts, evidence: Evidence, drop, drops: list[Drop], *, english: bool
+) -> list[_Work]:
     by_claim: dict[int, ClaimVerdict] = {}
     for v in verdicts.verdicts:
         held = by_claim.get(v.claim)
@@ -513,7 +573,7 @@ def _apply(work: list[_Work], verdicts: Verdicts, evidence: Evidence, drop, drop
                 drops.append(Drop(raw, "unneeded_citation", w.claim.text[:200], "verify", "citation"))
         claim = replace(w.claim, source_ids=tuple(ids))
         if len(ids) != len(w.claim.source_ids):
-            check = check_numbers(claim.text, claim.source_ids, evidence)
+            check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
             if check.problem or check.flagged:
                 drop(claim, check.problem or "number_value", check.detail or "amount left unchecked")
                 continue

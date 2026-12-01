@@ -186,6 +186,19 @@ def test_a_failed_turn_is_not_remembered_and_the_thread_goes_on():
     assert len(saved(d, "t")["turns"]) == 4
 
 
+def test_turns_given_by_the_caller_never_replace_a_threads_own_history():
+    p = Scripted(form(), form())
+    d = memory_deps(p)
+    first = answer_question("삼성전자의 2025년 매출액은?", deps=d, thread_id="t")
+    stale = [Turn("user", "SK하이닉스 매출은?"), Turn("assistant", "SK하이닉스의 매출은 66조원입니다.")]
+    answer_question("그럼 영업이익은?", stale, deps=d, thread_id="t")
+    assert first.answer.text in p.sent[1] and "SK하이닉스" not in p.sent[1]
+    assert saved(d, "t")["turns"][:2] == [
+        Turn("user", "삼성전자의 2025년 매출액은?"),
+        Turn("assistant", first.answer.text),
+    ]
+
+
 # ---- ask-back -------------------------------------------------------------------------------
 
 CLARIFY = next(q for q in DEVELOPMENT if q.id == "qu-005")  # LG 매출 알려줘
