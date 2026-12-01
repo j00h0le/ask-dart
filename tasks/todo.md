@@ -186,9 +186,10 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: DART's viewer shows no pages, and in 4 filings' PDFs our page N was never printed page N (0 of 98 matched passages); the gap grows through each document, even in the densest-break filing (162 breaks, 229 printed pages). The owner chose no page in citations (ADR 0052): no migration, a test guards it. Finding: `research/findings/page-numbers.md`.
 
 ### Checkpoint 6a-D: the pipeline complete
-- [ ] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval
-- [ ] ADR 0051 (verify) accepted or changed by the owner (accepted 2026-12-01); the generate carry list in `.ade/state.md` fixed or moved to a task
+- [x] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval (approved by the owner 2026-12-01)
+- [x] ADR 0051 (verify) accepted or changed by the owner (accepted 2026-12-01); the generate carry list in `.ade/state.md` fixed or moved to a task
 - `/review` 2026-12-01: verify ignored a direction word after the amount ("42조원 감소" kept for a rise) and English periods after it; fixed in ADR 0053 (proposed, the owner accepts it with this checkpoint), with tests for 4 checks no test guarded and the graph docstring corrected.
+- Carry list fixed 2026-12-01 (ADR 0053 accepted): code rewrites raw 원/백만원 amounts, says a doubled comparison once, orders citation marks, signs a change by its periods (`trend`: 2024 − 2025 = +2.87조 had been dropped as a rise); prompt rules for uncited amounts and margin vs profit. Hand run: 7 of 7 right.
 
 ### Task 6a.12: AI judge
 - [ ] Own judge prompt on the judge model: claim supported by its passage (A2) and text-answer correctness against the gold answer; structured verdicts with reasons, under the run spend cap

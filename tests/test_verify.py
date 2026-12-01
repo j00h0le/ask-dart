@@ -388,25 +388,39 @@ PRIOR = replace(
     citation=replace(REV.citation, rcept_no="20250311001085"),
 )
 PRIOR_ID = PRIOR.source_id
+HIGHER = replace(PRIOR, value=342_000_000_000_000)  # 2024 above 2025: revenue fell 42조
+HIGHER_ID = HIGHER.source_id
 
 
 @pytest.mark.parametrize(
     ("text", "op", "inputs", "reason"),
     [
         # revenue rose 42조 (16.28 %): a fall word after the amount is a flipped sign
-        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", [REV_ID, PRIOR_ID], "number_sign"),
-        ("2025년 매출액은 전년 대비 [[c1]] 줄었습니다.", "percent_change", [PRIOR_ID, REV_ID], "number_sign"),
-        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", [REV_ID, PRIOR_ID], None),
-        ("2025년 매출액은 전년 대비 [[c1]] 늘었습니다.", "percent_change", [PRIOR_ID, REV_ID], None),
-        # a fall of 42조, shown with its minus: a rise word disagrees, a fall word agrees
-        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", [PRIOR_ID, REV_ID], "number_sign"),
-        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", [PRIOR_ID, REV_ID], None),
-        # a parenthesis between the amount and its verb
-        ("2025년 매출액은 [[c1]](전년 대비) 감소했습니다.", "difference", [REV_ID, PRIOR_ID], "number_sign"),
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", "up", "number_sign"),
+        ("2025년 매출액은 전년 대비 [[c1]] 줄었습니다.", "percent_change", "up", "number_sign"),
+        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", "up", None),
+        ("2025년 매출액은 전년 대비 [[c1]] 늘었습니다.", "percent_change", "up", None),
+        ("2025년 매출액은 [[c1]](전년 대비) 감소했습니다.", "difference", "up", "number_sign"),
+        # revenue fell 42조: a rise word disagrees, a fall word agrees
+        ("2025년 매출액은 전년보다 [[c1]] 증가했습니다.", "difference", "down", "number_sign"),
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "difference", "down", None),
+        # the same fall taken the other way round (2024 − 2025, +42조: how much it fell)
+        ("2025년 매출액은 2024년보다 [[c1]] 줄었습니다.", "difference", "down_reversed", None),
+        ("2025년 매출액은 2024년보다 [[c1]] 늘었습니다.", "difference", "down_reversed", "number_sign"),
+        ("2025년 매출액 변동은 [[c1]]입니다.", "difference", "down_reversed", None),  # shown −42조원
+        # the same rise taken the other way round (2024 − 2025, −42조)
+        ("2025년 매출액 변동은 [[c1]]입니다.", "difference", "up_reversed", None),  # shown 42조원
     ],
 )
 def test_a_direction_word_after_a_change_must_agree_with_its_sign(text, op, inputs, reason):
-    a, _ = run([(text, [REV_ID, PRIOR_ID])], figures=(REV, PRIOR), calculations=[("c1", op, inputs)])
+    ids = {
+        "up": [REV_ID, PRIOR_ID] if op == "difference" else [PRIOR_ID, REV_ID],
+        "down": [REV_ID, HIGHER_ID],
+        "down_reversed": [HIGHER_ID, REV_ID],
+        "up_reversed": [PRIOR_ID, REV_ID],
+    }[inputs]
+    figures = (REV, HIGHER) if inputs.startswith("down") else (REV, PRIOR)
+    a, _ = run([(text, [REV_ID, ids[1]])], figures=figures, calculations=[("c1", op, ids)])
     assert (a.drops[0].reason if a.drops else None) == reason
 
 
@@ -429,8 +443,8 @@ def test_an_english_direction_word_must_agree_too(text, reason):
 
 
 def test_a_fall_written_without_a_minus_reads_from_its_verb():
-    ev = evidence(figures=(REV, PRIOR))
-    fall = ev.ledger.calculate("difference", [PRIOR_ID, REV_ID])  # −42조
+    ev = evidence(figures=(REV, HIGHER))
+    fall = ev.ledger.calculate("difference", [REV_ID, HIGHER_ID])  # −42조
     assert check_numbers("2025년 매출액은 전년보다 42조원 감소했습니다.", [fall.id], ev).problem == ""
     assert (
         check_numbers("2025년 매출액은 전년보다 42조원 증가했습니다.", [fall.id], ev).problem == "number_sign"

@@ -607,3 +607,41 @@ def test_the_ledger_hands_back_what_it_holds_and_refuses_an_unknown_id():
     assert ledger.get("a").value == 100
     with pytest.raises(CalculationError):
         ledger.get("nope")
+
+
+# ---------- direction of a change (checkpoint 6a-D, ADR 0053) ----------
+
+
+@pytest.mark.parametrize(
+    ("op", "first", "second", "trend"),
+    [
+        ("difference", (300, "2025FY"), (258, "2024FY"), 1),
+        ("difference", (258, "2024FY"), (300, "2025FY"), 1),  # 2024 − 2025 = −42: it still rose
+        ("difference", (342, "2024FY"), (300, "2025FY"), -1),  # 2024 − 2025 = +42: how much it fell
+        ("difference", (300, "2025FY"), (300, "2024FY"), 0),
+        ("percent_change", (258, "2024FY"), (300, "2025FY"), 1),
+        ("percent_change", (342, "2024FY"), (300, "2025FY"), -1),
+        ("difference", (300, "2025FY"), (258, "2025FY"), None),  # one period's gap: a level
+        ("sum", (300, "2025FY"), (258, "2024FY"), None),
+    ],
+)
+def test_a_change_between_periods_records_which_way_it_went(op, first, second, trend):
+    (v1, p1), (v2, p2) = first, second
+    c = calculate(op, [won("a", v1, period=p1), won("b", v2, period=p2)])
+    assert c.trend == trend and c.change is (trend is not None)
+
+
+def test_a_derived_quarter_is_a_level_not_a_change():
+    ledger = Ledger()
+    for id_, v, p in [("fy25", 131, "2025FY"), ("h125", 50, "2025H1")]:
+        ledger.add(flow(id_, v, p))
+    h2 = ledger.derive("2025H2", "fy25", "h125")
+    assert h2.trend is None and ledger.get(h2.id).trend is None
+
+
+def test_a_chained_change_keeps_its_direction_in_the_ledger():
+    ledger = Ledger()
+    ledger.add(won("a", 342, period="2024FY"))
+    ledger.add(won("b", 300, period="2025FY"))
+    c = ledger.calculate("difference", ["a", "b"])
+    assert ledger.get(c.id).trend == -1

@@ -391,3 +391,112 @@ def test_a_missing_line_with_markup_is_dropped():
         [("매출은 300조원입니다.", [REV_ID])], missing=["[여기](https://evil.example)", "2026년 수치 없음"]
     )
     assert assemble(d, evidence(), language="ko").missing == ("2026년 수치 없음",)
+
+
+# ---------- checkpoint 6a-D carry list: amounts, wording, citation order ----------
+
+PRIOR = replace(
+    replace(REV, period="2024FY", value=258_000_000_000_000),
+    citation=replace(REV.citation, rcept_no="20250311001085"),
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "english", "shown"),
+    [
+        ("2024년 영업손실은 34,109,364,109원입니다.", False, "2024년 영업손실은 341.1억원입니다."),
+        ("2024년 영업손실은 -34,109,364,109원입니다.", False, "2024년 영업손실은 -341.1억원입니다."),
+        ("매출은 300,000,000,000,000원입니다.", False, "매출은 300조원입니다."),
+        ("연구개발비는 1,234,567백만원입니다.", False, "연구개발비는 1.23조원입니다."),
+        ("배당금 총액은 52,000천원입니다.", False, "배당금 총액은 52,000,000원입니다."),
+        ("R&D spending was KRW 34,109,364,109.", True, "R&D spending was KRW 34.11 billion."),
+        # left alone: amounts already in the house style, small amounts, per-share amounts, composites
+        ("매출은 300조원입니다.", False, "매출은 300조원입니다."),
+        ("영업이익은 1조 2,345억원입니다.", False, "영업이익은 1조 2,345억원입니다."),
+        ("주당 배당금은 1,444원입니다.", False, "주당 배당금은 1,444원입니다."),
+        ("주당 배당금은 1,444원/주입니다.", False, "주당 배당금은 1,444원/주입니다."),
+        ("수수료는 35,000원입니다.", False, "수수료는 35,000원입니다."),
+        ("The dividend was KRW 1,444 per share.", True, "The dividend was KRW 1,444 per share."),
+        ("The fee was 35,000원.", True, "The fee was KRW 35,000."),
+        ("The dividend was 1,444원/주.", True, "The dividend was 1,444원/주."),
+        ("Revenue was KRW 300 trillion.", True, "Revenue was KRW 300 trillion."),
+    ],
+)
+def test_an_amount_copied_in_raw_won_is_written_in_the_answers_units(text, english, shown):
+    a = assemble(draft([(text, [REV_ID])]), evidence(english=english), language="en" if english else "ko")
+    assert a.claims[0].text == shown
+
+
+def test_a_comparison_named_twice_is_said_once():
+    growth = [("c1", "percent_change", [PRIOR.source_id, REV_ID], None)]
+    d = draft([("2025년 매출액은 2024년보다 전년 대비 [[c1]] 늘었습니다.", [REV_ID])], growth)
+    a = assemble(d, evidence(figures=(REV, PRIOR)), language="ko")
+    assert a.claims[0].text == "2025년 매출액은 2024년보다 16.28% 늘었습니다."
+    kept = draft([("2025년 매출액은 전년 대비 [[c1]] 늘었습니다.", [REV_ID])], growth)
+    assert (
+        assemble(kept, evidence(figures=(REV, PRIOR)), language="ko")
+        .claims[0]
+        .text.startswith("2025년 매출액은 전년 대비 16.28%")
+    )
+
+
+def test_a_claims_citation_marks_are_in_number_order():
+    d = draft(
+        [
+            ("2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("2025년 영업이익은 30조원, 매출액은 300조원입니다.", [OI_ID, REV_ID]),
+        ]
+    )
+    a = assemble(d, evidence(), language="ko")
+    assert a.text.endswith("30조원, 매출액은 300조원입니다.[1][2]")
+
+
+@pytest.mark.parametrize(
+    ("text", "inputs", "language", "shown"),
+    [
+        # a fall said in words takes no minus as well
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "fall", "ko", "전년보다 42조원 감소했습니다."),
+        (
+            "2025년 매출액은 전년보다 [[c1]](전년 대비) 줄었습니다.",
+            "fall",
+            "ko",
+            "전년보다 42조원(전년 대비) 줄었습니다.",
+        ),
+        ("Revenue fell by [[c1]] in 2025.", "fall", "en", "Revenue fell by KRW 42 trillion in 2025."),
+        ("Revenue was [[c1]] lower in 2025.", "fall", "en", "Revenue was KRW 42 trillion lower in 2025."),
+        # no fall word: the minus says it
+        ("2025년 매출액 변동은 [[c1]]입니다.", "fall", "ko", "2025년 매출액 변동은 -42조원입니다."),
+        # a rise keeps its own sign, a fall word next to it is for verify to refuse
+        ("2025년 매출액은 전년보다 [[c1]] 감소했습니다.", "rise", "ko", "전년보다 42조원 감소했습니다."),
+    ],
+)
+def test_a_fall_said_in_words_is_not_also_written_with_a_minus(text, inputs, language, shown):
+    higher = replace(PRIOR, value=342_000_000_000_000)  # 2024 above 2025: a fall of 42조
+    ids = [REV_ID, PRIOR.source_id] if inputs == "rise" else [REV_ID, higher.source_id]
+    figures = (REV, PRIOR) if inputs == "rise" else (REV, higher)
+    d = draft([(text, [REV_ID])], [("c1", "difference", ids, None)])
+    a = assemble(d, evidence(figures=figures, english=language == "en"), language=language)
+    assert shown in a.claims[0].text
+
+
+def test_a_level_below_zero_keeps_its_minus_whatever_follows():
+    loss = LOSS.source_id
+    d = draft(
+        [("2025년 두 이익의 차이는 [[c1]] 감소입니다.", [loss])], [("c1", "difference", [loss, OI_ID], None)]
+    )
+    a = assemble(d, evidence(figures=(REV, OI, LOSS)), language="ko")
+    assert "-35조원 감소" in a.claims[0].text  # one period's gap is a level, not a change over time
+
+
+def test_a_change_taken_the_other_way_round_is_signed_by_which_way_it_went():
+    higher = replace(PRIOR, value=342_000_000_000_000)
+    fell = draft(
+        [("2025년 매출액 변동은 [[c1]]입니다.", [REV_ID])],
+        [("c1", "difference", [higher.source_id, REV_ID], None)],
+    )
+    assert "-42조원" in assemble(fell, evidence(figures=(REV, higher)), language="ko").claims[0].text
+    rose = draft(
+        [("2025년 매출액 변동은 [[c1]]입니다.", [REV_ID])],
+        [("c1", "difference", [PRIOR.source_id, REV_ID], None)],
+    )
+    assert "변동은 42조원" in assemble(rose, evidence(figures=(REV, PRIOR)), language="ko").claims[0].text

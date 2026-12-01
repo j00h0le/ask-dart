@@ -48,7 +48,7 @@ from backend.agent.calculate import (
     Operand,
 )
 from backend.agent.calculate import calculate as run_calculation
-from backend.agent.generate import REFUSE, Answer, Claim, Drop, Evidence, render, show_amount
+from backend.agent.generate import DIRECTION, REFUSE, Answer, Claim, Drop, Evidence, render, show_amount
 from backend.agent.understand import Understanding
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
 from backend.llm.prompts import as_data, load_prompt
@@ -186,17 +186,8 @@ _CUMULATIVE = re.compile(
 _LOSS = re.compile(r"손실|적자|유출|마이너스|loss|deficit|outflow|negative|minus", re.IGNORECASE)
 _FALL = re.compile(r"감소|하락|줄|떨어|decrease|decline|fell|down|drop", re.IGNORECASE)
 SIGN_WINDOW = 14  # characters before an amount where its sign word sits
-# which way a change went: Korean says it after the amount ("42조원 감소"), English mostly before
-_DIRECTION = re.compile(
-    r"(?P<up>증가|상승|늘|올랐|오른|올라|개선|성장"
-    r"|\b(?:increase[sd]?|rose|rise[sn]?|grew|grows?|up|higher|gain(?:ed|s)?)\b)"
-    r"|(?P<down>감소|하락|줄|떨어|악화"
-    r"|\b(?:decrease[sd]?|decline[sd]?|fell|falls?|down|drop(?:ped|s)?|lower)\b)",
-    re.IGNORECASE,
-)
 # where an amount's clause ends: the words after it up to here are about it
 _CLAUSE_END = re.compile(r"[,;]|\.(?!\d)|\band\b|및|이며|이고|였고|했고|되었고", re.IGNORECASE)
-CHANGE_OPS = ("difference", "percent_change", "cagr")  # a result with no period from these is a change
 
 
 @dataclass(frozen=True)
@@ -242,7 +233,7 @@ class Cited:
     period: str | None
     kind: str | None
     years: frozenset[int]  # its own year, or a growth rate's inputs' years
-    change: bool = False  # a change between periods (difference, growth rate): it has a direction
+    trend: int | None = None  # a change between periods: +1 up, −1 down, 0 flat; None for a level
 
 
 def _cited_values(ids: Sequence[str], evidence: Evidence) -> list[Cited]:
@@ -260,21 +251,13 @@ def _cited_values(ids: Sequence[str], evidence: Evidence) -> list[Cited]:
                 src = ledger.get(s)
                 years |= {int(src.period[:4])} if src.period and not o.period else set()
         value = o.value * MONEY.get(o.unit, 1)
-        out[i] = Cited(i, value, DIMENSIONS[o.unit], o.period, o.kind, frozenset(years), _is_change(o))
+        out[i] = Cited(i, value, DIMENSIONS[o.unit], o.period, o.kind, frozenset(years), o.trend)
         for s in evidence.registry[i].inputs if i in evidence.registry else ():
             add(s)
 
     for i in ids:
         add(i)
     return list(out.values())
-
-
-def _is_change(o: Operand) -> bool:
-    """A calculation across periods: its last step names its op (`calculate`), and a derived quarter or a
-    same-period gap between companies keeps a period, so it is a level."""
-    if not o.id.startswith(CALC_PREFIX) or o.period is not None or not o.steps:
-        return False
-    return o.steps[-1].split(":", 1)[0] in CHANGE_OPS
 
 
 def _period_problem(named: Named | None, c: Cited, cumulative: bool) -> str:
@@ -317,8 +300,8 @@ def _clause_before(text: str) -> str:
 def _direction(before: str, after: str, english: bool) -> str | None:
     """'up' | 'down' | None: the direction word nearest the amount, on the side the language puts it
     first (Korean after, English before), else the other side."""
-    last = [m.lastgroup for m in _DIRECTION.finditer(_clause_before(before[-SIGN_WINDOW:]))]
-    first = _DIRECTION.search(after)
+    last = [m.lastgroup for m in DIRECTION.finditer(_clause_before(before[-SIGN_WINDOW:]))]
+    first = DIRECTION.search(after)
     sides = [last[-1] if last else None, first.lastgroup if first else None]
     for said in sides if english else reversed(sides):
         if said:
@@ -328,12 +311,12 @@ def _direction(before: str, after: str, english: bool) -> str | None:
 
 def _sign_ok(a: Amount, c: Cited, before: str, after: str, english: bool) -> bool:
     value = c.value
-    if c.change:  # a minus or a fall word says down, a rise word up; they must agree with the value
+    if c.trend is not None:  # a change: a minus or a fall word says down, a rise word or neither up
         said = _direction(before, after, english)
         if a.negative and said == "up":
             return False
         down = a.negative or said == "down"
-        return down if value < 0 else (value == 0 or not down)
+        return c.trend == 0 or down == (c.trend < 0)
     window = before[-SIGN_WINDOW:]
     if a.negative:
         return value < 0

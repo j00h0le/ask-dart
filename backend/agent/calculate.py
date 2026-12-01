@@ -35,6 +35,7 @@ from typing import Literal, get_args
 
 Op = Literal["sum", "difference", "ratio", "percent_change", "cagr", "q4"]
 OPS: tuple[str, ...] = get_args(Op)
+CHANGE_OPS = ("difference", "percent_change", "cagr")  # with no period, a change between periods
 MAX_INPUTS = 12  # a sum's inputs
 MAX_OPS = 4  # operations behind one figure, counting the chain that led to it
 PRECISION = 34
@@ -82,6 +83,7 @@ class Operand:
     ops: int = 0  # operations behind it
     kind: str | None = None  # three_month | ytd | balance: what a period label alone doesn't say
     basis: str | None = None  # 연결 | 별도
+    trend: int | None = None  # a change between periods: +1 up, −1 down, 0 flat; None for a level
 
     @property
     def term(self) -> str:
@@ -107,6 +109,7 @@ class Calculation:
     basis: str | None = None
     years: int | None = None  # a CAGR's years as given (None: from its periods), so it can be rerun
     id: str | None = None  # given by the ledger
+    trend: int | None = None  # a change between periods: +1 up, −1 down, 0 flat (`_trend`); None a level
 
     @property
     def formula(self) -> str:
@@ -123,6 +126,12 @@ class Calculation:
             except InvalidOperation:
                 raise CalculationError(f"{self.value} has too many digits for {places} places") from None
 
+    @property
+    def change(self) -> bool:
+        """A change between periods (a growth rate, a difference across periods): it has a direction.
+        A derived quarter or one period's gap between companies is a level."""
+        return self.trend is not None
+
     def operand(self) -> Operand:
         assert self.id is not None, "only a calculation the ledger gave an id can feed another"
         return Operand(
@@ -136,6 +145,7 @@ class Calculation:
             self.ops,
             self.kind,
             self.basis,
+            self.trend,
         )
 
 
@@ -202,6 +212,20 @@ def _period_key(period: str) -> tuple[int, int]:
     m = PERIOD.match(period)
     assert m
     return int(m.group(1)), PERIOD_END[m.group(2)]
+
+
+def _trend(op: str, inputs: Sequence[Operand], value: Decimal, period: str | None) -> int | None:
+    """Which way a change between periods went: the sign of later − earlier. A growth rate's inputs are
+    in order already; a difference may take them either way round (2024 − 2025 is how much it fell)."""
+    if op not in CHANGE_OPS or period is not None:
+        return None
+    sign = (value > 0) - (value < 0)
+    if op != "difference":
+        return sign
+    first, second = (i.period for i in inputs)
+    if not (first and second and PERIOD.match(first) and PERIOD.match(second)):
+        return None
+    return sign if _period_key(first) > _period_key(second) else -sign
 
 
 def _check_inputs(op: str, inputs: Sequence[Operand], years: object) -> str:
@@ -395,6 +419,7 @@ def calculate(op: str, inputs: Sequence[Operand], *, years: int | None = None) -
         kind,
         shared("basis"),
         years,
+        trend=_trend(op, inputs, value, period),
     )
 
 
@@ -421,7 +446,7 @@ def derive_period(period: str, end: Operand, prev: Operand) -> Calculation:
         raise CalculationError(f"derive {period} takes year to date figures, got {end.kind}, {prev.kind}")
     op = "q4" if part == "Q4" and DIMENSIONS[end.unit] == "money" else "difference"
     result = calculate(op, [end, prev])
-    return Calculation(**{**result.__dict__, "period": period, "kind": DERIVED_KIND[part]})
+    return Calculation(**{**result.__dict__, "period": period, "kind": DERIVED_KIND[part], "trend": None})
 
 
 class Ledger:

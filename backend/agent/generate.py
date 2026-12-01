@@ -15,6 +15,9 @@ The model drafts; code decides (ADR 0042):
 - **Numbers the evidence doesn't print** come from `calculate`: the draft names each calculation and
   its figure ids, and the claim holds `[[name]]` where code writes the result with its unit. A claim
   whose calculation is refused, unknown or left half-written is dropped, with the reason.
+- **Code tidies the text** (checkpoint 6a-D): an amount copied in raw 원, 천원 or 백만원 (raw KRW in
+  English) is rewritten in the answer's units; a comparison named twice ("2024년보다 전년 대비") is said
+  once; a change is shown by its direction (ADR 0053); a claim's citation marks are in number order.
 - **Missing** is stated: what code knows (skipped searches, figures not found, uncovered companies and
   periods) and what the model says the evidence doesn't answer.
 
@@ -60,6 +63,26 @@ PLACEHOLDER = re.compile(r"\[\[([a-z][a-z0-9_]{0,15})\]\]")
 # live link, a tracking image or a fake [n] into the answer.
 MARKUP = re.compile(r"\]\s*[(\[]|!\[|<\s*[a-zA-Z/!]|https?://|www\.|\[\s*\d+\s*\]", re.IGNORECASE)
 LEFTOVER = re.compile(r"\[\[|\]\]|[{}]")  # left after filling: a placeholder the model mangled
+# Amounts the model copied as a passage writes them (raw 원, 천원, 백만원, raw KRW), rewritten in the
+# answer's units by `show_amount` (below 1억 원 it writes the same digits); never a per-share 원/주
+_RAW_NUM = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)"
+_RAW_WON = re.compile(rf"(?<![\d.,])(?P<num>{_RAW_NUM})\s?(?P<scale>백만|천)?\s?원(?!\s?/\s?주)")
+_RAW_KRW = re.compile(
+    rf"KRW\s?(?P<num>{_RAW_NUM})(?!\d|[.,]\d|\s?(?:trillion|billion|million|per share))", re.IGNORECASE
+)
+WON_SCALE = {"백만": 10**6, "천": 10**3}
+# "2024년보다 전년 대비": the compared period named twice, said once
+_COMPARED_TWICE = re.compile(r"(보다)\s*(?:전년\s?동기|전년|전분기|직전\s?분기|전기)\s?대비\s?")
+# which way a change went, in words: Korean says it after the amount ("42조원 감소"), English mostly
+# before ("fell by"); verify reads the same words (ADR 0053)
+DIRECTION = re.compile(
+    r"(?P<up>증가|상승|늘|올랐|오른|올라|개선|성장"
+    r"|\b(?:increase[sd]?|rose|rise[sn]?|grew|grows?|up|higher|gain(?:ed|s)?)\b)"
+    r"|(?P<down>감소|하락|줄|떨어|악화"
+    r"|\b(?:decrease[sd]?|decline[sd]?|fell|falls?|fallen|down|drop(?:ped|s)?|lower)\b)",
+    re.IGNORECASE,
+)
+_RIGHT_AFTER = re.compile(r"\s*(?:[(（][^)）]*[)）]\s*)?")  # a bracket may sit between amount and verb
 KIND_WORDS = {"three_month": "3개월", "six_month": "6개월", "ytd": "누적", "balance": "기말 잔액"}
 
 Outcome = Literal["answer", "partial", "refuse"]
@@ -379,7 +402,8 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
             detail = "; ".join(f"{n}: {calcs.get(n) or 'no such calculation'}" for n in refused)
             drops.append(Drop(text, "calculation", detail))
             continue
-        filled = PLACEHOLDER.sub(lambda m: _shown(calcs[m.group(1)], english), text)
+        text = _COMPARED_TWICE.sub(r"\1 ", _house_amounts(text, english))
+        filled = PLACEHOLDER.sub(lambda m: _shown(calcs[m.group(1)], english, m), text)
         if LEFTOVER.search(filled):
             drops.append(Drop(text, "calculation", "a placeholder is not [[c1]]-shaped"))
             continue
@@ -439,10 +463,41 @@ def render(
 ) -> tuple[str, dict[str, int], list[str]]:
     """The claims with their citation numbers, the numbers by id, and one source line per number."""
     numbers, lines = render_citations(registry, [i for c in claims for i in c.source_ids], english=english)
-    text = " ".join(c.text + "".join(f"[{numbers[i]}]" for i in c.source_ids) for c in claims)
+    text = " ".join(
+        c.text + "".join(f"[{n}]" for n in sorted({numbers[i] for i in c.source_ids})) for c in claims
+    )
     return text, numbers, lines
 
 
-def _shown(calc: Calculation | str, english: bool) -> str:
+def _shown(calc: Calculation | str, english: bool, at: re.Match[str]) -> str:
+    """A calculation's result for its placeholder. A change between periods is shown by its direction,
+    whichever way round its inputs were taken: next to a direction word, its size alone ("42조원 감소",
+    "fell by KRW 42 trillion"; verify checks the word, ADR 0053); with none, signed by which way it
+    went (2024 − 2025 for a fall reads −, not +). A level is shown as it is."""
     assert isinstance(calc, Calculation)
-    return show_amount(calc.value, calc.unit, english=english)
+    value = calc.value
+    if calc.trend is not None:
+        size = abs(value)
+        value = size if _direction_word(at) else size * calc.trend if calc.trend else size
+    return show_amount(value, calc.unit, english=english)
+
+
+def _direction_word(at: re.Match[str]) -> bool:
+    text = at.string
+    after = DIRECTION.match(text, _RIGHT_AFTER.match(text, at.end()).end())
+    before = text[max(0, at.start() - 14) : at.start()]
+    words = list(DIRECTION.finditer(before))
+    return bool(after or (words and before[words[-1].end() :].strip().lower() in ("", "by")))
+
+
+def _house_amounts(text: str, english: bool) -> str:
+    """Raw 원, 천원 and 백만원 amounts (and raw KRW in English) rewritten in the answer's units."""
+
+    def won(m: re.Match[str]) -> str:
+        value = Decimal(m["num"].replace(",", "")) * WON_SCALE.get(m["scale"] or "", 1)
+        return show_amount(value, "원", english=english)
+
+    def krw(m: re.Match[str]) -> str:
+        return show_amount(Decimal(m["num"].replace(",", "")), "원", english=True)
+
+    return _RAW_KRW.sub(krw, _RAW_WON.sub(won, text))
