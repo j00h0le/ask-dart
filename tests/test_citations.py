@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from dataclasses import fields
+
 import pytest
 
 from backend.agent.citations import Registry, Source, dart_url, render_citations
@@ -147,3 +150,12 @@ def test_a_calculation_lists_its_inputs_as_citations_of_their_own():
 def test_rendering_an_unknown_id_is_an_error():
     with pytest.raises(KeyError):
         render_citations(registry(), [f"{R}#99"])
+
+
+def test_a_citation_never_carries_a_page():
+    """ADR 0052: no filing's page breaks match a page a reader can open, so citations show none."""
+    assert not any("page" in f.name for f in fields(Source))
+    reg = registry()
+    _, lines = render_citations(reg, [f"{R}#12", f"{R}#40:r3c0", f"{R2}#fin5:ytd"])
+    assert len(lines) == 3
+    assert not re.search(r"\bp\.\s*\d|page|쪽", " ".join(lines), re.IGNORECASE)

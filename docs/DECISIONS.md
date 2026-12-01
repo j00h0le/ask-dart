@@ -10,7 +10,7 @@ Every meaningful technology or design choice in Ask DART, one sentence each, no 
 | [0004](adr/0004-step1-http-env-xml-libraries.md) | httpx, python-dotenv and lxml for the DART client | 2026-11-23 | accepted |
 | [0005](adr/0005-dart-ingestion-rules.md) | How we read DART filings (stock-code lookup, annual filter, main document, caching) | 2026-11-23 | accepted |
 | [0006](adr/0006-merged-table-cells-on-a-grid.md) | Merged table cells laid out on a grid, text repeated | 2026-11-23 | accepted; amended by 0026 |
-| [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted; amended by 0021, 0025 |
+| [0007](adr/0007-citation-format.md) | Cite section path + page marker ("page in DART XML") | 2026-11-23 | accepted; amended by 0021, 0025, 0052 |
 | [0008](adr/0008-astryx-frontend.md) | Astryx (Meta) for the frontend design system | 2026-11-23 | accepted |
 | [0009](adr/0009-langchain-skill-and-explicit-graph.md) | `langchain-build-agent` skill; v2 stays an explicit LangGraph graph | 2026-11-23 | superseded by 0014 |
 | [0010](adr/0010-development-workflow.md) | Development workflow: the ADE playbook adapted for an ongoing personal project; amended for the skill-reminder hook, `/test` from step 7, doubt reviews, and one home per fact | 2026-11-23 | accepted |
@@ -28,7 +28,7 @@ Every meaningful technology or design choice in Ask DART, one sentence each, no 
 | [0022](adr/0022-direct-postgres-connection.md) | Python reaches the database through a direct Postgres connection (psycopg 3), one transaction per filing | 2026-11-24 | accepted |
 | [0023](adr/0023-financials-table.md) | Structured financials table: amount columns that each mean one thing (three-month, year-to-date, balance), linked to the filing | 2026-11-24 | accepted; checkpoint 2 notes |
 | [0024](adr/0024-test-set-sources-and-reading-results.md) | Test-set sources carry a verbatim quote (recall by containment); layers compared as paired runs on the same questions; a fresh drafter writes the held-out set, the owner checks it (amends 0015, 0020) | 2026-11-24 | accepted; amended by 0040 |
-| [0025](adr/0025-page-in-citations-only-where-reliable.md) | Citations show a page only for filings whose page breaks are per page (amends 0007, 0021) | 2026-11-24 | accepted |
+| [0025](adr/0025-page-in-citations-only-where-reliable.md) | Citations show a page only for filings whose page breaks are per page (amends 0007, 0021) | 2026-11-24 | superseded by 0052 |
 | [0026](adr/0026-splitting-oversized-table-rows.md) | Oversized table rows split inside long cells and wide tables by column groups, header rows repeated, units read from inside tables (amends 0006, 0017) | 2026-11-25 | accepted |
 | [0027](adr/0027-korean-keyword-search-bm25-in-postgres.md) | Korean keyword search: Kiwi morphemes stored in Postgres (tsvector + GIN), BM25 scored in SQL with the metadata filters | 2026-11-25 | accepted |
 | [0028](adr/0028-embedding-model-recorded-per-vector.md) | Every vector records the model that made it; the active embedding model is a setting, so a model change runs side by side | 2026-11-25 | accepted |
@@ -55,3 +55,4 @@ Every meaningful technology or design choice in Ask DART, one sentence each, no 
 | [0049](adr/0049-figure-map-cites-the-statement-cell.md) | A statement figure is cited by the statement table cell that prints it, matched on exact normalised label, value at the table's unit and current-period column, else the statement section marked as DART data (settles 0035, 0037 item 9) | 2026-11-30 | accepted |
 | [0050](adr/0050-calculate-refuses-unlike-and-sign-changing-inputs.md) | `calculate` takes figures with their kind and basis, compares only like with like, and refuses a percentage across a sign change or over a non-positive denominator (details 0042) | 2026-11-30 | accepted |
 | [0051](adr/0051-verify-claims-and-numbers-before-the-outcome.md) | Verify checks each claim's citations with one model call and its numbers in code (value within display rounding, unit, period and sign per amount), then picks answer, partial or refuse (details 0042) | 2026-12-01 | proposed |
+| [0052](adr/0052-no-page-in-citations.md) | Citations carry the section path and the DART link, never a page; no per-filing page flag (amends 0007, 0025) | 2026-12-01 | accepted |

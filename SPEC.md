@@ -22,7 +22,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 - **The general pattern** ("answer from official documents, cite everything, refuse when unsure") transfers to legal, insurance, pharma regulatory and public procurement documents.
 
 ### User stories
-- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path, plus the page where the filing's pages are reliable) I can click to see the passage, plus a link to the original filing on DART.
+- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path) I can click to see the passage, plus a link to the original filing on DART.
 - As an analyst, I ask about a company's major decisions (buybacks, mergers, capital raises) and how they show up in its reports, and the system combines the event filing with the regular reports.
 - As an analyst, I use nicknames and relative dates ("삼전 작년 3분기") and the system resolves them to the right company and period, and tells me which it used.
 - As an analyst, I ask something the filings can't answer and get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다") instead of a guess.
@@ -39,7 +39,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 The project is done when all of these hold (checked at the step 9 checkpoint):
 
-1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, plus the page in DART XML where the filing's page breaks are per page, ADR 0025) that exists in the stored chunks; numbers from the numbers tool cite the statement table they appear in (figure → chunk mapping, ADR 0035); figures with no matching chunk are counted separately.
+1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, no page, ADR 0052) that exists in the stored chunks; numbers from the numbers tool cite the statement table they appear in (figure → chunk mapping, ADR 0035); figures with no matching chunk are counted separately.
 2. **Four outcomes scored:** answers, partial answers, refusals and ask-backs each scored against the expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial, clarify rate on ambiguous), on the locked test set plus the refusal and clarify probe set (ADR 0034), with confidence intervals.
 3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot, scored per sub-question (ADR 0034).
@@ -201,7 +201,7 @@ class DartClient:
   - Read `.ade/state.md` and this spec before a build step; follow the build order.
   - Run tests and lint before each commit; one commit per task, including its tests and the ticked task in `tasks/todo.md`.
   - Cache DART downloads in `data/raw/`; look companies up by stock code.
-  - Cite the section path and the DART link (page only where reliable, ADR 0025); refuse when there's no supporting passage; state gaps in partial answers.
+  - Cite the section path and the DART link (no page, ADR 0052); refuse when there's no supporting passage; state gaps in partial answers.
   - Test with Korean questions first; choose multilingual models.
   - Enforce agent step, retry, time and cost caps in code.
   - Schema changes through `supabase/migrations/`, developed locally first, with RLS on every table; tables are server-only (no public grants) unless a migration adds a tested policy (ADR 0016).
@@ -306,7 +306,7 @@ question (+ thread history)
    - `ask_user(question, options)`: an ambiguity found mid-research goes back to the user through the same `interrupt` as query understanding, at most once per question (cap in code); with no reply the loop continues with the stated default, and the answer says which it used (ADR 0042).
    - Every tool result carries source ids; the model cites ids only, and code renders each citation. Near-miss id formats (brackets, spacing, full-width marks) are repaired to a known id first; an id still unknown fails validation and its claim is dropped (ADR 0042). Both counts are logged.
 4. **Evidence check:** rules first: a sub-question passes when a reranked passage clears the score cutoff or `get_financials` returned the figure. The LLM grades only unclear cases. Weak evidence → rewrite the query and retry, at most 2 times per sub-question (a counter in the graph's state, with an explicit `recursion_limit` on the compiled graph as a backstop); a retry that brings back no new chunk ids stops early. A passage counts as evidence only if it states what the sub-question asks, not merely shares its words (`research/findings/agentic-rag-references.md`).
-5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
+5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; no page, since no filing's page breaks match the pages a reader can open, ADR 0052). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
 6. **Verify:** checks every claim against its cited passages: together they must support it (citation recall), and each must be needed (citation precision); at most 3 ids per claim, and an unneeded id is dropped, not the claim. Each number is compared on value, unit, sign and period, with a tolerance fixed before the first run, and derived figures are recomputed with `calculate`; unit and sign errors are counted as their own classes (`research/findings/agentic-rag-references.md`); ADR 0051 fixes the details. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported). Each place that can drop evidence (reranker cutoff, evidence check, verification) logs what it dropped, so false refusals can be traced to a step.
 
 **Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question, in channels that are never checkpointed. **Conversation memory:** history per chat thread through LangGraph's checkpointer with `thread_id`, kept 30 days (ADR 0045); a checkpoint holds only the thread's latest six turns, its question and a pending ask-back, and an error or capped turn is not kept. **Long-term user memory:** not needed.
@@ -342,7 +342,7 @@ Three-column web app:
 - **Left:** the covered filings (company × period, plus event filings by date; read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
   - The agent's steps stream live as it works (e.g. "understood: 삼성전자 · 2025 Q3 · 연결 → planned 2 sub-questions → searched 3× → verified 4 claims"), collapsing into a one-line trace when the answer arrives, plus time and cost
-  - Answers carry numbered citation buttons and source chips (section, and page where reliable), each with a link to the filing on DART
+  - Answers carry numbered citation buttons and source chips (section), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
 - **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; passages below the cutoff greyed out)

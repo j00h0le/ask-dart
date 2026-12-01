@@ -15,7 +15,7 @@ Date: 2026-11-23 · Source: build step 1, Samsung Electronics (005930, corp_code
 - Root tags: `DOCUMENT`, `DOCUMENT-NAME`, `COMPANY-NAME`, `BODY`; sections are `SECTION-1`/`SECTION-2` with a `TITLE` child; tables use `TABLE/TBODY/TR` with cells in `TD`, `TH`, `TE`, `TU`.
 - Merged cells: `ROWSPAN`/`COLSPAN` attributes, up to `COLSPAN="40"` and `ROWSPAN="91"` (ADR 0006).
 - A bare `&` (e.g. "R&D") is invalid XML and must be escaped before recover-mode parsing (ADR 0005).
-- 189 `<PGBRK>` page breaks; likely not the printed page numbers (ADR 0007). Other companies' filings have far fewer (SK하이닉스 FY2025: 18), so pages are coarse outside Samsung (task 2.6).
+- 189 `<PGBRK>` page breaks; likely not the printed page numbers (ADR 0007); confirmed in task 6a.11, `page-numbers.md`. Other companies' filings have far fewer (SK하이닉스 FY2025: 18), so pages are coarse outside Samsung (task 2.6).
 - Text can hold angle-bracket labels like `<기후변화>`, `<정정 전>`, `<표1>`. A Korean word is a valid tag name, so lxml reads them as unclosed elements that swallow the rest of the report. ASCII labels do the same (`<JB금융지주`, `<Ataturk>`, task 2.8), so the parser escapes any `<` that doesn't start one of DART's own tag names, collected from all 180 corpus filings. The ingest command also fails a filing whose raw sections or body tables don't reach the parser (task 2.8a).
 - `ENG="..."` attributes (a cell's English name) sometimes have stray quotes (`ENG=""Snow Corporation"`); enough of them make lxml give up and drop the rest of the file. The parser removes the attribute (task 2.6). Details for all 60 filings: `corpus-stats.md`.
 

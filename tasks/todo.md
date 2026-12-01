@@ -16,7 +16,7 @@ Planned 2026-11-28 (`/agent-skills:plan` with `planning-and-task-breakdown`), re
 6a.0 decisions ─ 6a.1 model layer ─┐
 6a.2 resolvers ────────────────────┴─ CP A ─ 6a.3 understand ─ 6a.4 search ─ 6a.5 figure map ADR ─ CP B
    ─ 6a.6 get_financials ─ 6a.7 calculate ─ 6a.8 generate + graph ─ CP C
-   ─ 6a.9 verify ─ 6a.10 memory + ask-back ─ 6a.11 page flag ─ CP D
+   ─ 6a.9 verify ─ 6a.10 memory + ask-back ─ 6a.11 pages (none) ─ CP D
    ─ 6a.12 judge ─ 6a.13 cutoff rule ADR ─ 6a.14 answer runner ─ CP E
    ─ 6a.15 get_facts stage A ─ 6a.16 Langfuse ─ checkpoint 6a
 alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
@@ -177,12 +177,13 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: threads via `answer_question(..., thread_id=)` and `deps.memory` (in memory; serializer allows only `Turn`); the latest 6 turns kept; ask-back pauses on `interrupt` and the next message resumes it. Watch item: `Evidence` won't serialise, so a turn's working objects sit in `UntrackedValue` channels; a checkpoint holds question, turns, pending ask. Surprise: English ask-backs listed Korean names, so "LG Chem" was never in the thread; options add the English name. 22 tests.
 
 ### Task 6a.11: Page in citations where reliable (ADR 0025)
-- [ ] Threshold for per-page page breaks set by checking sample filings on both sides of it against DART's viewer
-- [ ] Per-filing flag by migration (owner's OK, pgTAP test, RLS on), backfilled for the stored filings in the migration (no re-ingest), set by ingest from then on; local DB backed up first; citations show the page only where it's set
+- [x] Threshold for per-page page breaks set by checking sample filings on both sides of it against DART's viewer
+- [x] Per-filing flag by migration: dropped by the owner (2026-12-01, ADR 0052). No filing qualifies, so no migration, backfill or flag; citations show no page
 - Verify: `supabase test db`; `uv run pytest tests/test_citations.py`
 - Files: `supabase/migrations/*`, `supabase/tests/*`, `backend/ingest/store.py`, `backend/agent/citations.py`, `tests/test_citations.py`
 - Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:doubt-driven-development` (schema change)
 - Depends on: 6a.8 · Size: S
+- Done 2026-12-01: DART's viewer shows no pages, and in 4 filings' PDFs our page N was never printed page N (0 of 98 matched passages); the gap grows through each document, even in the densest-break filing (162 breaks, 229 printed pages). The owner chose no page in citations (ADR 0052): no migration, a test guards it. Finding: `research/findings/page-numbers.md`.
 
 ### Checkpoint 6a-D: the pipeline complete
 - [ ] All tests pass; answer, partial, refuse and ask-back each shown on development questions; the owner approves before the answer-level eval

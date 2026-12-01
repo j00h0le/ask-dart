@@ -22,7 +22,7 @@ caller drops the claim and counts both.
 
 **Rendering:** section path plus a link to the filing in DART's viewer (ADR 0021); a cell names its row
 and column, structured data is marked as such, and a calculation shows its formula with its inputs
-cited by number. No page yet: ADR 0025 shows one only for filings flagged in task 6a.11.
+cited by number. Never a page: no filing's page breaks match the pages a reader can open (ADR 0052).
 """
 
 from __future__ import annotations
