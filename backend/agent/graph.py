@@ -14,6 +14,22 @@ and the text answer goes on without it. `generate` drafts and assembles the answ
 `verify` checks its claims and numbers and decides the outcome (`verify`, ADR 0051). Every drop (the
 reranker's cutoff, generate's, verify's) is kept on the state and the result, with its stage and reason.
 
+Conversations (task 6a.10, ADR 0045): with a `thread_id`, the thread's earlier turns come from the
+checkpointer in `deps.memory` and `understand` makes a follow-up standalone from them; `remember`
+adds the question and the reply to the thread (the latest `MAX_TURNS`). An ask-back pauses the
+thread at `ask` with an `interrupt`; the visitor's next message in that thread resumes it there, and
+`ask` hands the message back to `understand` as a reply to the ask-back:
+
+    r = answer_question("LG 매출 알려줘", deps=deps, thread_id=t)   # clarify, options LG에너지솔루션, LG화학
+    r = answer_question("화학 쪽", deps=deps, thread_id=t)          # resumes: LG화학's revenue
+
+A checkpoint holds only `question`, `turns` and the pending `ask`. A turn's working objects
+(understanding, passages, evidence, answer) sit in `UntrackedValue` channels, which LangGraph never
+checkpoints: they hold plain classes (the evidence's registry and ledger) and filing text, and they are
+needed only within the turn. Nothing reads them after a resume: `ask` reads only checkpointed fields.
+Checkpoints are saved when a run ends or pauses (`durability="exit"`). A failed turn (an error, a cap)
+is not remembered. Without a `thread_id` a question stands alone in a throwaway store.
+
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
 - **Spend and time:** each question gets its own `Budget` ($0.15, 60 s); every model call checks it
   and every node checks it on entry, so a question past either cap stops as `spend_cap` / `time_cap`.
@@ -29,7 +45,12 @@ the log only.
 Sources (LangGraph 1.2.24, checked against the installed package): `StateGraph`, `add_node`,
 `add_edge`, `add_conditional_edges`, `compile`, `stream(..., stream_mode="updates")` and the
 `recursion_limit` config key, https://docs.langchain.com/oss/python/langgraph/graph-api and
-https://docs.langchain.com/oss/python/langgraph/streaming
+https://docs.langchain.com/oss/python/langgraph/streaming; checkpointer, `thread_id` and `get_state`,
+https://docs.langchain.com/oss/python/langgraph/persistence; `interrupt` and `Command(resume=...)` (a
+resumed node runs again from its start, so `ask` does nothing before its `interrupt`),
+https://docs.langchain.com/oss/python/langgraph/interrupts; `durability`,
+https://docs.langchain.com/oss/python/langgraph/durable-execution; `UntrackedValue` ("never
+checkpointed"), https://reference.langchain.com/python/langgraph/channels/
 """
 
 from __future__ import annotations
@@ -38,30 +59,36 @@ import logging
 import re
 import threading
 import time
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
+from langgraph.channels import UntrackedValue
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
-from backend.agent.generate import Answer, Drop, Evidence, gather, generate
+from backend.agent.generate import REFUSE, Answer, Drop, Evidence, gather, generate
 from backend.agent.resolve import Coverage
 from backend.agent.retrieve import Retrieval, retrieve
-from backend.agent.understand import Turn, Understanding, understand
+from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import Budget, BudgetExceeded, LLMError, Provider
 from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
+from backend.memory.checkpointer import new_checkpointer
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search
 from backend.search.rerank import Reranker
 
 log = logging.getLogger("graph")
 
-RECURSION_LIMIT = 10  # 4 nodes in 6a; a backstop for 6b's loops (SPEC §10.3)
+# 5 nodes a turn in 6a, 7 with one ask-back reply; a backstop for 6b's loops (SPEC §10.3)
+RECURSION_LIMIT = 10
 FIGURE_MEASURES = ("flow", "balance", "cash_or_equity")
 # metrics that are ratios of catalog accounts: the figures the answer's calculation needs
 RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
@@ -104,17 +131,32 @@ class Deps:
     conn: Any  # for get_financials
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
+    memory: BaseCheckpointSaver | None = None  # conversation threads (`new_checkpointer()`); None: none kept
+
+
+class Ask(TypedDict):
+    """A pending ask-back: what the visitor was shown and the choices offered."""
+
+    text: str
+    options: list[str]
+
+
+def _untracked(typ: type) -> UntrackedValue:
+    return UntrackedValue(typ)
 
 
 class State(TypedDict, total=False):
+    # checkpointed: the conversation
     question: str
     turns: list[Turn]
-    understanding: Understanding
-    retrieval: Retrieval
-    financials: FinancialsResult | None
-    evidence: Evidence
-    answer: Answer
-    drops: list[Drop]  # every drop with its stage: cutoff, generate, verify (ADR 0051)
+    ask: Ask | None
+    # never checkpointed: one turn's working objects
+    understanding: Annotated[Understanding, _untracked(Understanding)]
+    retrieval: Annotated[Retrieval, _untracked(Retrieval)]
+    financials: Annotated[FinancialsResult | None, _untracked(object)]
+    evidence: Annotated[Evidence, _untracked(Evidence)]
+    answer: Annotated[Answer, _untracked(Answer)]
+    drops: Annotated[list[Drop], _untracked(list)]  # every drop with its stage (ADR 0051)
 
 
 @dataclass(frozen=True)
@@ -166,8 +208,11 @@ def _notes(u: Understanding, financials: FinancialsResult | None, english: bool)
     return notes
 
 
-def build_graph(deps: Deps, budget: Budget, cancel: threading.Event):
-    """The compiled graph for one question (its budget and cancel flag are bound in)."""
+def build_graph(
+    deps: Deps, budget: Budget, cancel: threading.Event, checkpointer: BaseCheckpointSaver | None = None
+):
+    """The compiled graph for one question (its budget and cancel flag are bound in); threads are
+    kept in `checkpointer`."""
 
     def guard() -> None:
         if cancel.is_set():
@@ -183,10 +228,27 @@ def build_graph(deps: Deps, budget: Budget, cancel: threading.Event):
             providers=deps.providers,
             budgets=[budget],
         )
-        return {"understanding": u}
+        ask = Ask(text=_ask_text(u), options=list(u.options)) if u.decision == "ask_back" else None
+        return {"understanding": u, "ask": ask}
 
     def route(state: State) -> str:
-        return "search" if state["understanding"].decision == "proceed" else END
+        decision = state["understanding"].decision
+        return {"proceed": "search", "ask_back": "ask"}.get(decision, "remember")
+
+    def ask_node(state: State) -> State:
+        # Runs again from here on a resume, so nothing before `interrupt` may have an effect.
+        ask = state["ask"]
+        assert ask is not None
+        reply = interrupt(ask)
+        guard()
+        turns = [*state.get("turns", []), Turn("user", state["question"]), Turn("assistant", ask["text"])]
+        return {"turns": turns[-MAX_TURNS:], "question": str(reply), "ask": None}
+
+    def remember_node(state: State) -> State:
+        guard()  # a run the caller stopped waiting for leaves the thread as it was
+        reply = _reply_text(state)
+        turns = [*state.get("turns", []), Turn("user", state["question"]), Turn("assistant", reply)]
+        return {"turns": turns[-MAX_TURNS:]}
 
     def search_node(state: State) -> State:
         guard()
@@ -237,12 +299,31 @@ def build_graph(deps: Deps, budget: Budget, cancel: threading.Event):
     g.add_node("search", search_node)
     g.add_node("generate", generate_node)
     g.add_node("verify", verify_node)
+    g.add_node("ask", ask_node)
+    g.add_node("remember", remember_node)
     g.add_edge(START, "understand")
-    g.add_conditional_edges("understand", route, ["search", END])
+    g.add_conditional_edges("understand", route, ["search", "ask", "remember"])
+    g.add_edge("ask", "understand")
     g.add_edge("search", "generate")
     g.add_edge("generate", "verify")
-    g.add_edge("verify", END)
-    return g.compile()
+    g.add_edge("verify", "remember")
+    g.add_edge("remember", END)
+    return g.compile(checkpointer=checkpointer)
+
+
+def _ask_text(u: Understanding) -> str:
+    """The ask-back as the visitor sees it: why, then the choices (the thread keeps it, so a reply
+    like "화학 쪽" finds LG화학 written in its history)."""
+    options = "\n".join(f"- {o}" for o in u.options)
+    return "\n".join(p for p in (u.detail, options) if p)
+
+
+def _reply_text(state: State) -> str:
+    """What the thread remembers of a reply: the answer's text without its sources, or the refusal."""
+    answer = state.get("answer")
+    if answer is not None:
+        return answer.text or REFUSE[answer.language]
+    return state["understanding"].detail
 
 
 def _cutoff_drops(retrieval: Retrieval | None) -> list[Drop]:
@@ -254,6 +335,8 @@ def _cutoff_drops(retrieval: Retrieval | None) -> list[Drop]:
 
 
 def _step_summary(node: str, update: Mapping[str, Any]) -> str:
+    if node == "ask":
+        return "resumed with the visitor's reply"
     if node == "understand":
         u: Understanding = update["understanding"]
         names = ", ".join(c.name for c in u.companies) or "-"
@@ -299,21 +382,41 @@ def answer_question(
     max_seconds: float = QUESTION_MAX_SECONDS,
     max_usd: float = QUESTION_MAX_USD,
     on_step: Callable[[str, str], None] | None = None,
+    thread_id: str | None = None,
 ) -> Result:
-    """Run one question through the graph within its caps; every failure comes back as a result."""
+    """Run one question through the graph within its caps; every failure comes back as a result.
+
+    With `thread_id` (and `deps.memory`), the question joins that conversation: a thread paused at an
+    ask-back resumes with it as the visitor's reply, any other thread goes on from its earlier turns.
+    `turns` seed a thread that has none yet (the eval's follow-ups); a thread's own turns win."""
+    if thread_id is not None and deps.memory is None:
+        raise ValueError("a thread_id needs deps.memory, the checkpointer that keeps threads")
     start = time.monotonic()
     budget = Budget("question", max_usd, max_seconds)
     cancel = threading.Event()
-    app = build_graph(deps, budget, cancel)
+    memory = deps.memory if thread_id is not None else new_checkpointer()
+    app = build_graph(deps, budget, cancel, memory)
+    config = {
+        "recursion_limit": RECURSION_LIMIT,
+        "configurable": {"thread_id": thread_id or uuid.uuid4().hex},
+    }
     state: State = {}
     steps: list[str] = []
     english = [False]
 
     def work() -> None:
-        inputs: State = {"question": question, "turns": list(turns)}
-        config = {"recursion_limit": RECURSION_LIMIT}
-        for update in app.stream(inputs, config=config, stream_mode="updates"):
+        saved = app.get_state(config)
+        inputs: State | Command
+        if saved.interrupts:
+            inputs = Command(resume=question)
+        else:
+            inputs = {"question": question}
+            if turns and not saved.values.get("turns"):
+                inputs["turns"] = list(turns)
+        for update in app.stream(inputs, config=config, stream_mode="updates", durability="exit"):
             for node, out in update.items():
+                if node == "__interrupt__" or node == "remember":
+                    continue
                 state.update(out)
                 if node == "understand":
                     english[0] = _language(out["understanding"]) == "en"

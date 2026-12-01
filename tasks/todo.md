@@ -166,14 +166,15 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: ADR 0051 (proposed). `verify` after generate: numbers checked in code against cited figures and calculations (rounding capped at 0.5 % / 0.05 %p; period, kind, sign per amount), calculations rerun, one Haiku call for support and unneeded ids, uncovered companies stated; drops by stage. 70 tests. Doubt review: 12 found, 10 taken. Hand run of 13 dev questions: two false drops fixed (month ranges, calculation shown without basis).
 
 ### Task 6a.10: Conversation memory and ask-back
-- [ ] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand
-- [ ] Ask-back pauses the graph with a LangGraph `interrupt` and resumes from the same point with the user's choice
-- [ ] Tests replay the development set's follow-up turns and its clarify question with fake model calls
+- [x] The checkpointer from 6a.0 with a `thread_id` (Postgres: tables by a migration the owner approves, RLS on, pgTAP test); follow-ups ("그 전 해는?") become standalone through understand
+- [x] Ask-back pauses the graph with a LangGraph `interrupt` and resumes from the same point with the user's choice
+- [x] Tests replay the development set's follow-up turns and its clarify question with fake model calls
 - Watch (6a.9): the graph state now also holds `evidence` (a `Registry` and a `Ledger`, plain classes) and `drops`; check the checkpointer serialises them on a resume, or keep them out of the checkpointed state
 - Verify: `uv run pytest tests/test_memory.py` (and `supabase test db` if a migration lands)
 - Files: `backend/memory/checkpointer.py`, `backend/agent/graph.py`, `tests/test_memory.py`, `supabase/migrations/*` (if Postgres)
 - Skills: `langchain-build-agent` (with the ADR 0014 override), `agent-skills:source-driven-development` (checkpointer, `interrupt`), `supabase`, `supabase-postgres-best-practices` (if Postgres)
 - Depends on: 6a.9 · Size: M
+- Done 2026-12-01: threads via `answer_question(..., thread_id=)` and `deps.memory` (in memory; serializer allows only `Turn`); the latest 6 turns kept; ask-back pauses on `interrupt` and the next message resumes it. Watch item: `Evidence` won't serialise, so a turn's working objects sit in `UntrackedValue` channels; a checkpoint holds question, turns, pending ask. Surprise: English ask-backs listed Korean names, so "LG Chem" was never in the thread; options add the English name. 22 tests.
 
 ### Task 6a.11: Page in citations where reliable (ADR 0025)
 - [ ] Threshold for per-page page breaks set by checking sample filings on both sides of it against DART's viewer

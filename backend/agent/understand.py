@@ -48,6 +48,7 @@ from backend.agent.resolve import (
     CompanyMatch,
     Coverage,
     PeriodResolution,
+    english_name,
     find_companies,
     resolve_company,
     resolve_periods,
@@ -210,7 +211,13 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
         reason = (form.out_of_scope_reason or "").strip()[:MAX_REASON_CHARS]
         return done("refuse", "out_of_scope", reason or default)
     if ambiguous:
-        options = tuple(dict.fromkeys(c.name for m in ambiguous for c in m.companies))
+        # An English visitor sees the English name too, so a reply in English ("LG Chem") names
+        # a company written in the thread's history (the resolver matches either, any case).
+        options = tuple(
+            dict.fromkeys(
+                f"{c.name} ({english_name(c)})" if english else c.name for m in ambiguous for c in m.companies
+            )
+        )
         names = ", ".join(m.text for m in ambiguous)
         detail = (
             f"'{names}' may mean more than one company; other {names} companies are not covered."

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.agent.resolve import Coverage
+from backend.agent.resolve import Coverage, find_companies
 from backend.agent.understand import (
     PROMPT,
     QueryForm,
@@ -160,6 +160,13 @@ def test_a_group_name_asks_back_with_its_corpus_companies_as_options():
     assert u.reason == "ambiguous_company"
     assert set(u.options) == {"LG에너지솔루션", "LG화학"}
     assert [m.text for m in u.ambiguous] == ["LG"]
+
+
+def test_an_english_ask_back_names_each_option_in_english_too():
+    u = interpret(form(companies=["LG"], language="en"), "Tell me LG's revenue", (), COVER)
+    assert set(u.options) == {"LG에너지솔루션 (LG ENERGY SOLUTION)", "LG화학 (LG CHEM)"}
+    # each label still resolves to its one company, so a reply that copies it is understood
+    assert {m.companies[0].stock_code for o in u.options for m in find_companies(o)} == {"373220", "051910"}
 
 
 def test_a_group_with_one_corpus_company_still_asks_back():

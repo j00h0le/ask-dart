@@ -142,6 +142,17 @@ def find_companies(text: str) -> list[CompanyMatch]:
     return matches
 
 
+@cache
+def _english_names(path: Path = ALIASES) -> dict[str, str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {code: _english_short(row["eng_name"]) for code, row in data["companies"].items()}
+
+
+def english_name(company: Company) -> str:
+    """DART's English name without its legal suffix ('LG CHEM LTD' → 'LG CHEM'); an alias too."""
+    return _english_names().get(company.stock_code, company.name)
+
+
 def resolve_company(mention: str) -> CompanyMatch:
     """One company name the understand form extracted → covered, ambiguous or not covered."""
     text = mention.strip()
