@@ -19,7 +19,7 @@ merge's top 50 are reranked against the question (ADR 0043, with ADR 0048's one 
 or above the provisional cutoff (task 5.4) are kept. Each passage carries its source id
 (`rcept_no#chunk_index`, what citations resolve, ADR 0042) and its scores: reranker score and rank,
 merged-pool rank, RRF score and its rank in each query's list. On a reranker fallback the merge order
-is kept, unscored, and no cutoff applies (the evidence check's hybrid-rank rule, ADR 0043).
+is kept, unscored, and no cutoff applies (6b's evidence check grades it with the LLM, ADR 0055).
 
 Filters come from the understand node, never from the model (SPEC §10.3): corp code, then the period
 label (fiscal year + Q1/H1/Q3/FY) or the event date range on 주요사항보고서. Basis filters only when
@@ -47,7 +47,7 @@ from backend.search.rerank import PROVISIONAL_CUTOFF, Reranker, rerank
 log = logging.getLogger("retrieve")
 
 TOP_K = 5  # passages kept per search (SPEC §10.2)
-CUTOFF = PROVISIONAL_CUTOFF  # provisional until the probe set sets it (task 6a.13)
+CUTOFF = PROVISIONAL_CUTOFF  # provisional until ADR 0055's rule sets it (task 6a.14)
 RERANK_DEPTH = 50  # merged candidates reranked (ADR 0041)
 MAX_SEARCHES = 6  # per question; the development set needs at most 3 (task 6a.3's resolved filters)
 

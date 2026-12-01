@@ -53,12 +53,14 @@ class ResolvedRun:
 
 
 def load(path: Path, questions: Sequence[Question]) -> ResolvedRun:
-    """The development records of an understand run; every question with sources must have one."""
+    """The records of an understand run for the questions' sets (development, probe); every question
+    with sources must have one. A no-source question with one is searched too (ADR 0055)."""
     raw = path.read_bytes()
     data = json.loads(raw)
     if data.get("kind") != "understand":
         raise ResolvedMissing(f"{path} is not an understand run (evals.understand)")
-    records = {r["id"]: r for r in data["questions"] if r.get("set") == "development"}
+    sets = {q.set for q in questions}
+    records = {r["id"]: r for r in data["questions"] if r.get("set") in sets}
     if missing := [q.id for q in questions if q.sources and q.id not in records]:
         raise ResolvedMissing(f"no understand record for {missing[:10]}")
     return ResolvedRun(path, hashlib.sha256(raw).hexdigest(), records, data.get("record", {}))
@@ -111,6 +113,8 @@ def grouper(snapshot: Snapshot, records: Mapping[str, dict]) -> Callable[[Questi
     """For `evals.run.score_questions`: each question's search text and groups."""
 
     def groups(question: Question) -> Groups:
+        if question.id not in records:  # a no-source question the understand run didn't cover
+            return question.question, []
         text, _, found = resolved_groups(question, snapshot, records[question.id])
         return text, found
 
@@ -122,7 +126,7 @@ def queries_by_text(questions: Sequence[Question], records: Mapping[str, dict]) 
     must share their queries (the search is keyed by text)."""
     out: dict[str, tuple[str, ...]] = {}
     for q in questions:
-        if not q.sources:
+        if q.id not in records:
             continue
         r = records[q.id]["resolved"]
         queries = searched_queries(r["question"], r["queries"])

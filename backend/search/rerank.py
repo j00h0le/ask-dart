@@ -18,7 +18,7 @@ provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional
 A failure never raises (ADR 0029, ADR 0043 decision 4, ADR 0048): a 429 or 5xx is retried once after a
 short wait if the 2 s total deadline still has room; a timeout, any other HTTP error, a second failure
 or a response missing a score returns the pool's top k in its own order, flagged with `fallback` and
-the error, unscored (so no cutoff applies; step 6a's evidence check uses a hybrid-rank rule then), and
+the error, unscored (so no cutoff applies; 6b's evidence check sends it to the LLM grade, ADR 0055), and
 logged as a `rerank_fallback` warning. `retried` marks a call that needed the retry. Callers count both.
 
 Voyage's REST reference (checked 2026-11-28, as in task 5.1's API spike):
@@ -64,8 +64,8 @@ INSTRUCTION = (
     "same topic is not relevant."
 )
 # Provisional (task 5.4): row 3ps-rq's Korean value, rounded down, the lower of two runs (scores move
-# ~0.0002 run to run); tied to INSTRUCTION. Step 6a's probe set sets the final value and the refusal
-# side (ADR 0041 decision 5).
+# ~0.0002 run to run); tied to INSTRUCTION. ADR 0055's rule sets the final value per language of the
+# reranked text (`text_language`), applied at task 6a.14.
 PROVISIONAL_CUTOFF = 0.6678
 
 
@@ -151,6 +151,12 @@ def rerank(
     kept = [r for r in ranked if cutoff is None or r.score >= cutoff]
     below = [r for r in ranked if cutoff is not None and r.score < cutoff]
     return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start), scored.retried)
+
+
+def text_language(text: str) -> str:
+    """The language a cutoff is chosen by (ADR 0055 decision 2): "ko" when the text sent to the
+    reranker holds any Hangul syllable (a Korean question full of English terms stays Korean), else "en"."""
+    return "ko" if any("\uac00" <= ch <= "\ud7a3" for ch in text) else "en"
 
 
 def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:

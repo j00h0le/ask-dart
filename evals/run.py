@@ -49,7 +49,10 @@ cached understand run's own companies, periods, written basis and report-term qu
 the gold filters: one search per resolved company × period, the standalone question plus its queries
 merged by equal RRF, reranked (with --rerank) against the standalone question. A source no resolved
 search covers counts as missed, so the row is query understanding and search together; no cutoff
-report (the probe set sets the cutoff, task 6a.13).
+report here. A no-source question the understand node proceeded on is searched too and its top 5
+scored, so refusal probes have scores. `--set probe [--half tuning]` runs the probe set
+(`evals/probes.jsonl`); `python -m evals.rerank_eval` applies ADR 0055's cutoff rule to a resolved
+development run and a tuning-half probe run.
 --companies (stock codes) scores only the questions whose sources all sit in those companies: the
 way to compare layers while only some companies are embedded (task 4.3's slice).
 
@@ -95,6 +98,7 @@ from evals.snapshot import SNAPSHOT_PATH, Snapshot, load_snapshot, missing_filin
 from evals.testset import Question, load_testset
 
 TESTSET_PATH = REPO_ROOT / "evals" / "testset.jsonl"
+PROBES_PATH = REPO_ROOT / "evals" / "probes.jsonl"
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
 K_VALUES = (5, 10, 20, 50)  # 50: the reranker's candidate pool (ADR 0034)
 RERANK_K_VALUES = (*K_VALUES, 100)  # with --rerank: R@100 is the whole pool's recall
@@ -259,6 +263,15 @@ def _search_groups(
     return ranks, [indexes for _, indexes in groups], first
 
 
+def target_key(filters: SearchFilters) -> str:
+    """A resolved search's target (company, period or event range, basis), to pair an English
+    duplicate's searches with its Korean original's (ADR 0055 decision 4)."""
+    f = filters
+    period = f"{','.join(map(str, f.fiscal_years))}:{','.join(f.periods)}"
+    dates = f"{f.filed_from or ''}..{f.filed_to or ''}"
+    return f"{','.join(f.corp_codes)}|{period}|{dates}|{f.basis or ''}"
+
+
 def score_questions(
     questions: Sequence[Question],
     snapshot: Snapshot,
@@ -292,10 +305,13 @@ def score_questions(
             return found
 
         start = time.monotonic()
-        if not q.sources:
+        text, targets = search_text(q), None
+        if groups:  # a no-source question the node proceeded on is searched too (ADR 0055)
+            text, found = groups(q)
+            targets = [target_key(f) for f, _ in found]
+            ranks, searched, retrieved = _search_groups(q, text, found, find, max(k_values))
+        elif not q.sources:
             ranks, searched, retrieved = [], [], []
-        elif groups:
-            ranks, searched, retrieved = _search_groups(q, *groups(q), find, max(k_values))
         elif split:
             ranks, searched, retrieved = _search_split(q, snapshot, find, max(k_values), periods)
         else:
@@ -308,9 +324,11 @@ def score_questions(
             {
                 "rerank_ms": [c["ms"] for c in calls],
                 "rerank_fallbacks": sum(c["fallback"] for c in calls),
+                "rerank_language": rerank.text_language(text),  # picks the cutoff (ADR 0055)
                 "rerank_scores": [
                     expected_scores(c["scores"], c["fallback"], [ranks[i] for i in indexes])
-                    for c, indexes in zip(calls, searched, strict=True)
+                    | ({"target": targets[n]} if targets is not None else {})
+                    for n, (c, indexes) in enumerate(zip(calls, searched, strict=True))
                 ],
             }
             if reorder
@@ -320,6 +338,10 @@ def score_questions(
             reranked
             | {
                 "id": q.id,
+                "set": q.set,
+                "split": q.split,
+                "outcome": q.outcome,
+                "duplicate_of": q.duplicate_of,
                 "type": q.type,
                 "language": q.language,
                 "title_overlap": q.title_overlap,
@@ -525,8 +547,15 @@ def print_table(result: dict) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__.split("\n")[0])
-    parser.add_argument("--set", choices=["development", "held_out", "all"], default="development")
-    parser.add_argument("--testset", type=Path, default=TESTSET_PATH)
+    parser.add_argument("--set", choices=["development", "held_out", "probe", "all"], default="development")
+    parser.add_argument(
+        "--testset", type=Path, help="default: evals/probes.jsonl for --set probe, else the test set"
+    )
+    parser.add_argument(
+        "--half",
+        choices=["tuning", "judging"],
+        help="--set probe: one half only (the cutoff rule reads tuning, ADR 0055)",
+    )
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     parser.add_argument("--periods", action="store_true", help="also filter by the expected periods")
     parser.add_argument("--split", action="store_true", help="one search per company × period of the sources")
@@ -604,7 +633,12 @@ def main(argv: list[str]) -> int:
     if unknown := sorted(set(companies) - set(snapshot.corp_codes)):
         print(f"Companies {unknown} are not in the corpus snapshot", file=sys.stderr)
         return 1
+    if args.half and args.set != "probe":
+        print("--half needs --set probe", file=sys.stderr)
+        return 1
+    args.testset = args.testset or (PROBES_PATH if args.set == "probe" else TESTSET_PATH)
     questions = [q for q in load_testset(args.testset) if args.set in ("all", q.set)]
+    questions = [q for q in questions if not args.half or q.split == args.half]
     if companies:
         questions = in_companies(questions, snapshot, companies)
     if not questions:
@@ -682,9 +716,11 @@ def main(argv: list[str]) -> int:
         corpus = corpus_size(conn, snapshot)
 
     created = datetime.now().astimezone()
+    with_sources = [r for r in records if r["sources"]]
     result = {
         "created_at": created.isoformat(timespec="seconds"),
         "set": args.set,
+        "half": args.half,
         "git": git_state(),
         "testset": {"path": _shown(args.testset), "sha256": _sha256(args.testset)},
         "snapshot": {
@@ -704,9 +740,13 @@ def main(argv: list[str]) -> int:
             "reranker": reorder.settings() if reorder else None,
         },
         "summary": summaries(records, k_values),
-        "near_duplicates_top10": near_duplicates(records),
-        "latency": latency(records)
-        | {"embed_median_ms": embed_median(embed_ms), "rerank": rerank_latency(records) if reorder else None},
+        # run-level stats over questions with sources, as before no-source questions were searched
+        "near_duplicates_top10": near_duplicates(with_sources),
+        "latency": latency(with_sources)
+        | {
+            "embed_median_ms": embed_median(embed_ms),
+            "rerank": rerank_latency(with_sources) if reorder else None,
+        },
         "cutoff": cutoff_report(records) if reorder and args.split else None,
         "questions": records,
     }
@@ -722,7 +762,8 @@ def main(argv: list[str]) -> int:
         + ("_split" if args.split else "")
         + ("_slice" if companies else "")
     )
-    path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{args.set}.json"
+    shown_set = args.set + (f"-{args.half}" if args.half else "")
+    path = args.out / f"{created:%Y-%m-%dT%H%M%S}_{layer}_{shown_set}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print_table(result)
     lat = result["latency"]

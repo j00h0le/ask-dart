@@ -30,7 +30,7 @@
 Probe and notes sets (task 6a.2a, ADR 0047) use the same format in their own files
 (`probes.jsonl`, `notes_set.jsonl`), with `set` "probe" or "notes":
 - `split`: "tuning" or "judging", required on every probe and only there. The score cutoff is
-  tuned on the tuning half; refusal rates are read on the judging half (task 6a.13).
+  tuned on the tuning half; refusal rates are read on the judging half (ADR 0055).
 - `query` may add what the question names but the corpus can't resolve, in the resolver's terms
   (`backend/agent/resolve.py`): `not_covered`, names as written for companies outside the corpus;
   `ambiguous`, {name as written: [candidate stock codes]}; `missing_periods`, period labels or

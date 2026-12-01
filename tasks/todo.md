@@ -202,13 +202,14 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: `evals.judge` (support and correctness calls on Sonnet, agreement report, collect/check) and ADR 0054. Scored by blind Opus agents at the owner's choice, not by hand; human check at step 9. Pooled 24 answers: support kappa 0.92, correctness 0.80, both past the bar; on real claims alone 0.49 (2–3 failures per side). Cross-model review skipped (owner).
 
 ### Task 6a.13: Score cutoff rule, fixed before any probe run
-- [ ] ADR: how the final reranker cutoff and its refusal side are set (one value or per language, task 5.4's English finding), on the probes' tuning half plus the development set's answerable side, judged on the judging half only (no tuning on what A3 is scored on, ADR 0041 finding 3); the evidence-check rule 6b uses; doubt review findings in it
+- [x] ADR: how the final reranker cutoff and its refusal side are set (one value or per language, task 5.4's English finding), on the probes' tuning half plus the development set's answerable side, judged on the judging half only (no tuning on what A3 is scored on, ADR 0041 finding 3); the evidence-check rule 6b uses; doubt review findings in it
 - Watch (6a.2a review): the probe halves share names (현대 in `e1-t`/`e3-j`, LG in `e1-j`/`e3-t`), so probe-driven fixes must be general rules, never name-specific entries; read the judging half's ask-back rate as optimistic
 - Recheck (6a.8 hand run): `text-001` came back partial because only 2 passages cleared the provisional cutoff and the gold section (II. 사업의 내용 > 5. 위험관리 및 파생거래) never reached generation; see whether it was below the cutoff (the new rule may fix it) or never retrieved (then it's 6b's evidence check and section tools)
 - Verify: docs lint; `uv run pytest tests/test_cutoff.py`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `evals/rerank_eval.py`, `tests/test_cutoff.py`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (the cutoff feeds refuse)
 - Depends on: 6a.12, 6a.2a · Size: S
+- Done 2026-12-01: ADR 0055 (95% of answerable searches less 0.001, lowered if it alone empties over 5% of answerable questions; English by the reranked text's language, the lowest of three values; refusal side read only); `evals.rerank_eval` applies it, `evals.run --set probe --half`. Doubt review: 12 + 7 findings, all taken. text-001's gold passage sat 0.0013 under the old cutoff, not a search miss.
 
 ### Task 6a.14: Answer-level eval runner
 - [ ] `evals.answer` on the development set and the probes (follow-ups replay their turns; an ask-back is scored as clarify against `clarify_options`): outcome vs. expected, number check against `figures` after unit normalisation (A5), citations in stored chunks (A1, unmatched figures apart), gap statement against `missing` on partials, judge scores, cost, latency, fallback and reranker-fallback counts, drops by stage and class from `Result.drops` (ADR 0051), run record
