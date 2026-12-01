@@ -57,6 +57,7 @@ from backend.ingest.corpus import COMPANIES
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
 from backend.llm.prompts import as_data, load_prompt
 from backend.llm.settings import ROLES
+from backend.search.rerank import text_language
 
 PROMPT = Path(__file__).parent / "prompts" / "understand.md"
 MAX_QUERIES = 3
@@ -209,6 +210,10 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
             else "공시 자료로 답할 수 없는 종류의 질문입니다."
         )
         reason = (form.out_of_scope_reason or "").strip()[:MAX_REASON_CHARS]
+        # The model's reason is shown as written: one in the other language gets the default
+        # (un-001, checkpoint 6a-E: a Korean question refused in English).
+        if reason and text_language(reason) != form.language:
+            reason = ""
         return done("refuse", "out_of_scope", reason or default)
     if ambiguous:
         # An English visitor sees the English name too, so a reply in English ("LG Chem") names

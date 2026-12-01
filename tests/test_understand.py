@@ -208,6 +208,27 @@ def test_out_of_scope_without_a_reason_still_refuses_with_a_stated_one():
     assert u.decision == "refuse" and u.detail
 
 
+def test_an_out_of_scope_reason_in_the_wrong_language_falls_back_to_the_default():
+    # un-001 (checkpoint 6a-E): a Korean question refused in English
+    oos = form(intent="out_of_scope", out_of_scope_reason="The filings cannot forecast 2027 revenue.")
+    u = interpret(oos, "POSCO홀딩스의 2027년 매출은 얼마나 될까요?", (), COVER)
+    assert u.decision == "refuse"
+    assert u.detail == "공시 자료로 답할 수 없는 종류의 질문입니다."
+
+
+def test_an_english_question_gets_no_korean_reason():
+    reason = "미래 매출은 공시로 답할 수 없습니다."
+    oos = form(intent="out_of_scope", language="en", out_of_scope_reason=reason)
+    u = interpret(oos, "What will POSCO Holdings earn in 2027?", (), COVER)
+    assert u.detail == "The filings can't answer this kind of question."
+
+
+def test_an_english_reason_for_an_english_question_is_kept():
+    oos = form(intent="out_of_scope", language="en", out_of_scope_reason="Filings don't forecast revenue.")
+    u = interpret(oos, "What will POSCO Holdings earn in 2027?", (), COVER)
+    assert u.detail == "Filings don't forecast revenue."
+
+
 def test_only_uncovered_companies_refuses_and_says_what_is_covered():
     u = interpret(form(companies=["오뚜기"]), "오뚜기의 2025년 매출은?", (), COVER)
     assert (u.decision, u.reason) == ("refuse", "not_covered")

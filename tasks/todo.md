@@ -224,7 +224,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: cutoffs 0.6666 ko / 0.649 en (ADR 0055 Outcome; text-001 kept); `evals.answer` (+ `--oracle`, `split`), `compare --metric`. 10 questions: $0.0016 a question + $0.0065 judge, so caps reset to $0.04 / $3 (ADR 0044 Outcome). Doubt review: 18 found, 12 fixed (errors count as misses, provider stop ends a run, A5 false matches), 6 written down as limits. Oracle: text-001 is generate's over-listed gaps, not search.
 
 ### Checkpoint 6a-E: answer eval works
-- [ ] A small answer run read with the owner (outcomes, number checks, judge verdicts look right) before the full runs
+- [x] A small answer run read with the owner (outcomes, number checks, judge verdicts look right) before the full runs
+- Approved 2026-12-01 on run 191422: the checks read right (3 misses all real; judge caught text-001's wrong "not found"). Fixed: un-001's refusal came in English (the model's reason in the wrong language now gets the default). For checkpoint 6a's full run: generate's over-listed gaps (text-001), a verify drop making my-004 partial, table-cell citations missing the report name (rq-002).
 
 ### Task 6a.15: XBRL notes facts, stage A
 - [ ] `get_facts(company, period, query, basis)` prototype reading the cached XBRL ZIPs, cited through 6a.5's map (no migration)
