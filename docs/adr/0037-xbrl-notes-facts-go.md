@@ -105,3 +105,8 @@ My own fix: the first chance control nudged won-tagged facts by 3 won, which a Ï
 Not acted on: none.
 
 A second opinion from a different AI model was offered; the owner accepted the ADR without one (2026-11-26).
+
+## Outcome
+Stage A ran 2026-12-01 (task 6a.15): `get_facts` in `backend/agent/facts.py`, frozen before scoring, two paired runs with and without it on the notes set and the locked set's notes questions. Scores: `evals/results/README.md`, stage A section.
+- Against the rule set in advance (at least 2 more number questions right and cited, no losses on prose or the locked set's notes questions): one number question (nt-nn4) is won, cited through its table cell, in both pairs; the second pair-1 win cites no fact. cmp-005, a locked notes question, turned confidently wrong in both runs with facts. The rule is not met on this evidence; stage B is the owner's call at checkpoint 6a.
+- Prototype rules that go beyond decision 4, to be written down if stage B goes ahead: a lone match with a stated unit needs label agreement of 0.25 even when large; ratio (PURE) facts are kept only when the label names a rate and the value is a fraction, never exchange rates; shares and per-share amounts never match a table scaled above Ïõê; prior-period cells are skipped by their column, row or caption.

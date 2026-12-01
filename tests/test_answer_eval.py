@@ -744,3 +744,52 @@ def test_the_testset_hash_does_not_depend_on_set_order_and_unknown_ids_fail():
     with pytest.raises(ValueError, match="nope"):
         ae.select(["development"], ids=["num-001", "nope"])
     assert len(ae.select(["development"], limit=0)) == 0
+
+
+# ---------- notes facts (task 6a.15) ----------
+
+
+def test_a_facts_run_reads_notes_facts_and_records_the_code_that_read_them(tmp_path, monkeypatch):
+    asked = []
+    assert run_cli(tmp_path, monkeypatch, "--facts", "--no-judge", asked=asked) == 0
+    saved = json.loads(next(tmp_path.glob("*_answer_facts_development.json")).read_text())
+    assert saved["facts"]["on"] and len(saved["facts"]["module_sha256"]) == 64
+    from backend.agent.facts import get_facts
+
+    assert asked[0][2].get_facts is get_facts
+
+
+def test_a_run_without_facts_says_so(tmp_path, monkeypatch):
+    assert run_cli(tmp_path, monkeypatch, "--no-judge") == 0
+    saved = json.loads(next(tmp_path.glob("*_answer_development.json")).read_text())
+    assert saved["facts"] == {"on": False, "module_sha256": None}
+
+
+def test_the_notes_set_can_be_selected():
+    qs = ae.select(["notes"])
+    assert qs and {q.set for q in qs} == {"notes"}
+
+
+def test_cited_facts_are_counted_with_loose_ones_apart():
+    from backend.agent.facts import FactsResult
+    from tests.test_generate import note_fact
+
+    mapped, loose = note_fact(), note_fact(mapped=False)
+    facts = FactsResult((mapped, loose), ())
+    ans = replace(answer(), claims=(Claim("원재료", (mapped.source_id, loose.source_id)),))
+    ev = registry(
+        Source(mapped.source_id, "cell", R, "x", None, ()),
+        Source(loose.source_id, "dart_data", R, "x", None, ()),
+    )
+    assert ae.fact_check(ans, ev, facts) == {"read": 2, "cited": 2, "cited_loose": 1, "missing": []}
+    assert ae.fact_check(ans, ev, None) is None
+    summary = ae._facts_summary(
+        [{"read": 2, "cited": 2, "cited_loose": 1}, {"read": 0, "cited": 0, "cited_loose": 0}]
+    )
+    assert summary == {
+        "questions_read": 1,
+        "answers_citing": 1,
+        "answers_citing_loose": 1,
+        "cited": 2,
+        "cited_loose": 1,
+    }

@@ -8,6 +8,7 @@ import time
 import pytest
 
 from backend.agent import graph
+from backend.agent.facts import FactsResult
 from backend.agent.financials import FinancialsResult
 from backend.agent.generate import Draft, DraftClaim
 from backend.agent.graph import Deps, answer_question, financial_accounts
@@ -277,3 +278,62 @@ def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
     r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
     cutoff = [d for d in r.drops if d.stage == "cutoff"]
     assert cutoff and all(d.target == "passage" and d.reason == "cutoff" for d in cutoff)
+
+
+# ---- notes facts (task 6a.15) ------------------------------------------------------------
+
+
+class Facts:
+    """A fake `get_facts`: one notes fact per call, or an error."""
+
+    def __init__(self, error=None):
+        self.error = error
+        self.calls: list[tuple] = []
+
+    def __call__(self, conn, corp_code, period, queries, basis, *, rcept_nos=()):
+        from tests.test_generate import note_fact
+
+        self.calls.append((corp_code, period, tuple(queries), basis, tuple(rcept_nos)))
+        if self.error:
+            raise self.error
+        return FactsResult((note_fact(),), ())
+
+
+def test_facts_are_read_for_a_figure_question_when_the_tool_is_set():
+    provider, facts = Provider(form(), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    r = answer_question(QUESTION, deps=d)
+    corp, period, queries, basis, _ = facts.calls[0]
+    assert (corp, period, basis) == ("00126380", "2025FY", "연결")
+    assert queries[-1] == "매출액"  # the metric closes the queries, after the question
+    assert not any("삼성전자" in q for q in queries)  # company names left out
+    assert r.facts is not None and len(r.facts.facts) == 1
+    assert any("주석" in line for line in r.evidence.figures)
+    assert "notes facts" in r.steps[1]
+
+
+def test_facts_are_off_unless_the_tool_is_set_and_never_read_for_a_text_question():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+    assert r.facts is None
+    provider, facts = Provider(form(measure="text", metric="최대주주"), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    answer_question("삼성전자의 2025년 최대주주는?", deps=d)
+    assert facts.calls == []
+
+
+def test_a_failing_facts_call_is_logged_and_the_answer_goes_on(caplog):
+    d = deps(Provider(form(), DRAFT))
+    d.get_facts = Facts(error=FileNotFoundError("zip"))
+    r = answer_question(QUESTION, deps=d)
+    assert r.outcome == "answer"
+    assert "facts_failed" in caplog.text
+
+
+def test_nicknames_are_left_out_of_the_fact_queries_too():
+    provider, facts = Provider(form(), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    answer_question("삼전 2025년 매출액은?", deps=d)
+    assert not any("삼전" in q or "삼성전자" in q for q in facts.calls[0][2])

@@ -9,10 +9,12 @@ financials) → generate → verify.
 The graph is explicit, per ADR 0014 (no `create_agent`, no Deep Agents): `understand` decides in code
 whether to go on; on anything but "proceed" the graph ends and the result carries the refusal or the
 ask-back with its options. `search` runs one search per company × period (`retrieve`) and, for a figure
-question whose metric is in the catalog, one `get_financials` call; a failed financials call is logged
-and the text answer goes on without it. `generate` drafts and assembles the answer (`generate`);
-`verify` checks its claims and numbers and decides the outcome (`verify`, ADR 0051). Every drop (the
-reranker's cutoff, generate's, verify's) is kept on the state and the result, with its stage and reason.
+question whose metric is in the catalog, one `get_financials` call; with `deps.get_facts` set, a figure
+question also reads notes facts per company × asked period (task 6a.15, ADR 0037 stage A). A failed
+financials or facts call is logged and the text answer goes on without it. `generate` drafts and
+assembles the answer (`generate`); `verify` checks its claims and numbers and decides the outcome
+(`verify`, ADR 0051). Every drop (the reranker's cutoff, generate's, verify's) is kept on the state
+and the result, with its stage and reason.
 
 Conversations (task 6a.10, ADR 0045): with a `thread_id`, the thread's earlier turns come from the
 checkpointer in `deps.memory` and `understand` makes a follow-up standalone from them; `remember`
@@ -74,11 +76,12 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from backend.agent.facts import FactsResult
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
 from backend.agent.generate import REFUSE, Answer, Drop, Evidence, gather, generate
-from backend.agent.resolve import Coverage
-from backend.agent.retrieve import Retrieval, retrieve
+from backend.agent.resolve import Coverage, find_companies
+from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import Budget, BudgetExceeded, LLMError, LLMStop, Provider
@@ -137,6 +140,8 @@ class Deps:
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     memory: BaseCheckpointSaver | None = None  # conversation threads (`new_checkpointer()`); None: none kept
+    # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used
+    get_facts: Callable[..., FactsResult] | None = None
 
 
 class Ask(TypedDict):
@@ -159,6 +164,7 @@ class State(TypedDict, total=False):
     understanding: Annotated[Understanding, _untracked(Understanding)]
     retrieval: Annotated[Retrieval, _untracked(Retrieval)]
     financials: Annotated[FinancialsResult | None, _untracked(object)]
+    facts: Annotated[FactsResult | None, _untracked(object)]
     evidence: Annotated[Evidence, _untracked(Evidence)]
     answer: Annotated[Answer, _untracked(Answer)]
     drafted: Annotated[Answer, _untracked(Answer)]  # generate's answer, before verify (for the judge)
@@ -175,6 +181,7 @@ class Result:
     drafted: Answer | None = None  # before verify: what the judge check scores (task 6a.12)
     evidence: Evidence | None = None  # what generate read, so each citation's text can be shown
     retrieval: Retrieval | None = None  # the searches (reranker fallbacks and cutoffs, for the eval)
+    facts: FactsResult | None = None  # notes facts read, when `deps.get_facts` is set
     understanding: Understanding | None = None
     drops: tuple[Drop, ...] = ()
     steps: tuple[str, ...] = ()
@@ -192,6 +199,12 @@ def financial_accounts(metric: str | None) -> tuple[str, ...]:
         return RATIO_ACCOUNTS[key]
     account = resolve_account(metric)
     return (account.key,) if account.key in ACCOUNTS else ()
+
+
+def _without(text: str, names: Sequence[str]) -> str:
+    for name in names:
+        text = text.replace(name, " ")
+    return text
 
 
 def _language(u: Understanding | None) -> str:
@@ -264,7 +277,35 @@ def build_graph(
         u = state["understanding"]
         retrieval = retrieve(u, search=deps.search, reranker=deps.reranker, base=deps.base)
         guard()
-        return {"retrieval": retrieval, "financials": _financials(u)}
+        return {"retrieval": retrieval, "financials": _financials(u), "facts": _facts(u)}
+
+    def _facts(u: Understanding) -> FactsResult | None:
+        """Notes facts for a figure question: one call per company × asked period (the search cap),
+        found by the question, its report-term queries and the metric; a failed call is logged."""
+        form = u.form
+        periods = u.periods.asked or u.periods.periods
+        if deps.get_facts is None or not (form and form.measure in FIGURE_MEASURES and not form.event):
+            return None
+        # company names left out: breakdown labels name companies (특수관계자), so a name would rank
+        # every fact about that company above the ones the question asks for
+        texts = (u.question, *u.queries, form.metric or "")
+        written = {m.text for t in texts for m in find_companies(t)}  # nicknames too (삼전, LG엔솔)
+        names = sorted({c.name for c in u.companies} | written, key=len, reverse=True)
+        queries = [q for q in (_without(t, names) for t in texts) if q.strip()]
+        rcept_nos = deps.base.rcept_nos if deps.base else ()
+        found, missing = [], []
+        pairs = [(c.corp_code, p) for c in u.companies for p in periods]
+        if len(pairs) > MAX_SEARCHES:
+            log.warning("facts_capped", extra={"fields": {"skipped": pairs[MAX_SEARCHES:]}})
+        for corp, period in pairs[:MAX_SEARCHES]:
+            try:
+                out = deps.get_facts(deps.conn, corp, period, queries, u.basis, rcept_nos=rcept_nos)
+            except Exception as exc:  # the answer goes on without them; the log keeps why
+                log.warning("facts_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
+                continue
+            found += out.facts
+            missing += out.missing
+        return FactsResult(tuple(found), tuple(missing))
 
     def _financials(u: Understanding) -> FinancialsResult | None:
         form = u.form
@@ -286,7 +327,14 @@ def build_graph(
         english = _language(u) == "en"
         financials = state.get("financials")
         names = {c.corp_code: c.name for c in u.companies}
-        evidence = gather(state.get("retrieval"), financials, names, english=english, gaps=_gaps(u, english))
+        evidence = gather(
+            state.get("retrieval"),
+            financials,
+            names,
+            english=english,
+            gaps=_gaps(u, english),
+            facts=state.get("facts"),
+        )
         answer = generate(
             u, evidence, providers=deps.providers, budgets=[budget], notes=_notes(u, financials, english)
         )
@@ -358,6 +406,8 @@ def _step_summary(node: str, update: Mapping[str, Any]) -> str:
         r: Retrieval = update["retrieval"]
         fin = update.get("financials")
         figures = f" · {len(fin.figures)} figures" if fin else ""
+        if facts := update.get("facts"):
+            figures += f" · {len(facts.facts)} notes facts"
         return f"searched {len(r.results)}× · {sum(len(x.passages) for x in r.results)} passages{figures}"
     a: Answer = update["answer"]
     if node == "generate":
@@ -384,6 +434,7 @@ def _from_state(state: State, steps: list[str], budget: Budget, start: float) ->
             drafted=state.get("drafted"),
             evidence=state.get("evidence"),
             retrieval=state.get("retrieval"),
+            facts=state.get("facts"),
             drops=drops,
             **common,
         )

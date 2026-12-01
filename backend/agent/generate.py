@@ -40,6 +40,7 @@ from typing import Literal
 from backend.agent.calculate import Calculation, CalculationError, Ledger, Op
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.citations import Registry, Source, render_citations
+from backend.agent.facts import FactsResult, NoteFact
 from backend.agent.financials import ACCOUNTS, Figure, FinancialsResult
 from backend.agent.retrieve import Retrieval
 from backend.agent.understand import Understanding
@@ -240,6 +241,33 @@ def _calc_source(calc: Calculation, english: bool) -> Source:
     return Source(calc.id, "calculation", None, None, None, (), detail=detail, inputs=calc.source_ids)
 
 
+def _fact_source(f: NoteFact, company: str) -> Source:
+    c = f.citation
+    if c.mapped:
+        detail = " / ".join(p for p in (c.row_label, c.column_label) if p)
+        return Source(c.source_id, "cell", f.rcept_no, company, f.report_name, c.section_path, detail=detail)
+    return Source(c.source_id, "dart_data", f.rcept_no, company, f.report_name, c.section_path)
+
+
+def _add_fact(f: NoteFact, company: str, registry: Registry, ledger: Ledger, english: bool) -> str:
+    """A notes fact (task 6a.15) as a figure line: `id | company | period | label · breakdown (basis,
+    주석) | kind | amount`, in the ledger like any figure."""
+    source = _fact_source(f, company)
+    if source.id in registry:
+        return ""
+    registry.add(source)
+    label = " · ".join([f.label, *f.members])
+    ledger.add(
+        calc_figure(
+            source.id, f.value, f.unit, f"{company} {f.period} {label}", f.period, kind=f.kind, basis=f.basis
+        )
+    )
+    return (
+        f"{source.id} | {company} | {f.period} | {label} ({f.basis}, 주석) | "
+        f"{KIND_WORDS[f.kind]} | {show_amount(f.value, f.unit, english=english)}"
+    )
+
+
 def gather(
     retrieval: Retrieval | None,
     financials: FinancialsResult | None,
@@ -247,9 +275,11 @@ def gather(
     *,
     english: bool = False,
     gaps: Sequence[str] = (),
+    facts: FactsResult | None = None,
 ) -> Evidence:
     """Number every passage and figure by its source id; work out derived figures through `calculate`.
-    `names` maps corp codes to company names."""
+    `names` maps corp codes to company names; `facts` are notes facts (`get_facts`), after the
+    statement figures."""
     registry, ledger = Registry(), Ledger()
     figure_lines: list[str] = []
     texts: dict[str, str] = {}
@@ -270,6 +300,10 @@ def gather(
             f"{KIND_WORDS[f.kind]} | {show_amount(f.value, unit, english=english)}"
         )
         texts[figure_id] = figure_lines[-1]
+    for nf in facts.facts if facts else ():
+        if line := _add_fact(nf, names.get(nf.corp_code, nf.corp_code), registry, ledger, english):
+            figure_lines.append(line)
+            texts[line.split(" | ", 1)[0]] = line
     for m in financials.missing if financials else ():
         account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
         known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")

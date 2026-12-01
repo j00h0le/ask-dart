@@ -228,13 +228,14 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Approved 2026-12-01 on run 191422: the checks read right (3 misses all real; judge caught text-001's wrong "not found"). Fixed: un-001's refusal came in English (the model's reason in the wrong language now gets the default). For checkpoint 6a's full run: generate's over-listed gaps (text-001), a verify drop making my-004 partial, table-cell citations missing the report name (rq-002).
 
 ### Task 6a.15: XBRL notes facts, stage A
-- [ ] `get_facts(company, period, query, basis)` prototype reading the cached XBRL ZIPs, cited through 6a.5's map (no migration)
-- [ ] The pipeline scored with and without it on the notes set (6a.2b) and the locked set's notes questions; the paired outcomes go to the owner for the stage B call at checkpoint 6a (ADR 0037); no gain → dropped and noted for the write-up
+- [x] `get_facts(company, period, query, basis)` prototype reading the cached XBRL ZIPs, cited through 6a.5's map (no migration)
+- [x] The pipeline scored with and without it on the notes set (6a.2b) and the locked set's notes questions; the paired outcomes go to the owner for the stage B call at checkpoint 6a (ADR 0037); no gain → dropped and noted for the write-up
 - Watch (6a.2b review): `nt-nn10`'s value is 1 (백만원), easy to match by chance, so it shouldn't decide the call; the +2-of-10 rule is a low bar (2 wins, 0 losses happens by luck about 1 time in 4): fine for go/no-go, not proof the feature works
 - Verify: `uv run pytest tests/test_facts.py`; paired runs saved in `evals/results/`
 - Files: `backend/agent/facts.py`, `backend/agent/graph.py`, `tests/test_facts.py`
 - Skills: `agent-skills:source-driven-development` (XBRL formats), `agent-skills:doubt-driven-development` (scoring), `agent-skills:api-and-interface-design` (tool shape)
 - Depends on: checkpoint 6a-E, 6a.2b · Size: M
+- Done 2026-12-01: `backend/agent/facts.py`, wired into search for figure questions and `evals.answer --facts`. Two paired runs: only nt-nn4 won both times (cell-cited); cmp-005 turned confidently wrong in both facts runs; no loose citations; stage B rule not met (`evals/results/README.md`). Doubt review: 2 cycles, ~15 findings, most fixed, the rest limits; cross-model skipped by the owner.
 
 ### Task 6a.16: Langfuse traces
 - [ ] A trace per question: every node, model call, cost, latency and the run record; nothing the 6a.0 ADR excludes (no keys); traces checked for cache hits on the fixed prompt parts

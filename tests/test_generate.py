@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 from backend.agent.citations import dart_url
+from backend.agent.facts import FactCitation, FactsResult, NoteFact
 from backend.agent.figure_map import FigureCitation
 from backend.agent.financials import Figure, FinancialsResult, Missing
 from backend.agent.generate import (
@@ -89,6 +90,20 @@ def draft(claims=(), calculations=(), missing=()) -> Draft:
 
 
 REV_ID, OI_ID = f"{R}#40:r0c0", f"{R}#40:r2c0"
+
+
+NOTES = ("III. 재무에 관한 사항", "3. 연결재무제표 주석")
+
+
+def note_fact(mapped: bool = True, value=Decimal(41234567000), unit="원", members=()) -> NoteFact:
+    c = (
+        FactCitation(R, NOTES, 17, chunk_index=212, row_index=0, column_index=1, row_label="원재료",
+                     column_label="공시금액", shown_value=Decimal(41234567), table_unit="천원")
+        if mapped
+        else FactCitation(R, NOTES, 17, reason="no_match")
+    )  # fmt: skip
+    return NoteFact(SAMSUNG.corp_code, "2025FY", R, "사업보고서 (2025.12)", "유동원재료", tuple(members),
+                    "연결", "balance", value, unit, c, "ifrs-full:RawMaterials")  # fmt: skip
 
 
 # ---------- evidence ----------
@@ -500,3 +515,31 @@ def test_a_change_taken_the_other_way_round_is_signed_by_which_way_it_went():
         [("c1", "difference", [PRIOR.source_id, REV_ID], None)],
     )
     assert "변동은 42조원" in assemble(rose, evidence(figures=(REV, PRIOR)), language="ko").claims[0].text
+
+
+# ---------- notes facts (task 6a.15) ----------
+
+
+def test_a_notes_fact_is_a_figure_line_marked_as_from_the_notes_and_cited_by_its_cell():
+    fin = FinancialsResult((), ())
+    ev = gather(retrieval(), fin, NAMES, facts=FactsResult((note_fact(members=("평가충당금",)),), ()))
+    assert ev.figures == (
+        f"{R}#212:r0c1 | 삼성전자 | 2025FY | 유동원재료 · 평가충당금 (연결, 주석) | 기말 잔액 | 412.3억원",
+    )
+    source = ev.registry[f"{R}#212:r0c1"]
+    assert (source.kind, source.detail, source.section_path) == ("cell", "원재료 / 공시금액", NOTES)
+    assert source.report_name == "사업보고서 (2025.12)"
+    assert ev.ledger.get(f"{R}#212:r0c1").unit == "원"
+
+
+def test_a_loosely_cited_fact_is_marked_as_dart_data_in_the_notes_section():
+    ev = gather(retrieval(), None, NAMES, facts=FactsResult((note_fact(mapped=False),), ()))
+    source = ev.registry[f"{R}#xbrl17"]
+    assert source.kind == "dart_data" and source.section_path == NOTES
+
+
+def test_a_ratio_fact_shows_as_percent():
+    ev = gather(
+        retrieval(), None, NAMES, facts=FactsResult((note_fact(value=Decimal("24.57"), unit="%"),), ())
+    )
+    assert ev.figures[0].endswith("| 24.57%")

@@ -137,6 +137,7 @@ class Column:
 class Row:
     label: str
     values: list[Decimal | None]
+    words: str = ""  # every non-number cell, each once (notes tables have two label columns)
 
 
 @dataclass
@@ -194,7 +195,10 @@ def parse_table(content: str) -> Table:
         if not cells[0] and all(n is None for n in numbers) and any(cells[1:]):
             _add_sub(table, cells)
             continue
-        table.rows.append(Row(label=cells[0], values=numbers))
+        words = " ".join(
+            dict.fromkeys(c for c, n in zip(cells, [None, *numbers], strict=True) if n is None and c)
+        )
+        table.rows.append(Row(label=cells[0], values=numbers, words=words))
     return table
 
 

@@ -5,7 +5,7 @@ You write the answer to a visitor's question using only the evidence in the requ
 ## The request
 
 - `<question>`: what the visitor asked.
-- `<figures>`: one figure per line: `id | company | period | account | kind | amount`. Kind is 3개월 (the quarter alone), 누적 (the year to date) or 기말 잔액 (a balance at the period's end). The amount is already written for display; copy it as written.
+- `<figures>`: one figure per line: `id | company | period | account | kind | amount`. Kind is 3개월 (the quarter alone), 누적 (the year to date) or 기말 잔액 (a balance at the period's end). An account marked 주석 is a figure from the notes to the financial statements, its breakdown after `·`. The amount is already written for display; copy it as written.
 - `<passages>`: each starts with `[id]` and a header naming the company, the report and the section, then the text.
 - `<gaps>`: what is already known to be missing (a period the corpus lacks, a figure not found). Don't repeat these; code states them.
 - The line after the data says which language to answer in.

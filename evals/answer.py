@@ -1,8 +1,8 @@
 """The answer-level eval (task 6a.14, SPEC §2 A1–A5, §12.3): the whole pipeline on the development set and
 the probes, each answer scored in code and by the AI judge.
 
-    uv run --group embed python -m evals.answer [--set development probe] [--ids <id> ...] [--limit N]
-        [--oracle] [--no-judge] [--max-spend 8]
+    uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
+        [--oracle] [--facts] [--no-judge] [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
 
 Needs the local stack and the pipeline's keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`);
@@ -37,6 +37,10 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   its own headline number, never merged with refusals; unknown while any judge item is unscored.
 - cost, seconds, model fallbacks, reranker fallbacks and retries, and drops by stage and reason
   (`Result.drops`, ADR 0051).
+- **notes facts** (`--facts`, task 6a.15, ADR 0037 stage A): facts read, and those the kept claims cite,
+  a fact cited by the notes section alone (`#xbrlN`, no cell) counted apart; the run records the
+  `get_facts` module's hash (frozen before scoring). Off, the run says so. The notes set (`notes`) runs
+  like the others.
 
 **The run:** one question after another on one connection, each logged as an `answer_scored` JSON line;
 before each question the run stops if one more could pass `--max-spend` (a question's cap plus a judge
@@ -90,7 +94,11 @@ from evals.understand import gold_candidates, rate
 log = logging.getLogger("answer")
 
 EVALS = Path(__file__).parent
-FILES = {"development": EVALS / "testset.jsonl", "probe": EVALS / "probes.jsonl"}
+FILES = {
+    "development": EVALS / "testset.jsonl",
+    "probe": EVALS / "probes.jsonl",
+    "notes": EVALS / "notes_set.jsonl",
+}
 RESULTS_DIR = EVALS / "results"
 ANSWERED = ("answer", "partial")
 
@@ -246,6 +254,21 @@ def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, A
     }
 
 
+def fact_check(answer: Answer | None, evidence: Any, facts: Any) -> dict[str, Any] | None:
+    """Notes facts (task 6a.15): how many were read, and how many the kept claims cite, through their
+    cell or loosely (ADR 0037 decision 6: counted apart). None when the run didn't read facts."""
+    if facts is None:
+        return None
+    ids = {f.citation.source_id: f.citation.mapped for f in facts.facts}
+    cited = [i for i in _cited_ids(answer, evidence) if i in ids] if answer and answer.claims else []
+    return {
+        "read": len(facts.facts),
+        "cited": len(cited),
+        "cited_loose": sum(not ids[i] for i in cited),
+        "missing": sorted({m.reason for m in facts.missing}),
+    }
+
+
 def stored_chunks(conn: Any, snapshot: Sequence[str]) -> Stored:
     """A lookup of chunks stored within the snapshot's filings, by (rcept_no, chunk_index)."""
 
@@ -339,6 +362,7 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "numbers": number_check(q, answer.text if answered and answer else ""),
         "citations": citation_check(answer, result.evidence, stored) if answered and answer else None,
         "gap": gap_check(q, answer),
+        "facts": fact_check(answer if answered else None, result.evidence, result.facts),
         "judge": dict(judged) if judged is not None else None,
         "confidently_wrong": None if error else confidently_wrong(result.outcome, judged),
         "drops": drop_counts(result.drops),
@@ -385,6 +409,18 @@ def _spread(values: Sequence[float]) -> dict[str, Any]:
     }
 
 
+def _facts_summary(checks: Sequence[dict]) -> dict[str, Any] | None:
+    if not checks:
+        return None
+    return {
+        "questions_read": sum(c["read"] > 0 for c in checks),
+        "answers_citing": sum(c["cited"] > 0 for c in checks),
+        "answers_citing_loose": sum(c["cited_loose"] > 0 for c in checks),
+        "cited": sum(c["cited"] for c in checks),
+        "cited_loose": sum(c["cited_loose"] for c in checks),
+    }
+
+
 def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
     # Errors (caps, model or internal errors) stay in every rate's denominator as failures: an answerable
     # question that timed out was not answered. Latency and the judge's rates read the rest.
@@ -423,6 +459,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "correctness_unscored": sum(v is None for v in verdicts),
         "confidently_wrong": rate(r["confidently_wrong"] for r in scored if r["outcome"] in ANSWERED),
         "gap_stated": rate(r["gap"]["stated"] for r in scored if r["gap"]),
+        "facts": _facts_summary([r["facts"] for r in records if r.get("facts")]),
         "drops": dict(sorted(drops.items())),
         "cost_usd": _spread([r["cost_usd"] for r in records]),
         "seconds": _spread([r["seconds"] for r in scored]),
@@ -722,6 +759,10 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
     record = run_record(run_max_usd=args.max_spend)  # before the run: what produced the answers
     with connect() as conn:
         deps = replace(deps_for(conn), base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+        if args.facts:
+            from backend.agent.facts import get_facts
+
+            deps = replace(deps, get_facts=get_facts)
         judge = None if args.no_judge else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
         gold = {loc.rcept_no for q in questions for s in q.sources for loc in (s, *s.also)}
         filings = load_filing_hits(conn, gold) if args.oracle else {}
@@ -744,6 +785,7 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
         "ids": args.ids,
         "limit": args.limit,
         "oracle": args.oracle,
+        "facts": _facts_record(args.facts),
         "judged": judge is not None,
         "testset": {"sha256": testset_sha256(args.set)},
         "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
@@ -761,12 +803,20 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
     }
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-    name = f"{stamp}_answer{'_oracle' if args.oracle else ''}_{'-'.join(args.set)}.json"
+    tag = ("_oracle" if args.oracle else "") + ("_facts" if args.facts else "")
+    name = f"{stamp}_answer{tag}_{'-'.join(args.set)}.json"
     path = args.out / name
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print_summary(result)
     print(f"saved {path}" + (f" (stopped: {stopped})" if stopped else ""))
     return 0 if result["complete"] else 1
+
+
+def _facts_record(on: bool) -> dict[str, Any]:
+    """Whether notes facts were read, and the code that read them (frozen before scoring, task 6a.2b)."""
+    from backend.agent import facts
+
+    return {"on": on, "module_sha256": _sha256([Path(facts.__file__)]) if on else None}
 
 
 def split_main(normal_path: Path, oracle_path: Path) -> int:
@@ -826,6 +876,7 @@ def main(
     parser.add_argument("--limit", type=int)
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")
+    parser.add_argument("--facts", action="store_true", help="read XBRL notes facts (task 6a.15)")
     parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)

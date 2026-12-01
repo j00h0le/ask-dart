@@ -131,6 +131,24 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - Lost under it: cmp-009 0.6100, pr-b3-t 0.6337, cmp-013 0.6601, my-004 0.6664; text-003-en 0.5735. **text-001 is kept** (6a.8's hand run lost it 0.0013 under 0.6678).
 - No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): both tuning searches, pr-d3-t 0.7430 and pr-f2-t 0.7398, clear the cutoff, as ADR 0055 expected (scores measure topic, not answerability).
 
+### XBRL notes facts, stage A (task 6a.15, ADR 0037)
+
+`uv run --group embed python -m evals.answer --set notes development --ids <the 15 notes questions + num-007 cmp-005 un-006 text-008 cmp-010> [--facts]`, run twice each way with `backend/agent/facts.py` frozen (sha256 recorded in each run's `facts` field). Without facts (A): `2026-12-01T220032_answer_notes-development.json`, `2026-12-01T221103_answer_notes-development.json`. With facts (B): `2026-12-01T220533_answer_facts_notes-development.json`, `2026-12-01T221600_answer_facts_notes-development.json`.
+
+| Run | Outcome right | Numbers right (13) | Judge correct / partial / wrong | Confidently wrong | Facts cited (loose) |
+|---|---|---|---|---|---|
+| A1 | 9 / 20 | 6 | 8 / 7 / 2 | 3 / 17 | – |
+| B1 | 12 / 20 | 8 | 10 / 6 / 1 | 2 / 17 | 6 (0) |
+| A2 | 11 / 20 | 8 | 11 / 5 / 2 | 6 / 18 | – |
+| B2 | 11 / 20 | 7 | 10 / 5 / 2 | 5 / 17 | 7 (0) |
+
+- **Paired, B − A (`evals.compare`):** pair 1, correct +2 (nt-nn1, nt-nn4), 0 worse; pair 2, correct 1 better (nt-nn4), 2 worse (nt-nn6, text-008), numbers 1 better (nt-nn4), 2 worse (nt-nn10, nt-nn6).
+- **The one consistent facts win is nt-nn4:** partial with a wrong number in both A runs, a correct answer citing the fact's table cell (평균유효세율) in both B runs. nt-nn8 also answered in both B runs.
+- **nt-nn1's pair-1 win is noise:** B1's answer cites no fact (verify kept a claim A1 dropped), and B2 refuses like both A runs.
+- **cmp-005 is confidently wrong in both B runs and neither A run:** the fact (롯데 12.74%, cell-cited) is right, but the conclusion sentence cites its inputs instead of the calculation. A locked notes question lost, so the stage B rule's "no losses" is not met.
+- **Run-to-run noise is as large as the effect:** the two A runs differ by 2 outcomes and 2 numbers; confidently-wrong flags on text-008, nt-np2 and nt-np3 move without facts. No loose citations in either B run; facts read for 12 of 20 questions.
+- Cost: pipeline $0.025–0.026 a run (p50 $0.0011 a question, the same both ways), judge $0.11–0.13; p50 about 10 s both ways.
+
 ### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
 
 Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path then kept 2 s and no retry (one retry inside the 2 s since ADR 0048). All rows below ended with 0 fallbacks.
