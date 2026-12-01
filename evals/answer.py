@@ -1,0 +1,842 @@
+"""The answer-level eval (task 6a.14, SPEC §2 A1–A5, §12.3): the whole pipeline on the development set and
+the probes, each answer scored in code and by the AI judge.
+
+    uv run --group embed python -m evals.answer [--set development probe] [--ids <id> ...] [--limit N]
+        [--oracle] [--no-judge] [--max-spend 8]
+    uv run python -m evals.answer split <run>.json <oracle run>.json
+
+Needs the local stack and the pipeline's keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`);
+searches only the frozen corpus snapshot's filings. Never the held-out set (step 7 and 9 only).
+
+**Per question** (`score`):
+- **outcome** against the expected one. An ask-back is right only when it offers the gold candidates
+  (`clarify_options` name them; compared by stock code, `evals.understand.gold_candidates`). Follow-ups
+  carry their recorded turns as history. Where a refusal came from: understand, generate (no claim
+  drafted) or verify (every claim dropped).
+- **numbers (A5):** each gold figure must appear in the published claims, read with verify's amount reader
+  (`read_amounts`) after unit normalisation and matched within display rounding (`matches`), of its
+  dimension (money, or money too when the label says per share, shares, percent or %p); an answer
+  more precise than its gold figure (48.59% against 48.6%) matches at the gold's last digit, and the
+  pipeline's own display rounding (-7.5억원 for -754 백만원) within 5 %. Units the reader skips (명,
+  배, 사, US$/MT) match a number followed by that unit word (or, with none, any number not a date),
+  citation markers removed first. A refusal or an error matches nothing. **Not checked** (the judge's
+  correctness covers them): sign, and which company or year a figure is stated for (two companies'
+  figures swapped still match); amounts the reader can't parse (59억 6,978만 주, 7억 5,400만원) miss.
+- **citations (A1):** every chunk a kept claim cites (a passage, or a statement figure's cell; a
+  calculation's inputs included) must be stored in the snapshot; figures cited as DART's structured data
+  have no chunk and are counted apart. Near-certain by construction (ids come from search hits), so a
+  miss means a bug; a cell's row and column aren't checked.
+- **gap (partials):** when a partial is expected and the pipeline answers, whether it states something
+  missing other than verify's generic dropped-claim line, and the share of the gold `missing` items'
+  words found in it (read, not gated). Verify makes any answer with a dropped claim partial, so outcome
+  accuracy on partials also moves with drops.
+- **judge (A2, correctness):** on answers and partials only (a refusal has nothing to judge, task 6a.12's
+  finding): support per published claim, correctness of the published answer against gold (a follow-up
+  with its earlier turns). Unscored items (a model error) are counted, never folded into a rate.
+- **confidently wrong:** an answer or partial with a claim judged unsupported or an item judged wrong;
+  its own headline number, never merged with refusals; unknown while any judge item is unscored.
+- cost, seconds, model fallbacks, reranker fallbacks and retries, and drops by stage and reason
+  (`Result.drops`, ADR 0051).
+
+**The run:** one question after another on one connection, each logged as an `answer_scored` JSON line;
+before each question the run stops if one more could pass `--max-spend` (a question's cap plus a judge
+reserve), and a provider stop (billing, auth) in the pipeline or the judge ends it after scoring the
+question in hand, saved and flagged incomplete. The run record is taken before the first question.
+Rates come with Wilson 95% intervals by set, language, probe half, type and expected outcome; an error
+counts as a miss in every rate (`unanswered` adds ask-backs and errors to refusals), and only latency
+and the judge's rates leave errors out. Follow-ups replay their recorded turns as history, not through
+the ask-back's interrupt and resume. A question stopped at its time cap leaves its worker running in
+the background (graph.py), whose later spend isn't counted.
+
+**The oracle-evidence run** (`--oracle`): the same questions, each search answered by the chunks that
+hold its gold sources' quotes (the search's companies only: a quote often sits in a later filing's
+comparative column), scored 1.0 so the cutoff keeps them, up to the 5 a search keeps. A miss in the
+normal run (a wrong outcome, a gold figure missed, a confidently-wrong answer) is split into search,
+understand, unstable understand (the runs resolved it differently) or generation or verification
+(`split`, FinanceBench's design); gold sources no chunk holds are listed. The understand node and
+`get_financials` run as usual.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import math
+import re
+import statistics
+import sys
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import asdict, replace
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+from typing import Any
+
+from backend.agent.generate import Answer, Drop
+from backend.agent.graph import PROVIDER_STOP, Result
+from backend.agent.understand import Turn
+from backend.agent.verify import DROPPED_LINE, matches, read_amounts
+from backend.llm.call import LLMStop
+from backend.llm.settings import QUESTION_MAX_USD, RUN_MAX_USD
+from backend.search.keyword import Hit, SearchFilters
+from backend.search.rerank import Scored
+from evals.scoring import normalise
+from evals.testset import Figure, Question, Source, load_testset
+from evals.understand import gold_candidates, rate
+
+log = logging.getLogger("answer")
+
+EVALS = Path(__file__).parent
+FILES = {"development": EVALS / "testset.jsonl", "probe": EVALS / "probes.jsonl"}
+RESULTS_DIR = EVALS / "results"
+ANSWERED = ("answer", "partial")
+
+# ---------------------------------------------------------------- numbers (A5)
+
+MONEY_UNITS = {"원": 1, "천원": 10**3, "백만원": 10**6, "억원": 10**8, "조원": 10**12}
+_PER_SHARE_LABEL = re.compile(r"주당|per share", re.IGNORECASE)
+_PLAIN = re.compile(r"(?<![\d.,])-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_MARKER = re.compile(r"\[\d+\]")  # a citation number in the published text
+# a plain figure's unit word must follow it; a unit with none (US$/MT) takes any number but a date's
+PLAIN_UNIT_WORDS = {"명": r"\s?명", "배": r"\s?배", "사": r"\s?(?:개\s?)?사"}
+_NOT_A_DATE = r"(?!\s?(?:년|월|일|분기))"
+DISPLAY_RTOL = Decimal("0.05")  # how far the pipeline's own display rounding may sit from the value
+
+
+def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
+    """A gold figure's magnitude in verify's base units, the value of its last written digit in those
+    units, and the dimensions it may be written in; None for a unit the amount reader doesn't read."""
+    written = abs(Decimal(str(f.value)))
+    exponent = written.as_tuple().exponent
+    last_digit = Decimal(1).scaleb(exponent if isinstance(exponent, int) else 0)
+    if f.unit in MONEY_UNITS:
+        # a per-share label: the reader marks 주당 only within 12 characters, so money counts too
+        dims = {"per_share", "money"} if _PER_SHARE_LABEL.search(f.label) else {"money"}
+        scale = MONEY_UNITS[f.unit]
+        return written * scale, last_digit * scale, frozenset(dims)
+    if f.unit == "%":
+        return written, last_digit, frozenset({"percent", "pp"})
+    if f.unit == "주":
+        return written, last_digit, frozenset({"shares"})
+    return None
+
+
+def _plain_match(value: Decimal, unit: str, text: str) -> bool:
+    """A number followed by its unit word (or, for a unit without one, any number that isn't a date)
+    that shows `value` rounded half up at its own precision."""
+    pattern = re.compile(f"(?P<n>{_PLAIN.pattern}){PLAIN_UNIT_WORDS.get(unit, _NOT_A_DATE)}")
+    for m in pattern.finditer(text):
+        raw = m.group("n").lstrip("-").replace(",", "")
+        step = Decimal(1).scaleb(-(len(raw.split(".")[1]) if "." in raw else 0))
+        if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP):
+            return True
+    return False
+
+
+def _display_rounding(shown: Decimal, step: Decimal, value: Decimal) -> bool:
+    """The pipeline's own display of an amount (`show_amount`: -7.5억원 for -754 백만원), which can sit
+    more than verify's 0.5 % from the value: rounded half up to the shown digit, within 5 %."""
+    rounded = (value / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
+    return value != 0 and rounded == shown and abs(value - shown) / value <= DISPLAY_RTOL
+
+
+def _at_gold_precision(shown: Decimal, value: Decimal, last_digit: Decimal) -> bool:
+    """An answer more precise than its gold figure (48.59% against gold 48.6%): the shown amount rounded
+    half up to the gold's last written digit."""
+    return (shown / last_digit).quantize(Decimal(1), rounding=ROUND_HALF_UP) * last_digit == value
+
+
+def figure_matched(f: Figure, text: str) -> bool:
+    text = _MARKER.sub(" ", text)
+    target = figure_target(f)
+    if target is None:
+        return _plain_match(abs(Decimal(str(f.value))), f.unit, text)
+    value, last_digit, dims = target
+    return any(
+        a.dim in dims
+        and (
+            matches(a, value)
+            or _at_gold_precision(a.value, value, last_digit)
+            or (a.dim != "percent" and _display_rounding(a.value, a.step, value))
+        )
+        for a in read_amounts(text)
+    )
+
+
+def number_check(q: Question, text: str) -> dict[str, Any] | None:
+    """Each gold figure found in `text` (the published claims); None for a question without figures."""
+    if not q.figures:
+        return None
+    unmatched = [f.label for f in q.figures if not figure_matched(f, text)]
+    n = len(q.figures)
+    return {"figures": n, "matched": n - len(unmatched), "ok": not unmatched, "unmatched": unmatched}
+
+
+# ---------------------------------------------------------------- outcome
+
+
+def outcome_ok(q: Question, outcome: str, candidates: set[str]) -> bool:
+    """The expected outcome; an ask-back must also offer the gold candidates."""
+    if q.outcome == "clarify":
+        return outcome == "clarify" and candidates == gold_candidates(q)
+    return outcome == q.outcome
+
+
+def refused_at(result: Result) -> str | None:
+    """Which stage refused: understand (no answer drafted), generate (no claim) or verify (all dropped)."""
+    if result.outcome != "refuse":
+        return None
+    if result.answer is None:
+        return "understand"
+    drafted = result.drafted
+    return "verify" if drafted is not None and drafted.claims else "generate"
+
+
+# ---------------------------------------------------------------- citations (A1)
+
+ChunkKey = tuple[str, int]
+Stored = Callable[[set[ChunkKey]], set[ChunkKey]]
+
+
+def _cited_ids(answer: Answer, evidence: Any) -> list[str]:
+    """Every id the kept claims cite, a calculation's inputs in its place, each once."""
+    out: list[str] = []
+    todo = [i for c in answer.claims for i in c.source_ids]
+    while todo:
+        i = todo.pop(0)
+        if i in out:
+            continue
+        if i not in evidence.registry:  # counted as not stored by citation_check
+            out.append(i)
+            continue
+        source = evidence.registry[i]
+        if source.kind == "calculation":
+            todo[:0] = list(source.inputs)
+            continue
+        out.append(i)
+    return out
+
+
+def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, Any] | None:
+    """Cited chunks found stored (one lookup), and figures cited as DART's structured data apart."""
+    if not answer.claims:
+        return None
+    chunks: dict[str, ChunkKey] = {}
+    dart_data = 0
+    unknown: list[str] = []
+    for i in _cited_ids(answer, evidence):
+        if i not in evidence.registry or "#" not in i:  # can't happen through generate; never crash a run
+            unknown.append(i)
+            continue
+        if evidence.registry[i].kind == "dart_data":
+            dart_data += 1
+            continue
+        rcept_no, rest = i.split("#", 1)
+        chunks[i] = (rcept_no, int(rest.split(":", 1)[0]))
+    found = stored(set(chunks.values())) if chunks else set()
+    not_stored = unknown + [i for i, key in chunks.items() if key not in found]
+    return {
+        "chunk_citations": len(chunks) + len(unknown),
+        "stored": len(chunks) + len(unknown) - len(not_stored),
+        "not_stored": not_stored,
+        "dart_data": dart_data,
+    }
+
+
+def stored_chunks(conn: Any, snapshot: Sequence[str]) -> Stored:
+    """A lookup of chunks stored within the snapshot's filings, by (rcept_no, chunk_index)."""
+
+    def lookup(keys: set[ChunkKey]) -> set[ChunkKey]:
+        pairs = sorted(keys)
+        rows = conn.execute(
+            "select c.rcept_no, c.chunk_index from public.chunks c"
+            " join unnest(%s::text[], %s::int[]) as k(rcept_no, chunk_index) using (rcept_no, chunk_index)"
+            " where c.rcept_no = any(%s)",
+            ([r for r, _ in pairs], [i for _, i in pairs], list(snapshot)),
+        ).fetchall()
+        return {(r, i) for r, i in rows}
+
+    return lookup
+
+
+# ---------------------------------------------------------------- gaps, drops, confidently wrong
+
+_PARTICLE = re.compile(r"(의|은|는|이|가|을|를|와|과|도|만)$")
+
+
+def _terms(text: str) -> list[str]:
+    words = re.findall(r"[0-9A-Za-z가-힣~]{2,}", text.split("(", 1)[0])
+    return [_PARTICLE.sub("", w) if len(w) > 2 else w for w in words]
+
+
+def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
+    """On an expected partial that was answered: is something stated missing, and how many of the gold
+    `missing` items' words (before any bracket) does it name."""
+    if q.outcome != "partial" or answer is None or answer.outcome not in ANSWERED:
+        return None
+    # verify adds a generic line whenever it drops a claim: that names no gap
+    lines = [m for m in answer.missing if m not in DROPPED_LINE.values()]
+    stated = " ".join(lines)
+    terms = [t for m in q.missing for t in _terms(m)]
+    found = sum(t in stated for t in terms)
+    return {
+        "stated": bool(lines),
+        "terms_found": round(found / len(terms), 3) if terms else None,
+        "expected": list(q.missing),
+        "got": list(answer.missing),
+    }
+
+
+def drop_counts(drops: Iterable[Drop]) -> dict[str, int]:
+    return dict(sorted(Counter(f"{d.stage}:{d.reason}" for d in drops).items()))
+
+
+def confidently_wrong(outcome: str, judged: Mapping[str, Any] | None) -> bool | None:
+    """An answer or partial with an unsupported claim or a wrong item; unknown while unjudged."""
+    if outcome not in ANSWERED:
+        return False
+    if judged is None:
+        return None
+    support = [s["supported"] for s in judged.get("support", [])]
+    correctness = judged.get("correctness")
+    if False in support or (correctness and (correctness["verdict"] == "wrong" or correctness["wrong"])):
+        return True
+    if correctness is None or None in support:
+        return None
+    return False
+
+
+# ---------------------------------------------------------------- one question
+
+
+def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stored: Stored) -> dict[str, Any]:
+    error = result.reason if result.outcome == "error" else None
+    u = result.understanding
+    candidates = {c.stock_code for m in u.ambiguous for c in m.companies} if u else set()
+    answer = result.answer if result.outcome in (*ANSWERED, "refuse") else None
+    answered = answer is not None and result.outcome in ANSWERED
+    retrieval = result.retrieval
+    spend = result.spend
+    return {
+        "id": q.id,
+        "set": q.set,
+        "split": q.split,
+        "language": q.language,
+        "type": q.type,
+        "expected": q.outcome,
+        "outcome": result.outcome,
+        "reason": result.reason,
+        "error": error,
+        "outcome_ok": error is None and outcome_ok(q, result.outcome, candidates),
+        "candidates": sorted(candidates),
+        "refused_at": refused_at(result),
+        "text": result.text,
+        "claims": len(answer.claims) if answer else 0,
+        "missing": list(answer.missing) if answer else [],
+        "numbers": number_check(q, answer.text if answered and answer else ""),
+        "citations": citation_check(answer, result.evidence, stored) if answered and answer else None,
+        "gap": gap_check(q, answer),
+        "judge": dict(judged) if judged is not None else None,
+        "confidently_wrong": None if error else confidently_wrong(result.outcome, judged),
+        "drops": drop_counts(result.drops),
+        "cost_usd": round(spend.get("spent_usd", 0.0), 6),
+        "seconds": result.seconds,
+        "llm_fallbacks": sum(spend.get("fallbacks", {}).values()),
+        "reranker_fallbacks": retrieval.fallbacks if retrieval else 0,
+        "reranker_retries": retrieval.retries if retrieval else 0,
+        "steps": list(result.steps),
+        "resolved": _resolved(result),
+    }
+
+
+def _resolved(result: Result) -> dict[str, Any] | None:
+    """What the understand node resolved, so two runs' understandings can be told apart."""
+    u = result.understanding
+    if u is None:
+        return None
+    return {
+        "decision": u.decision,
+        "companies": [c.stock_code for c in u.companies],
+        "periods": list(u.periods.periods),
+        "date_range": [d.isoformat() for d in u.periods.date_range] if u.periods.date_range else None,
+    }
+
+
+# ---------------------------------------------------------------- summaries
+
+
+def _nearest(values: Sequence[float], p: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)]
+
+
+def _spread(values: Sequence[float]) -> dict[str, Any]:
+    return {
+        "total": round(sum(values), 6),
+        "mean": round(statistics.fmean(values), 6) if values else None,
+        "p50": _nearest(values, 50),
+        "p95": _nearest(values, 95),
+        "max": max(values, default=None),
+    }
+
+
+def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
+    # Errors (caps, model or internal errors) stay in every rate's denominator as failures: an answerable
+    # question that timed out was not answered. Latency and the judge's rates read the rest.
+    scored = [r for r in records if not r["error"]]
+    answerable = [r for r in records if r["expected"] in ANSWERED]
+    false_refusals = [r for r in answerable if r["outcome"] == "refuse"]
+    cited = [r["citations"] for r in scored if r["citations"]]
+    chunk_citations = sum(c["chunk_citations"] for c in cited)
+    stored = sum(c["stored"] for c in cited)
+    support = [s["supported"] for r in scored if r["judge"] for s in r["judge"].get("support", [])]
+    judged_answers = [r for r in scored if r["outcome"] in ANSWERED and r["judge"]]
+    verdicts = [(r["judge"].get("correctness") or {}).get("verdict") for r in judged_answers]
+    drops: Counter[str] = Counter()
+    for r in records:
+        drops.update(r["drops"])
+    return {
+        "n": len(records),
+        "errors": len(records) - len(scored),
+        "outcome": rate(r["outcome_ok"] for r in records),
+        "confusion": dict(sorted(Counter(f"{r['expected']}->{r['outcome']}" for r in records).items())),
+        "refusal": rate(r["outcome"] == "refuse" for r in records if r["expected"] == "refuse"),
+        "false_refusal": rate(r["outcome"] == "refuse" for r in answerable),
+        # refused, asked back needlessly or errored: every way an answerable question went unanswered
+        "unanswered": rate(r["outcome"] not in ANSWERED for r in answerable),
+        "false_refusal_at": dict(Counter(r["refused_at"] for r in false_refusals)),
+        "numbers": rate(r["numbers"]["ok"] for r in answerable if r["numbers"]),
+        "citations": {
+            "chunk_citations": chunk_citations,
+            "stored": stored,
+            "rate": round(stored / chunk_citations, 4) if chunk_citations else None,
+            "dart_data": sum(c["dart_data"] for c in cited),
+        },
+        "support": rate(support),
+        "support_unscored": sum(s is None for s in support),
+        "correctness": dict(Counter(v for v in verdicts if v)),
+        "correctness_unscored": sum(v is None for v in verdicts),
+        "confidently_wrong": rate(r["confidently_wrong"] for r in scored if r["outcome"] in ANSWERED),
+        "gap_stated": rate(r["gap"]["stated"] for r in scored if r["gap"]),
+        "drops": dict(sorted(drops.items())),
+        "cost_usd": _spread([r["cost_usd"] for r in records]),
+        "seconds": _spread([r["seconds"] for r in scored]),
+        "llm_fallbacks": sum(r["llm_fallbacks"] for r in records),
+        "reranker_fallbacks": sum(r["reranker_fallbacks"] for r in records),
+        "reranker_retries": sum(r["reranker_retries"] for r in records),
+    }
+
+
+def summarise(records: Sequence[dict]) -> dict[str, dict[str, Any]]:
+    groups: dict[str, list[dict]] = {"all": list(records)}
+    for r in records:
+        keys = [r["set"], f"{r['set']}:{r['language']}", f"type:{r['type']}", f"expected:{r['expected']}"]
+        if r["split"]:
+            keys.append(f"probe:{r['split']}")
+        for key in keys:
+            groups.setdefault(key, []).append(r)
+    return {name: summarise_group(rs) for name, rs in sorted(groups.items())}
+
+
+# ---------------------------------------------------------------- the oracle-evidence run
+
+
+def _locate(source: Source, chunks: Sequence[Hit]) -> list[Hit]:
+    """The chunk holding the quote, or the two consecutive chunks it is split over."""
+    quote = normalise(source.quote)
+    texts = [(h, normalise(h.content)) for h in sorted(chunks, key=lambda h: h.chunk_index)]
+    for h, text in texts:
+        if quote in text:
+            return [h]
+    for (a, ta), (b, tb) in zip(texts, texts[1:], strict=False):
+        if b.chunk_index == a.chunk_index + 1 and quote in f"{ta} {tb}":
+            return [a, b]
+    return []
+
+
+def unlocated_sources(q: Question, chunks_by_filing: Mapping[str, Sequence[Hit]]) -> list[str]:
+    """Gold sources whose quote no stored chunk (or chunk pair) holds, at any location: the oracle run
+    has no evidence for them, which the split must not read as a generation failure."""
+    return [
+        f"{s.rcept_no}: {s.quote}"
+        for s in q.sources
+        if not any(_locate(loc, chunks_by_filing.get(loc.rcept_no, ())) for loc in (s, *s.also))
+    ]
+
+
+def gold_hits(q: Question, chunks_by_filing: Mapping[str, Sequence[Hit]]) -> list[Hit]:
+    """The chunks holding each gold source (its main location, else the first alternative found)."""
+    out: dict[ChunkKey, Hit] = {}
+    for source in q.sources:
+        for loc in (source, *source.also):
+            found = _locate(loc, chunks_by_filing.get(loc.rcept_no, ()))
+            if found:
+                out.update(((h.rcept_no, h.chunk_index), h) for h in found)
+                break
+    return list(out.values())
+
+
+class OracleSearch:
+    """A search that returns the question's gold chunks of the search's companies (and snapshot). Period,
+    basis and date filters are not applied: a gold quote often sits in a later filing's comparative
+    column, and a wrong period is an understand error the split names apart (`miss_split`)."""
+
+    def __init__(self, hits: Sequence[Hit]):
+        self.hits = list(hits)
+
+    def __call__(self, query: str, filters: SearchFilters, k: int) -> list[Hit]:
+        return [
+            h
+            for h in self.hits
+            if (not filters.corp_codes or h.corp_code in filters.corp_codes)
+            and (not filters.rcept_nos or h.rcept_no in filters.rcept_nos)
+        ][:k]
+
+
+class OracleReranker:
+    """Scores every gold chunk 1.0, so the cutoff keeps them all."""
+
+    id = "oracle/gold"
+
+    def score(self, query: str, documents: Sequence[str]) -> Scored:
+        return Scored([1.0] * len(documents), "oracle", 0)
+
+
+_HIT_COLUMNS = (
+    "c.id, 0.0::float8, c.rcept_no, c.chunk_index, c.corp_code, f.company, f.report_name, f.report_type,"
+    " f.filing_date, c.fiscal_year, c.period, c.event_type, c.section_path, c.kind, c.basis, c.unit,"
+    " c.page_start, c.page_end, c.table_no, c.row_no, c.header, c.content"
+)
+
+
+def load_filing_hits(conn: Any, rcept_nos: Iterable[str]) -> dict[str, list[Hit]]:
+    """Every stored chunk of these filings, as search hits, in chunk order."""
+    rows = conn.execute(
+        f"select {_HIT_COLUMNS} from public.chunks c join public.filings f on f.rcept_no = c.rcept_no"
+        " where c.rcept_no = any(%s) order by c.rcept_no, c.chunk_index",
+        (sorted(set(rcept_nos)),),
+    ).fetchall()
+    out: dict[str, list[Hit]] = {}
+    for row in rows:
+        hit = Hit(*row)
+        out.setdefault(hit.rcept_no, []).append(hit)
+    return out
+
+
+def _fully_right(r: dict) -> bool:
+    """The outcome, every gold figure and every judged claim right."""
+    numbers_ok = r["numbers"] is None or r["numbers"]["ok"]
+    return bool(r["outcome_ok"]) and numbers_ok and r["confidently_wrong"] is not True
+
+
+def miss_split(normal: Sequence[dict], oracle: Sequence[dict]) -> dict[str, Any]:
+    """Each miss of the normal run (a wrong outcome, a gold figure missed, or a confidently-wrong answer),
+    by where the oracle run puts it: search (the gold evidence fixes it); understand (the question never
+    reached search, or asked back); unstable understand (the two runs resolved it differently, so they
+    can't be compared); or generation or verification. Answering a question that should be refused is
+    generation's or verify's to stop, whatever the oracle did."""
+    by_id = {r["id"]: r for r in oracle}
+
+    def cause(r: dict) -> str:
+        o = by_id.get(r["id"])
+        if o is None or o["error"]:
+            return "not_in_oracle_run"
+        if r["expected"] not in ANSWERED and r["outcome"] in ANSWERED:
+            return "generation_or_verify"
+        if "understand" in (r["refused_at"], o["refused_at"]) or r["outcome"] == "clarify":
+            return "understand"
+        if r.get("resolved") != o.get("resolved"):
+            return "unstable_understand"
+        if _fully_right(o):
+            return "search"
+        return "generation_or_verify"
+
+    misses = {r["id"]: cause(r) for r in normal if not r["error"] and not _fully_right(r)}
+    false_refusals = {
+        r["id"]: misses[r["id"]]
+        for r in normal
+        if r["id"] in misses and r["expected"] in ANSWERED and r["outcome"] == "refuse"
+    }
+    return {"misses": misses, "false_refusals": false_refusals, "counts": dict(Counter(misses.values()))}
+
+
+# ---------------------------------------------------------------- the run
+
+Asker = Callable[[Question], Result]
+Judge = Callable[[Question, Result], dict[str, Any] | None]
+
+
+JUDGE_RESERVE_USD = 0.03  # a question's judge calls, kept free under the run cap (measured ~$0.0065)
+
+
+def run(
+    questions: Sequence[Question],
+    ask: Asker,
+    judge: Any,
+    *,
+    stored: Stored,
+    max_spend: float,
+) -> tuple[list[dict], str | None]:
+    """Answer, judge and score each question in turn; stop before one more could pass `max_spend`, and
+    on a provider stop (billing, auth) in the pipeline or the judge, keeping the question in hand."""
+    records: list[dict] = []
+    pipeline_usd = 0.0
+
+    def stop(reason: str) -> tuple[list[dict], str]:
+        log.warning(json.dumps({"event": "answer_run_stopped", "reason": reason}, ensure_ascii=False))
+        return records, reason
+
+    for i, q in enumerate(questions, 1):
+        judge_usd = judge.spent_usd if judge is not None else 0.0
+        reserve = QUESTION_MAX_USD + (JUDGE_RESERVE_USD if judge is not None else 0.0)
+        if pipeline_usd + judge_usd + reserve > max_spend:
+            return stop(f"run spend cap ${max_spend} reached before {q.id}")
+        result = ask(q)
+        pipeline_usd += result.spend.get("spent_usd", 0.0)
+        judged, judge_stop = None, None
+        try:
+            judged = judge(q, result) if judge is not None and result.outcome != "error" else None
+        except LLMStop as exc:
+            judge_stop = f"judge stopped: {exc}"
+        rec = score(q, result, judged=judged, stored=stored)
+        records.append(rec)
+        spent = pipeline_usd + (judge.spent_usd if judge is not None else 0.0)
+        log.info(
+            json.dumps(
+                {
+                    "event": "answer_scored",
+                    "i": i,
+                    "n": len(questions),
+                    "id": q.id,
+                    "outcome": rec["outcome"],
+                    "ok": rec["outcome_ok"],
+                    "cost_usd": rec["cost_usd"],
+                    "seconds": rec["seconds"],
+                    "run_spent_usd": round(spent, 4),
+                },
+                ensure_ascii=False,
+            )
+        )
+        if result.reason == PROVIDER_STOP:
+            return stop(f"provider stopped the pipeline at {q.id} (billing or auth)")
+        if judge_stop:
+            return stop(judge_stop)
+    return records, None
+
+
+def judge_question(q: Question) -> str:
+    """The question as the judge reads it: a follow-up's earlier turns first, so it can be understood."""
+    if not q.turns:
+        return q.question
+    turns = "\n".join(f"{t.role}: {t.text}" for t in q.turns)
+    return f"(earlier turns)\n{turns}\n(question)\n{q.question}"
+
+
+class ModelJudge:
+    """The AI judge (task 6a.12) on one published answer: support per claim, correctness against gold."""
+
+    def __init__(self, providers: Mapping[str, Any], max_spend: float, as_of: str):
+        from backend.llm.call import Budget
+
+        self.providers, self.as_of = providers, as_of
+        self.budget = Budget("judge", max_spend)
+
+    @property
+    def spent_usd(self) -> float:
+        return self.budget.spent_usd
+
+    def __call__(self, q: Question, result: Result) -> dict[str, Any] | None:
+        from evals.judge import claims_for_judge, judge_correctness, judge_support
+
+        if result.outcome not in ANSWERED or result.answer is None or result.evidence is None:
+            return None
+        budgets = [self.budget]
+        scores = judge_support(
+            claims_for_judge(result.answer, result.evidence), providers=self.providers, budgets=budgets
+        )
+        verdict = judge_correctness(
+            judge_question(q), q.answer, result.text, self.as_of, providers=self.providers, budgets=budgets
+        )
+        return {
+            "support": [asdict(s) for s in scores],
+            "correctness": verdict.model_dump() if verdict else None,
+        }
+
+
+def select(sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None) -> list[Question]:
+    """The questions to run, in file order; the held-out set is refused."""
+    if unknown := [s for s in sets if s not in FILES]:
+        raise ValueError(f"not a set this eval runs: {unknown} (the held-out set is for steps 7 and 9)")
+    questions = [q for name in sets for q in load_testset(FILES[name]) if q.set == name]
+    if ids:
+        if unknown_ids := sorted(set(ids) - {q.id for q in questions}):
+            raise ValueError(f"no such question in {list(sets)}: {unknown_ids}")
+        questions = [q for q in questions if q.id in set(ids)]
+    return questions[:limit] if limit is not None else questions
+
+
+def _sha256(paths: Iterable[Path]) -> str:
+    digest = hashlib.sha256()
+    for p in paths:
+        digest.update(p.read_bytes())
+    return digest.hexdigest()
+
+
+def testset_sha256(sets: Sequence[str]) -> str:
+    """The question files' hash, whatever order the sets were named in."""
+    return _sha256(FILES[s] for s in sorted(set(sets)))
+
+
+def print_summary(result: Mapping[str, Any]) -> None:
+    def cell(r: Mapping[str, Any]) -> str:
+        return f"{r['rate']} ({r['k']}/{r['n']})" if r["n"] else "-"
+
+    for name, s in result["summary"].items():
+        if ":" in name and not name.startswith("probe:"):
+            continue
+        print(
+            f"{name:<14} n={s['n']:<3} err={s['errors']} outcome {cell(s['outcome'])}"
+            f" | A3 refuse {cell(s['refusal'])} | A4 false refusal {cell(s['false_refusal'])}"
+            f" | A5 numbers {cell(s['numbers'])} | A1 {s['citations']['rate']} | A2 {cell(s['support'])}"
+            f" | wrong {cell(s['confidently_wrong'])} | ${s['cost_usd']['p50']}/{s['cost_usd']['p95']}"
+            f" | {s['seconds']['p50']}/{s['seconds']['p95']} s"
+        )
+    for r in result["questions"]:
+        if not r["outcome_ok"]:
+            print(f"  {r['id']}: expected {r['expected']}, got {r['outcome']} {r['reason'] or ''}".rstrip())
+
+
+def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Callable[..., Any]) -> int:
+    from backend.agent.graph import answer_question
+    from backend.agent.retrieve import settings as search_settings
+    from backend.llm.record import run_record
+    from evals.snapshot import SNAPSHOT_PATH, load_snapshot
+
+    questions = select(args.set, args.ids, args.limit)
+    snapshot = load_snapshot()
+    record = run_record(run_max_usd=args.max_spend)  # before the run: what produced the answers
+    with connect() as conn:
+        deps = replace(deps_for(conn), base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+        judge = None if args.no_judge else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
+        gold = {loc.rcept_no for q in questions for s in q.sources for loc in (s, *s.also)}
+        filings = load_filing_hits(conn, gold) if args.oracle else {}
+        unlocated = {q.id: u for q in questions if args.oracle and (u := unlocated_sources(q, filings))}
+
+        def ask(q: Question) -> Result:
+            turns = tuple(Turn(t.role, t.text) for t in q.turns)
+            d = deps
+            if args.oracle:
+                d = replace(deps, search=OracleSearch(gold_hits(q, filings)), reranker=OracleReranker())
+            return answer_question(q.question, turns, deps=d)
+
+        records, stopped = run(
+            questions, ask, judge, stored=stored_chunks(conn, snapshot.rcept_nos), max_spend=args.max_spend
+        )
+    result = {
+        "kind": "answer",
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "sets": args.set,
+        "ids": args.ids,
+        "limit": args.limit,
+        "oracle": args.oracle,
+        "judged": judge is not None,
+        "testset": {"sha256": testset_sha256(args.set)},
+        "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
+        "record": record,
+        "search": search_settings()
+        | ({"oracle": True, "unlocated_gold_sources": unlocated} if args.oracle else {}),
+        "spend": {
+            "pipeline_usd": round(sum(r["cost_usd"] for r in records), 6),
+            "judge": judge.budget.summary() if judge is not None else None,
+        },
+        "stopped": stopped,
+        "complete": stopped is None and len(records) == len(questions),
+        "summary": summarise(records),
+        "questions": records,
+    }
+    args.out.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    name = f"{stamp}_answer{'_oracle' if args.oracle else ''}_{'-'.join(args.set)}.json"
+    path = args.out / name
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
+    print_summary(result)
+    print(f"saved {path}" + (f" (stopped: {stopped})" if stopped else ""))
+    return 0 if result["complete"] else 1
+
+
+def split_main(normal_path: Path, oracle_path: Path) -> int:
+    normal, oracle = (json.loads(p.read_text(encoding="utf-8")) for p in (normal_path, oracle_path))
+    if normal.get("oracle") or not oracle.get("oracle"):
+        print("split needs a normal run first and an --oracle run second", file=sys.stderr)
+        return 1
+    for what in ("testset", "snapshot"):
+        if normal[what]["sha256"] != oracle[what]["sha256"]:
+            print(f"warning: the runs used different {what}s", file=sys.stderr)
+    if unlocated := oracle["search"].get("unlocated_gold_sources"):
+        print(f"oracle had no chunk for some gold sources (read those misses with care): {sorted(unlocated)}")
+    out = miss_split(normal["questions"], oracle["questions"])
+    print(f"misses by cause: {out['counts']}")
+    for qid, cause in out["misses"].items():
+        flag = " (false refusal)" if qid in out["false_refusals"] else ""
+        print(f"  {qid}: {cause}{flag}")
+    return 0
+
+
+def _real_judge(max_spend: float, as_of: str) -> ModelJudge:
+    from backend.llm.call import providers_from_env, require_keys
+    from backend.llm.settings import ROLES
+
+    require_keys([ROLES["judge"]])
+    return ModelJudge(providers_from_env(), max_spend, as_of)
+
+
+def _connect() -> Any:  # the local stack
+    from backend.ingest import store
+
+    return store.connect()
+
+
+def _real_deps(conn: Any) -> Any:
+    from backend.agent.__main__ import real_deps
+
+    return real_deps(conn)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    connect: Callable[[], Any] = _connect,
+    deps_for: Callable[..., Any] = _real_deps,
+    judge_factory: Callable[[float, str], Any] = _real_judge,
+) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["split"]:
+        if len(argv) != 3:
+            print("usage: python -m evals.answer split <run>.json <oracle run>.json", file=sys.stderr)
+            return 2
+        return split_main(Path(argv[1]), Path(argv[2]))
+    parser = argparse.ArgumentParser(prog="python -m evals.answer", description=__doc__.splitlines()[0])
+    parser.add_argument("--set", nargs="+", default=["development", "probe"])
+    parser.add_argument("--ids", nargs="+")
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
+    parser.add_argument("--no-judge", action="store_true")
+    parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
+    parser.add_argument("--out", type=Path, default=RESULTS_DIR)
+    args = parser.parse_args(argv)
+    args.judge_factory = judge_factory
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
+    log.setLevel(logging.INFO)
+    from dotenv import load_dotenv
+
+    load_dotenv(EVALS.parent / ".env")
+    return run_main(args, connect, deps_for)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

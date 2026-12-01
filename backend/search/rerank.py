@@ -12,8 +12,9 @@ What `search_filings` (step 6a) and the eval's `--rerank` call, on the top 50 of
 
 The reranker reads each chunk as header + newline + content, the text both indexes hold. Equal
 scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
-`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `PROVISIONAL_CUTOFF` (task 5.4) is
-provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional_cutoff` computes it.
+`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `CUTOFFS` holds the final values per
+language of the reranked text (ADR 0055, set at task 6a.14 by `evals.rerank_eval`; `cutoff_for` picks
+one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule.
 
 A failure never raises (ADR 0029, ADR 0043 decision 4, ADR 0048): a 429 or 5xx is retried once after a
 short wait if the 2 s total deadline still has room; a timeout, any other HTTP error, a second failure
@@ -63,10 +64,9 @@ INSTRUCTION = (
     "specific figure, table row or statement that answers the question; a general overview of the "
     "same topic is not relevant."
 )
-# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down, the lower of two runs (scores move
-# ~0.0002 run to run); tied to INSTRUCTION. ADR 0055's rule sets the final value per language of the
-# reranked text (`text_language`), applied at task 6a.14.
-PROVISIONAL_CUTOFF = 0.6678
+# ADR 0055's rule over the resolved development run and the probes' tuning half (task 6a.14,
+# evals/results/2026-12-01T155038_cutoff.json); tied to INSTRUCTION. English: the paired offset.
+CUTOFFS = {"ko": 0.6666, "en": 0.649}
 
 
 @dataclass(frozen=True)
@@ -157,6 +157,11 @@ def text_language(text: str) -> str:
     """The language a cutoff is chosen by (ADR 0055 decision 2): "ko" when the text sent to the
     reranker holds any Hangul syllable (a Korean question full of English terms stays Korean), else "en"."""
     return "ko" if any("\uac00" <= ch <= "\ud7a3" for ch in text) else "en"
+
+
+def cutoff_for(text: str) -> float:
+    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2)."""
+    return CUTOFFS[text_language(text)]
 
 
 def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:

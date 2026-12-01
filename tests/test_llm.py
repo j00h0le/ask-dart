@@ -470,7 +470,7 @@ def test_settings_follow_adr_0044():
         "verify": 20,
         "judge": 90,
     }
-    assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.15, 60, 8.0)
+    assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.04, 60, 3.0)
     assert all(r.deadline_s < settings.QUESTION_MAX_SECONDS for n, r in roles.items() if n != "judge")
 
 
@@ -537,7 +537,7 @@ def test_the_run_record_names_everything_that_produced_a_result(tmp_path, monkey
     assert rec["prompts"]["files"] == {"a.md": prompts.load_prompt(tmp_path / "a.md").sha256}
     assert rec["models"]["generate"]["primary"]["model"] == "claude-haiku-5-5"
     assert rec["models"]["judge"]["fallback"] is None
-    assert rec["caps"] == {"question_max_usd": 0.15, "question_max_seconds": 60, "run_max_usd": 3.0}
+    assert rec["caps"] == {"question_max_usd": 0.04, "question_max_seconds": 60, "run_max_usd": 3.0}
     assert rec["embedding"]["name"] == "BAAI/bge-m3" and rec["embedding"]["revision"]
     assert rec["reranker"]["model"] == "voyage/rerank-3" and len(rec["reranker"]["instruction_sha256"]) == 64
     json.dumps(rec)  # saved as JSON next to every result

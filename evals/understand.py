@@ -66,21 +66,21 @@ def expected_decision(q: Question, coverage: Coverage) -> str | None:
     return None
 
 
-def _gold_candidates(q: Question) -> set[str]:
+def gold_candidates(q: Question) -> set[str]:
     if q.query.ambiguous:
         return {code for _, codes in q.query.ambiguous for code in codes}
     return set(q.query.companies) if q.outcome == "clarify" else set()
 
 
 def company_mismatch(q: Question, u: Understanding) -> str | None:
-    gold_candidates = _gold_candidates(q)
+    want_candidates = gold_candidates(q)
     gold_covered = set() if q.outcome == "clarify" and not q.query.ambiguous else set(q.query.companies)
     covered = {c.stock_code for c in u.companies}
     candidates = {c.stock_code for m in u.ambiguous for c in m.companies}
     if covered != gold_covered:
         return f"companies {sorted(covered)} != {sorted(gold_covered)}"
-    if candidates != gold_candidates:
-        return f"ask-back candidates {sorted(candidates)} != {sorted(gold_candidates)}"
+    if candidates != want_candidates:
+        return f"ask-back candidates {sorted(candidates)} != {sorted(want_candidates)}"
     if q.set == "probe":
         mentions = {name.casefold() for name, _ in q.query.ambiguous}
         want = {n.casefold() for n in q.query.not_covered} - mentions

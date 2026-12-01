@@ -107,6 +107,30 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
   - "Not found" lines that are search misses: text-001-en (hedging, chunks 76–77; 6a.13's text-001 recheck), ev-006, text-004, num-010.
   - Verify dropped supported claims (cmp-007's figure; text-006's main reason and operating loss), for task 6a.14's false-drop count; text-005 came back partial with nothing missing.
 
+### Answer-level eval: first 10-question run (task 6a.14)
+
+`uv run --group embed python -m evals.answer --set development --ids text-001 num-002 cmp-001 my-004 rq-002 qu-005 par-001 un-001 fu-001 ev-002` on the final cutoffs. Two runs: `2026-12-01T160055_answer_development.json` (before the doubt review's scorer fixes; it measured the cost that reset the caps, ADR 0044 Outcome) and `2026-12-01T191422_answer_development.json` (the fixed scorer). Ten questions are a smoke test, not a score; the full runs come at checkpoint 6a.
+
+| Run | Outcome | A3 | A4 | A5 | A1 | A2 | Confidently wrong | Pipeline $ a question (p50 / max) | Judge $ | Seconds p50 / max |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 191422 | 7 / 10 | 1 / 1 | 0 / 8 | 5 / 6 | 1.0 | 15 / 15 | 0 / 8 | 0.0009 / 0.0027 | 0.054 | 6.9 / 18.1 |
+
+- **Run to run, outcomes move:** my-004 and ev-002 were answers in run 160055 and partials in run 191422. my-004 is partial only because verify dropped one claim and added its generic line, while the judge marks it correct (the doubt review's finding 7). Read at checkpoint 6a-E.
+- **text-001 stays partial, and not because of search:** the oracle run `2026-12-01T191646_answer_oracle_development.json` (gold chunks, all located) still comes back partial, because generate lists details the question never asked for (the size of the forward contracts, the actual impact in won) as missing. `evals.answer split` against run 191422: text-001 and ev-002 are generation or verification, my-004 is search.
+- **No fallback, no reranker fallback, no error;** A1 is near-certain by construction (cited ids come from stored search hits).
+
+### Final score cutoff (task 6a.14, ADR 0055)
+
+`uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
+
+| Language of the reranked text | Cutoff | Set by | Searches kept (expected source in the top 5) | Answerable questions the cutoff alone empties | 6b floor |
+|---|---|---|---|---|---|
+| Korean | **0.6666** | 95% keep less 0.001 (not lowered for refusals) | 106 / 110 | 3 / 88 (cmp-010, cmp-011, my-011) | 0.6089 |
+| English | **0.649** | paired offset 0.0176 over 15 pairs (own value 0.6584) | 19 / 20 | 1 / 17 (text-003-en; under 20, reported only) | 0.5913 |
+
+- Lost under it: cmp-009 0.6100, pr-b3-t 0.6337, cmp-013 0.6601, my-004 0.6664; text-003-en 0.5735. **text-001 is kept** (6a.8's hand run lost it 0.0013 under 0.6678).
+- No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): both tuning searches, pr-d3-t 0.7430 and pr-f2-t 0.7398, clear the cutoff, as ADR 0055 expected (scores measure topic, not answerability).
+
 ### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
 
 Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path then kept 2 s and no retry (one retry inside the 2 s since ADR 0048). All rows below ended with 0 fallbacks.
@@ -143,7 +167,7 @@ Task 5.4 added each search's rerank scores to the saved runs; the numbers below 
 | Evidence check: no top-5 passage clears it / passes only on passages without an expected source | 11 / 22 | 10 / 20 |
 | Top-5 passages below it | 144 of 640 | 145 of 640 |
 
-- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` is 0.6678, the lower 3ps-rq value.
+- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` was 0.6678, the lower 3ps-rq value (replaced by ADR 0055's values, Final score cutoff above).
 - **It rests on few points:** 5 sub-questions may fall below it, so it is roughly the 6th-lowest kept score; one question moves it.
 - **English scores sit lower:** the English cutoff is 0.5724 on 3ps and 0.5735 on 3ps-rq (10 and 19 sub-questions in the top 5, all kept). The Korean cutoff would drop 2 of 19 English sub-questions on 3ps-rq (0.57 and 0.66). Step 6a's probe set decides whether the cutoff is one value or per language.
 - **What the evidence check would do with it** (SPEC §10.3, a passage above the cutoff passes): on 3ps-rq, 10 Korean sub-questions have no top-5 passage clearing it (a retry or a refusal), and 20 pass only on passages that hold no expected source. The cutoff alone is a weak evidence test: the LLM grade of unclear cases and claim verification carry the rest.

@@ -41,3 +41,4 @@ Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); decision 5's retries a
 ## Outcome
 
 - Task 6a.12 (2026-12-01): the judge passed its check before use, scored against blind agent scorers rather than by hand at the owner's choice, with control claims added (ADR 0054); results in `evals/results/README.md` (AI judge check).
+- Task 6a.14 (2026-12-01), the first 10-question answer run (`evals/results/2026-12-01T160055_answer_development.json`): the pipeline cost $0.0016 a question on average, $0.0038 at most, and the judge $0.0065 an answer, about a fifth of the estimate; no fallback, 21 s at most. Caps reset by the rule in `backend/llm/settings.py`: $0.04 a question, $3 a run; 60 s kept.

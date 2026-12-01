@@ -16,9 +16,11 @@ and embedder); hits need `rcept_no`, `chunk_index`, `header` and `content`.
 the question and each report-term query are searched under the same filters to hybrid search's depth
 and merged by equal RRF (`backend.search.multi_query`; row 3ps-rq's pool, ADR 0041 decision 8); the
 merge's top 50 are reranked against the question (ADR 0043, with ADR 0048's one retry); the top 5 at
-or above the provisional cutoff (task 5.4) are kept. Each passage carries its source id
+or above the cutoff are kept. Each passage carries its source id
 (`rcept_no#chunk_index`, what citations resolve, ADR 0042) and its scores: reranker score and rank,
-merged-pool rank, RRF score and its rank in each query's list. On a reranker fallback the merge order
+merged-pool rank, RRF score and its rank in each query's list. The cutoff is chosen by the language of
+the reranked question (ADR 0055: Korean if it holds any Hangul) unless the caller passes one; the result
+records the value used. On a reranker fallback the merge order
 is kept, unscored, and no cutoff applies (6b's evidence check grades it with the LLM, ADR 0055).
 
 Filters come from the understand node, never from the model (SPEC §10.3): corp code, then the period
@@ -42,12 +44,21 @@ from backend.agent.resolve import Company
 from backend.agent.understand import Understanding
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search, multi_query_search
-from backend.search.rerank import PROVISIONAL_CUTOFF, Reranker, rerank
+from backend.search.rerank import CUTOFFS, Reranker, cutoff_for, rerank
 
 log = logging.getLogger("retrieve")
 
 TOP_K = 5  # passages kept per search (SPEC §10.2)
-CUTOFF = PROVISIONAL_CUTOFF  # provisional until ADR 0055's rule sets it (task 6a.14)
+
+
+class _ByLanguage:
+    """The default cutoff: chosen by the reranked text's language (`rerank.cutoff_for`)."""
+
+    def __repr__(self) -> str:
+        return "BY_LANGUAGE"
+
+
+BY_LANGUAGE = _ByLanguage()
 RERANK_DEPTH = 50  # merged candidates reranked (ADR 0041)
 MAX_SEARCHES = 6  # per question; the development set needs at most 3 (task 6a.3's resolved filters)
 
@@ -105,6 +116,7 @@ class SearchResult:
     search_ms: float
     rerank_ms: float
     target: Target | None = None
+    cutoff: float | None = None  # the value applied (None: no cutoff)
 
 
 @dataclass(frozen=True)
@@ -163,12 +175,14 @@ def search_filings(
     search: Search,
     reranker: Reranker,
     k: int = TOP_K,
-    cutoff: float | None = CUTOFF,
+    cutoff: float | None | _ByLanguage = BY_LANGUAGE,
 ) -> SearchResult:
     """One search: question + queries merged, top 50 reranked against the question, top k by cutoff."""
     question = question.strip()
     if not question:
         raise ValueError("a search needs a question to rerank against")
+    if isinstance(cutoff, _ByLanguage):
+        cutoff = cutoff_for(question)
     searched = searched_queries(question, queries)
     start = time.perf_counter()
     merged = multi_query_search(search, searched, filters, RERANK_DEPTH)
@@ -208,6 +222,7 @@ def search_filings(
         total_tokens=out.total_tokens,
         search_ms=search_ms,
         rerank_ms=out.ms,
+        cutoff=cutoff,
     )
 
 
@@ -218,7 +233,7 @@ def retrieve(
     reranker: Reranker,
     base: SearchFilters | None = None,
     k: int = TOP_K,
-    cutoff: float | None = CUTOFF,
+    cutoff: float | None | _ByLanguage = BY_LANGUAGE,
 ) -> Retrieval:
     """One `search_filings` per target, with the standalone question and its report-term queries.
     `base` narrows every search (the eval passes its corpus snapshot)."""
@@ -243,7 +258,7 @@ def settings() -> dict:
     """What a trace or eval result records about the search node."""
     return {
         "top_k": TOP_K,
-        "cutoff": CUTOFF,
+        "cutoff": {"by": "language of the reranked text (ADR 0055)", **CUTOFFS},
         "rerank_depth": RERANK_DEPTH,
         "with_question": True,
         "max_searches": MAX_SEARCHES,

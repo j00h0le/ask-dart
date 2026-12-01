@@ -146,6 +146,15 @@ def test_the_question_is_stopped_at_its_spend_cap():
     assert (r.outcome, r.reason) == ("error", "spend_cap")
 
 
+def test_a_billing_or_auth_stop_is_a_provider_stop_the_eval_can_tell_apart():
+    from backend.llm.call import BillingOrAuth
+
+    provider = Provider(form(), error=BillingOrAuth("credit balance too low"))
+    r = answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    assert (r.outcome, r.reason) == ("error", "provider_stop")
+    assert "credit" not in r.text
+
+
 def test_a_model_failure_is_an_error_result_without_its_details():
     provider = Provider(form(), error=BadRequest("secret detail"))
     r = answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
@@ -256,6 +265,12 @@ def test_the_result_keeps_the_drafted_answer_and_its_evidence_for_the_judge():
     assert r.outcome == "refuse" and r.answer is not None and not r.answer.claims
     assert r.drafted is not None and len(r.drafted.claims) == 1  # before verify dropped it
     assert r.evidence is not None and r.drafted.claims[0].source_ids[0] in r.evidence.texts
+
+
+def test_the_result_carries_the_searches_for_the_eval_to_count_reranker_fallbacks():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
+    assert r.retrieval is not None and r.retrieval.results
+    assert r.retrieval.results[0].cutoff is not None
 
 
 def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():

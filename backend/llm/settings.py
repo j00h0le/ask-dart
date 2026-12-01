@@ -76,9 +76,12 @@ ROLES: dict[str, RoleSpec] = {
     ),
 }
 
-# Caps (ADR 0044 decision 6): each is a stop, saved as partial when reached.
-QUESTION_MAX_USD = 0.15
+# Caps (ADR 0044 decision 6): each is a stop, saved as partial when reached. Reset at task 6a.14 from the
+# first 10-question answer run (evals/results/2026-12-01T160055_answer_development.json, ADR 0044
+# Outcome): a question's cap is 10x the costliest question ($0.0038), rounded up; a run's is about 2.5x
+# a full ~145-question run at the measured $0.008 a question with the judge. The time cap stays (max 21 s).
+QUESTION_MAX_USD = 0.04
 QUESTION_MAX_SECONDS = 60
-RUN_MAX_USD = 8.0  # default for an eval run; `--max-spend` overrides it
+RUN_MAX_USD = 3.0  # default for an eval run; `--max-spend` overrides it
 
 API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

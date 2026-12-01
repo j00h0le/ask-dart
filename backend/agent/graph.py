@@ -33,8 +33,9 @@ ask-back and its reply stay in the thread (`ask` had already run), so the visito
 history. Without a `thread_id` a question stands alone in a throwaway store.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
-- **Spend and time:** each question gets its own `Budget` ($0.15, 60 s); every model call checks it
-  and every node checks it on entry, so a question past either cap stops as `spend_cap` / `time_cap`.
+- **Spend and time:** each question gets its own `Budget` (`QUESTION_MAX_USD`, 60 s); every model call
+  checks it and every node checks it on entry, so a question past either cap stops as `spend_cap` /
+  `time_cap`. A billing or auth stop ends it as `provider_stop` (the eval stops its run on it).
 - **The hard stop:** a model call's timeout is per HTTP phase, not a total (ADR 0046), so the graph
   runs in a worker thread and the caller stops waiting at the time cap. The worker is told to stop
   (a cancel flag every node checks, and the budget refuses further calls); whatever it is doing
@@ -80,7 +81,7 @@ from backend.agent.resolve import Coverage
 from backend.agent.retrieve import Retrieval, retrieve
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
-from backend.llm.call import Budget, BudgetExceeded, LLMError, Provider
+from backend.llm.call import Budget, BudgetExceeded, LLMError, LLMStop, Provider
 from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
 from backend.memory.checkpointer import new_checkpointer
 from backend.search.keyword import SearchFilters
@@ -116,6 +117,8 @@ MESSAGES = {
     "model_error": ("답변을 만드는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.",
                     "Something went wrong while answering. Please try again shortly."),
 }  # fmt: skip
+PROVIDER_STOP = "provider_stop"  # billing or auth: no later question can succeed (the eval stops on it)
+MESSAGES[PROVIDER_STOP] = MESSAGES["model_error"]
 
 
 class Cancelled(Exception):
@@ -171,6 +174,7 @@ class Result:
     answer: Answer | None = None
     drafted: Answer | None = None  # before verify: what the judge check scores (task 6a.12)
     evidence: Evidence | None = None  # what generate read, so each citation's text can be shown
+    retrieval: Retrieval | None = None  # the searches (reranker fallbacks and cutoffs, for the eval)
     understanding: Understanding | None = None
     drops: tuple[Drop, ...] = ()
     steps: tuple[str, ...] = ()
@@ -379,6 +383,7 @@ def _from_state(state: State, steps: list[str], budget: Budget, start: float) ->
             answer=answer,
             drafted=state.get("drafted"),
             evidence=state.get("evidence"),
+            retrieval=state.get("retrieval"),
             drops=drops,
             **common,
         )
@@ -466,6 +471,8 @@ def answer_question(
         return failed("time_cap")
     except BudgetExceeded as exc:
         return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
+    except LLMStop as exc:  # billing or auth (call.py): the visitor sees a model error
+        return failed(PROVIDER_STOP, exc)
     except LLMError as exc:
         return failed("model_error", exc)
     except Exception as exc:  # anything else (a dropped database connection, a broken invariant)

@@ -91,8 +91,8 @@ def run_record(
         "embedding": asdict(embed.ACTIVE),
         "reranker": {
             "model": f"voyage/{rerank.MODEL}",
-            # The provisional cutoff is tied to the instruction text (task 5.4), so it is part of the system.
+            # The cutoffs are tied to the instruction text (ADR 0055), so they are part of the system.
             "instruction_sha256": hashlib.sha256(rerank.INSTRUCTION.encode()).hexdigest(),
-            "cutoff": rerank.PROVISIONAL_CUTOFF,
+            "cutoffs": dict(rerank.CUTOFFS),
         },
     }

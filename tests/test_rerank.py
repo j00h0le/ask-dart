@@ -478,3 +478,16 @@ def test_the_cutoff_needs_sub_questions_and_a_share_between_0_and_1():
 
 def test_a_tiny_share_still_keeps_one_sub_question():
     assert rerank.provisional_cutoff([0.9, 0.1], keep=1e-12) == 0.9
+
+
+# ---- the final cutoff (ADR 0055, task 6a.14) ------------------------------------------------
+
+
+def test_the_cutoff_is_chosen_by_the_language_of_the_reranked_text():
+    assert rerank.cutoff_for("삼성전자 2025년 R&D 비용은?") == rerank.CUTOFFS["ko"]  # Hangul: Korean
+    assert rerank.cutoff_for("Samsung's 2025 R&D spending?") == rerank.CUTOFFS["en"]
+
+
+def test_the_english_cutoff_is_never_above_the_korean_one():
+    assert set(rerank.CUTOFFS) == {"ko", "en"}
+    assert 0 < rerank.CUTOFFS["en"] <= rerank.CUTOFFS["ko"] < 1

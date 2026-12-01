@@ -218,17 +218,28 @@ def test_the_best_k_above_the_cutoff_are_kept_with_their_source_ids_and_scores()
     assert [(p.source_id, p.rerank_score) for p in out.dropped] == [("20260101000001#4", 0.7)]
 
 
-def test_the_defaults_are_top_5_and_the_provisional_cutoff():
-    from backend.search.rerank import PROVISIONAL_CUTOFF
+def test_the_defaults_are_top_5_and_the_cutoff_of_the_questions_language():
+    from backend.search.rerank import CUTOFFS
 
+    ko, en = CUTOFFS["ko"], CUTOFFS["en"]
     search = Search(default=range(10))
-    reranker = Reranker({i: PROVISIONAL_CUTOFF for i in range(10)} | {0: PROVISIONAL_CUTOFF - 0.001})
+    reranker = Reranker({i: ko for i in range(10)} | {0: ko - 0.0001})
 
-    out = search_filings("q", [], SearchFilters(), search=search, reranker=reranker)
+    out = search_filings("질문", [], SearchFilters(), search=search, reranker=reranker)
 
-    assert (retrieve.TOP_K, retrieve.CUTOFF) == (5, PROVISIONAL_CUTOFF)
-    assert len(out.passages) == 5
-    assert all(p.rerank_score == PROVISIONAL_CUTOFF for p in out.passages)
+    assert retrieve.TOP_K == 5
+    assert (len(out.passages), out.cutoff) == (5, ko)
+    assert all(p.rerank_score == ko for p in out.passages)
+    english = search_filings("question", [], SearchFilters(), search=search, reranker=reranker)
+    assert english.cutoff == en
+
+
+def test_an_explicit_cutoff_overrides_the_language_rule():
+    out = search_filings(
+        "질문", [], SearchFilters(), search=Search(default=range(3)), reranker=Reranker(), cutoff=None
+    )
+
+    assert out.cutoff is None and not out.dropped
 
 
 def test_passages_under_the_cutoff_are_logged_as_dropped(caplog):
@@ -318,9 +329,15 @@ def test_the_node_only_runs_on_a_proceed_decision():
 
 
 def test_the_settings_record_the_search_shape():
+    from backend.search.rerank import CUTOFFS
+
     assert retrieve.settings() == {
         "top_k": 5,
-        "cutoff": retrieve.CUTOFF,
+        "cutoff": {
+            "by": "language of the reranked text (ADR 0055)",
+            "ko": CUTOFFS["ko"],
+            "en": CUTOFFS["en"],
+        },
         "rerank_depth": 50,
         "with_question": True,
         "max_searches": 6,

@@ -34,3 +34,6 @@ Date: 2026-12-01 · Status: accepted (owner, 2026-12-01) · Task 6a.13 · Settle
 ## Consequences
 - `evals.run` gains `--set probe` and `--half`, records the reranked text's language and each resolved search's target, and searches no-source questions the understand node proceeded on (run-level latency and near-duplicate stats stay over questions with sources).
 - Limits: no English refusal side; units are correlated (a comparison question gives several); one question moves the Korean value; tied to ADR 0043's instruction (a new instruction reruns this rule). The probe halves share names (현대, LG), but a cutoff is one or two numbers, so nothing here is name-specific.
+
+## Outcome
+Applied at task 6a.14 (2026-12-01): Korean 0.6666, English 0.649 (by the paired offset, 15 pairs), floors 0.6089 / 0.5913; not lowered for refusals; text-001 kept; both tuning refusal searches clear it. Now `rerank.CUTOFFS`; details in `evals/results/README.md` (Final score cutoff).
