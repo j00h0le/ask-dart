@@ -238,11 +238,13 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-01: `backend/agent/facts.py`, wired into search for figure questions and `evals.answer --facts`. Two paired runs: only nt-nn4 won both times (cell-cited); cmp-005 turned confidently wrong in both facts runs; no loose citations; stage B rule not met (`evals/results/README.md`). Doubt review: 2 cycles, ~15 findings, most fixed, the rest limits; cross-model skipped by the owner.
 
 ### Task 6a.16: Langfuse traces
-- [ ] A trace per question: every node, model call, cost, latency and the run record; nothing the 6a.0 ADR excludes (no keys); traces checked for cache hits on the fixed prompt parts
+- [x] A trace per question: every node, model call, cost, latency and the run record; nothing the 6a.0 ADR excludes (no keys); traces checked for cache hits on the fixed prompt parts
 - Verify: `uv run pytest tests/test_tracing.py`
-- Files: `backend/agent/tracing.py`, `backend/agent/graph.py`, `tests/test_tracing.py`
+- Files: `backend/tracing.py` (beside both layers: `backend/llm/call.py` traces each call), `backend/agent/graph.py`, `backend/agent/__main__.py`, `tests/conftest.py`, `tests/test_tracing.py`
 - Skills: `langfuse`, `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (Langfuse), `agent-skills:security-and-hardening` (trace contents)
 - Depends on: checkpoint 6a-E · Size: S
+- Done 2026-12-02: `answer-question` root, a span per node, a `call-<role>` generation per model call (errors by type name only); the suite forces tracing off. 21 tests. Real traces: 9 units a question; the next question reads every fixed prompt part from cache (understand: 2,989 cached, 32 not).
+  Surprise: the Anthropic SDK emits its own span per request, which Langfuse exported by default (each call's cost twice, plus account ids); only our observations are exported now.
 
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass

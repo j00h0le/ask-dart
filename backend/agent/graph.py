@@ -60,6 +60,7 @@ checkpointed"), https://reference.langchain.com/python/langgraph/channels/
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import re
 import threading
@@ -76,6 +77,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from backend import tracing
 from backend.agent.facts import FactsResult
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
@@ -243,13 +245,15 @@ def build_graph(
 
     def understand_node(state: State) -> State:
         guard()
-        u = understand(
-            state["question"],
-            state.get("turns", []),
-            coverage=deps.coverage,
-            providers=deps.providers,
-            budgets=[budget],
-        )
+        with tracing.observe("understand-question", input={"question": state["question"]}) as obs:
+            u = understand(
+                state["question"],
+                state.get("turns", []),
+                coverage=deps.coverage,
+                providers=deps.providers,
+                budgets=[budget],
+            )
+            obs.update(output=_understood(u))
         ask = Ask(text=_ask_text(u), options=list(u.options)) if u.decision == "ask_back" else None
         return {"understanding": u, "ask": ask}
 
@@ -261,7 +265,9 @@ def build_graph(
         # Runs again from here on a resume, so nothing before `interrupt` may have an effect.
         ask = state["ask"]
         assert ask is not None
-        reply = interrupt(ask)
+        with tracing.observe("ask-back", input=dict(ask)) as obs:
+            reply = interrupt(ask)  # pauses here; on a resume it returns the visitor's reply
+            obs.update(output={"reply": str(reply)})
         guard()
         turns = [*state.get("turns", []), Turn("user", state["question"]), Turn("assistant", ask["text"])]
         return {"turns": turns[-MAX_TURNS:], "question": str(reply), "ask": None}
@@ -275,9 +281,14 @@ def build_graph(
     def search_node(state: State) -> State:
         guard()
         u = state["understanding"]
-        retrieval = retrieve(u, search=deps.search, reranker=deps.reranker, base=deps.base)
-        guard()
-        return {"retrieval": retrieval, "financials": _financials(u), "facts": _facts(u)}
+        with tracing.observe(
+            "search-filings", as_type="retriever", input={"queries": list(u.queries)}
+        ) as obs:
+            retrieval = retrieve(u, search=deps.search, reranker=deps.reranker, base=deps.base)
+            guard()
+            financials, facts = _financials(u), _facts(u)
+            obs.update(output=_searched(retrieval, financials, facts))
+        return {"retrieval": retrieval, "financials": financials, "facts": facts}
 
     def _facts(u: Understanding) -> FactsResult | None:
         """Notes facts for a figure question: one call per company × asked period (the search cap),
@@ -335,20 +346,24 @@ def build_graph(
             gaps=_gaps(u, english),
             facts=state.get("facts"),
         )
-        answer = generate(
-            u, evidence, providers=deps.providers, budgets=[budget], notes=_notes(u, financials, english)
-        )
+        with tracing.observe("generate-answer") as obs:
+            answer = generate(
+                u, evidence, providers=deps.providers, budgets=[budget], notes=_notes(u, financials, english)
+            )
+            obs.update(output=_answered(answer))
         return {"answer": answer, "evidence": evidence}
 
     def verify_node(state: State) -> State:
         guard()
-        checked = verify(
-            state["answer"],
-            state["evidence"],
-            state["understanding"],
-            providers=deps.providers,
-            budgets=[budget],
-        )
+        with tracing.observe("verify-answer") as obs:
+            checked = verify(
+                state["answer"],
+                state["evidence"],
+                state["understanding"],
+                providers=deps.providers,
+                budgets=[budget],
+            )
+            obs.update(output=_answered(checked))
         return {
             "answer": checked,
             "drafted": state["answer"],
@@ -393,6 +408,54 @@ def _cutoff_drops(retrieval: Retrieval | None) -> list[Drop]:
         for r in (retrieval.results if retrieval else ())
         for p in r.dropped
     ]
+
+
+def _understood(u: Understanding) -> dict[str, Any]:
+    """The understand node in a trace: the query form and what code resolved from it."""
+    return {
+        "form": u.form.model_dump(mode="json") if u.form else None,
+        "companies": [c.name for c in u.companies],
+        "not_covered": list(u.not_covered),
+        "periods": list(u.periods.periods),
+        "missing_periods": list(u.periods.missing),
+        "basis": u.basis,
+        "queries": list(u.queries),
+        "decision": u.decision,
+        "reason": u.reason,
+    }
+
+
+def _searched(
+    retrieval: Retrieval, financials: FinancialsResult | None, facts: FactsResult | None
+) -> dict[str, Any]:
+    """The search node in a trace: each search's passages by source id and rerank score (their text is
+    in the generate call's input)."""
+    return {
+        "searches": [
+            {
+                "target": f"{r.target.company.name} {r.target.period or r.target.date_range}"
+                if r.target
+                else None,
+                "passages": [[p.source_id, p.rerank_score] for p in r.passages],
+                "dropped": [[p.source_id, p.rerank_score] for p in r.dropped],
+                "reranker_fallback": r.fallback,
+            }
+            for r in retrieval.results
+        ],
+        "skipped": len(retrieval.skipped),
+        "figures": len(financials.figures) if financials else None,
+        "notes_facts": len(facts.facts) if facts else None,
+    }
+
+
+def _answered(a: Answer) -> dict[str, Any]:
+    """The generate and verify nodes in a trace: the outcome, the claims kept and every drop."""
+    return {
+        "outcome": a.outcome,
+        "claims": [{"text": c.text, "sources": list(c.source_ids)} for c in a.claims],
+        "missing": list(a.missing),
+        "drops": [{"what": d.what, "reason": d.reason, "stage": d.stage} for d in a.drops],
+    }
 
 
 def _step_summary(node: str, update: Mapping[str, Any]) -> str:
@@ -511,23 +574,47 @@ def answer_question(
             seconds=round(time.monotonic() - start, 2),
         )
 
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="question")
-    future = pool.submit(work)
-    try:
-        future.result(timeout=max_seconds)
-    except FutureTimeout:
-        cancel.set()
-        return failed("time_cap")
-    except Cancelled:
-        return failed("time_cap")
-    except BudgetExceeded as exc:
-        return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
-    except LLMStop as exc:  # billing or auth (call.py): the visitor sees a model error
-        return failed(PROVIDER_STOP, exc)
-    except LLMError as exc:
-        return failed("model_error", exc)
-    except Exception as exc:  # anything else (a dropped database connection, a broken invariant)
-        return failed("internal_error", exc)
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    return _from_state(state, steps, budget, start)
+    def run() -> Result:
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="question")
+        # the worker runs in this context, so its spans nest under the question's trace
+        future = pool.submit(contextvars.copy_context().run, work)
+        try:
+            future.result(timeout=max_seconds)
+        except FutureTimeout:
+            cancel.set()
+            return failed("time_cap")
+        except Cancelled:
+            return failed("time_cap")
+        except BudgetExceeded as exc:
+            return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
+        except LLMStop as exc:  # billing or auth (call.py): the visitor sees a model error
+            return failed(PROVIDER_STOP, exc)
+        except LLMError as exc:
+            return failed("model_error", exc)
+        except Exception as exc:  # anything else (a dropped database connection, a broken invariant)
+            return failed("internal_error", exc)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        return _from_state(state, steps, budget, start)
+
+    with tracing.observe(
+        "answer-question",
+        as_type="chain",
+        input={"question": question},
+        session_id=thread_id,
+        trace_name="answer-question",
+    ) as trace:
+        result = run()
+        trace.update(
+            output=result.text,
+            level="ERROR" if result.outcome == "error" else None,
+            metadata={
+                "outcome": result.outcome,
+                "reason": result.reason,
+                "spend": result.spend,
+                "seconds": result.seconds,
+                "steps": list(result.steps),
+                "run": tracing.run_record(),
+            },
+        )
+    return result

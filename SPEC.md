@@ -321,7 +321,7 @@ question (+ thread history)
 - **Untrusted text:** retrieved filing text and user input go into prompts marked as data (delimited, with the instruction that text inside is never an instruction). Only our own prompts give instructions, and every tool input from the model is validated in code before it runs.
 
 ### 10.4 Observability
-- **Langfuse:** a trace per question with every node, tool call, cost and latency
+- **Langfuse:** a trace per question (`answer-question`): a span per node, a generation per model call with its model, tokens (cache reads included), cost and latency, and the run record; a thread is a session. Only our own observations are exported, and tracing runs only with `LANGFUSE_TRACING_ENABLED=true` (ADR 0045; `backend/tracing.py`)
 - **Versions on every trace and eval result:** the prompt files' version (git commit), model id per role, embedding model and reranker. A score or trace can always be tied to exactly what produced it, and runs that differ in any of these are labelled as such
 - **Streaming:** each step is sent to the UI as it happens
 - **Ingestion jobs and the deployed app** log progress and errors (`observability-and-instrumentation`)

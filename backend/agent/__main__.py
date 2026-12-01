@@ -5,7 +5,8 @@
 Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for the fallback)
 and `VOYAGE_API_KEY` in `.env`. Searches the whole local corpus; relative periods resolve against the
 eval snapshot's "as of" date. The embedding model loads before the question starts, so its load time
-doesn't count against the 60 s cap. Steps go to stderr, the answer to stdout.
+doesn't count against the 60 s cap. Steps go to stderr, the answer to stdout. With
+`LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse (task 6a.16).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from backend import tracing
 from backend.agent.graph import Deps, Result, answer_question
 
 REPO = Path(__file__).resolve().parents[2]
@@ -68,6 +70,7 @@ def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = rea
 
     with store.connect() as conn:
         result = answer_question(args.question, deps=deps(conn), on_step=step)
+    tracing.flush()  # with LANGFUSE_TRACING_ENABLED=true: send the trace before the process exits
     print(render(result))
     return 1 if result.outcome == "error" else 0
 

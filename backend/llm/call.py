@@ -59,6 +59,7 @@ import anthropic
 import openai
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from backend import tracing
 from backend.llm.prompts import Prompt
 from backend.llm.settings import API_KEYS, ModelSpec, RoleSpec
 
@@ -529,14 +530,23 @@ def call[T: BaseModel](
         raise ValueError("call needs at least one Budget (the question's, the run's, or both)")
     check_schema(schema)
     tally = _Tally()
-    try:
-        result = _call(role, prompt, user, schema, providers, budgets, clock, sleep, tally)
-    except LLMError as exc:
-        exc.cost_usd, exc.attempts = tally.spent, tally.tries
-        if tally.tries:
-            for budget in budgets:
-                budget.count(role.name, fallback_used=tally.fallback, failed=True)
-        raise
+    messages = [{"role": "system", "content": prompt.system}, {"role": "user", "content": user}]
+    meta = {"role": role.name, "prompt": prompt.name, "prompt_sha256": prompt.sha256}
+    # a generation in the question's trace when tracing is on (task 6a.16); errors by type name only
+    with tracing.observe(f"call-{role.name}", as_type="generation", input=messages, metadata=meta) as obs:
+        try:
+            result = _call(role, prompt, user, schema, providers, budgets, clock, sleep, tally)
+        except LLMError as exc:
+            exc.cost_usd, exc.attempts = tally.spent, tally.tries
+            if tally.tries:
+                for budget in budgets:
+                    budget.count(role.name, fallback_used=tally.fallback, failed=True)
+            obs.update(
+                cost_details={"total": tally.spent},
+                metadata={"attempts": tally.tries, "fallback_used": tally.fallback},
+            )
+            raise
+        obs.update(**_trace_fields(result))
     for budget in budgets:
         budget.count(role.name, fallback_used=result.fallback_used, failed=False)
     log.info("llm_call", extra={"fields": _call_fields(result)})
@@ -638,6 +648,30 @@ def _fields(role: RoleSpec, spec: ModelSpec, err: ProviderError) -> dict[str, An
         "model": spec.model,
         "error_type": type(err).__name__,
         "error": str(err)[:300],
+    }
+
+
+def _trace_fields(result: CallResult) -> dict[str, Any]:
+    """A successful call as a Langfuse generation: the served model, the answering try's tokens (cache
+    reads show whether the fixed prompt part hit the cache), the cost of every try, and the reply."""
+    u = result.usage
+    return {
+        "model": result.served_model,
+        "output": result.output.model_dump(mode="json"),
+        "usage_details": {
+            "input": u.input_tokens,
+            "output": u.output_tokens,
+            "cache_read_input_tokens": u.cache_read_tokens,
+            "cache_creation_input_tokens": u.cache_write_tokens,
+        },
+        "cost_details": {"total": result.cost_usd},
+        "metadata": {
+            "provider": result.provider,
+            "requested_model": result.model,
+            "fallback_used": result.fallback_used,
+            "attempts": result.attempts,
+            "latency_s": round(result.latency_s, 3),
+        },
     }
 
 
