@@ -2,7 +2,7 @@
 quote containment, and save a dated result to `evals/results/` (SPEC §12.3, §12.5).
 
     uv run python -m evals.run                       # development set, evals/testset.jsonl
-    uv run python -m evals.run --set held_out        # only at the step 7 and step 9 runs (ADR 0020)
+    uv run python -m evals.run --set held_out --held-out-run step7  # only at steps 7 and 9 (ADR 0020)
     uv run python -m evals.run --testset evals/sample_questions.jsonl
     uv run python -m evals.run --periods             # also limit search to the expected periods
     uv run python -m evals.run --periods --split     # one search per company × period (task 4.0)
@@ -547,7 +547,17 @@ def print_table(result: dict) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__.split("\n")[0])
-    parser.add_argument("--set", choices=["development", "held_out", "probe", "all"], default="development")
+    parser.add_argument(
+        "--set",
+        choices=["development", "held_out", "probe", "all"],
+        default="development",
+        help="all = every set but held_out",
+    )
+    parser.add_argument(
+        "--held-out-run",
+        choices=["step7", "step9"],
+        help="--set held_out: the build step this run is for (CLAUDE.md: the held-out set only there)",
+    )
     parser.add_argument(
         "--testset", type=Path, help="default: evals/probes.jsonl for --set probe, else the test set"
     )
@@ -636,8 +646,19 @@ def main(argv: list[str]) -> int:
     if args.half and args.set != "probe":
         print("--half needs --set probe", file=sys.stderr)
         return 1
+    if (args.set == "held_out") != bool(args.held_out_run):
+        print(
+            "The held-out set runs only at the step 7 and step 9 runs: --set held_out needs"
+            " --held-out-run step7|step9, and --held-out-run needs --set held_out",
+            file=sys.stderr,
+        )
+        return 1
     args.testset = args.testset or (PROBES_PATH if args.set == "probe" else TESTSET_PATH)
-    questions = [q for q in load_testset(args.testset) if args.set in ("all", q.set)]
+    questions = [
+        q
+        for q in load_testset(args.testset)
+        if q.set == args.set or (args.set == "all" and q.set != "held_out")
+    ]
     questions = [q for q in questions if not args.half or q.split == args.half]
     if companies:
         questions = in_companies(questions, snapshot, companies)
@@ -720,6 +741,7 @@ def main(argv: list[str]) -> int:
     result = {
         "created_at": created.isoformat(timespec="seconds"),
         "set": args.set,
+        "held_out_run": args.held_out_run,
         "half": args.half,
         "git": git_state(),
         "testset": {"path": _shown(args.testset), "sha256": _sha256(args.testset)},

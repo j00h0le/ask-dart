@@ -39,7 +39,8 @@ What happens on a call:
   provider and isn't counted (its usage never arrives). Every call, failed ones included, is counted
   per role, with fallbacks and failures apart.
 - **Logs.** `llm_retry` (info), `llm_fallback` (warning), `llm_stop` (error) and one `llm_call` per call
-  (info) as structured fields: role, provider, model, tries, cost, latency. Prompt text and replies are
+  (info; a failed one a warning with `failed`, the error and its message cut to 300 characters) as
+  structured fields: role, provider, model, tries, cost, latency. Prompt text and replies are
   never logged: a schema error names the failing fields and error types, not their values.
 """
 
@@ -68,6 +69,7 @@ log = logging.getLogger(__name__)
 MAX_TRIES = 3  # per model (ADR 0044 decision 5: the SDK default of max_retries=2, counted here, ADR 0046)
 BACKOFF_S = (0.5, 1.0)  # wait before the 2nd and later tries when the provider gives no retry-after
 MIN_TRY_S = 1.0  # don't start a try with less time than this left
+MAX_LOG_DETAIL = 300  # characters of an error message a log line keeps
 
 
 class StrictOutput(BaseModel):
@@ -545,6 +547,7 @@ def call[T: BaseModel](
                 cost_details={"total": tally.spent},
                 metadata={"attempts": tally.tries, "fallback_used": tally.fallback},
             )
+            log.warning("llm_call", extra={"fields": _failed_fields(role, tally, exc)})
             raise
         obs.update(**_trace_fields(result))
     for budget in budgets:
@@ -672,6 +675,20 @@ def _trace_fields(result: CallResult) -> dict[str, Any]:
             "attempts": result.attempts,
             "latency_s": round(result.latency_s, 3),
         },
+    }
+
+
+def _failed_fields(role: RoleSpec, tally: _Tally, exc: LLMError) -> dict[str, Any]:
+    """A failed call's log line: why, in the error's own words (provider text cut, stop messages already
+    rebuilt without it), so an unattended run can be debugged from the log."""
+    return {
+        "role": role.name,
+        "failed": True,
+        "error": type(exc).__name__,
+        "detail": str(exc)[:MAX_LOG_DETAIL],
+        "fallback_used": tally.fallback,
+        "attempts": tally.tries,
+        "cost_usd": round(tally.spent, 6),
     }
 
 

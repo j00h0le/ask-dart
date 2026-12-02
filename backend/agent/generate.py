@@ -78,12 +78,15 @@ WON_SCALE = {"백만": 10**6, "천": 10**3}
 # "2024년보다 전년 대비": the compared period named twice, said once
 _COMPARED_TWICE = re.compile(r"(보다)\s*(?:전년\s?동기|전년|전분기|직전\s?분기|전기)\s?대비\s?")
 # which way a change went, in words: Korean says it after the amount ("42조원 감소"), English mostly
-# before ("fell by"); verify reads the same words (ADR 0053)
+# before ("fell by"); verify reads the same words (ADR 0053). A comparison word counts too, for a gap
+# between companies ("삼성전자보다 30% 적습니다", "30% less than"): 많/적/높/낮 only as a word of their
+# own and a predicate, so 적자, 누적은 and 실적은 are not one.
+_PREDICATE = r"(?=[습았었은다고아어])"
 DIRECTION = re.compile(
-    r"(?P<up>증가|상승|늘|올랐|오른|올라|개선|성장"
-    r"|\b(?:increase[sd]?|rose|rise[sn]?|grew|grows?|up|higher|gain(?:ed|s)?)\b)"
-    r"|(?P<down>감소|하락|줄|떨어|악화"
-    r"|\b(?:decrease[sd]?|decline[sd]?|fell|falls?|fallen|down|drop(?:ped|s)?|lower)\b)",
+    rf"(?P<up>증가|상승|늘|올랐|오른|올라|개선|성장|(?<![가-힣])많{_PREDICATE}|(?<![가-힣])높{_PREDICATE}"
+    r"|\b(?:increase[sd]?|rose|rise[sn]?|grew|grows?|up|higher|gain(?:ed|s)?|more|greater|larger|bigger)\b)"
+    rf"|(?P<down>감소|하락|줄|떨어|악화|(?<![가-힣])적{_PREDICATE}|(?<![가-힣])낮{_PREDICATE}"
+    r"|\b(?:decrease[sd]?|decline[sd]?|fell|falls?|fallen|down|drop(?:ped|s)?|lower|less|fewer|smaller)\b)",
     re.IGNORECASE,
 )
 _RIGHT_AFTER = re.compile(r"\s*(?:[(（][^)）]*[)）]\s*)?")  # a bracket may sit between amount and verb
@@ -434,7 +437,7 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
     claims: list[Claim] = []
     repaired, unknown = 0, []
     for c in draft.claims[:MAX_CLAIMS]:
-        text = c.text.strip()[:MAX_CLAIM_CHARS]
+        text = " ".join(c.text.split())[:MAX_CLAIM_CHARS]  # one line: no headings or lists of its own
         if not text:
             drops.append(Drop("", "empty"))
             continue

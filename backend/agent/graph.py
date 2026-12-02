@@ -86,7 +86,7 @@ from backend.agent.resolve import Coverage, find_companies
 from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
-from backend.llm.call import Budget, BudgetExceeded, LLMError, LLMStop, Provider
+from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
 from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
 from backend.memory.checkpointer import new_checkpointer
 from backend.search.keyword import SearchFilters
@@ -565,8 +565,13 @@ def answer_question(
                     on_step(node, steps[-1])
 
     def failed(reason: str, exc: BaseException | None = None) -> Result:
-        if exc is not None:
-            log.error("question_failed", extra={"fields": {"reason": reason, "error": type(exc).__name__}})
+        if exc is not None:  # the message and, for a bug, the traceback: the log only, never the visitor
+            fields = {"reason": reason, "error": type(exc).__name__, "detail": str(exc)[:MAX_LOG_DETAIL]}
+            log.error(
+                "question_failed",
+                exc_info=exc if reason == "internal_error" else None,
+                extra={"fields": fields},
+            )
         text = MESSAGES[reason][1 if english[0] else 0]
         return Result(
             "error",

@@ -255,6 +255,28 @@ def test_a_company_outside_the_corpus_is_not_covered(mention):
     assert match.text == mention.strip()
 
 
+@pytest.mark.parametrize(
+    "mention", ["Samsung SDI", "삼성 SDI", "Samsung Biologics", "Kakao Bank", "Kakao Pay"]
+)
+def test_a_longer_name_that_starts_with_a_corpus_nickname_is_not_covered(mention):
+    # "Samsung" and "Kakao" are nicknames, but "Samsung SDI" is another company (review, checkpoint 6a)
+    assert resolve_company(mention).status == "not_covered"
+
+
+@pytest.mark.parametrize(
+    ("mention", "code"),
+    [
+        ("삼성전자가", "005930"),
+        ("Samsung's", "005930"),
+        ("Samsung Electronics Co., Ltd.", "005930"),
+        ("NAVER Corp", "035420"),
+    ],
+)
+def test_a_mention_with_only_particles_or_a_legal_suffix_left_is_still_covered(mention, code):
+    match = resolve_company(mention)
+    assert match.status == "covered" and match.companies[0].stock_code == code
+
+
 def test_resolve_company_with_two_names_in_one_mention_offers_both():
     match = resolve_company("삼성전자와 SK하이닉스")
     assert match.status == "ambiguous"
@@ -480,6 +502,22 @@ def test_counts_of_years_and_fiscal_year_ends_are_not_periods(text):
     assert resolve_periods(text, COVER).periods == ("2026Q3",)  # the latest report, as with no period
 
 
+@pytest.mark.parametrize(
+    "text", ["삼성전자 직원 평균 근속연수가 12년인가요?", "설립 50년 된 회사의 매출", "15년 매출"]
+)
+def test_a_bare_two_digit_year_far_from_the_corpus_is_asked_about_not_read(text):
+    # "12년" may be a tenure or 2012: neither refused as 2012 nor quietly dropped (review, checkpoint 6a)
+    res = resolve_periods(text, COVER)
+    assert res.missing == () and res.periods == ()
+    assert len(res.unresolved) == 1 and res.unresolved[0].endswith("년")
+
+
+@pytest.mark.parametrize(("text", "missing"), [("20년 매출", ("2020FY",)), ("15년 3분기 매출", ("2015Q3",))])
+def test_a_two_digit_year_near_the_corpus_or_before_a_quarter_is_still_a_year(text, missing):
+    res = resolve_periods(text, COVER)
+    assert res.missing == missing and res.unresolved == ()
+
+
 def test_a_question_with_no_period_words_has_nothing_unresolved():
     assert resolve_periods("최대주주는 누구인가요?", COVER).unresolved == ()
 
@@ -521,6 +559,17 @@ def span(text):
 )
 def test_event_questions_resolve_to_a_date_range(text, expected):
     assert span(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["삼성전자 2026년 12월 자사주 취득 결정", "treasury share buyback in December 2026", "2027년 합병"],
+)
+def test_an_event_range_after_the_as_of_day_is_missing_not_inverted(text):
+    # it used to come back as (2026-12-01, 2026-11-25) and crash the search (review, checkpoint 6a)
+    res = resolve_periods(text, COVER, event=True)
+    assert res.date_range is None
+    assert len(res.missing) == 1 and ".." in res.missing[0]
 
 
 @pytest.mark.parametrize(
@@ -801,3 +850,31 @@ def test_an_event_question_without_a_date_says_so_in_korean():
     res = resolve_periods("유상증자 결정이 있었나요?", COVER, event=True)
     (note,) = res.notes
     assert note.ko == "날짜가 없어 2023-01-01 이후 모든 주요사항보고서를 찾았습니다"
+
+
+# ---- quarters relative to today (review, checkpoint 6a) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "asked"),
+    [
+        ("지난 분기 매출", ("2026Q3",)),
+        ("직전 분기 매출", ("2026Q3",)),
+        ("최근 2개 분기 매출", ("2026Q2", "2026Q3")),
+        ("the last two quarters", ("2026Q2", "2026Q3")),
+        ("최근 4개 분기 영업이익", ("2025Q4", "2026Q1", "2026Q2", "2026Q3")),
+        ("전분기 대비 매출", ("2026Q2", "2026Q3")),
+        ("quarter on quarter revenue", ("2026Q2", "2026Q3")),
+        ("3분기 매출 전분기 대비", ("2026Q2", "2026Q3")),
+        ("2026년 1분기 매출 전분기 대비", ("2025Q4", "2026Q1")),
+    ],
+)
+def test_quarters_relative_to_today_are_read_not_defaulted(text, asked):
+    res = resolve_periods(text, COVER, prior_year_columns=True)
+    assert res.asked == asked and res.unresolved == ()
+    assert not any("no period named" in n.en for n in res.notes)
+
+
+def test_quarter_on_quarter_beside_a_year_alone_is_asked_about():
+    res = resolve_periods("2025년 매출 전분기 대비", COVER, prior_year_columns=True)
+    assert res.unresolved == ("전분기 대비",)

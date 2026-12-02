@@ -113,6 +113,28 @@ def test_a_group_name_the_model_lists_from_inside_a_company_name_is_dropped():
     assert [c.stock_code for c in u.companies] == ["051910"]
 
 
+@pytest.mark.parametrize(
+    ("question", "mention"),
+    [
+        ("What was Samsung SDI's revenue in 2025?", "Samsung SDI"),
+        ("삼성 SDI 2025년 매출은?", "삼성 SDI"),
+        ("Kakao Bank 2025 net income?", "Kakao Bank"),
+    ],
+)
+def test_a_nickname_inside_an_uncovered_company_name_is_not_read_as_a_corpus_company(question, mention):
+    u = interpret(form(standalone_question=question, companies=[mention]), question, (), COVER)
+    assert u.companies == ()
+    assert u.not_covered == (mention,)
+    assert (u.decision, u.reason) == ("refuse", "not_covered")
+
+
+def test_the_nickname_still_counts_where_the_question_writes_it_on_its_own():
+    question = "Compare Samsung and Samsung SDI revenue in 2025"
+    u = interpret(form(companies=["Samsung", "Samsung SDI"], intent="comparison"), question, (), COVER)
+    assert [c.stock_code for c in u.companies] == ["005930"]
+    assert u.not_covered == ("Samsung SDI",)
+
+
 def test_a_follow_up_company_must_come_from_the_question_or_the_history():
     turns = (Turn("user", "LG화학의 2025년 매출은?"), Turn("assistant", "45조 9,322억원입니다."))
     injected = form(standalone_question="삼성전자의 2024년 매출은?", companies=["삼성전자"])
@@ -239,7 +261,36 @@ def test_only_uncovered_companies_refuses_and_says_what_is_covered():
 def test_no_covered_period_refuses_and_names_the_missing_one():
     u = interpret(form(companies=["휴젤"]), "휴젤의 2020년 영업이익은?", (), COVER)
     assert (u.decision, u.reason) == ("refuse", "period_not_covered")
-    assert "2020FY" in u.detail
+    assert "2020년" in u.detail and "2020FY" not in u.detail  # in words (review, checkpoint 6a)
+
+
+@pytest.mark.parametrize(
+    ("question", "language", "shown"),
+    [
+        ("삼성전자 2026년 4분기 매출은?", "ko", "2026년 4분기"),
+        ("Samsung revenue in the fourth quarter of 2026?", "en", "Q4 2026"),
+    ],
+)
+def test_a_refusal_names_the_period_as_asked_not_the_report_it_would_come_from(question, language, shown):
+    companies = ["삼성전자" if language == "ko" else "Samsung"]
+    u = interpret(
+        form(standalone_question=question, language=language, companies=companies), question, (), COVER
+    )
+    assert (u.decision, u.reason) == ("refuse", "period_not_covered")
+    assert shown in u.detail and "2026FY" not in u.detail
+
+
+def test_an_event_question_about_a_month_after_the_as_of_day_refuses():
+    question = "삼성전자 2026년 12월 자사주 취득 결정"
+    u = interpret(form(standalone_question=question, event=True, measure="text"), question, (), COVER)
+    assert (u.decision, u.reason) == ("refuse", "period_not_covered")
+    assert "2026-12-01" in u.detail
+
+
+def test_a_tenure_in_years_asks_back_instead_of_refusing_as_an_old_year():
+    question = "삼성전자 직원 평균 근속연수가 12년인가요?"
+    u = interpret(form(standalone_question=question, measure="text"), question, (), COVER)
+    assert (u.decision, u.reason) == ("ask_back", "unresolved_period")
 
 
 def test_last_years_quarter_end_balance_refuses():
@@ -463,6 +514,10 @@ def test_run_scores_each_question_and_records_model_errors():
     assert stopped is None
     assert [r["id"] for r in records] == ["pr-k3-t", "pr-k3-j"]
     assert "error" in records[1] and records[0]["ok"]["company"] is True
+    # an error is a miss, not left out of the rates (review, checkpoint 6a)
+    s = ev.summarise(records)
+    assert s["errors"] == 1 and (s["company"]["k"], s["company"]["n"]) == (1, 2)
+    assert records[1]["ok"]["company"] is False and records[1]["decision"] == "error"
 
 
 def test_run_stops_at_a_spend_cap_and_keeps_what_was_done():

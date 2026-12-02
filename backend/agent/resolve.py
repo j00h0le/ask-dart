@@ -142,6 +142,20 @@ def find_companies(text: str) -> list[CompanyMatch]:
     return matches
 
 
+# What may sit beside the names in one extracted mention: particles, a possessive, joining words and a
+# legal suffix ("삼성전자와 SK하이닉스", "Samsung's", "NAVER Corp"). Any other word makes it a longer
+# name: "Samsung SDI" and "Kakao Bank" are other companies, not the nicknames they start with.
+_FILLER = re.compile(
+    rf"{_PARTICLES}|s|and|vs|versus|및|그리고|대비|co|ltd|inc|corp|corporation|company", re.I
+)
+
+
+def _only_names(text: str) -> bool:
+    """The text is corpus names and filler words only."""
+    rest = _aliases().regex.sub(" ", text)
+    return all(_FILLER.fullmatch(word) for word in re.findall(r"[A-Za-z0-9가-힣]+", rest))
+
+
 @cache
 def _english_names(path: Path = ALIASES) -> dict[str, str]:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -159,7 +173,7 @@ def resolve_company(mention: str) -> CompanyMatch:
     table = _aliases()
     if _key(text) in table.index:
         return table.match(text, _key(text))
-    found = find_companies(text)
+    found = find_companies(text) if _only_names(text) else []
     if len(found) == 1:
         return found[0]
     if found:  # two names in one mention: let the user pick
@@ -256,6 +270,24 @@ def _ko_period(label: str) -> str:
     """2026Q2 → 2026년 2분기, 2025FY → 2025년."""
     part = _KO_PART.get(label[4:])
     return f"{label[:4]}년 {part}" if part else f"{label[:4]}년"
+
+
+def _en_period(label: str) -> str:
+    """2026Q2 → Q2 2026, 2025FY → FY2025."""
+    return f"FY{label[:4]}" if label[4:] == "FY" else f"{label[4:]} {label[:4]}"
+
+
+def missing_as_asked(res: PeriodResolution, *, english: bool) -> list[str]:
+    """The missing periods as the visitor asked them, in words: "2026년 4분기", not the 2026FY report
+    it would have been read from. A date range stays as it is."""
+    out: list[str] = []
+    for label in res.missing:
+        if ".." in label:
+            out.append(label)
+            continue
+        for asked in [a for a, src in res.read_from if src == label] or [label]:
+            out.append(_en_period(asked) if english else _ko_period(asked))
+    return list(dict.fromkeys(out))
 
 
 def _ko_report(label: str) -> str:
@@ -392,11 +424,24 @@ class _Reader:
     read_from: list[tuple[str, str]] = field(default_factory=list)
     pos: int = 0  # where the rule being applied matched
     marks: list[tuple[int, int]] = field(default_factory=list)  # (end, year) of each year word
+    loose: list[str] = field(default_factory=list)  # bare "NN년" words read as neither (`loose_year`)
+    quarters: list[tuple[int, int]] = field(default_factory=list)  # (year, quarter) of each quarter read
+    previous_quarter: str = ""  # a quarter-on-quarter phrase (전분기 대비), resolved at the end
     pending: list[tuple[int, Callable[[int], None]]] = field(default_factory=list)  # (month end, add)
 
     @property
     def year(self) -> int:
         return self.cover.as_of.year
+
+    def loose_year(self, word: str) -> bool:
+        """A bare "NN년" far from the corpus years: maybe a count (근속 12년), maybe a year (15년 매출).
+
+        A two-digit year counts as a year from three years before the event window to next year; any
+        other is left in the text for `unresolved`, so the caller asks back instead of guessing either
+        way. Before a quarter, half or month ("15년 3분기") it is a year: those rules don't call this."""
+        if not re.fullmatch(r"\d{2}\s*년도?", word.strip()):
+            return False
+        return not (self.cover.event_start.year - 3 <= self.year_of(word) <= self.year + 1)
 
     def take(self, pattern: str, rule: Callable[[re.Match[str]], None]) -> None:
         def used(m: re.Match[str]) -> str:
@@ -409,6 +454,8 @@ class _Reader:
     def mark_years(self) -> None:
         """Note where each year word sits, so later bare quarters and halves can take it."""
         for m in re.finditer(_YR, self.text, flags=re.I):
+            if self.loose_year(m.group(0)):
+                continue
             self.pos = m.start()
             self.marks.append((m.end(), self.year_of(m.group(0))))
 
@@ -474,6 +521,8 @@ class _Reader:
             self.stand_in(f"{y}H2", f"{y}FY")
             return
         end = next(e for e in (3, 6, 9, 12) if last <= e)
+        if first == last - 2 and last == end:
+            self.quarters.append((y, end // 3))
         if end != last:
             self.notes.append(
                 Note(
@@ -509,6 +558,26 @@ class _Reader:
         """'Q3', '3Q', 'H1' or '1H' → that quarter or half."""
         n = int(re.search(r"\d", period)[0])
         (self.quarter if "q" in period.lower() else self.half)(year_word, n)
+
+    def recent_quarters(self, n: int) -> None:
+        """The latest `n` quarters, back from the latest report's end (최근 2개 분기, last two quarters)."""
+        latest = self.cover.latest()
+        y, q = int(latest[:4]), {"Q1": 1, "H1": 2, "Q3": 3, "FY": 4}[latest[4:]]
+        for _ in range(max(1, min(n, 8))):
+            self.add_months(y, q * 3 - 2, q * 3)
+            y, q = (y, q - 1) if q > 1 else (y - 1, 4)
+
+    def compare_with_previous_quarter(self) -> None:
+        """전분기 대비: each quarter named and the one before it; with no period named, the latest two
+        quarters; beside a year or half alone it can't be read, so it is asked about."""
+        if self.quarters:
+            for y, q in list(self.quarters):
+                py, pq = (y, q - 1) if q > 1 else (y - 1, 4)
+                self.add_months(py, pq * 3 - 2, pq * 3)
+        elif not self.labels:
+            self.recent_quarters(2)
+        else:
+            self.loose.append(self.previous_quarter)
 
     def recent_years(self, n: int) -> None:
         latest = self.cover.latest_fy()
@@ -574,7 +643,16 @@ class _Reader:
             lambda m: self.recent_years(_number(m[1])),
         )
         self.take(
-            r"최근\s*분기|(?:the\s+)?(?:latest|most\s+recent|last)\s+quarter",
+            rf"(?:최근|지난)\s*{_NUM}\s*개\s*분기(?:\s*(?:동안|간))?|(?:the\s+)?(?:last|past)\s+{_NUM}\s+quarters",
+            lambda m: self.recent_quarters(_number(m[1] or m[2])),
+        )
+        self.take(
+            r"(?:전|직전|이전|지난)\s*분기\s*(?:대비|보다|에\s*비해)|quarter[-\s]on[-\s]quarter|\bqoq\b"
+            r"|(?:compared\s+with|versus|vs\.?|from)\s+the\s+(?:previous|prior|preceding)\s+quarter",
+            lambda m: setattr(self, "previous_quarter", m.group(0)),
+        )
+        self.take(
+            r"(?:최근|지난|직전)\s*분기|(?:the\s+)?(?:latest|most\s+recent|last)\s+quarter",
             lambda m: self.labels.add(self.cover.latest()),
         )
         self.shorthand()
@@ -602,11 +680,15 @@ class _Reader:
             rf"({_YR})\s*말|(?:the\s+)?end\s+of\s+({_YR})|({_YR})\s+year[-\s]end",
             lambda m: self.labels.add(f"{self.year_of(m[1] or m[2] or m[3])}FY"),
         )
-        self.take(rf"({_YR})", self.whole_year)
+        self.take(
+            rf"({_YR})", lambda m: self.loose.append(m[1]) if self.loose_year(m[1]) else self.whole_year(m)
+        )
         if self.pending:  # bare quarters and halves share the latest year in which all have ended
             y = self.latest_year(max(last for last, _ in self.pending))
             for _, add in self.pending:
                 add(y)
+        if self.previous_quarter:
+            self.compare_with_previous_quarter()
         self.earlier_columns()
         if not self.labels and not self.unresolved():
             if _ANNUAL_REPORT.search(self.text) and (fy := self.cover.latest_fy()):
@@ -673,7 +755,7 @@ class _Reader:
                 )
 
     def unresolved(self) -> tuple[str, ...]:
-        return tuple(m.group(0) for m in _LEFTOVER.finditer(self.text))
+        return (*self.loose, *(m.group(0) for m in _LEFTOVER.finditer(self.text)))
 
     def year_span(self, m: re.Match[str]) -> None:
         first, last = int(m[1]), int(m[2])
@@ -724,7 +806,12 @@ class _Reader:
             rf"(?:최근|지난)\s*{_NUM}\s*(년|개월|달)(?:\s*(?:동안|간|사이))?|(?:the\s+)?(?:last|past)\s+{_NUM}\s+(years?|months?)",
             self.recent_span,
         )
-        self.take(rf"({_YR})", lambda m: self.year_range_of(self.year_of(m[1])))
+        self.take(
+            rf"({_YR})",
+            lambda m: (
+                self.loose.append(m[1]) if self.loose_year(m[1]) else self.year_range_of(self.year_of(m[1]))
+            ),
+        )
         if not self.ranges:
             self.ranges.append((self.cover.event_start, self.cover.as_of))
             start = self.cover.event_start
@@ -785,7 +872,9 @@ def resolve_periods(
     if reader.ranges:
         start = min(s for s, _ in reader.ranges)
         end = min(max(e for _, e in reader.ranges), coverage.as_of)
-        if end < coverage.event_start:
+        if start > coverage.as_of:  # wholly after the as-of day: nothing is filed yet
+            missing.append(f"{start}..{max(e for _, e in reader.ranges)}")
+        elif end < coverage.event_start:
             missing.append(f"{start}..{end}")
         else:
             if start < coverage.event_start:

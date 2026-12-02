@@ -230,14 +230,21 @@ def test_any_other_failure_is_an_internal_error_result_and_logged(caplog):
     assert (r.outcome, r.reason) == ("error", "internal_error")
     assert "10.0.0.5" not in r.text and r.steps == ("understood: 삼성전자 · 2025FY · proceed",)
     (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
-    assert record.fields == {"reason": "internal_error", "error": "ConnectionError"}
+    # the message and traceback reach the log, never the visitor (review, checkpoint 6a)
+    assert record.fields == {
+        "reason": "internal_error",
+        "error": "ConnectionError",
+        "detail": "db at 10.0.0.5 is down",
+    }
+    assert record.exc_info is not None and record.exc_info[0] is ConnectionError
 
 
 def test_a_model_failure_is_logged_with_its_type(caplog):
     provider = Provider(form(), error=BadRequest("x"))
     answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
     (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
-    assert record.fields == {"reason": "model_error", "error": "LLMRequestError"}
+    assert record.fields["reason"] == "model_error" and record.fields["error"] == "LLMRequestError"
+    assert "rejected the request" in record.fields["detail"]
 
 
 def test_a_period_note_is_in_the_answer_language():

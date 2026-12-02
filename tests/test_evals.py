@@ -839,8 +839,46 @@ def test_a_run_with_no_questions_in_the_chosen_set_fails(tmp_path, capsys):
     testset = tmp_path / "set.jsonl"
     testset.write_text(json.dumps(_line()) + "\n", encoding="utf-8")
 
-    assert run.main(["--testset", str(testset), "--set", "held_out"]) == 1
+    assert run.main(["--testset", str(testset), "--set", "held_out", "--held-out-run", "step7"]) == 1
     assert "No held_out questions" in capsys.readouterr().err
+
+
+# ---- the held-out set only at the step 7 and step 9 runs (review, checkpoint 6a) ----------------
+
+
+def test_the_held_out_set_needs_the_run_it_is_for(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "held_out"])
+
+    assert code == 1
+    assert "--held-out-run" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_held_out_run_records_which_step_it_is_for(tmp_path, monkeypatch):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "held_out", "--held-out-run", "step7"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_held_out.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["held_out_run"] == "step7"
+    assert [q["id"] for q in result["questions"]] == ["held-1"]
+
+
+def test_the_all_set_leaves_the_held_out_questions_out(tmp_path, monkeypatch):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "all"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_all.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert [q["id"] for q in result["questions"]] == ["num-001"]
+    assert result["held_out_run"] is None
+
+
+def test_held_out_run_is_only_for_the_held_out_set(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--held-out-run", "step9"])
+
+    assert code == 1
+    assert "--set held_out" in capsys.readouterr().err
 
 
 # ---- comparing two runs ------------------------------------------------------------------

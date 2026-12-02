@@ -146,8 +146,16 @@ class Registry:
         return [text] if text in self._sources else []
 
 
+_INERT = str.maketrans({"<": None, ">": None, "[": "［", "]": "］"})
+
+
+def _plain(text: str) -> str:
+    """Stored filing text made inert in markdown: one line, no HTML, no link or image brackets."""
+    return " ".join(text.split()).translate(_INERT)
+
+
 def _section(source: Source) -> str:
-    return SECTION_SEP.join(source.section_path)
+    return SECTION_SEP.join(_plain(p) for p in source.section_path)
 
 
 def _line(source: Source, n: int, numbers: dict[str, int], english: bool) -> str:
@@ -158,10 +166,10 @@ def _line(source: Source, n: int, numbers: dict[str, int], english: bool) -> str
             if english
             else f"[{n}] 계산: {source.detail} (입력 {refs})"
         )
-    name = " ".join(p for p in (source.company, source.report_name) if p)
+    name = _plain(" ".join(p for p in (source.company, source.report_name) if p))
     parts = [name, _section(source)]
     if source.kind == "cell":
-        parts.append(f"{'table' if english else '표'}: {source.detail}")
+        parts.append(f"{'table' if english else '표'}: {_plain(source.detail or '')}")
     elif source.kind == "dart_data":
         parts.append("DART structured financial data" if english else "DART 구조화 재무데이터")
     parts.append(source.url or "")

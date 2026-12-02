@@ -645,3 +645,31 @@ def test_a_chained_change_keeps_its_direction_in_the_ledger():
     ledger.add(won("b", 300, period="2025FY"))
     c = ledger.calculate("difference", ["a", "b"])
     assert ledger.get(c.id).trend == -1
+
+
+# ---------- a difference between periods compares like with like (review, checkpoint 6a) ----------
+
+
+def test_a_difference_between_nine_months_and_a_full_year_is_refused():
+    with pytest.raises(CalculationError, match="like with like"):
+        calculate("difference", [flow("q3", 200, "2026Q3"), flow("fy", 300, "2025FY")])
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("2026Q3", "ytd"), ("2025Q3", "ytd")),  # nine months each
+        (("2026Q3", "three_month"), ("2026Q1", "three_month")),  # a quarter each
+        (("2025FY", "balance"), ("2026Q3", "balance")),  # balances at any two ends
+    ],
+)
+def test_a_difference_between_like_periods_still_runs(first, second):
+    (p1, k1), (p2, k2) = first, second
+    c = calculate("difference", [flow("a", 300, p1, kind=k1), flow("b", 200, p2, kind=k2)])
+    assert c.value == 100
+
+
+def test_a_difference_of_margins_across_unlike_periods_still_runs():
+    a = figure("m26", "12.5", "%", "m26", "2026Q3", kind="ytd")
+    b = figure("m25", "10", "%", "m25", "2025FY", kind="ytd")
+    assert calculate("difference", [a, b]).unit == "%p"

@@ -7,9 +7,11 @@ Prints the mean recall@k difference with a bootstrap interval, the sign test ove
 that changed, and which questions got better or worse. Two answer runs (`evals.answer`, task 6a.14)
 compare on `--metric` instead: the expected outcome (1 or 0), the judge's correctness (correct 1,
 partial 0.5, wrong 0; a refusal, ask-back or error on an answerable question scores 0, and on a
-question to refuse or ask back the outcome decides) or the number check (all gold figures found). An
+question to refuse or ask back the outcome decides) or the number check (every figure the question
+asked for found, ADR 0057; a run saved before task 6a.20 and not rescored counted every gold figure). An
 error scores 0, so a run that fails more can't look better; a question the judge left unscored is left
-out. A warning names an incomplete run, or runs with different models, prompts or judge.
+out. A warning names an incomplete run, runs with different models, prompts or judge, and for
+`--metric number` runs scored under different context-figure lists.
 
 Headline claims come from this, on the whole development set; per-type numbers in a single run are
 description only. --language keeps one language's questions (ko: the Korean questions; en: the
@@ -65,6 +67,14 @@ def answer_scores(result: dict, metric: str, language: str | None = None) -> dic
     }
 
 
+def _context(run: dict) -> str | None:
+    """The context-figure list a run's number check used: a rescore's own, else the run's."""
+    for holder in (run.get("rescored") or {}, run):
+        if sha := (holder.get("context_figures") or {}).get("sha256"):
+            return sha
+    return None
+
+
 def compare(
     a: dict, b: dict, k: int, language: str | None = None, metric: str = "outcome"
 ) -> tuple[Paired, list[str]]:
@@ -82,6 +92,9 @@ def compare(
         ra, rb = a.get("record") or {}, b.get("record") or {}
         warnings += [f"the runs used different {what}" for what in ("models", "prompts")
                      if ra.get(what) != rb.get(what)]  # fmt: skip
+        if metric == "number" and (_context(a) != _context(b) or _context(a) is None):
+            warnings.append("the runs counted asked figures under different context-figure lists"
+                            " (or one predates them, task 6a.20): rescore the older run first")  # fmt: skip
         return paired(answer_scores(a, metric, language), answer_scores(b, metric, language)), warnings
     return paired(recalls(a, k, language), recalls(b, k, language)), warnings
 

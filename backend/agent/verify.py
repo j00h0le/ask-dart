@@ -71,20 +71,35 @@ NOT_COVERED_LINE = {
 
 # ---------------------------------------------------------------- amounts in claim text
 
-_NUM = r"(?:[-−–]\s?)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
-KOREAN_SCALE = {"조": 10**12, "억": 10**8, "백만": 10**6, "만": 10**4, "천": 10**3}
+_DIGITS = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_MINUS = "-−–△"  # △ is the filings' minus
+# a minus mark, or the filings' parentheses around the number alone ("(30)조원"; "(30조원)" is an aside)
+_NUM = rf"(?:(?:[{_MINUS}]\s?)?{_DIGITS}|\(\s?{_DIGITS}\s?\))"
+KOREAN_SCALE = {
+    "조": 10**12,
+    "천억": 10**11,
+    "백억": 10**10,
+    "십억": 10**9,
+    "억": 10**8,
+    "천만": 10**7,
+    "백만": 10**6,
+    "만": 10**4,
+    "천": 10**3,
+}
 ENGLISH_SCALE = {"trillion": 10**12, "billion": 10**9, "million": 10**6}
 # one alternation, longest units first; each branch names its groups
 _AMOUNT = re.compile(
     rf"(?P<jo>{_NUM})\s?조\s?(?P<eok>\d{{1,3}}(?:,\d{{3}})*|\d+)(?:\.(?P<eokf>\d+))?\s?억\s?원"
     rf"|(?:KRW|₩)\s?(?P<krw>{_NUM})(?:\s?(?P<krw_scale>trillion|billion|million))?"
     rf"(?P<krw_ps>\s?per share)?"
-    rf"|(?P<en>{_NUM})\s?(?P<en_scale>trillion|billion|million)\s?won"
+    # with won, or alone when no other word follows ("was 900 trillion."; not "300 million shares")
+    rf"|(?P<en>{_NUM})\s?(?P<en_scale>trillion|billion|million)"
+    r"(?:\s?won\b|(?!\s?[A-Za-z])|(?=\s(?:in|for|and|from|to|of|at|on|by|versus|vs|compared)\b))"
     rf"|(?P<pp>{_NUM})\s?(?:%p|%\s?포인트|퍼센트\s?포인트|percentage points?|pp\b)"
     rf"|(?P<pct>{_NUM})\s?(?:%|퍼센트|percent\b)"
     rf"|(?P<ps>{_NUM})\s?원\s?/\s?주"
-    rf"|(?P<ko>{_NUM})\s?(?P<ko_scale>조|억|백만|천|만)?\s?원"
-    rf"|(?P<big>{_NUM})\s?(?P<big_scale>조|억)(?!직|정|건|사|치|합|달|성|항|선|업|명|례|제|압|측|원)"
+    rf"|(?P<ko>{_NUM})\s?(?P<ko_scale>조|[천백십]억|억|[천백]만|천|만)?\s?원"
+    rf"|(?P<big>{_NUM})\s?(?P<big_scale>조|[천백십]억|억)(?!직|정|건|사|치|합|달|성|항|선|업|명|례|제|압|측|원)"
     rf"|(?P<sh>{_NUM})\s?(?:주(?!요|식|주|가|권|당|력|된|로서|간|기|말|년|차|\s?(?:최고|최저|신고|연속|동안))"
     rf"|shares?\b)",
     re.IGNORECASE,
@@ -109,8 +124,8 @@ class Amount:
 def _parse(num: str) -> tuple[Decimal, Decimal, bool]:
     """A written number → magnitude, its last digit's value, minus sign."""
     raw = num.replace(" ", "")
-    negative = raw[:1] in "-−–"
-    digits = raw.lstrip("-−–").replace(",", "")
+    negative = raw[:1] in _MINUS or raw[:1] == "("
+    digits = raw.strip("()").lstrip(_MINUS).replace(",", "")
     places = len(digits.split(".")[1]) if "." in digits else 0
     return Decimal(digits), Decimal(1).scaleb(-places), negative
 
@@ -257,6 +272,10 @@ _CUMULATIVE = re.compile(
 _LOSS = re.compile(r"손실|적자|유출|마이너스|loss|deficit|outflow|negative|minus", re.IGNORECASE)
 _FALL = re.compile(r"감소|하락|줄|떨어|decrease|decline|fell|down|drop", re.IGNORECASE)
 SIGN_WINDOW = 14  # characters before an amount where its sign word sits
+# a loss word right after a level: "30조원 적자", "5조원의 손실", "5 trillion won loss"
+_LOSS_AFTER = re.compile(
+    r"\s?(?:의\s?)?(?:순\s?)?(?:적자|손실)|\s?(?:net\s)?(?:loss|deficit)\b", re.IGNORECASE
+)
 # where an amount's clause ends: the words after it up to here are about it
 _CLAUSE_END = re.compile(r"[,;]|\.(?!\d)|\band\b|및|이며|이고|였고|했고|되었고", re.IGNORECASE)
 
@@ -389,11 +408,12 @@ def _sign_ok(a: Amount, c: Cited, before: str, after: str, english: bool) -> boo
         down = a.negative or said == "down"
         return c.trend == 0 or down == (c.trend < 0)
     window = before[-SIGN_WINDOW:]
+    loss = bool(_LOSS.search(window) or (a.dim in LEVELS and _LOSS_AFTER.match(after)))
     if a.negative:
         return value < 0
     if value < 0:
-        return bool(_LOSS.search(window) or (a.dim not in LEVELS and _FALL.search(window)))
-    return a.dim not in LEVELS or not _LOSS.search(window)
+        return loss or (a.dim not in LEVELS and bool(_FALL.search(window)))
+    return a.dim not in LEVELS or not loss
 
 
 @dataclass(frozen=True)
@@ -658,9 +678,11 @@ def _apply(
                 drops.append(Drop(raw, "unneeded_citation", w.claim.text[:200], "verify", "citation"))
         claim = replace(w.claim, source_ids=tuple(ids))
         if len(ids) != len(w.claim.source_ids):
+            # an amount still flagged rests on a passage left in, which the model judged with the claim;
+            # with no passage left, check_numbers reports it as a problem itself
             check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
-            if check.problem or check.flagged:
-                drop(claim, check.problem or "number_value", check.detail or "amount left unchecked")
+            if check.problem:
+                drop(claim, check.problem, check.detail)
                 continue
         if len(ids) > MAX_IDS:
             drop(claim, "citation_cap", f"{len(ids)} ids")

@@ -159,3 +159,23 @@ def test_a_citation_never_carries_a_page():
     _, lines = render_citations(reg, [f"{R}#12", f"{R}#40:r3c0", f"{R2}#fin5:ytd"])
     assert len(lines) == 3
     assert not re.search(r"\bp\.\s*\d|page|쪽", " ".join(lines), re.IGNORECASE)
+
+
+def test_stored_text_in_a_citation_line_cannot_form_markup():
+    # company, section and cell text come from filings (review, checkpoint 6a)
+    reg = Registry()
+    reg.add(
+        Source(
+            f"{R}#40:r3c0",
+            "cell",
+            R,
+            "삼성전자",
+            None,
+            ("III. 재무\n\n## 제목", "<script>x</script>"),
+            detail="[매출액](https://evil.example) / ![a](b)",
+        )
+    )
+    _, (line,) = render_citations(reg, [f"{R}#40:r3c0"])
+    assert "\n" not in line and "<" not in line and ">" not in line.replace(" > ", "")
+    assert "](" not in line and "![" not in line and "[매출액" not in line
+    assert line.startswith("[1] 삼성전자 · III. 재무 ## 제목")

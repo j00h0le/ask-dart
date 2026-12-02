@@ -674,6 +674,18 @@ def test_correctness_and_numbers_score_from_the_judge_and_the_number_check():
     assert answer_scores(run, "outcome", language="en") == {}
 
 
+def test_number_runs_under_different_context_figure_lists_are_flagged():
+    # ok counts asked figures only since task 6a.20; an older run counted every figure (review, 6a)
+    from evals.compare import compare
+
+    new = answer_run(record(id="x")) | {"context_figures": {"sha256": "c2"}}
+    old = answer_run(record(id="x"))
+    rescored = old | {"rescored": {"from": "old.json", "context_figures": {"sha256": "c2"}}}
+    assert any("context-figure" in w for w in compare(old, new, k=10, metric="number")[1])
+    assert not any("context-figure" in w for w in compare(rescored, new, k=10, metric="number")[1])
+    assert not any("context-figure" in w for w in compare(old, new, k=10, metric="outcome")[1])
+
+
 def test_a_retrieval_and_an_answer_run_do_not_compare():
     from evals.compare import compare
 

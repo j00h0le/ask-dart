@@ -483,7 +483,10 @@ def _plan(
         return gone("no_account", f"{year}{report} 재무제표에 '{account.label}' 계정이 없습니다")
     measure = _measure(account, row)
     if prev is None or measure == "balance":
-        return _Plan(corp, label, account, [(row, k) for k in _kinds(row, measure)])
+        kinds = _kinds(row, measure)
+        if period == "H1" and "ytd" in kinds:  # 상반기 is the six months; its Q2 alone is asked as Q2
+            kinds = ["ytd"]
+        return _Plan(corp, label, account, [(row, k) for k in kinds])
     if period == "Q2" and row.three_month is not None:
         return _Plan(corp, label, account, [(row, "three_month")])
     if not account.additive:

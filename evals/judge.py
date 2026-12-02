@@ -730,6 +730,10 @@ def main(
 
     load_dotenv(EVALS.parent / ".env")
     if args.command == "collect":
+        if (done := CHECK_DIR / f"batch{args.batch[-1]}" / "hand_scores.json").exists():
+            # collecting again would overwrite the hand scores (review, checkpoint 6a)
+            print(f"{done} exists: pick a new --batch, or move that folder first", file=sys.stderr)
+            return 1
         with (asker or _real_asker)() as ask:
             folder = run_collect(args.batch[-1], ask, load_testset(TESTSET))
         print(f"sheet: {folder / 'sheet.md'}\nscore in: {folder / 'hand_scores.json'}")
@@ -751,13 +755,18 @@ class _real_asker:
     """The pipeline end to end, over the frozen eval snapshot (as `python -m backend.agent` runs it)."""
 
     def __enter__(self) -> Callable[[str], Any]:
+        from dataclasses import replace
+
         from backend.agent.__main__ import real_deps
         from backend.agent.graph import answer_question
         from backend.ingest import store
+        from backend.search.keyword import SearchFilters
+        from evals.snapshot import load_snapshot
 
         self._conn = store.connect()
         conn = self._conn.__enter__()
-        deps = real_deps(conn)
+        # the snapshot's filings only, as `evals.answer` searches (review, checkpoint 6a)
+        deps = replace(real_deps(conn), base=SearchFilters(rcept_nos=load_snapshot().rcept_nos))
         return lambda question: answer_question(question, deps=deps)
 
     def __exit__(self, *exc: object) -> None:

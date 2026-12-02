@@ -307,6 +307,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - [x] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too, 2026-12-02)
 - [x] Full answer-level run on the development set and the probes saved (task 6a.22's runs); A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK: ADR 0057), A8's full-answer latency reported; stage B decided (not taken, task 6a.21)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+  - `/review` done 2026-12-02: 8 required fixed (English names like "Samsung SDI" no longer read as 삼성전자; a future event month refuses; a bare "12년" far from the corpus asks back; △, (30)조원 and 적자/손실 after an amount checked; 천억 and bare "trillion" read; a difference across unlike periods refused; failures logged with their message; the held-out set needs `--held-out-run`). 1,901 tests.
+  - Consider items done too (owner, 2026-12-02): comparison words (많/적/높/낮, more/less) carry a gap's direction; H1 returns the half alone; a claim keeps its other passage after an unneeded one goes; claims one line, citation text inert; 지난/직전 분기, 최근 N개 분기 and 전분기 대비 read; refusals name periods as asked; judge `collect` won't overwrite hand scores and searches the snapshot only; compare warns on mixed A5 definitions; understand errors count as misses. `/code-simplify` skipped (owner). 1,922 tests.
 - [ ] The owner approves; `step6a/pipeline` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 

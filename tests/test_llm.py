@@ -277,6 +277,21 @@ def test_a_bad_request_is_our_bug_and_is_neither_retried_nor_sent_to_the_fallbac
     assert len(primary.calls) == 1 and fallback.calls == []
 
 
+def test_a_failed_call_is_logged_with_why(caplog):
+    # a failed call used to log no llm_call at all (review, checkpoint 6a)
+    primary = FakeProvider("anthropic", [Refusal("bio")])
+    fallback = FakeProvider("openai", [BadRequest("400 invalid schema")])
+
+    with caplog.at_level(logging.INFO, logger="backend.llm.call"), pytest.raises(LLMRequestError):
+        run(ROLE, primary, fallback)
+
+    (record,) = [r for r in caplog.records if r.getMessage() == "llm_call"]
+    assert record.levelno == logging.WARNING
+    assert record.fields["failed"] is True and record.fields["error"] == "LLMRequestError"
+    assert record.fields["role"] == "understand" and record.fields["fallback_used"] is True
+    assert record.fields["attempts"] == 2 and "invalid schema" in record.fields["detail"]
+
+
 def test_when_primary_and_fallback_both_fail_the_error_names_both():
     primary = FakeProvider("anthropic", [Refusal("bio")])
     fallback = FakeProvider("openai", [Transient("503")] * 3)

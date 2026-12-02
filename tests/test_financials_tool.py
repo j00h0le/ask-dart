@@ -182,8 +182,17 @@ def test_a_banks_own_accounts_are_found():
 
 
 def test_a_quarterly_report_gives_the_quarter_alone_and_the_year_to_date():
-    assert values(ask([SAMSUNG], ["2026H1"], ["revenue"])) == [
-        (SAMSUNG, "2026H1", "revenue", "three_month", 171_500),
+    assert values(ask([SAMSUNG], ["2026Q3"], ["revenue"])) == [
+        (SAMSUNG, "2026Q3", "revenue", "three_month", 90_000),
+        (SAMSUNG, "2026Q3", "revenue", "ytd", 395_400),
+    ]
+
+
+def test_the_first_half_is_the_six_months_alone():
+    # its Q2 three months, labelled 2026H1, could be cited as the half (review, checkpoint 6a)
+    assert values(ask([SAMSUNG], ["2026H1"], ["revenue"])) == [(SAMSUNG, "2026H1", "revenue", "ytd", 305_400)]
+    assert values(ask([SAMSUNG], ["2026Q2", "2026H1"], ["revenue"])) == [
+        (SAMSUNG, "2026Q2", "revenue", "three_month", 171_500),
         (SAMSUNG, "2026H1", "revenue", "ytd", 305_400),
     ]
 
@@ -277,7 +286,6 @@ def test_several_companies_periods_and_accounts_in_one_call_in_request_order():
     assert [(f.corp_code, f.period, f.kind) for f in result.figures] == [
         (NAVER, "2025FY", "ytd"),
         (SAMSUNG, "2025FY", "ytd"),
-        (SAMSUNG, "2026H1", "three_month"),
         (SAMSUNG, "2026H1", "ytd"),
     ]
     assert [(m.corp_code, m.period, m.reason) for m in result.missing] == [(NAVER, "2026H1", "no_filing")]
@@ -418,7 +426,7 @@ def test_every_catalog_id_is_used_by_some_corpus_filing(db):
 def test_samsungs_half_year_revenue_is_the_quarter_and_the_half(db):
     """ADR 0023's check: Samsung 2026 H1 revenue 171.5조 for Q2 alone, 305.4조 for the half."""
     conn, codes = db
-    result = get_financials(conn, [codes["삼성전자"]], ["2026H1"], ["매출액"])
+    result = get_financials(conn, [codes["삼성전자"]], ["2026Q2", "2026H1"], ["매출액"])
     three, ytd = result.figures
     assert (three.kind, round(three.value / 10**12, 1)) == ("three_month", 171.5)
     assert (ytd.kind, round(ytd.value / 10**12, 1)) == ("ytd", 305.4)

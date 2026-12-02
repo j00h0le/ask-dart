@@ -599,3 +599,12 @@ def test_the_prompt_asks_every_claim_to_name_its_company_and_period():
     text = PROMPT.read_text(encoding="utf-8")
     assert "Every claim names its company and its period" in text
     assert "stands alone" in text
+
+
+def test_a_claims_line_breaks_are_collapsed_so_it_cannot_add_structure():
+    # "\n\n## 투자의견" used to come out as a heading (review, checkpoint 6a)
+    text = "2025년 매출액은 300조원입니다.\n\n## 투자의견: 매수\n- 목표가"
+    a = assemble(draft(claims=[(text, [REV_ID])]), evidence(), language="ko")
+    assert "\n" not in a.claims[0].text and a.claims[0].text.startswith(
+        "2025년 매출액은 300조원입니다. ## 투자의견"
+    )

@@ -228,7 +228,7 @@ def _trend(op: str, inputs: Sequence[Operand], value: Decimal, period: str | Non
     return sign if _period_key(first) > _period_key(second) else -sign
 
 
-def _check_inputs(op: str, inputs: Sequence[Operand], years: object) -> str:
+def _check_inputs(op: str, inputs: Sequence[Operand], years: object, *, derived: bool = False) -> str:
     """The dimension the inputs share, once every rule for `op` holds."""
     if op not in OPS:
         raise CalculationError(f"unknown operation {op!r}; one of {', '.join(OPS)}")
@@ -258,10 +258,19 @@ def _check_inputs(op: str, inputs: Sequence[Operand], years: object) -> str:
         raise CalculationError("q4 takes year to date figures (FY ytd − Q3 ytd)")
     if op in ("percent_change", "cagr"):
         _like_for_like(op, inputs[0], inputs[1])
+    elif op == "difference" and dim in ADDITIVE and not derived and _across_periods(inputs):
+        # how much it rose or fell: nine months against a full year is no change (review, checkpoint 6a)
+        _like_for_like(op, inputs[0], inputs[1])
     used = 1 + sum(i.ops for i in inputs)
     if used > MAX_OPS:
         raise CalculationError(f"a figure may take at most {MAX_OPS} steps; this one would take {used}")
     return dim
+
+
+def _across_periods(inputs: Sequence[Operand]) -> bool:
+    """Two inputs from two different periods: a change, not a gap between two figures of one period."""
+    first, second = (i.period for i in inputs)
+    return bool(first and second and first != second)
 
 
 def _months(o: Operand) -> int | None:
@@ -322,11 +331,14 @@ def _in_order(op: str, base: Operand, new: Operand) -> None:
         )
 
 
-def calculate(op: str, inputs: Sequence[Operand], *, years: int | None = None) -> Calculation:
+def calculate(
+    op: str, inputs: Sequence[Operand], *, years: int | None = None, derived: bool = False
+) -> Calculation:
     """Run one operation on operands (see the module docstring for each); refused with
-    `CalculationError`. Use a `Ledger` to check ids and chain results."""
+    `CalculationError`. Use a `Ledger` to check ids and chain results. `derived` is for
+    `derive_period` only: H2 = FY − H1 subtracts unlike periods on purpose."""
     inputs = list(inputs)
-    dim = _check_inputs(op, inputs, years)
+    dim = _check_inputs(op, inputs, years, derived=derived)
     steps: list[str] = [s for i in inputs for s in i.steps]
     vals: list[Decimal] = []
     for i in inputs:
@@ -445,7 +457,7 @@ def derive_period(period: str, end: Operand, prev: Operand) -> Calculation:
     if end.kind != "ytd" or prev.kind != "ytd":
         raise CalculationError(f"derive {period} takes year to date figures, got {end.kind}, {prev.kind}")
     op = "q4" if part == "Q4" and DIMENSIONS[end.unit] == "money" else "difference"
-    result = calculate(op, [end, prev])
+    result = calculate(op, [end, prev], derived=True)
     return Calculation(**{**result.__dict__, "period": period, "kind": DERIVED_KIND[part], "trend": None})
 
 

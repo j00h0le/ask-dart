@@ -1,6 +1,6 @@
 # ADR 0050: `calculate` checks like against like and refuses sign changes instead of printing a percentage
 
-Date: 2026-11-30 · Status: accepted (owner, 2026-11-30, checkpoint 6a-C) · Task 6a.7 · Details ADR 0042's `calculate`
+Date: 2026-11-30 · Status: accepted (owner, 2026-11-30, checkpoint 6a-C); amended by ADR 0058 · Task 6a.7 · Details ADR 0042's `calculate`
 
 ## Context
 - ADR 0042 makes `calculate` the only source of derived figures: the model picks an operation and input ids, code does the arithmetic with exact decimals and named unit conversions. It left open which inputs an operation may take.

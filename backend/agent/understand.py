@@ -50,6 +50,7 @@ from backend.agent.resolve import (
     PeriodResolution,
     english_name,
     find_companies,
+    missing_as_asked,
     resolve_company,
     resolve_periods,
 )
@@ -249,7 +250,7 @@ def interpret(form: QueryForm, question: str, turns: Sequence[Turn], coverage: C
         )
         return done("ask_back", "unresolved_period", detail)
     if not periods.periods and periods.date_range is None:
-        missing = ", ".join(periods.missing)
+        missing = ", ".join(missing_as_asked(periods, english=english))
         detail = (
             f"The filings covered don't include {missing}."
             if english
@@ -286,16 +287,18 @@ def _companies(
     name the model lists counts only if the alias scan of the written text finds that group too, so the
     LG inside LG화학 isn't a second, ambiguous company."""
     seen = _squash(written)
-    scanned = find_companies(written)
+    resolved = [
+        resolve_company(mention)
+        for mention in mentions
+        if mention.strip() and len(mention) <= MAX_NAME_CHARS and _squash(mention) in seen
+    ]
+    # A corpus nickname inside an uncovered name ("Samsung" in "Samsung SDI") is not that company.
+    hide = [m.text for m in resolved if m.status == "not_covered"]
+    scanned = find_companies(_mask(written, hide))
     groups = {m.companies for m in scanned if m.status == "ambiguous"}
-    matches = [m for m in find_companies(text) if _squash(m.text) in seen]
-    matches += find_companies(also) if also else []
-    for mention in mentions:
-        if not mention.strip() or len(mention) > MAX_NAME_CHARS or _squash(mention) not in seen:
-            continue
-        match = resolve_company(mention)
-        if match.status != "ambiguous" or match.companies in groups:
-            matches.append(match)
+    matches = [m for m in find_companies(_mask(text, hide)) if _squash(m.text) in seen]
+    matches += find_companies(_mask(also, hide)) if also else []
+    matches += [m for m in resolved if m.status != "ambiguous" or m.companies in groups]
     covered: dict[str, Company] = {}
     not_covered: dict[str, str] = {}
     ambiguous: dict[tuple[Company, ...], CompanyMatch] = {}
@@ -307,6 +310,15 @@ def _companies(
         else:
             not_covered.setdefault(m.text.casefold(), m.text)
     return tuple(covered.values()), tuple(not_covered.values()), tuple(ambiguous.values())
+
+
+def _mask(text: str, names: Sequence[str]) -> str:
+    """The text with each name blanked out (case and spacing ignored), so the alias scan skips it."""
+    for name in names:
+        words = re.findall(r"\S+", name)
+        if words:
+            text = re.sub(r"\s*".join(map(re.escape, words)), " ", text, flags=re.I)
+    return text
 
 
 def _empty(question: str) -> Understanding:

@@ -404,6 +404,9 @@ def test_the_cli_collects_then_checks_after_hand_scoring(check_dir, capsys):
     assert judge.main(["collect"], asker=asker) == 0
     folder = check_dir / "judge_check" / "batch1"
     assert (folder / "sheet.md").exists()
+    before = (folder / "hand_scores.json").read_text()
+    assert judge.main(["collect"], asker=asker) == 1  # never over the hand scores (review, 6a)
+    assert (folder / "hand_scores.json").read_text() == before and "exists" in capsys.readouterr().err
     with pytest.raises(ValueError, match="blank"):
         judge.main(["check"], providers=lambda: {"anthropic": BothCalls()})
 

@@ -189,8 +189,9 @@ def rate(values: Iterable[bool | None]) -> dict[str, Any]:
 
 
 def summarise(records: Sequence[dict]) -> dict[str, Any]:
-    """Rates over the questions the node answered; a question whose call failed counts as an error."""
-    scored = [r for r in records if "error" not in r]
+    """Rates over every question: one whose call failed is a miss where it would have been scored (a run
+    saved before that rule keeps its errors out), and is counted under `errors` too."""
+    scored = [r for r in records if "ok" in r]
     by_expected = {
         want: rate(r["decision"] == want for r in scored if r["expected_decision"] == want)
         for want in ("proceed", "ask_back", "refuse")
@@ -198,7 +199,7 @@ def summarise(records: Sequence[dict]) -> dict[str, Any]:
     either = [r for r in scored if r["expected_decision"] is None]
     return {
         "n": len(records),
-        "errors": len(records) - len(scored),
+        "errors": sum("error" in r for r in records),
         **{m: rate(r["ok"][m] for r in scored) for m in METRICS},
         "basis_strict": rate(r["ok"].get("basis_strict") for r in scored),
         "decision_by_expected": by_expected,
@@ -221,6 +222,28 @@ def summaries(records: Sequence[dict]) -> dict[str, Any]:
 Understander = Callable[[Question, list[Budget]], Understanding]
 
 
+def errored(q: Question, coverage: Coverage, error: str) -> dict[str, Any]:
+    """A question whose call failed: a miss on every metric it would have been scored on, so errors
+    lower A6 as they lower the answer rates (review, checkpoint 6a)."""
+    expected = expected_decision(q, coverage)
+    return {
+        "id": q.id,
+        "set": q.set,
+        "split": q.split,
+        "language": q.language,
+        "error": error,
+        "decision": "error",
+        "expected_decision": expected,
+        "ok": {
+            "company": False,
+            "period": False if names_a_period(q) else None,
+            "basis": None if q.query.basis is None else False,
+            "basis_strict": False,
+            "decision": None if expected is None else False,
+        },
+    }
+
+
 def run(
     questions: Sequence[Question],
     understander: Understander,
@@ -241,7 +264,7 @@ def run(
             stopped.append(str(exc))
             return None
         except LLMError as exc:
-            return {"id": q.id, "set": q.set, "split": q.split, "language": q.language, "error": str(exc)}
+            return errored(q, coverage, str(exc))
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         records = [r for r in pool.map(one, questions) if r is not None]

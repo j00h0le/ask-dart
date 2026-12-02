@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import pytest
 
-from backend.agent.generate import REFUSE, CalcRequest, Draft, DraftClaim, assemble
+from backend.agent.financials import FinancialsResult
+from backend.agent.generate import REFUSE, CalcRequest, Draft, DraftClaim, assemble, gather
 from backend.agent.resolve import Company
 from backend.agent.verify import (
     DROPPED_LINE,
@@ -271,6 +272,23 @@ def test_a_wrong_unit_is_its_own_class():
     assert a.drops[0].reason == "number_unit"
 
 
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        # amounts the reader used to skip, so nothing checked them (review, checkpoint 6a)
+        ("삼성전자의 2025년 매출액은 1천억원입니다.", "number_value"),
+        ("삼성전자의 2025년 매출액은 3천억원입니다.", "number_unit"),
+        ("Samsung's revenue in 2025 was 900 trillion.", "number_value"),
+        ("Samsung's revenue in 2025 was 300 trillion.", None),
+        ("Samsung's revenue was 300 trillion in 2025.", None),
+        ("삼성전자의 2025년 매출액은 3,000천억원입니다.", None),
+    ],
+)
+def test_compound_korean_scales_and_a_bare_english_scale_are_read(text, reason):
+    a, _ = run([(text, [REV_ID])])
+    assert (a.drops[0].reason if a.drops else None) == reason
+
+
 def test_a_scale_slip_between_억_and_billion_is_a_unit_error():
     a, _ = run([("Revenue in 2025 was KRW 30 trillion.", [REV_ID])])
     assert a.drops[0].reason == "number_unit"
@@ -285,6 +303,15 @@ def test_a_scale_slip_between_억_and_billion_is_a_unit_error():
         ("2025년 영업이익은 -30조원입니다.", [OI_ID], "number_sign"),
         ("2025년 당기순손실은 5조원입니다.", ["N"], None),
         ("2025년 당기순이익은 -5조원입니다.", ["N"], None),
+        # the filings' minus marks and a loss word after the amount (review, checkpoint 6a)
+        ("2025년 영업이익은 △30조원입니다.", [OI_ID], "number_sign"),
+        ("2025년 영업이익은 (30)조원입니다.", [OI_ID], "number_sign"),
+        ("2025년 영업이익은 30조원 적자입니다.", [OI_ID], "number_sign"),
+        ("2025년 영업이익은 30조원의 손실입니다.", [OI_ID], "number_sign"),
+        ("2025년 당기순이익은 5조원 적자입니다.", ["N"], None),
+        ("2025년 당기순이익은 △5조원입니다.", ["N"], None),
+        ("2025년 영업이익은 30조원(전년 대비 흑자 유지)입니다.", [OI_ID], None),
+        ("2025년 영업이익(30조원)은 흑자입니다.", [OI_ID], None),  # a parenthesis around amount and unit
     ],
 )
 def test_a_flipped_sign_is_its_own_class(text, ids, reason):
@@ -357,6 +384,17 @@ def test_an_unneeded_citation_is_dropped_while_its_claim_stays():
     )
     assert a.outcome == "answer" and a.claims[0].source_ids == (REV_ID,)
     assert [(d.reason, d.target, d.what) for d in a.drops] == [("unneeded_citation", "citation", P1)]
+
+
+def test_removing_an_unneeded_passage_keeps_a_claim_another_passage_still_supports():
+    # the re-check used to drop it for the amount it had already flagged to the model (review, 6a)
+    a, _ = run(
+        [("2025년 연구개발비는 35조원으로 매출액 300조원의 일부입니다.", [REV_ID, P1, P2])],
+        [yes(1, unneeded=[P2])],
+        passages=(passage(1, "연구개발비용 35조원"), passage(2, "기타")),
+    )
+    assert a.outcome == "answer" and len(a.claims[0].source_ids) == 2
+    assert [d.reason for d in a.drops] == ["unneeded_citation"]
 
 
 def test_the_figure_a_number_matched_is_never_called_unneeded():
@@ -683,3 +721,34 @@ def test_a_note_amount_counts_only_in_its_own_dimension():
         notes=["시장 점유율은 300%가 아닙니다."],
     )
     assert a.caveats == () and ("note_amount", "note") in [(d.reason, d.target) for d in a.drops]
+
+
+# ---------- checkpoint 6a review: a comparison across companies ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("SK하이닉스의 2025년 매출액은 삼성전자보다 [[c1]] 적습니다.", True),
+        ("SK하이닉스의 2025년 매출액은 삼성전자보다 [[c1]] 많습니다.", False),  # was "-30% 많습니다"
+        ("SK hynix's 2025 revenue was [[c1]] less than Samsung's.", True),
+        ("SK hynix's 2025 revenue was [[c1]] more than Samsung's.", False),
+    ],
+)
+def test_a_comparison_word_must_agree_with_the_sign_of_a_gap_between_companies(text, kept):
+    sk = replace(REV, corp_code="00164779", value=210_000_000_000_000)
+    sk = replace(sk, citation=replace(REV.citation, rcept_no="20260311000001"))
+    ev = gather(
+        None, FinancialsResult((REV, sk), ()), {SAMSUNG.corp_code: "삼성전자", "00164779": "SK하이닉스"}
+    )
+    ids = [REV_ID, sk.source_id]
+    english = text.isascii()
+    d = Draft(
+        claims=[DraftClaim(text=text, sources=ids)],
+        calculations=[CalcRequest(name="c1", op="percent_change", inputs=ids, years=None)],
+        missing=[],
+        notes=[],
+    )
+    (claim,) = assemble(d, ev, language="en" if english else "ko").claims
+    assert "-" not in claim.text and "−" not in claim.text  # the size alone, beside its word
+    assert (check_numbers(claim.text, claim.source_ids, ev, english=english).problem == "") == kept
