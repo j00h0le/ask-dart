@@ -65,23 +65,23 @@ The project is done when all of these hold (checked at the step 9 checkpoint):
 
 Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4; too few questions to gate on). No per-type targets (too few questions per type, ADR 0024); recent quarter and event are on a watch list in `evals/results/README.md`.
 
-**Answers (drafts; confirmed or moved at the step 6a checkpoint, the first answer-level eval).** Development set, plus the probe set where noted; rates with Wilson intervals:
+**Answers (confirmed at the step 6a checkpoint, ADR 0057).** Development set, plus the probe set where noted; rates with Wilson intervals:
 
-| # | Target | Draft |
+| # | Target | Bar |
 |---|---|---|
 | A1 | Citations point to stored passages (figures without a matching chunk counted separately) | 100% |
 | A2 | Claims supported by the passage they cite (AI judge) | ≥ 95% |
 | A3 | Refusal rate on unanswerable questions (locked set + probe set) | ≥ 90% |
 | A4 | False-refusal rate on answerable questions | ≤ 10% |
-| A5 | Number answers matching DART figures after unit normalisation | ≥ 80% |
-| A6 | Query understanding resolved correctly: company / period / basis; ask-back on ambiguous names (probe set) | ≥ 95% / 90% / 90%; ≥ 80% |
-| A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | |
-| A9 | Cost per question | once the monthly API spending limit is set |
+| A5 | Number answers matching DART figures after unit normalisation, on the figures the question asked for (`evals/context_figures.json`; every gold figure reported beside it) | ≥ 80% |
+| A6 | Query understanding resolved correctly: company / period / basis (where gold states one; strict basis reported); ask-back on ambiguous names (probe set) | ≥ 95% / 90% / 90%; ≥ 80% |
+| A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | gated from step 7 on the deployed setup; reported before |
+| A9 | Pipeline cost per question (judge excluded) | p95 ≤ $0.01 |
 | A10 | Step 6b agent vs. step 6a plain pipeline: answer accuracy on comparison and multi-year questions, paired, 95% interval above 0 (ADR 0035) | checked at 6b |
 
 Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals; and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
 
-A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an amendment to ADR 0034.
+A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an amendment to ADR 0034 (last: ADR 0057).
 
 ---
 

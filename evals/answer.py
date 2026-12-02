@@ -4,6 +4,7 @@ the probes, each answer scored in code and by the AI judge.
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
         [--oracle] [--facts] [--no-judge] [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
+    uv run python -m evals.answer rescore <run>.json
 
 Needs the local stack and the pipeline's keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`);
 searches only the frozen corpus snapshot's filings. Never the held-out set (step 7 and 9 only).
@@ -13,7 +14,10 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   (`clarify_options` name them; compared by stock code, `evals.understand.gold_candidates`). Follow-ups
   carry their recorded turns as history. Where a refusal came from: understand, generate (no claim
   drafted) or verify (every claim dropped).
-- **numbers (A5):** each gold figure must appear in the published claims, read with verify's amount reader
+- **numbers (A5):** each gold figure the question asked for must appear in the published claims (figures
+  it didn't ask for are listed in `context_figures.json`, ADR 0057; `numbers_all` still counts every gold
+  figure, reported beside A5, and `rescore` recomputes a saved run's A5 from its recorded misses), read
+  with verify's amount reader
   (`read_amounts`) after unit normalisation and matched within display rounding (`matches`), of its
   dimension (money, or money too when the label says per share, shares, percent or %p); an answer
   more precise than its gold figure (48.59% against 48.6%) matches at the gold's last digit, and the
@@ -76,6 +80,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -218,13 +223,53 @@ def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
     )
 
 
-def number_check(q: Question, text: str) -> dict[str, Any] | None:
+CONTEXT_FIGURES = EVALS / "context_figures.json"
+
+
+def load_context(path: Path = CONTEXT_FIGURES) -> dict[str, frozenset[str]]:
+    """Gold figures each question didn't ask for (task 6a.20, ADR 0057), checked against the question
+    files: every id is a question, every label one of its gold figures, and one figure stays asked."""
+    raw = json.loads(path.read_text(encoding="utf-8"))["context"]
+    questions = {q.id: q for name in FILES for q in load_testset(FILES[name])}
+    out: dict[str, frozenset[str]] = {}
+    for qid, labels in raw.items():
+        if qid not in questions:
+            raise ValueError(f"{path.name}: no question {qid!r}")
+        gold = [f.label for f in questions[qid].figures]
+        if unknown := sorted(set(labels) - set(gold)):
+            raise ValueError(f"{path.name}: {qid} has no gold figure {unknown}")
+        if set(gold) <= set(labels):
+            raise ValueError(f"{path.name}: {qid} keeps no asked figure")
+        out[qid] = frozenset(labels)
+    return out
+
+
+@cache
+def _context() -> dict[str, frozenset[str]]:
+    return load_context()
+
+
+def numbers_record(q: Question, unmatched: Sequence[str], context: frozenset[str] | None = None) -> dict:
+    """A5's record from the gold figures a text missed: `ok` counts the asked figures (A5), `all_ok`
+    every gold figure (reported beside it)."""
+    ctx = _context().get(q.id, frozenset()) if context is None else context
+    n = len(q.figures)
+    return {
+        "figures": n,
+        "matched": n - len(unmatched),
+        "asked": sum(f.label not in ctx for f in q.figures),
+        "ok": not [label for label in unmatched if label not in ctx],
+        "all_ok": not unmatched,
+        "unmatched": list(unmatched),
+    }
+
+
+def number_check(q: Question, text: str, context: frozenset[str] | None = None) -> dict[str, Any] | None:
     """Each gold figure found in `text` (the published claims); None for a question without figures."""
     if not q.figures:
         return None
     unmatched = [f.label for f in q.figures if not figure_matched(f, text, english=q.language == "en")]
-    n = len(q.figures)
-    return {"figures": n, "matched": n - len(unmatched), "ok": not unmatched, "unmatched": unmatched}
+    return numbers_record(q, unmatched, context)
 
 
 # ---------------------------------------------------------------- outcome
@@ -495,6 +540,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "unanswered": rate(r["outcome"] not in ANSWERED for r in answerable),
         "false_refusal_at": dict(Counter(r["refused_at"] for r in false_refusals)),
         "numbers": rate(r["numbers"]["ok"] for r in answerable if r["numbers"]),
+        "numbers_all": rate(r["numbers"]["all_ok"] for r in answerable if r["numbers"]),
         "citations": {
             "chunk_citations": chunk_citations,
             "stored": stored,
@@ -843,6 +889,7 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
         "judged": judge is not None,
         "testset": {"sha256": testset_sha256(args.set)},
         "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
+        "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])},
         "record": record,
         "search": search_settings()
         | ({"oracle": True, "unlocated_gold_sources": unlocated} if args.oracle else {}),
@@ -891,6 +938,35 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
     return 0
 
 
+def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
+    """A saved run's A5 on asked figures (task 6a.20), from the gold figures each answer was recorded
+    missing: no answer text is read again, so the matching is the run's own."""
+    questions = {q.id: q for path in FILES.values() for q in load_testset(path)}
+    records = []
+    for r in run["questions"]:
+        if r.get("numbers"):
+            r = r | {"numbers": numbers_record(questions[r["id"]], r["numbers"]["unmatched"])}
+        records.append(r)
+    return run | {
+        "rescored": {"from": name, "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])}},
+        "summary": summarise(records),
+        "questions": records,
+    }
+
+
+def rescore_main(path: Path) -> int:
+    out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
+    target = path.with_name(f"{path.stem}_rescored.json")
+    target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    s = out["summary"]["all"]
+    asked, every = s["numbers"], s["numbers_all"]
+    print(
+        f"{target.name}: A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
+        f" all figures {every['rate']} ({every['k']}/{every['n']})"
+    )
+    return 0
+
+
 def _real_judge(max_spend: float, as_of: str) -> ModelJudge:
     from backend.llm.call import providers_from_env, require_keys
     from backend.llm.settings import ROLES
@@ -919,6 +995,11 @@ def main(
     judge_factory: Callable[[float, str], Any] = _real_judge,
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["rescore"]:
+        if len(argv) != 2:
+            print("usage: python -m evals.answer rescore <run>.json", file=sys.stderr)
+            return 2
+        return rescore_main(Path(argv[1]))
     if argv[:1] == ["split"]:
         if len(argv) != 3:
             print("usage: python -m evals.answer split <run>.json <oracle run>.json", file=sys.stderr)

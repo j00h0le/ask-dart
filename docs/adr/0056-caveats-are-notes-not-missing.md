@@ -1,6 +1,6 @@
 # ADR 0056: A caveat is a note, not a missing part: only what the question asked and the answer lacks makes it partial
 
-Date: 2026-12-02 · Status: proposed (the owner accepts it with checkpoint 6a) · Task 6a.18 · Amends ADR 0051 decision 5 (the outcome rule's input)
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02) · Task 6a.18 · Amends ADR 0051 decision 5 (the outcome rule's input)
 
 ## Context
 - Verify marks an answer partial when its missing list has anything in it (ADR 0051). Generate filled that list with every gap the model saw, including caveats the question never asked about: "audit report body not in sources" (text-003), "basis not stated" (text-007, cmp-005, num-005-en), "41.34% is as of the filing date" (my-006).

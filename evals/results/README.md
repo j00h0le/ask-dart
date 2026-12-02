@@ -162,6 +162,19 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - **A8 latency got worse:** p50 10.1 s and p95 20.2 s in the normal run, against 8.8 and 18.8 before; the oracle run moved less (8.1 / 15.1 s). The output now carries notes. A9: $0.0012 a question at p50.
 - **Notes set** (15, first run with the locked notes set and no facts): outcome 0.67, numbers 0.70 (normal); 0.87, 0.60 (oracle).
 
+### Targets confirmed: A5 on asked figures, A6 basis where gold states one (task 6a.20, ADR 0057)
+
+`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read, no model call): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
+
+| Run | A5, asked figures | All figures |
+|---|---|---|
+| normal (135610) | 0.62 (58/94) | 0.57 (54/94) |
+| oracle (142553) | 0.65 (61/94) | 0.59 (55/94) |
+
+- The 13 labelled questions are in `evals/context_figures.json`. A5 is still missed (target ≥ 0.80).
+- The 104023 and 120652 baselines rescore to 0.56 and 0.64: their recorded misses predate task 6a.17's English matching.
+- **A6** (`2026-11-30T152750_understand_development-probe_rescored.json`): basis 0.99 (73/74, the miss is un-005), strict basis 0.90 (128/143); company 1.00, period 0.97, unchanged.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

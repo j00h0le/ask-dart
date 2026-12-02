@@ -1,6 +1,7 @@
 """Query-understanding accuracy (task 6a.3, SPEC §2 target A6, §12.3): the understand node vs gold `query`.
 
     uv run python -m evals.understand [--set development probe] [--ids qu-001 pr-e1-t] [--max-spend 2]
+    uv run python -m evals.understand rescore <run>.json
 
 Runs the understand node (one model call per question, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` for the
 fallback) on the development set and the probe set; the held-out set is never sent (step 7 and 9 only).
@@ -13,7 +14,10 @@ Each question is scored against its gold `query` and expected outcome:
 - **period**: every in-corpus gold period is resolved and nothing else; every out-of-corpus gold
   period and `missing_periods` entry is reported missing and nothing else; the event date range equals
   gold. Scored on questions whose gold names a period or range (an out-of-scope question has none).
-- **basis**: equals gold (연결 / 별도 / null).
+- **basis**: equals gold, scored where gold states one (연결 / 별도). A null gold basis means the question
+  asks for none, and the two sets write that differently (a refused or clarify question, a share count or
+  ratio), so a default there isn't a miss (task 6a.20, ADR 0057). `basis_strict`, equal to gold null
+  included, is reported beside it. `rescore <run>` recomputes a saved run's basis from what it resolved.
 - **decision**: clarify → ask back; answer or partial → proceed; refuse → refuse when gold has no
   covered company or no covered period (the node can see that); other refusals (a topic no filing
   covers) are the later steps' to make, so either decision is accepted and the share refused here is
@@ -125,7 +129,8 @@ def score(q: Question, u: Understanding, coverage: Coverage) -> dict[str, Any]:
         "ok": {
             "company": company is None,
             "period": period is None if names_a_period(q) else None,
-            "basis": u.basis == q.query.basis,
+            "basis": basis_ok(q.query.basis, u.basis),
+            "basis_strict": u.basis == q.query.basis,
             "decision": None if expected is None else u.decision == expected,
         },
         "mismatch": {
@@ -133,7 +138,7 @@ def score(q: Question, u: Understanding, coverage: Coverage) -> dict[str, Any]:
             for k, v in {
                 "company": company,
                 "period": period,
-                "basis": None if u.basis == q.query.basis else f"basis {u.basis} != {q.query.basis}",
+                "basis": basis_mismatch(q.query.basis, u.basis),
                 "decision": None if expected in (None, u.decision) else f"{u.decision} != {expected}",
             }.items()
             if v
@@ -157,6 +162,15 @@ def score(q: Question, u: Understanding, coverage: Coverage) -> dict[str, Any]:
         "model": u.call.served_model if u.call else None,
         "fallback_used": u.call.fallback_used if u.call else False,
     }
+
+
+def basis_ok(gold: str | None, got: str | None) -> bool | None:
+    """Scored only where gold states a basis."""
+    return None if gold is None else got == gold
+
+
+def basis_mismatch(gold: str | None, got: str | None) -> str | None:
+    return f"basis {got} != {gold}" if basis_ok(gold, got) is False else None
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
@@ -186,6 +200,7 @@ def summarise(records: Sequence[dict]) -> dict[str, Any]:
         "n": len(records),
         "errors": len(records) - len(scored),
         **{m: rate(r["ok"][m] for r in scored) for m in METRICS},
+        "basis_strict": rate(r["ok"].get("basis_strict") for r in scored),
         "decision_by_expected": by_expected,
         "refused_here_when_either": rate(r["decision"] == "refuse" for r in either),
         "cost_usd": round(sum(r.get("cost_usd", 0.0) for r in records), 6),
@@ -252,14 +267,47 @@ def select(sets: Sequence[str], ids: Sequence[str] | None) -> list[Question]:
 
 def print_summary(result: Mapping[str, Any]) -> None:
     for name, s in result["summary"].items():
-        cells = "  ".join(f"{m} {s[m]['rate']} ({s[m]['k']}/{s[m]['n']})" for m in METRICS)
+        cells = "  ".join(
+            f"{m} {s[m]['rate']} ({s[m]['k']}/{s[m]['n']})" for m in (*METRICS, "basis_strict") if m in s
+        )
         print(f"{name:<16} n={s['n']:<4} errors={s['errors']:<3} {cells}  ${s['cost_usd']:.4f}")
     for r in result["questions"]:
         if r.get("mismatch") or "error" in r:
             print(f"  {r['id']}: {r.get('error') or '; '.join(r['mismatch'].values())}")
 
 
+def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
+    """A saved run's basis under today's rule, from the basis each question resolved (no model call)."""
+    gold = {q.id: q.query.basis for path in FILES.values() for q in load_testset(path)}
+    records = []
+    for r in run["questions"]:
+        if "error" not in r:
+            got, want = r["resolved"]["basis"], gold[r["id"]]
+            mismatch = {k: v for k, v in r["mismatch"].items() if k != "basis"}
+            if miss := basis_mismatch(want, got):
+                mismatch["basis"] = miss
+            ok = r["ok"] | {"basis": basis_ok(want, got), "basis_strict": got == want}
+            r = r | {"ok": ok, "mismatch": mismatch}
+        records.append(r)
+    return run | {"rescored": {"from": name}, "summary": summaries(records), "questions": records}
+
+
+def rescore_main(path: Path) -> int:
+    out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
+    target = path.with_name(f"{path.stem}_rescored.json")
+    target.write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
+    print_summary(out)
+    print(f"saved {target}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["rescore"]:
+        if len(argv) != 2:
+            print("usage: python -m evals.understand rescore <run>.json", file=sys.stderr)
+            return 2
+        return rescore_main(Path(argv[1]))
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", nargs="+", choices=sorted(FILES), default=["development", "probe"])
     parser.add_argument("--ids", nargs="+")

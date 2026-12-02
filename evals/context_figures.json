@@ -1,0 +1,24 @@
+{
+  "about": "Gold figures a question did not ask for (task 6a.20, ADR 0057). A5 is scored on the other, asked figures; the all-figures score is reported beside it. Labelled from each question's wording and gold figure labels, held-out questions included (before any held-out run). The labeller had seen the 2026-12-02 answer runs, so the rule is narrow and a reviewer checked every multi-figure question against it; three first-draft labels that rescued failing questions were reverted. The locked question files are unchanged; this file is the change, logged in evals/README.md.",
+  "rule": [
+    "1. Inputs are context when the question asks for a computed figure by name (a margin, a ratio, a difference, a per-employee amount) and gold records that computed figure. When gold records only the inputs, they stay asked.",
+    "2. The year-to-date total is context when the question names a three-month span (석 달, 7~9월 석 달, the three months). 'Latest quarter' or 'Q3' alone leaves the span open, so both figures stay asked.",
+    "3. Anything else stays asked: a figure the answer uses as evidence, a premise the answer must correct, a term with two readings (순이익 as 당기순이익 or 지배주주 순이익), a period the question never names.",
+    "4. Every question keeps at least one asked figure. An English duplicate follows its Korean question unless its own wording asks for more."
+  ],
+  "context": {
+    "num-003": ["연구개발비용 계"],
+    "rq-003": ["영업이익 누적"],
+    "rq-003-en": ["영업이익 누적"],
+    "rq-004": ["영업이익 누적"],
+    "cmp-002": ["현대자동차 매출액", "현대자동차 영업이익", "현대위아 매출액", "현대위아 영업이익"],
+    "cmp-012": ["하이브 매출액", "JYP Ent. 매출액"],
+    "cmp-013": ["에코프로비엠 매출액", "LG에너지솔루션 매출액"],
+    "cmp-015": ["휴젤 매출액", "휴젤 영업이익"],
+    "cmp-016": ["POSCO홀딩스 부채총계", "POSCO홀딩스 자본총계"],
+    "pr-c2-j": ["2025년 영업이익"],
+    "pr-d2-t": ["2025년 별도 매출액", "2025년 말 직원 수"],
+    "ho-006": ["셀트리온 매출액", "휴젤 매출액"],
+    "ho-007": ["하이브 매출액", "하이브 영업이익", "CJ CGV 매출액", "CJ CGV 영업이익"]
+  }
+}

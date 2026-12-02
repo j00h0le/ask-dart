@@ -348,7 +348,13 @@ def test_a_correct_ask_back_on_a_probe_scores_on_every_metric():
     q = PROBES["pr-e2-t"]  # SK 작년 매출은? gold: ambiguous SK → 000660, not covered SK (the same mention)
     u = interpret(form(companies=["SK"]), q.question, (), COVER)
     record = ev.score(q, u, COVER)
-    assert record["ok"] == {"company": True, "period": True, "basis": True, "decision": True}
+    assert record["ok"] == {
+        "company": True,
+        "period": True,
+        "basis": True,
+        "basis_strict": True,
+        "decision": True,
+    }
     assert record["mismatch"] == {}
 
 
@@ -372,6 +378,41 @@ def test_a_wrong_period_and_basis_are_recorded_as_mismatches():
     record = ev.score(q, u, COVER)
     assert record["ok"]["period"] is False and record["ok"]["basis"] is False
     assert set(record["mismatch"]) == {"period", "basis"}
+
+
+def test_a_null_gold_basis_is_not_scored_but_strict_basis_reports_it():
+    q = DEV["num-004"]  # 주당 배당금: gold basis null, the node defaults to 연결
+    u = interpret(form(companies=["현대자동차"]), q.question, (), COVER)
+    record = ev.score(q, u, COVER)
+    assert q.query.basis is None and u.basis == "연결"
+    assert record["ok"]["basis"] is None and record["ok"]["basis_strict"] is False
+    assert "basis" not in record["mismatch"]
+    s = ev.summaries([record])["all"]
+    assert s["basis"]["n"] == 0 and s["basis_strict"] == {"rate": 0.0, "k": 0, "n": 1, "ci": ev.wilson(0, 1)}
+
+
+def test_rescore_applies_todays_basis_rule_to_a_saved_run(tmp_path, capsys):
+    old = {
+        "id": "num-004", "set": "development", "split": None, "language": "ko",
+        "expected_decision": "proceed", "decision": "proceed",
+        "ok": {"company": True, "period": True, "basis": False, "decision": True},
+        "mismatch": {"basis": "basis 연결 != None"}, "resolved": {"basis": "연결"}, "cost_usd": 0.0,
+    }  # fmt: skip
+    wrong = old | {"id": "pr-k3-t", "resolved": {"basis": "별도"}, "mismatch": {}}
+    run = {"kind": "understand", "questions": [old, wrong, {"id": "x", "set": "probe", "split": "tuning",
+                                                            "language": "ko", "error": "boom"}]}  # fmt: skip
+    out = ev.rescore(run, "u.json")
+    a, b, _ = out["questions"]
+    assert a["ok"]["basis"] is None and a["mismatch"] == {} and a["ok"]["basis_strict"] is False
+    assert b["ok"]["basis"] is False and b["mismatch"] == {"basis": "basis 별도 != 연결"}
+    assert out["rescored"] == {"from": "u.json"}
+    path = tmp_path / "u.json"
+    path.write_text(json.dumps(run, ensure_ascii=False), encoding="utf-8")
+    assert ev.main(["rescore", str(path)]) == 0
+    saved = json.loads((tmp_path / "u_rescored.json").read_text(encoding="utf-8"))
+    assert saved["summary"]["all"]["basis"]["n"] == 1
+    assert "saved" in capsys.readouterr().out
+    assert ev.main(["rescore"]) == 2
 
 
 def test_an_event_date_range_is_compared_with_gold():

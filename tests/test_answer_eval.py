@@ -74,7 +74,9 @@ def test_a_percentage_figure_matches_within_display_rounding():
     assert ae.number_check(q, "부채비율은 100.4%입니다.") == {
         "figures": 1,
         "matched": 1,
+        "asked": 1,
         "ok": True,
+        "all_ok": True,
         "unmatched": [],
     }
 
@@ -105,6 +107,60 @@ def test_units_the_amount_reader_skips_match_a_plain_number_at_its_shown_precisi
     out = ae.number_check(q, "직원은 2,083명이고 부채비율은 1.15배입니다.")
     assert out["ok"] is True
     assert ae.number_check(q, "직원은 2,000명입니다.")["unmatched"] == ["직원 수", "부채비율(D/E)"]
+
+
+def test_a5_counts_the_asked_figures_and_reports_every_figure_beside_them():
+    q = QUESTIONS["rq-003"]  # three months asked; the year to date is context
+    out = ae.number_check(q, "7~9월 영업이익은 2조 6,772억원입니다.")
+    assert out["unmatched"] == ["영업이익 누적"]
+    assert out["asked"] == 1 and out["ok"] is True and out["all_ok"] is False
+    missed_asked = ae.number_check(q, "1~9월 누적 영업이익은 8조 428억원입니다.")
+    assert missed_asked["ok"] is False and missed_asked["all_ok"] is False
+
+
+def test_a_question_with_no_context_figures_needs_every_figure():
+    q = QUESTIONS["num-001"]
+    out = ae.number_check(q, "매출액은 3,368억원입니다.")
+    assert out["asked"] == 2 and out["ok"] is False
+
+
+def test_the_context_file_loads_and_every_entry_keeps_an_asked_figure():
+    ctx = ae.load_context()
+    assert ctx["rq-003"] == frozenset({"영업이익 누적"})
+    for qid, labels in ctx.items():
+        assert {f.label for f in QUESTIONS[qid].figures} - labels, qid
+
+
+@pytest.mark.parametrize(
+    ("context", "error"),
+    [
+        ({"no-such-id": ["x"]}, "no question"),
+        ({"rq-003": ["없는 수치"]}, "no gold figure"),
+        ({"rq-003": ["영업이익 3개월", "영업이익 누적"]}, "keeps no asked figure"),
+    ],
+)
+def test_a_bad_context_file_is_refused(tmp_path, context, error):
+    path = tmp_path / "context.json"
+    path.write_text(json.dumps({"context": context}, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        ae.load_context(path)
+
+
+def test_rescore_reads_the_recorded_misses_not_the_text(tmp_path, capsys):
+    old = {"figures": 2, "matched": 1, "ok": False, "unmatched": ["영업이익 누적"]}  # an old record
+    run = {"kind": "answer", "questions": [record(id="rq-003", numbers=old, text="no figures")]}
+    out = ae.rescore(run, "run.json")
+    (r,) = out["questions"]
+    assert r["numbers"]["ok"] is True and r["numbers"]["all_ok"] is False
+    assert out["rescored"]["from"] == "run.json" and len(out["rescored"]["context_figures"]["sha256"]) == 64
+    assert out["summary"]["all"]["numbers"]["k"] == 1 and out["summary"]["all"]["numbers_all"]["k"] == 0
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(run, ensure_ascii=False), encoding="utf-8")
+    assert ae.main(["rescore", str(path)]) == 0
+    saved = json.loads((tmp_path / "run_rescored.json").read_text(encoding="utf-8"))
+    assert saved["questions"][0]["numbers"]["ok"] is True
+    assert "A5 asked 1.0 (1/1), all figures 0.0 (0/1)" in capsys.readouterr().out
+    assert ae.main(["rescore"]) == 2
 
 
 def test_a_question_without_figures_has_no_number_check():
@@ -274,7 +330,7 @@ def record(**changes):
         "outcome": "answer",
         "outcome_ok": True,
         "error": None,
-        "numbers": {"ok": True},
+        "numbers": {"ok": True, "all_ok": True},
         "citations": {"chunk_citations": 2, "stored": 2, "not_stored": [], "dart_data": 1},
         "judge": {"support": [{"supported": True}], "correctness": {"verdict": "correct", "wrong": []}},
         "confidently_wrong": False,
@@ -297,7 +353,7 @@ def test_the_summary_reports_refusal_false_refusal_and_headline_rates_with_inter
             id="b",
             outcome="refuse",
             outcome_ok=False,
-            numbers={"ok": False},
+            numbers={"ok": False, "all_ok": False},
             judge=None,
             confidently_wrong=False,
             citations=None,
@@ -671,7 +727,12 @@ def test_a_judge_stop_keeps_the_question_unjudged():
 
 def test_errors_count_against_the_rates_instead_of_leaving_them():
     err = record(
-        id="e", error="time_cap", outcome="error", outcome_ok=False, numbers={"ok": False}, citations=None
+        id="e",
+        error="time_cap",
+        outcome="error",
+        outcome_ok=False,
+        numbers={"ok": False, "all_ok": False},
+        citations=None,
     )
     s = ae.summarise([record(), err])["all"]
     assert s["outcome"]["n"] == 2 and s["numbers"]["n"] == 2 and s["errors"] == 1

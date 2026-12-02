@@ -272,9 +272,21 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Depends on: 6a.18 · Size: S
 - Done 2026-12-02: `read_english_won` in verify, imported by the A5 scorer (same scores on 286 saved answers). Doubt review, 8 found; fixed: per-share wordings, Unicode minus, exchange rates, notes within rounding. 6a.18+19 runs: outcome 0.59 → 0.66 (paired +0.07, above 0), expected answers → partial 40 → 31, A4 0.145 → 0.128, A5 0.54 → 0.57; oracle A5 0.63 → 0.59, latency p50 8.8 → 10.1 s (`evals/results/README.md`).
 
+### Task 6a.20: Answer targets confirmed: A5 on asked figures, A6 basis where gold states one (checkpoint 6a decision)
+- [x] `evals/context_figures.json`: the gold figures each question didn't ask for, under a rule written in the file, held-out questions labelled now; locked question files unchanged (owner's choice); change log row in `evals/README.md`
+- [x] A5 scores the asked figures; `numbers_all` (every gold figure) reported beside it; the file is validated on load (every id a question, every label a gold figure, one figure stays asked)
+- [x] A6 basis scored where gold states one; `basis_strict` reported beside it
+- [x] `evals.answer rescore` and `evals.understand rescore` recompute saved runs from their recorded misses and resolved basis; tests
+- [x] ADR 0057 (amends 0034), SPEC §2 targets: A1–A6 kept, A8 gated from step 7, A9 pipeline p95 ≤ $0.01, held-out reported
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_understand.py`; rescored runs in `evals/results/`
+- Files: `evals/context_figures.json`, `evals/answer.py`, `evals/understand.py`, `evals/README.md`, `SPEC.md`, ADR 0057, tests
+- Skills: `agent-skills:incremental-implementation`, `agent-skills:test-driven-development`, `agent-skills:doubt-driven-development` (eval and scoring design), `agent-skills:documentation-and-adrs`
+- Depends on: 6a.19 · Size: S
+- Done 2026-12-02: A5 on asked figures 0.62 (all figures 0.57), oracle 0.65 (0.59), on the 6a.18–19 runs' development and probe questions; A6 basis 0.99 (strict 0.90). Doubt review of the labels, 12 found; fixed: ev-006, pr-k2-t, qu-002, rq-007 and text-002 reverted to asked, the rule narrowed, held-out labelled. Kept as a trade-off: a computed percentage is easier to match by chance than its inputs.
+
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass
-- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK), A8's full-answer latency reported; stage B decided
+- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK; done, ADR 0057), A8's full-answer latency reported; stage B decided
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step6a/pipeline` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

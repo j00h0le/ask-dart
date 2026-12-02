@@ -3,8 +3,8 @@
 Current status only (≤ 25 lines). Replace lines when a step ends; don't append. Scores: `evals/results/README.md`; decisions: `docs/DECISIONS.md`; history: git and `tasks/done.md`.
 
 - **Phase:** Build
-- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.19 in `tasks/todo.md`, all done, checkpoints 6a-A (2026-11-29), 6a-B and 6a-C (2026-11-30), 6a-D and 6a-E (2026-12-01) approved; probe set (6a.2a) and notes set (6a.2b) locked 2026-11-30 (ADR 0047). Step 5 merged to `main` 2026-11-28.
-- **Next:** checkpoint 6a: tasks 6a.18–6a.19 (caveats as notes, ADR 0056 proposed; figure first; verify reads English won) rerun the answer and oracle runs 2026-12-02 (`evals/results/README.md`: outcome 0.59 → 0.66, A4 0.128 and A5 0.57 still missed, latency worse). Owner: accept ADR 0056, decide whether A5 counts background figures, confirm or move A1–A7 and A9, make the stage B call on XBRL facts (ADR 0037 Outcome); then `/review`. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month).
+- **Step:** build step 6a (plain pipeline) on branch `step6a/pipeline`; tasks 6a.0–6a.20 in `tasks/todo.md`, all done, checkpoints 6a-A (2026-11-29), 6a-B and 6a-C (2026-11-30), 6a-D and 6a-E (2026-12-01) approved; probe set (6a.2a) and notes set (6a.2b) locked 2026-11-30 (ADR 0047). Step 5 merged to `main` 2026-11-28.
+- **Next:** checkpoint 6a: tasks 6a.18–6a.19 rerun the answer runs 2026-12-02 (outcome 0.59 → 0.66); targets confirmed 2026-12-02 (ADR 0057: A5 on asked figures 0.62, A4 0.128, A8 gated from step 7; `evals/results/README.md`). Next: XBRL stage B no-go (task 6a.21), the company-name prompt line and rerun (task 6a.22), then the owner's `/review` on `main...step6a/pipeline`. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month).
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
