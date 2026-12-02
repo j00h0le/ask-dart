@@ -4,7 +4,7 @@
     evidence = gather(retrieval, financials, names, english=False)
     answer = generate(understanding, evidence, providers=..., budgets=[...])
     answer.outcome          # "answer" | "partial" | "refuse" (provisional; verify decides, ADR 0051)
-    answer.markdown()       # claims with [n] marks, notes, what's missing, the numbered sources
+    answer.markdown()       # claims with [n] marks, notes (caveats), what's missing, the numbered sources
 
 The model drafts; code decides (ADR 0042):
 - **Evidence** is numbered by source id: each passage the search node kept, each `get_financials`
@@ -19,10 +19,12 @@ The model drafts; code decides (ADR 0042):
   English) is rewritten in the answer's units; a comparison named twice ("2024년보다 전년 대비") is said
   once; a change is shown by its direction (ADR 0053); a claim's citation marks are in number order.
 - **Missing** is stated: what code knows (skipped searches, figures not found, uncovered companies and
-  periods) and what the model says the evidence doesn't answer.
+  periods) and what the model says the evidence doesn't answer of what the question asked; a missing
+  line makes the answer partial. **Notes** are caveats the question didn't ask about ("the stake is as
+  of the filing date"): shown after the answer, never counted as missing (task 6a.18).
 
 Untrusted text: the question, passages and figures go into the changing part of the prompt as data
-(`as_data`). Claim and "missing" text is published as markdown, so a claim with a link, an image, HTML,
+(`as_data`). Claim, "missing" and note text is published as markdown, so a claim with a link, an image, HTML,
 a URL or a citation mark of its own is dropped (`MARKUP`); it is never run, queried or used as a
 filter. Ids and calculation inputs are checked against what code put in the evidence.
 """
@@ -56,6 +58,7 @@ MAX_CALCULATIONS = 8
 MAX_CLAIM_CHARS = 600
 MAX_MISSING = 5
 MAX_MISSING_CHARS = 300
+MAX_NOTES = 3  # the model's caveats (task 6a.18), each capped like a missing line
 MAX_PASSAGE_CHARS = 1500  # of each passage's text shown to the model (header kept whole)
 CALC_NAME = re.compile(r"[a-z][a-z0-9_]{0,15}")
 PLACEHOLDER = re.compile(r"\[\[([a-z][a-z0-9_]{0,15})\]\]")
@@ -110,7 +113,8 @@ class Draft(StrictOutput):
 
     claims: list[DraftClaim]
     calculations: list[CalcRequest]
-    missing: list[str]
+    missing: list[str]  # parts of the question the evidence doesn't answer: makes a partial
+    notes: list[str]  # caveats for the reader the question didn't ask about: never the outcome
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,7 @@ class Drop:
     reason: str  # generate: empty | unknown_id | no_citation | calculation | bad_name | markup
     detail: str = ""
     stage: str = "generate"  # cutoff | generate | verify (ADR 0051)
-    target: str = "claim"  # claim | calculation | citation | passage: what was dropped
+    target: str = "claim"  # claim | calculation | citation | passage | note: what was dropped
 
 
 @dataclass(frozen=True)
@@ -152,7 +156,7 @@ class Answer:
     citations: tuple[str, ...]  # one rendered line per number
     numbers: Mapping[str, int]
     missing: tuple[str, ...]
-    notes: tuple[str, ...]
+    notes: tuple[str, ...]  # code's notes (resolved periods, basis)
     drops: tuple[Drop, ...] = ()
     repaired: int = 0  # citations repaired to a known id
     unknown_ids: tuple[str, ...] = ()  # citations that matched nothing
@@ -160,12 +164,16 @@ class Answer:
     call: CallResult[Draft] | None = field(default=None, compare=False)
     verify_call: CallResult | None = field(default=None, compare=False)  # set by verify (ADR 0051)
     language: str = "ko"
+    caveats: tuple[str, ...] = ()  # the model's notes (task 6a.18): shown, never the outcome
 
     def markdown(self) -> str:
         english = self.language == "en"
         parts = [self.text or REFUSE[self.language]]
         if self.notes:
             parts.append("\n".join(f"- {n}" for n in self.notes))
+        if self.caveats:  # labelled, so a caveat doesn't read as a part not found
+            head = "Note:" if english else "참고:"
+            parts.append(head + "\n" + "\n".join(f"- {n}" for n in self.caveats))
         if self.missing:
             head = "Not found in the filings:" if english else "공시에서 찾지 못한 부분:"
             parts.append(head + "\n" + "\n".join(f"- {m}" for m in self.missing))
@@ -368,7 +376,7 @@ def generate(
     english = language == "en"
     if evidence.empty:
         return assemble(
-            Draft(claims=[], calculations=[], missing=[]), evidence, language=language, notes=notes
+            Draft(claims=[], calculations=[], missing=[], notes=[]), evidence, language=language, notes=notes
         )
     result = call(
         ROLES["generate"],
@@ -456,13 +464,20 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         claims.append(Claim(filled, ids))
 
     text, numbers, lines = render(claims, evidence.registry, english=english)
-    said = [
-        m.strip()[:MAX_MISSING_CHARS]
-        for m in draft.missing[:MAX_MISSING]
-        if m.strip() and not MARKUP.search(m)
-    ]
+    said = _lines(draft.missing, MAX_MISSING)
     missing = tuple(dict.fromkeys((*evidence.gaps, *said)))
-    outcome: Outcome = "refuse" if not claims else ("partial" if missing or drops else "answer")
+    # a caveat is shown, never counted as missing (task 6a.18); one that repeats a missing line goes
+    said_missing = {_key(m) for m in missing}
+    caveats = [n for n in _lines(draft.notes) if _key(n) not in said_missing]
+    drops += [Drop(n, "note_cap", f"more than {MAX_NOTES} notes", target="note") for n in caveats[MAX_NOTES:]]
+    drops += [
+        Drop(n[:200], "markup", "links, images, HTML and citation marks are code's to write", target="note")
+        for n in draft.notes
+        if MARKUP.search(n)
+    ]
+    caveats = caveats[:MAX_NOTES]
+    lost = [d for d in drops if d.target != "note"]
+    outcome: Outcome = "refuse" if not claims else ("partial" if missing or lost else "answer")
     answer = Answer(
         outcome=outcome,
         claims=tuple(claims),
@@ -471,6 +486,7 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         numbers=numbers,
         missing=missing,
         notes=tuple(notes),
+        caveats=tuple(caveats),
         drops=tuple(drops),
         repaired=repaired,
         unknown_ids=tuple(unknown),
@@ -490,6 +506,18 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         },
     )
     return answer
+
+
+def _lines(said: Sequence[str], cap: int | None = None) -> list[str]:
+    """The model's missing or note lines: on one line, capped in length, none with markup or empty, at
+    most `cap` of those left (a line break could fake a heading in the published markdown)."""
+    kept = [" ".join(m.split())[:MAX_MISSING_CHARS] for m in said if m.strip() and not MARKUP.search(m)]
+    return list(dict.fromkeys(kept))[:cap]
+
+
+def _key(line: str) -> str:
+    """A line compared without its end punctuation, spacing or case."""
+    return " ".join(line.split()).rstrip(" .。").lower()
 
 
 def render(

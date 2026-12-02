@@ -377,8 +377,9 @@ def _terms(text: str) -> list[str]:
 
 
 def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
-    """On an expected partial that was answered: is something stated missing, and how many of the gold
-    `missing` items' words (before any bracket) does it name."""
+    """On an expected partial that was answered: is something stated missing, how many of the gold
+    `missing` items' words (before any bracket) does it name, and how many do generate's notes name
+    (a gap the model filed as a caveat, task 6a.18)."""
     if q.outcome != "partial" or answer is None or answer.outcome not in ANSWERED:
         return None
     # verify adds a generic line whenever it drops a claim: that names no gap
@@ -386,9 +387,11 @@ def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
     stated = " ".join(lines)
     terms = [t for m in q.missing for t in _terms(m)]
     found = sum(t in stated for t in terms)
+    in_notes = sum(t in " ".join(answer.caveats) for t in terms)
     return {
         "stated": bool(lines),
         "terms_found": round(found / len(terms), 3) if terms else None,
+        "terms_in_notes": round(in_notes / len(terms), 3) if terms else None,
         "expected": list(q.missing),
         "got": list(answer.missing),
     }
@@ -440,6 +443,7 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "text": result.text,
         "claims": len(answer.claims) if answer else 0,
         "missing": list(answer.missing) if answer else [],
+        "caveats": list(answer.caveats) if answer else [],
         "numbers": number_check(q, answer.text if answered and answer else ""),
         "citations": citation_check(answer, result.evidence, stored) if answered and answer else None,
         "gap": gap_check(q, answer),
@@ -540,6 +544,12 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "correctness_unscored": sum(v is None for v in verdicts),
         "confidently_wrong": rate(r["confidently_wrong"] for r in scored if r["outcome"] in ANSWERED),
         "gap_stated": rate(r["gap"]["stated"] for r in scored if r["gap"]),
+        # an expected partial published as a whole answer, its gold gap named in a note (task 6a.18)
+        "gap_in_notes": sum(
+            1
+            for r in scored
+            if r["gap"] and r["outcome"] == "answer" and (r["gap"].get("terms_in_notes") or 0) > 0
+        ),
         "facts": _facts_summary([r["facts"] for r in records if r.get("facts")]),
         "drops": dict(sorted(drops.items())),
         "cost_usd": _spread([r["cost_usd"] for r in records]),

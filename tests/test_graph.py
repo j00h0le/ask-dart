@@ -74,6 +74,7 @@ DRAFT = Draft(
     ],
     calculations=[],
     missing=[],
+    notes=[],
 )
 QUESTION = "삼성전자의 2025년 매출액은?"
 
@@ -253,6 +254,7 @@ def test_every_drop_is_on_the_result_with_its_stage():
         claims=[*DRAFT.claims, DraftClaim(text="영업이익은 많습니다.", sources=["nope"])],
         calculations=[],
         missing=[],
+        notes=[],
     )
     r = answer_question(QUESTION, deps=deps(Provider(form(), draft)))
     assert r.outcome == "partial"
@@ -261,7 +263,7 @@ def test_every_drop_is_on_the_result_with_its_stage():
 
 def test_the_result_keeps_the_drafted_answer_and_its_evidence_for_the_judge():
     wrong = Draft(claims=[DraftClaim(text="삼성전자의 2025년 매출액은 999조원입니다.", sources=[REV_ID])],
-                  calculations=[], missing=[])  # fmt: skip
+                  calculations=[], missing=[], notes=[])  # fmt: skip
     r = answer_question(QUESTION, deps=deps(Provider(form(), wrong)))  # verify drops it in code
     assert r.outcome == "refuse" and r.answer is not None and not r.answer.claims
     assert r.drafted is not None and len(r.drafted.claims) == 1  # before verify dropped it

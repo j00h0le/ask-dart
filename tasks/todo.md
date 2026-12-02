@@ -253,6 +253,24 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Skills: `agent-skills:doubt-driven-development` (number-check logic), `agent-skills:test-driven-development`
 - Done 2026-12-02: rescored A5 0.51 → 0.54 (normal run), 0.59 → 0.63 (oracle); only my-001-en, ev-001-en, ev-003-en, pr-c1-t move. Doubt review: 2 cycles, ~30 findings, the realistic ones fixed (shares after verbs, month-like verbs, a per-share tag leaking to the next amount); limits kept: scaled share counts, counts after the noun, year-like counts, bold numbers. Verify's own reader also misses bare "N won" in English claims (not changed here).
 
+### Task 6a.18: "Asked but not found" apart from caveats (checkpoint 6a fix)
+- [x] Generate's structured output splits its gap list in two: `missing` (a part of the question that the evidence doesn't answer; makes the answer partial) and `notes` (a caveat shown to the reader; never changes the outcome); prompt, schema, rule, rendering and tests updated
+- [x] Verify's own drops still add the "some statements could not be confirmed" missing line; code-known gaps (periods, figures not found, skipped searches) stay missing
+- [x] Doubt review on the rule change, findings in the done note (cross-model step only if the owner wants one)
+- Verify: `uv run pytest tests/test_generate.py tests/test_verify.py tests/test_graph.py`; answer and oracle runs against 2026-12-02's (`evals.compare --metric outcome|correct|number`)
+- Files: `backend/agent/generate.py`, `backend/agent/verify.py`, `backend/agent/prompts/generate.md`, `backend/agent/graph.py`, `evals/answer.py`, tests
+- Skills: `agent-skills:incremental-implementation`, `agent-skills:test-driven-development`, `agent-skills:doubt-driven-development` (answer/partial/refuse logic)
+- Depends on: 6a.17 · Size: S
+- Done 2026-12-02: `Draft.notes` → `Answer.caveats`, shown under 참고:/Note:, never the outcome (ADR 0056). Doubt review, 12 found; fixed: a note stands only beside kept claims and states no amount they don't, a prompt test for asked-but-missing reasons, labelled notes, dropped notes recorded, lines folded, cap after filtering; `gap_in_notes` counts gaps filed as notes. Limits: uncited notes without amounts, note language. Scores with 6a.19. Cross-model offered to the owner.
+
+### Task 6a.19: Number answers lead with the asked figure; verify reads English won (checkpoint 6a fix)
+- [ ] Generate prompt rule: the asked figure first, in the asked unit and period, before any background figure
+- [ ] Verify's number reader reads English won amounts with no scale word or with KRW after them ("995 won", "53,453,142,300 KRW", "1.8 trillion KRW"), sharing task 6a.17's pattern with `evals/answer.py` rather than a copy; tests
+- Verify: `uv run pytest tests/test_verify.py tests/test_answer_eval.py`; the same eval runs as 6a.18
+- Files: `backend/agent/prompts/generate.md`, `backend/agent/verify.py`, `evals/answer.py`, tests
+- Skills: `agent-skills:incremental-implementation`, `agent-skills:test-driven-development`, `agent-skills:doubt-driven-development` (number-check logic)
+- Depends on: 6a.18 · Size: S
+
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass
 - [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK), A8's full-answer latency reported; stage B decided

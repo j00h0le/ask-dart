@@ -184,6 +184,13 @@ def test_a_partial_states_its_gap_and_the_gold_terms_it_names_are_counted():
     assert ae.gap_check(q_with(), answer()) is None
 
 
+def test_a_gap_filed_as_a_note_is_counted_apart():
+    q = QUESTIONS["par-001"]
+    hidden = replace(answer("answer"), caveats=("LG전자는 수록 대상이 아닙니다.",))
+    assert ae.gap_check(q, hidden)["terms_in_notes"] > 0
+    assert ae.gap_check(q, answer("partial", missing=["LG전자 없음"]))["terms_in_notes"] == 0
+
+
 # ---------- drops, confidently wrong ----------
 
 
@@ -325,6 +332,19 @@ def test_the_summary_reports_refusal_false_refusal_and_headline_rates_with_inter
     assert s["support"]["n"] == 2 and s["confidently_wrong"]["k"] == 1
     assert s["outcome"]["ci"] is not None and s["drops"] == {"cutoff:cutoff": 4}
     assert s["cost_usd"]["total"] == pytest.approx(0.16) and s["seconds"]["p50"] == 5.0
+    assert s["gap_in_notes"] == 0
+
+
+def test_the_summary_counts_expected_partials_answered_with_their_gap_in_a_note():
+    hidden = record(
+        id="h",
+        expected="partial",
+        outcome="answer",
+        outcome_ok=False,
+        gap={"stated": False, "terms_in_notes": 0.5},
+    )
+    said = record(id="s", expected="partial", outcome="partial", gap={"stated": False, "terms_in_notes": 0.5})
+    assert ae.summarise([hidden, said])["all"]["gap_in_notes"] == 1
 
 
 def test_errors_are_counted_and_kept_in_the_outcome_rate_as_misses():

@@ -126,7 +126,9 @@ def test_claims_for_judge_carry_each_cited_source_text():
     ids = list(ev.texts)
     fig = next(i for i in ids if ":" in i)
     pas = next(i for i in ids if ":" not in i)
-    d = Draft(claims=[DraftClaim(text="매출이 늘었다", sources=[fig, pas])], calculations=[], missing=[])
+    d = Draft(
+        claims=[DraftClaim(text="매출이 늘었다", sources=[fig, pas])], calculations=[], missing=[], notes=[]
+    )
     a = assemble(d, ev, language="ko")
     (claim,) = claims_for_judge(a, ev)
     assert claim.text.startswith("매출이 늘었다")
@@ -310,8 +312,8 @@ class FakeResult:
 def answered(text="매출은 300조원이다", kept=True):
     ev = evidence()
     fig = next(iter(ev.texts))
-    a = assemble(Draft(claims=[DraftClaim(text=text, sources=[fig])], calculations=[], missing=[]), ev,
-                 language="ko")  # fmt: skip
+    d = Draft(claims=[DraftClaim(text=text, sources=[fig])], calculations=[], missing=[], notes=[])
+    a = assemble(d, ev, language="ko")
     published = a if kept else replace(a, claims=())
     return FakeResult("answer [1]", "answer", a, ev, published)
 

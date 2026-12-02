@@ -155,6 +155,7 @@ def run(
     calculations=(),
     u=None,
     missing=(),
+    notes=(),
     language="ko",
 ):
     ev = evidence(figures=figures, passages=passages)
@@ -162,6 +163,7 @@ def run(
         claims=[DraftClaim(text=t, sources=list(ids)) for t, ids in claims],
         calculations=[CalcRequest(name=n, op=op, inputs=list(i), years=None) for n, op, i in calculations],
         missing=list(missing),
+        notes=list(notes),
     )
     drafted = assemble(d, ev, language=language)
     model = Verifier(verdicts)
@@ -176,6 +178,49 @@ def test_all_claims_supported_is_an_answer():
     (sent,) = model.calls
     assert sent["model"] == ROLES["verify"].primary.model and sent["schema"] is Verdicts
     assert a.verify_call is not None
+
+
+def test_a_caveat_note_never_makes_a_supported_answer_partial():
+    a, _ = run(
+        [("삼성전자의 2025년 연결 매출액은 300조원입니다.", [REV_ID])],
+        notes=["감사보고서 본문은 출처에 없습니다."],
+    )
+    assert a.outcome == "answer" and a.missing == ()
+    assert a.caveats == ("감사보고서 본문은 출처에 없습니다.",)
+
+
+def test_a_drop_still_adds_the_missing_line_beside_the_notes():
+    a, _ = run(
+        [("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]), ("반도체가 주력입니다.", [P1])],
+        [yes(1), no(2)],
+        passages=(passage(1, "모바일 사업 소개"),),
+        notes=["기준일은 공시일입니다."],
+    )
+    assert a.outcome == "partial" and a.missing == (DROPPED_LINE["ko"],)
+    assert a.caveats == ("기준일은 공시일입니다.",)
+
+
+def test_a_note_may_restate_a_kept_amount_but_never_bring_back_a_dropped_one():
+    a, _ = run(
+        [
+            ("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("2025년 영업이익은 999조원입니다.", [OI_ID]),
+        ],
+        [yes(1), yes(2)],
+        notes=["300조원은 연결 기준입니다.", "999조원은 연결 기준입니다."],
+    )
+    assert [c.source_ids for c in a.claims] == [(REV_ID,)]  # 999조 fails the number check
+    assert a.caveats == ("300조원은 연결 기준입니다.",)
+    assert ("note_amount", "note") in [(d.reason, d.target) for d in a.drops]
+
+
+def test_no_note_stands_beside_a_refusal():
+    a, _ = run(
+        [("반도체가 주력입니다.", [P1])], [no(1)], passages=(passage(1, "모바일"),), notes=["기준일 참고"]
+    )
+    assert a.outcome == "refuse" and a.caveats == ()
+    assert ("note_without_claims", "note") in [(d.reason, d.target) for d in a.drops]
+    assert "참고:" not in a.markdown()
 
 
 def test_some_claims_unsupported_is_a_partial_that_says_so():
@@ -280,6 +325,7 @@ def test_a_calculation_that_reruns_to_another_value_is_dropped():
         claims=[DraftClaim(text="2025년 영업이익률은 [[c1]]입니다.", sources=[])],
         calculations=[CalcRequest(name="c1", op="ratio", inputs=[OI_ID, REV_ID], years=None)],
         missing=[],
+        notes=[],
     )
     drafted = assemble(d, ev, language="ko")
     tampered = replace(drafted, calculations=(replace(drafted.calculations[0], value=Decimal(11)),))

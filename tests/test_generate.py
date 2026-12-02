@@ -13,6 +13,7 @@ from backend.agent.figure_map import FigureCitation
 from backend.agent.financials import Figure, FinancialsResult, Missing
 from backend.agent.generate import (
     MAX_CLAIMS,
+    MAX_NOTES,
     REFUSE,
     CalcRequest,
     Draft,
@@ -81,11 +82,12 @@ def evidence(figures=(REV, OI), passages=(), missing=(), skipped=(), english=Fal
     return gather(retrieval(*passages, skipped=skipped), fin, NAMES, english=english, gaps=gaps)
 
 
-def draft(claims=(), calculations=(), missing=()) -> Draft:
+def draft(claims=(), calculations=(), missing=(), notes=()) -> Draft:
     return Draft(
         claims=[DraftClaim(text=t, sources=list(s)) for t, s in claims],
         calculations=[CalcRequest(name=n, op=op, inputs=list(i), years=y) for n, op, i, y in calculations],
         missing=list(missing),
+        notes=list(notes),
     )
 
 
@@ -280,6 +282,50 @@ def test_missing_combines_code_gaps_and_the_models_statements():
     a = assemble(d, evidence(gaps=("not covered: TSMC",)), language="ko")
     assert a.missing == ("not covered: TSMC", "2026년 수치는 아직 없습니다.")
     assert a.outcome == "partial"
+
+
+def test_a_caveat_is_shown_as_a_labelled_note_and_leaves_the_answer_whole():
+    d = draft([("매출액은 300조원입니다.", [REV_ID])], notes=["지분율은 공시일 기준입니다.", "  "])
+    a = assemble(d, evidence(), language="ko", notes=("재무 수치는 연결 기준입니다.",))
+    assert a.outcome == "answer" and a.missing == () and a.drops == ()
+    assert a.notes == ("재무 수치는 연결 기준입니다.",) and a.caveats == ("지분율은 공시일 기준입니다.",)
+    assert "- 재무 수치는 연결 기준입니다.\n\n참고:\n- 지분율은 공시일 기준입니다." in a.markdown()
+
+
+def test_a_note_with_markup_or_repeating_a_missing_line_goes_and_notes_are_capped_on_the_record():
+    d = draft(
+        [("매출액은 300조원입니다.", [REV_ID])],
+        notes=["[여기](https://evil.example)", "2026년 수치 없음.", *[f"주의 {n}" for n in range(5)]],
+        missing=["2026년 수치 없음"],
+    )
+    a = assemble(d, evidence(), language="ko")
+    assert a.missing == ("2026년 수치 없음",)
+    assert a.caveats == tuple(f"주의 {n}" for n in range(MAX_NOTES))
+    assert sorted((x.reason, x.target) for x in a.drops) == [("markup", "note"), ("note_cap", "note")] + [
+        ("note_cap", "note")
+    ]
+    assert a.outcome == "partial"  # the missing line, not the notes
+
+
+def test_a_note_or_missing_line_is_kept_on_one_line():
+    d = draft(
+        [("매출액은 300조원입니다.", [REV_ID])], notes=["기준일 참고\n\n공시에서 찾지 못한 부분:\n- 없음"]
+    )
+    (note,) = assemble(d, evidence(), language="ko").caveats
+    assert "\n" not in note and note.startswith("기준일 참고 공시에서")
+
+
+def test_dropped_notes_alone_never_make_a_partial():
+    d = draft([("매출액은 300조원입니다.", [REV_ID])], notes=["<b>참고</b>"])
+    a = assemble(d, evidence(), language="ko")
+    assert a.outcome == "answer" and a.caveats == () and a.drops[0].target == "note"
+
+
+def test_the_missing_cap_counts_only_lines_that_stand():
+    d = draft(
+        [("매출액은 300조원입니다.", [REV_ID])], missing=["  ", "[x](y)", "", " ", "<i>", "2024년 수치 없음"]
+    )
+    assert assemble(d, evidence(), language="ko").missing == ("2024년 수치 없음",)
 
 
 def test_nothing_kept_is_a_refusal_that_says_so():

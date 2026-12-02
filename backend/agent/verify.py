@@ -20,7 +20,9 @@ Code first, then one model call, then code again (ADR 0051):
 4. **Code acts:** unsupported or unanswered claims are dropped; unneeded ids go, never the last one or
    the value a number matched, and the numbers are checked again; more than 3 ids left drops the claim.
    A company the question named that no kept claim cites is stated as missing.
-5. **Outcome:** refuse (nothing left), partial (something missing or dropped), answer. Model errors and
+5. **Outcome:** refuse (nothing left), partial (something missing or dropped), answer. Generate's notes
+   (caveats the question didn't ask about) never change it (task 6a.18); being cited by nothing, a note
+   stands only beside kept claims and states no amount they don't. Model errors and
    caps propagate: the graph ends the question as an error, never publishing unverified claims.
 
 Untrusted text: claim text came from a model that read filings, so it goes in as data like the
@@ -503,6 +505,7 @@ def verify(
         work = _apply(work, verdict_call.output, evidence, drop, drops, english=english)
 
     kept = [w.claim for w in work]
+    caveats = _caveats(answer.caveats, kept, drops)
     missing = list(answer.missing)
     if any(d.target == "claim" and d.what for d in drops):
         missing.append(DROPPED_LINE[answer.language])
@@ -517,6 +520,7 @@ def verify(
         citations=tuple(lines),
         numbers=numbers,
         missing=tuple(dict.fromkeys(missing)),
+        caveats=caveats,
         drops=tuple(drops),
         verify_call=verdict_call,
     )
@@ -526,6 +530,23 @@ def verify(
         extra={"fields": {"outcome": outcome, "claims": len(kept), "dropped": dict(counts)}},
     )
     return verified
+
+
+def _caveats(caveats: Sequence[str], kept: Sequence[Claim], drops: list[Drop]) -> tuple[str, ...]:
+    """Generate's notes that may stand (task 6a.18). A note is cited by nothing, so it may only qualify
+    the kept claims: none stands beside a refusal, and every amount it states must be one a kept claim
+    states (a dropped claim's figure must not come back as a note)."""
+    stated = [(a.value, a.dim) for c in kept for a in read_amounts(c.text)]
+    out = []
+    for note in caveats:
+        reason = "" if kept else "note_without_claims"
+        if not reason and any((a.value, a.dim) not in stated for a in read_amounts(note)):
+            reason = "note_amount"
+        if reason:
+            drops.append(Drop(note[:200], reason, "", stage="verify", target="note"))
+        else:
+            out.append(note)
+    return tuple(out)
 
 
 def _apply(
