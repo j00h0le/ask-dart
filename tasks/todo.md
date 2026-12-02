@@ -27,7 +27,7 @@ Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs 
 
 ```
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
-   ─ 6b.3a generate caution (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
+   ─ 6b.3a passage inputs to calculate + generate fixes (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
    ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
@@ -103,17 +103,27 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 ### Checkpoint 6b-A: rules before code
 - [ ] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets
 
-### Task 6b.3a: Generate computes asked-for differences and claims no gap the evidence covers (shared node)
-- [ ] Generate (shared by both modes, so A10 stays fair, ADR 0060 decision 4) stops being overly cautious on cases that 6a's runs showed even with the gold passages:
-  - it computes a difference or change the question asks for through `calculate` when it has both inputs (my-002, fu-004);
-  - it doesn't state "not in the evidence" for a fact its passages hold (text-004, nt-np1);
-  - it answers every side of a comparison it has evidence for, not one side (my-008, cmp-009)
-- [ ] Tests for each case on recorded evidence. Then one paired answer run (normal and oracle, development + probe tuning half) against 6b.3's runs, in pipeline mode (agent mode comes at 6b.7). A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds). The drop log from 6b.3 is read to see whether verify removes the new claims
-- [ ] Done before any agent tuning or keep read (6b.8 on), so none is done on the old generate behaviour. If the owner defers it, `tasks/plan.md` records the deferral
-- Verify: `uv run pytest tests/test_generate.py tests/test_verify.py`; the runs in `evals/results/`
-- Files: `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `tests/test_generate.py`, `evals/results/README.md`
-- Skills: `agent-skills:doubt-driven-development` (answer/partial/refuse logic), `claude-api` (prompt changes)
-- Depends on: checkpoint 6b-A · Size: S
+### Task 6b.3a: Calculations take numbers from cited passages; generate claims no gap the evidence covers (shared node)
+Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from reading 6a's runs and `backend/agent/prompts/generate.md`: a calculation's inputs may only be figure ids from `get_financials` ("Never a passage id"). So a number printed in a text table (headcount, shares, dividends per share, business-section figures) can be cited but never used in a difference or growth rate. my-002 had all three headcounts and could only say it couldn't compute; the model followed the rules.
+- [ ] ADR amending ADR 0050 (and 0058 where it applies): a calculation input may be a number from a cited passage.
+  - The model supplies the input's period, unit and basis, and code checks the number appears in that passage, as verify already checks amounts.
+  - ADR 0050's like-for-like, unit, basis and sign checks run on what the model supplied.
+  - Doubt review of how a wrong period or unit for a passage number gets caught, findings in the ADR; the owner's OK before code
+- [ ] `calculate` and generate take passage inputs under the ADR. Generate:
+  - doesn't state "not in the evidence" for a fact its passages hold (text-004, nt-np1);
+  - answers every side of a comparison it has evidence for (my-008, cmp-009)
+- [ ] Verify's dropped-claim line names what was dropped, from 6b.3's drop log, instead of the generic "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다" (cmp-009, my-008, my-010, num-001)
+- [ ] Tests:
+  - a passage input that is there, one that isn't, and a wrong unit or period;
+  - each named case, on recorded evidence
+- [ ] One paired answer run against 6b.3's runs, in pipeline mode (agent mode comes at 6b.7): normal and oracle, development set plus probe tuning half.
+  - A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds).
+  - The drop log shows whether verify removes the new claims
+- [ ] Done before any agent tuning or keep read (6b.8 on), so none is done on the old generate behaviour. If the owner defers it, `tasks/plan.md` records the deferral. Cutoff drops before generate (text-004 answered only with the gold passages) are left to 6b.8's research loop and 6b.12's `read_section`
+- Verify: `uv run pytest tests/test_calculate.py tests/test_generate.py tests/test_verify.py`; docs lint; the runs in `evals/results/`
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`, `backend/agent/calculate.py`, `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `backend/agent/verify.py`, tests, `evals/results/README.md`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (number-check logic, answer/partial/refuse), `claude-api` (prompt changes)
+- Depends on: checkpoint 6b-A, 6b.3's drop log · Size: M
 
 ### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
 - [ ] Tool calling:

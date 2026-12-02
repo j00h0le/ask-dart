@@ -41,7 +41,7 @@ Inputs gathered earlier: `research/findings/agentic-rag-references.md` (citation
 Tasks 6b.0–6b.18 and 6b.3a in `tasks/todo.md` (`/agent-skills:plan`, 2026-12-02, revised the same day after a fresh-context review: 11 findings, all taken), with three light checkpoints (6b-A to 6b-C) before checkpoint 6b.
 ```
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
-   ─ 6b.3a generate caution (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
+   ─ 6b.3a passage inputs to calculate + generate fixes (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
    ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
