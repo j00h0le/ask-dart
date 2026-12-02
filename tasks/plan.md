@@ -7,7 +7,7 @@ Ask DART answers questions over 30 companies' DART filings (486 filings: regular
 
 ## Decisions still to make (each gets options + the owner's OK + an ADR)
 - **Models per agent role** and **conversation-memory store** (step 6a).
-- **Number citations** and **XBRL facts stage B** (step 6a, ADR 0035, 0037).
+- ~~**Number citations** and **XBRL facts stage B** (step 6a, ADR 0035, 0037)~~ (decided: number citations ADR 0049; stage B not taken, ADR 0037 Outcome).
 - **Structured report facts** (step 6b): DART's DS002 (report facts such as dividends, share counts, buybacks, shareholders, pay) and DS005 (event terms) as exact data behind a `get_report_facts` tool, in one new table (migration the owner approves), also used to check numbers during claim verification (`research/findings/dart-api.md`). Not adopted until that ADR.
 - **Hosting** for the API, embedding model, reranker and frontend (step 7); the database likely needs Supabase Pro (ADR 0018).
 

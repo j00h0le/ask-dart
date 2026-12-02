@@ -1,5 +1,8 @@
 """`get_facts`: XBRL notes facts found by their labels, each cited (task 6a.15, ADR 0037 stage A).
 
+**Not used by the pipeline:** stage B wasn't taken (task 6a.21, ADR 0037 Outcome); the module stays to
+reproduce stage A with `evals.answer --facts`.
+
     from backend.agent.facts import get_facts
     out = get_facts(conn, corp_code, "2025FY", ["유형자산 감가상각비"], "연결")
     for f in out.facts:                  # at most k, best first

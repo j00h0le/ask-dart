@@ -284,9 +284,19 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Depends on: 6a.19 · Size: S
 - Done 2026-12-02: A5 on asked figures 0.62 (all figures 0.57), oracle 0.65 (0.59), on the 6a.18–19 runs' development and probe questions; A6 basis 0.99 (strict 0.90). Doubt review of the labels, 12 found; fixed: ev-006, pr-k2-t, qu-002, rq-007 and text-002 reverted to asked, the rule narrowed, held-out labelled. Kept as a trade-off: a computed percentage is easier to match by chance than its inputs.
 
+### Task 6a.21: XBRL facts stage B not taken (checkpoint 6a decision)
+- [x] ADR 0037 Outcome and status: stage B not taken (owner, 2026-12-02); no `xbrl_facts` table or ingest
+- [x] DART XBRL libraries checked first (`research/findings/xbrl-libraries.md`): none lowers stage B's cost
+- [x] `backend/agent/facts.py` kept, wired to nothing, to reproduce stage A (`evals.answer --facts`); its tests stay (deleting them would trip the floor guard)
+- Verify: `uv run python scripts/docs_lint.py`
+- Files: ADR 0037, `docs/DECISIONS.md`, `tasks/plan.md`, `backend/agent/facts.py`, `backend/agent/graph.py` (comments), the findings note
+- Skills: `agent-skills:documentation-and-adrs`
+- Depends on: 6a.15 · Size: XS
+- Done 2026-12-02: the rule fixed in advance was not met (one win, cmp-005 turned confidently wrong); dart-fss reads statements only, Arelle is heavy. Revisit only if 6b's notes-set misses trace to search.
+
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass
-- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK; done, ADR 0057), A8's full-answer latency reported; stage B decided
+- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK; done, ADR 0057), A8's full-answer latency reported; stage B decided (not taken, task 6a.21)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step6a/pipeline` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

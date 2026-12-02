@@ -142,7 +142,8 @@ class Deps:
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     memory: BaseCheckpointSaver | None = None  # conversation threads (`new_checkpointer()`); None: none kept
-    # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used
+    # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
+    # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
 
 

@@ -1,6 +1,6 @@
 # ADR 0037: XBRL notes facts: staged go, cited through the note-table chunk that shows them
 
-Date: 2026-11-26 · Status: accepted (owner, 2026-11-26; task 4.3a) · Feeds step 6a (`get_facts`, notes diagnostic set, the number-citations ADR) and task 4.8
+Date: 2026-11-26 · Status: accepted (owner, 2026-11-26; task 4.3a); stage B not taken (owner, 2026-12-02; task 6a.21) · Feeds step 6a (`get_facts`, notes diagnostic set, the number-citations ADR) and task 4.8
 
 ## Context
 - **Notes numbers are hard to find today.** Numbers in the notes to the financial statements (재무제표 주석) are found only by searching the filing's tables. Those are the widest tables in the corpus, cut into column groups. The notes passages in the test set are the hardest sources to find: keyword top-50 0.30, against 0.63 for everything else. But 6 of those 10 sources are prose, which XBRL can't help.
@@ -110,3 +110,4 @@ A second opinion from a different AI model was offered; the owner accepted the A
 Stage A ran 2026-12-01 (task 6a.15): `get_facts` in `backend/agent/facts.py`, frozen before scoring, two paired runs with and without it on the notes set and the locked set's notes questions. Scores: `evals/results/README.md`, stage A section.
 - Against the rule set in advance (at least 2 more number questions right and cited, no losses on prose or the locked set's notes questions): one number question (nt-nn4) is won, cited through its table cell, in both pairs; the second pair-1 win cites no fact. cmp-005, a locked notes question, turned confidently wrong in both runs with facts. The rule is not met on this evidence; stage B is the owner's call at checkpoint 6a.
 - Prototype rules that go beyond decision 4, to be written down if stage B goes ahead: a lone match with a stated unit needs label agreement of 0.25 even when large; ratio (PURE) facts are kept only when the label names a rate and the value is a fraction, never exchange rates; shares and per-share amounts never match a table scaled above 원; prior-period cells are skipped by their column, row or caption.
+- **Stage B not taken** (owner, 2026-12-02, task 6a.21): the rule was not met, so no `xbrl_facts` table and no ingest. No DART library lowers the cost: dart-fss reads statements only, and Arelle is heavy and reported to fail validation on many DART filings (`research/findings/xbrl-libraries.md`). `backend/agent/facts.py` stays in the repo, wired to nothing, to reproduce stage A (`evals.answer --facts`); revisit only if 6b's notes-set misses trace to search.
