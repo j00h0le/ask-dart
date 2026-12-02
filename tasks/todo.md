@@ -62,13 +62,13 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Done 2026-12-02: ADR 0060 (accepted). A10 on judge correctness, 5 runs per arm vs. same-commit pipeline; keep reads leave-one-out before A10. Three doubt cycles, 34 findings. Surprise: likely gain ≈ the smallest detectable gain; 6b.2 must price the runs.
 
 ### Task 6b.2: Agent roles, models, caps and the step's spending plan
-- [ ] ADR, roles: a model, a fallback (ADR 0029) and a deadline for each new role: the research loop (tool calling), the router's unclear cases, the planner, the evidence grader, the best-effort write-up. Tool calling on Anthropic and on the OpenAI fallback is checked against current docs
-- [ ] ADR, caps: all in code:
+- [x] ADR, roles: a model, a fallback (ADR 0029) and a deadline for each new role: the research loop (tool calling), the router's unclear cases, the planner, the evidence grader, the best-effort write-up. Tool calling on Anthropic and on the OpenAI fallback is checked against current docs
+- [x] ADR, caps: all in code:
   - steps per loop, loops per question, retries ≤ 2, time and cost per question, an explicit `recursion_limit`;
   - a shared spend budget that reserves before each parallel call (review 6a-A);
   - Voyage tokens counted in it and in the run record;
   - ADR 0044's caps and A9 (ADR 0057) restated for the agent, with the owner's OK
-- [ ] The spending plan:
+- [x] The spending plan:
   - a table of every planned run in 6b against what's left of the month (Anthropic $25, Voyage free allowance + $2);
   - rerank results cached on disk per (query, pool) so repeat runs are free;
   - judge verdicts cached for unchanged (question, answer) pairs;
@@ -79,6 +79,7 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (choosing a model, agent caps), `agent-skills:source-driven-development` (Anthropic and OpenAI tool use, LangGraph `Send`, Voyage limits), `claude-api`
 - Depends on: none (alongside 6b.0–6b.1) · Size: S
+- Done 2026-12-02: ADR 0061 (accepted). Haiku 5.5 for every new role, fallback restarts a loop; reserve-before-call budget; Voyage paced. Plan: ~$69 Anthropic, ~637M Voyage tokens; limits raised (Jan $65, Voyage $30). Surprise: Voyage's free tokens are one-time.
 
 ### Task 6b.3: Re-chunk the stored filings; 6a measured again
 - [ ] An ingest mode that re-chunks only the stored filings from `data/raw/` with no DART list calls, so no new or corrected filing enters. Then:
@@ -107,7 +108,7 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
   - it computes a difference or change the question asks for through `calculate` when it has both inputs (my-002, fu-004);
   - it doesn't state "not in the evidence" for a fact its passages hold (text-004, nt-np1);
   - it answers every side of a comparison it has evidence for, not one side (my-008, cmp-009)
-- [ ] Tests for each case on recorded evidence. Then one paired answer run (normal and oracle, development + probe tuning half), both modes, against 6b.3's runs. A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds). The drop log from 6b.3 is read to see whether verify removes the new claims
+- [ ] Tests for each case on recorded evidence. Then one paired answer run (normal and oracle, development + probe tuning half) against 6b.3's runs, in pipeline mode (agent mode comes at 6b.7). A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds). The drop log from 6b.3 is read to see whether verify removes the new claims
 - [ ] Done before any agent tuning or keep read (6b.8 on), so none is done on the old generate behaviour. If the owner defers it, `tasks/plan.md` records the deferral
 - Verify: `uv run pytest tests/test_generate.py tests/test_verify.py`; the runs in `evals/results/`
 - Files: `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `tests/test_generate.py`, `evals/results/README.md`
