@@ -1,6 +1,6 @@
 # ADR 0032: Caption-only tables join the table beside them
 
-Date: 2026-11-25 · Status: accepted (owner, task 3.6) · Amends ADR 0017 (table titles)
+Date: 2026-11-25 · Status: accepted (owner, task 3.6); amended by 0059 · Amends ADR 0017 (table titles)
 
 ## Context
 DART often lays out a title (`[주요 사업장 현황]`, `【자기주식 취득금액 한도】`, `전기`) or a note (`※ 연결 기준입니다.`, `(*) 지분율 기준입니다.`, `[△는 부(-)의 값임]`) as a bordered `<TABLE>` of one row. ADR 0017's title rule only moved short **text** lines onto the next table, so each of these became a chunk of its own: 50,831 of 175,503 chunks were under 150 characters. In the keyword baseline (task 3.5) they filled 26% of the top-10 slots. BM25's length normalisation favours short chunks, and a chunk that is only a heading holds none of the facts below it. In one Samsung filing, notes starting with `※` or `(*)` followed the table they describe in every case looked at, and bracketed titles came before theirs.

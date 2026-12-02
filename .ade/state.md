@@ -4,13 +4,12 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 
 - **Phase:** Build
 - **Step:** build step 6a (plain pipeline) done, merged to `main` 2026-12-02 (owner approved, with ADR 0058). Scores in `evals/results/README.md`: outcome 0.71, A4 0.111 and A5 0.66 still missed, for 6b to beat (A10).
-- **Next:** build step 6b (the agent): run `/agent-skills:plan` to add its tasks to `tasks/todo.md` from `tasks/plan.md`, on a new branch `step6b/agent`; first task the table re-chunk (draft in worktree `keen-goldwasser-050128`). Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month).
+- **Next:** build step 6b (the agent) on branch `step6b/agent` (tasks 6b.0–6b.18 in `tasks/todo.md`, plan approved 2026-12-02). 6b.0 done (chunker rules, ADR 0059; not yet re-ingested). Next 6b.1–6b.2 (A10 rule, roles, caps, spending plan), then 6b.3's re-chunk and 6a rerun. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month) and check this month's usage before 6b.3.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
 - Before step 7: Supabase Pro ($25/month); the corpus outgrows the free tier (ADR 0018).
 - Step 6a: gold basis conventions differ between the development and probe sets (task 6a.3); fixing either needs the owner's OK through the change log.
-- Step 6b, first task (decided 2026-12-02, `tasks/plan.md`): tables kept with their captions and `※` notes in one chunk (cmp-007, num-010); the draft note and tests sit uncommitted in worktree `keen-goldwasser-050128`.
 - Step 7: where BGE-M3 runs (CPU server or hosted endpoint); Voyage latency from the deployed region; a privacy note for questions sent to Voyage. Whether the hosted ingest keeps snapshot filings; a rule for event-filing corrections. Reranker pacing or a higher Voyage tier under real traffic (ADR 0048).
 
 ## Environment

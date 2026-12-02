@@ -39,6 +39,17 @@ Rules (SPEC 10.1, ADR 0007):
   the table right after it, each falling back to the other side; one with no
   table beside it in its section stays its own chunk. The viewer's
   "☞ 본문 위치로 이동" link is dropped.
+- Notes-only tables (ADR 0059): a <TABLE> that holds only notes, one per row
+  ("※ 직원수는 … 본사 재직자 기준"), each note at most CAPTION_MAX_CHARS, joins
+  the table before it as note lines, like a one-row note. With no table before,
+  it goes on top of the table after only when short; a longer cell is often a
+  note glued to body text and stays alone.
+- Bracketed titles past headings (ADR 0059): a one-row bracketed title
+  ("<보수지급금액 5억원 이상 중 상위 5명의 개인별 보수현황>") followed by short
+  heading lines ("1) 개인별 보수지급금액") moves onto the data table after
+  them, even when a table comes right before it, instead of becoming a "note"
+  of that table. Above a moved title only plain headings join; a note or a
+  "해당사항 없음" line stays with the item it belongs to.
 - Every chunk carries the filing's metadata, its section path, the pages it
   spans, its statement basis (연결/별도/none, from the section path; always
   none for a 주요사항보고서) and, for tables, its unit.
@@ -80,7 +91,9 @@ CELL_SPLIT_RE = re.compile(r"(?<!\\) \| ")  # between markdown cells; "\|" is a 
 # "…은 다음과/아래와 같습니다.": a line that introduces the table after it (task 3.8).
 TABLE_INTRO_ENDINGS = ("다음과 같습니다.", "다음과 같습니다", "아래와 같습니다.", "아래와 같습니다")
 CAPTION_MAX_CHARS = 300  # a one-row table this short is a title or a note, not data
+NOTES_MAX_CHARS = TABLE_MAX_CHARS // 2  # a notes-only table of several rows this short is notes
 NOTE_STARTS = ("※", "*", "(*", "주)", "(주)", "[△")
+BRACKETS = {"<": ">", "[": "]", "【": "】", "〈": "〉", "《": "》"}
 VIEWER_LINKS = {"☞ 본문 위치로 이동"}
 
 
@@ -359,6 +372,86 @@ def _caption_text(block: Block) -> str | None:
     return text if 0 < len(text) <= CAPTION_MAX_CHARS else None
 
 
+def _notes_text(block: Block) -> str | None:
+    """The notes of a table that holds only notes (ADR 0032 amendment): rows of one text each
+    (merged cells repeat it; empty rows skipped), every text starting with a note marker, no
+    caption line, each note at most CAPTION_MAX_CHARS (a longer cell is often a note glued to body
+    text) and NOTES_MAX_CHARS in all. One note per line; None for any other block."""
+    if block.kind != "table":
+        return None
+    lines = [line for line in block.text.split("\n") if line.strip()]
+    if any(not line.startswith("|") for line in lines):  # a caption or unit line: a real table
+        return None
+    notes: list[str] = []
+    for line in lines[:1] + lines[2:]:  # the "| --- |" line skipped
+        cells = {c.strip().replace("\\|", "|") for c in CELL_SPLIT_RE.split(line[2:-2])} - {""}
+        if len(cells) > 1:
+            return None
+        notes += cells
+    if not notes or not all(n.startswith(NOTE_STARTS) and len(n) <= CAPTION_MAX_CHARS for n in notes):
+        return None
+    text = "\n".join(notes)
+    return text if len(text) <= NOTES_MAX_CHARS else None
+
+
+@dataclass(frozen=True)
+class _MovedTitle(Block):
+    """A bracketed caption that rule 2 turned into a title line, so `_attach_titles` takes only
+    plain headings above it."""
+
+
+def _is_bracketed(text: str) -> bool:
+    close = BRACKETS.get(text[:1])
+    return close is not None and len(text) > 1 and text.endswith(close) and text.count(close) == 1
+
+
+# A finished sentence inside a line: "…없습니다.나. 채무증권 현황", "…실적임.주2) …"
+SENTENCE_INSIDE_RE = re.compile(r"(?<=[가-힣])[다음임함됨]\.\s*\S")
+NUMBERED_NOTE_RE = re.compile(r"\(?주\d+\)")  # "주1)", "(주3)"
+MARKED_HEADING_MAX_CHARS = (
+    25  # "- 평가보상위원회", "(*) 2023년 12월 31일 기준": a marked line this short names its table
+)
+
+
+def _is_heading(block: Block) -> bool:
+    """A title line that is only a heading: not a note, an item mark or a "none" statement, which
+    belong to the item before it."""
+    text = block.text
+    if not _is_title(block) or "해당사항" in text.replace(" ", "") or SENTENCE_INSIDE_RE.search(text):
+        return False
+    if text.startswith((*NOTE_STARTS, "-", "*", "·")) or NUMBERED_NOTE_RE.match(text):
+        # judged by what it says: a short noun phrase names its table; a statement belongs above
+        return len(text) <= MARKED_HEADING_MAX_CHARS and not re.search(r"[다음임함됨]$|[:=]", text)
+    return True
+
+
+def _is_movable_title(text: str) -> bool:
+    """A bracketed title that may travel past heading lines to its table: one bracketed span,
+    not a note, a sign convention ("[( )는 음(-)의 수치임]") or a unit."""
+    return _is_bracketed(text) and not _is_note(text) and "(-)" not in text and not UNIT_RE.search(text)
+
+
+def _reaches_table_past_titles(blocks: list[Block], j: int, caption: str, same: tuple[str, ...]) -> bool:
+    """From blocks[j] on: short title lines in the section, then a table, with the caption and the
+    lines together inside TITLE_MAX_CHARS, so `_attach_titles` carries them all onto the table."""
+    texts = [caption]
+    for block in blocks[j:]:
+        if _caption_text(block) in VIEWER_LINKS:
+            continue
+        if block.section_path != same:
+            return False
+        if block.kind == "table":  # a data table: not a caption, and two columns or more
+            first = next((line for line in block.text.split("\n") if line.startswith("|")), "")
+            columns = len(CELL_SPLIT_RE.split(first[2:-2]))
+            return (
+                len(texts) > 1 and _caption_text(block) is None and _notes_text(block) is None and columns > 1
+            )
+        texts.append(block.text)
+        if not _is_heading(block) or len("\n\n".join(texts)) > TITLE_MAX_CHARS:
+            return False
+    return False
+
+
 def _is_note(text: str) -> bool:
     """A note on the table before it; an intro to the next table never is, even when it starts
     with a note marker ("(*) …계산내용은 다음과 같습니다.")."""
@@ -370,7 +463,8 @@ def _is_note(text: str) -> bool:
 def _absorb_captions(blocks: list[Block]) -> list[Block]:
     """Join each caption-only table to the table beside it in its section: a note to the one
     before, a title to the one after, else the other side. Consecutive captions travel together."""
-    captions = [_caption_text(b) for b in blocks]
+    notes_tables = {i for i, b in enumerate(blocks) if _notes_text(b) is not None}
+    captions = [_notes_text(b) if i in notes_tables else _caption_text(b) for i, b in enumerate(blocks)]
     out: list[Block] = []
     waiting: list[tuple[str, Block]] = []  # captions bound for the next table, with their block
     for i, block in enumerate(blocks):
@@ -390,7 +484,19 @@ def _absorb_captions(blocks: list[Block]) -> list[Block]:
         before = not waiting and out and out[-1].kind == "table" and out[-1].section_path == same
         j = next((k for k in range(i + 1, len(blocks)) if captions[k] is None), None)
         after = j is not None and blocks[j].kind == "table" and blocks[j].section_path == same
-        if before and (_is_note(text) or not after):
+        if i in notes_tables and len(text) > CAPTION_MAX_CHARS:
+            after = False  # long notes never become a title repeated on every piece of a table
+        several_notes = i in notes_tables and "\n" in text  # never sent on as one intro
+        if (
+            not waiting
+            and j == i + 1
+            and _is_movable_title(text)
+            and _reaches_table_past_titles(blocks, j, text, same)
+        ):  # a title line now: `_attach_titles` takes it onto the table with the lines after it
+            out.append(
+                _MovedTitle(**{**vars(block), "kind": "text", "text": text, "header_rows": 1, "unit": None})
+            )
+        elif before and (_is_note(text) or several_notes or not after):
             out[-1] = _with_note(out[-1], text, block.page_end or block.page)
         elif after and all(b.section_path == same for b in blocks[i + 1 : j]):
             waiting.append((text, block))
@@ -413,6 +519,8 @@ def _attach_titles(blocks: list[Block]) -> list[Block]:
             continue
         titles: list[Block] = []
         while out and _is_title(out[-1]) and out[-1].section_path == block.section_path:
+            if any(isinstance(t, _MovedTitle) for t in titles) and not _is_heading(out[-1]):
+                break  # above a moved title only headings: notes and "none" lines stay with their item
             if len("\n\n".join(t.text for t in [out[-1], *titles])) > TITLE_MAX_CHARS:
                 break
             titles.insert(0, out.pop())

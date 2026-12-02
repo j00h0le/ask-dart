@@ -8,4 +8,264 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-Later build steps (6b–10): tasks are added here from `tasks/plan.md` when each step starts.
+## Build step 6b: The agent (ADR 0035)
+
+Planned 2026-12-02 (`/agent-skills:plan` with `planning-and-task-breakdown`), revised the same day after a fresh-context review (11 findings, all taken), on branch `step6b/agent`. The agent must beat the 6a pipeline on comparison and multi-year questions (A10), and every component stays only if it earns its place on the same questions.
+
+Order:
+1. The chunk fix first.
+2. The rules that judge the agent and the spending plan, fixed before anyone reads a per-question result on the new chunks.
+3. 6a measured again on those chunks.
+4. The riskiest new pieces: tool calling through our model-call layer, run concurrently, and search that can take parallel loops.
+5. The simple route end to end, with a go/no-go at checkpoint 6b-B.
+6. The complex route and the extra tools.
+7. Serving.
+
+Headroom, from 6a's runs (`evals/results/README.md`): 64 of 78 misses were generation or verification, 14 search. On the 34 comparison and multi-year development questions the judge marked 21 correct, and 24 with the gold evidence. So A10 has to come mostly from planning and focused research per sub-question, not search alone.
+
+Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs are numbered when written. Test files marked (new) don't exist yet.
+
+```
+6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
+   ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
+   ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
+   ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
+   ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
+alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tasks before CP C only if adopted)
+```
+
+### Task 6b.0: Tables keep their notes and bracketed titles (chunker)
+- [x] The draft note and failing tests from worktree `keen-goldwasser-050128` (`research/findings/chunker-table-context.md`, `tests/test_chunker_table_context.py`) brought onto this branch; its rules 1 (a notes-only table joins its table) and 2 (a bracketed title reaches its table past short title lines) in the chunker make them pass; rule 3 (text `※` paragraphs) stays out
+- [x] ADR amending ADR 0032 (0032 changes its status line and `docs/DECISIONS.md` line only), SPEC §10.1's chunker line; a doubt review of the two rules before any re-chunk, findings in the ADR
+- [x] A dry re-chunk of the 486 stored filings from `data/raw/` matches the note (151,413 → 150,639 chunks, 1,120 new texts, no chunk over 3,000 characters, 0 locked-set quotes lost), or each difference is explained
+- Verify: `uv run pytest tests/test_chunker_table_context.py tests/test_chunker.py`; docs lint
+- Files: `backend/ingest/chunker.py`, `tests/test_chunker_table_context.py`, the findings note, `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (a corpus change every score sits on)
+- Depends on: checkpoint 6a · Size: M
+- Done 2026-12-02: ADR 0059. Three doubt cycles changed the draft: notes capped at 300 each, titles move even after a table, only headings ride above a moved title (narrowed by the owner after cycle 3). Dry run: 150,844 chunks (−569), 1,305 new texts, 0 quotes lost; draft counts differ, ADR explains. Limits: ~44 titles miss their table.
+
+### Task 6b.1: A10 and the component keep rules, fixed before any result is read
+- [ ] ADR, A10:
+  - the measure: the judge's correctness verdict, the expected outcome, or both;
+  - the questions: the 30 Korean comparison and multi-year development questions, with the 4 English duplicates reported apart (they move with their originals);
+  - repeat runs per arm, fixed in advance, and the smallest gain that design can detect;
+  - the baseline: a pipeline-mode run on the same commit as the agent run, with changes to shared nodes (generate, verify) applying to both modes and cutoffs kept per mode;
+  - what an oracle run means for an agent that browses;
+  - that A10 is in-sample (the agent is tuned on these questions), so step 7's held-out run adds a paired agent-vs-6a read on its comparison and multi-year questions, and pipeline mode is kept for it;
+  - what happens on a miss: ADR 0035 says simplify until it beats 6a; the ADR says what happens if that ends back at 6a
+- [ ] The keep rule for each component (router + planner, evidence check + retry, section tools, `get_table` and its labelled render, loop ask-back, report facts if adopted): on which questions, against what (6a or the agent without it), and the guard on everything else (A3, A4, confidently wrong, cost p95, latency); probe tuning half only before checkpoint 6b
+- [ ] Doubt review, findings in the ADR; SPEC §2's A10 line and `evals/README.md` point to it; accepted by the owner before 6b.3's runs are read
+- Verify: docs lint
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`, `evals/README.md`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (eval and scoring design)
+- Depends on: none · Size: S
+
+### Task 6b.2: Agent roles, models, caps and the step's spending plan
+- [ ] ADR, roles: a model, a fallback (ADR 0029) and a deadline for each new role: the research loop (tool calling), the router's unclear cases, the planner, the evidence grader, the best-effort write-up. Tool calling on Anthropic and on the OpenAI fallback is checked against current docs
+- [ ] ADR, caps: all in code:
+  - steps per loop, loops per question, retries ≤ 2, time and cost per question, an explicit `recursion_limit`;
+  - a shared spend budget that reserves before each parallel call (review 6a-A);
+  - Voyage tokens counted in it and in the run record;
+  - ADR 0044's caps and A9 (ADR 0057) restated for the agent, with the owner's OK
+- [ ] The spending plan:
+  - a table of every planned run in 6b against what's left of the month (Anthropic $25, Voyage free allowance + $2);
+  - rerank results cached on disk per (query, pool) so repeat runs are free;
+  - judge verdicts cached for unchanged (question, answer) pairs;
+  - Voyage pacing in process for parallel loops, amending ADR 0048 decision 4;
+  - the owner checks both consoles' usage before 6b.3;
+  - doubt review, findings in the ADR; SPEC §10.3 updated
+- Verify: docs lint
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (choosing a model, agent caps), `agent-skills:source-driven-development` (Anthropic and OpenAI tool use, LangGraph `Send`, Voyage limits), `claude-api`
+- Depends on: none (alongside 6b.0–6b.1) · Size: S
+
+### Task 6b.3: Re-chunk the stored filings; 6a measured again
+- [ ] An ingest mode that re-chunks only the stored filings from `data/raw/` with no DART list calls, so no new or corrected filing enters. Then:
+  - the database is backed up first;
+  - the set of stored `rcept_no` is unchanged after the run;
+  - changed chunks are re-embedded, every chunk has a vector, and the counts go in the done note
+- [ ] The locked sets and `evals/corpus_snapshot.json` stay unchanged; any edit needed stops for the owner's OK. Checks after the re-chunk:
+  - `tests/test_testset_quotes.py` (integration) passes;
+  - the figure-map eval is rerun;
+  - the results README notes that runs before the re-chunk can't be rescored or re-judged on the new chunks (citations key on `rcept_no#chunk_index`)
+- [ ] 6a measured again on the new chunks:
+  - the retrieval target rows (3ps-rq, 6a-rr) as new rows in `rows.json`, the old ones labelled "before";
+  - ADR 0055's cutoff rule rerun on its tuning data; if the values move, a new ADR, since the judging half was already read (ADR 0055 decision 9);
+  - the answer runs, normal and oracle (tuning probes only), paired against the 045256d runs
+- Verify: `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.report --check`; the runs in `evals/results/`
+- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
+- Skills: `supabase`, `supabase-postgres-best-practices` (backup, bulk reload), `agent-skills:observability-and-instrumentation` (unattended ingest), `agent-skills:doubt-driven-development` (deletes and rewrites chunks)
+- Depends on: 6b.0, 6b.1, 6b.2 · Size: M (long runs)
+
+### Checkpoint 6b-A: rules before code
+- [ ] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets
+
+### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
+- [ ] Tool calling:
+  - `backend/llm/` runs a tool-calling turn on Anthropic and on the OpenAI fallback from one tool definition (Pydantic inputs → each provider's schema);
+  - the same deadlines, retries, fallback, budget and run record as structured calls;
+  - tool definitions sit in the cached fixed part, in a fixed order
+- [ ] Every tool input the model sends is validated in code before it runs; an invalid one goes back to the model as a tool error and is counted
+- [ ] Concurrency, as 6b.2 decides (sync clients with a lock, or async):
+  - the budget reserves before a call starts and is charged safely from parallel branches;
+  - a call in flight can be cut off when the question is cancelled;
+  - tests on recorded responses from both providers (one tool call, parallel calls, a text ending, a refusal, an invalid input) and on concurrent charging
+- Verify: `uv run pytest tests/test_llm_tools.py tests/test_llm.py`
+- Files: `backend/llm/call.py`, `backend/llm/tools.py` (new), `backend/llm/settings.py`, `tests/test_llm_tools.py` (new), `tests/test_llm.py`
+- Skills: `claude-api`, `agent-skills:source-driven-development` (both SDKs' tool use), `agent-skills:api-and-interface-design` (tool definitions), `agent-skills:security-and-hardening` (model-written tool inputs)
+- Depends on: checkpoint 6b-A · Size: M
+
+### Task 6b.5: Search ready for parallel loops
+- [ ] Rerank results cached on disk per (query, pool), and Voyage calls paced in process across parallel loops (6b.2's ADR); Voyage tokens charged to the shared budget
+- [ ] Hybrid search falls back to keyword only when vector search fails, flagged and logged (left for 6b at task 6a.4)
+- [ ] Tests: cache hit and miss, pacing under concurrent calls, the fallback
+- Verify: `uv run pytest tests/test_rerank.py tests/test_hybrid.py`
+- Files: `backend/search/rerank.py`, `backend/search/hybrid.py`, `backend/agent/retrieve.py`, tests
+- Skills: `agent-skills:performance-optimization` (pacing, cache), `agent-skills:observability-and-instrumentation` (fallback flags), `agent-skills:source-driven-development` (Voyage limits)
+- Depends on: 6b.4 · Size: S
+
+### Task 6b.6: Research tools over what 6a built
+- [ ] `search_filings`, `get_financials` and `calculate` as agent tools:
+  - companies and periods only from the resolved query form, no free company names;
+  - every result carries source ids;
+  - filing text is marked as data;
+  - each result is trimmed to a size cap with its ids kept
+- [ ] Citations still rendered in code from those ids (ADR 0042), near-miss ids repaired, unknown ids dropping their claim; counts logged
+- [ ] Tests per tool: valid input, each invalid input, empty result
+- Verify: `uv run pytest tests/test_tools.py`
+- Files: `backend/agent/tools.py` (new), `backend/agent/retrieve.py`, `tests/test_tools.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (agent tools), `agent-skills:security-and-hardening` (untrusted text), `langchain-build-agent` (with the ADR 0014 override)
+- Depends on: 6b.5 · Size: M
+
+### Task 6b.7: Agent mode beside pipeline mode, and the eval format
+- [ ] `answer_question(..., mode="agent" | "pipeline")`, the CLI flag and `evals.answer --agent`. The run record names the mode, and the cutoffs are kept per mode
+- [ ] The eval output gains the agent's fields (tool calls, loops, caps hit, best-effort used), and old runs still load and compare
+- Verify: `uv run pytest tests/test_graph.py tests/test_answer_eval.py`
+- Files: `backend/agent/graph.py`, `backend/agent/__main__.py`, `evals/answer.py`, `evals/compare.py`, tests
+- Skills: `agent-skills:api-and-interface-design` (the eval format other runs depend on), `langchain-build-agent`
+- Depends on: 6b.6 · Size: S
+
+### Task 6b.8: The research loop, simple route, end to end
+- [ ] A research subgraph per sub-question: the model calls tools until it stops or a cap in code is hit. A cap leads to the best-effort step, which writes up only what was found and names what's missing. Its evidence goes through the existing generate and verify
+- [ ] Each tool call streamed as a step and traced as a Langfuse span
+- [ ] A small paired run against a pipeline-mode run on the same commit, on the questions 6b.1 allows for tuning; cost, latency and calls per question recorded
+- Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; the run in `evals/results/`
+- Files: `backend/agent/research.py` (new), `backend/agent/prompts/research.md` (new), `backend/agent/graph.py`, `tests/test_research.py` (new)
+- Skills: `langchain-build-agent` (explicit `StateGraph`, no `create_agent`, ADR 0014), `agent-skills:source-driven-development` (LangGraph subgraphs), `agent-skills:observability-and-instrumentation`, `langfuse`, `agent-skills:doubt-driven-development` (agent caps)
+- Depends on: 6b.7 · Size: M
+
+### Task 6b.9: Evidence check and retry
+- [ ] Per sub-question, rules first (ADR 0055 decision 8):
+  - pass on a passage at or above the cutoff, or on a figure from `get_financials`;
+  - the LLM grades only between the floor and the cutoff, or on a reranker fallback, under the strict relevance rule;
+  - a fail rewrites and retries ≤ 2 (counter in state) and stops early when a retry brings no new chunk ids;
+  - after the last retry the sub-question is reported missing
+- [ ] ADR 0055 decision 8: the agent-mode cutoff and floor run on the agent's own sub-question searches (development set and probe tuning half), before 6b's eval. The values are recorded, and pipeline mode's are unchanged
+- [ ] Every drop logged with its stage (ADR 0051); a test for each branch
+- Verify: `uv run pytest tests/test_evidence.py tests/test_research.py`
+- Files: `backend/agent/evidence.py` (new), `backend/agent/prompts/grade.md` (new), `backend/agent/research.py`, `evals/rerank_eval.py`, `tests/test_evidence.py` (new)
+- Skills: `agent-skills:doubt-driven-development` (evidence check, answer/partial/refuse logic), `langchain-build-agent`
+- Depends on: 6b.8 · Size: M
+
+### Task 6b.10: Structured report facts (decision, alongside 6b.4–6b.9)
+- [ ] ADR:
+  - which DS002 / DS005 items (dividends, share counts, buybacks, shareholders, pay, event terms);
+  - how a fact is cited: the filing section plus a link, marked as DART data;
+  - whether it shares a design with the XBRL facts (ADR 0037);
+  - how many of 6b.3's misses it would address, counted from the saved runs;
+  - its cost against 6b.2's spending plan;
+  - the owner decides by checkpoint 6b-B
+- [ ] If adopted: its tasks (migration + fetch, then the tool and its keep-rule run) are written here and run before checkpoint 6b-C. If deferred or rejected: the ADR says why (step 9 is the fallback slot)
+- Verify: docs lint
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `research/findings/dart-api.md`
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (structured-facts ADR), `agent-skills:source-driven-development` (DART DS002 / DS005)
+- Depends on: checkpoint 6b-A · Size: S
+
+### Checkpoint 6b-B: the simple-route agent (go/no-go)
+- [ ] An agent run read with the owner on the tuning questions (outcomes, tool traces in Langfuse, cost and latency per question, spend so far against 6b.2's plan)
+- [ ] Go/no-go for the complex route under 6b.1's rules; 6b.10 decided
+
+### Task 6b.11: Router, planner and parallel research loops
+- [ ] Router: rules first from the query form (one company, one period, a lookup → simple), with the LLM only for unclear cases. Planner: splits only what tools can't batch (text per company × period, figures in one `get_financials` call), sub-questions in report terms
+- [ ] Loops run in parallel (`Send`) under the shared budget and Voyage pacing; each sub-question's evidence reaches generate under its own label; latency and cost reported by route
+- [ ] A development run (probe tuning half) read under 6b.1's rules; the A10 verdict waits for checkpoint 6b
+- Verify: `uv run pytest tests/test_route.py tests/test_plan.py tests/test_graph.py`
+- Files: `backend/agent/route.py` (new), `backend/agent/plan.py` (new), `backend/agent/prompts/plan.md` (new), `backend/agent/graph.py`, `tests/test_route.py` + `tests/test_plan.py` (new)
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`Send`), `agent-skills:doubt-driven-development` (agent caps)
+- Depends on: checkpoint 6b-B · Size: M
+
+### Task 6b.12: Browsing tools: `list_filings`, `list_sections`, `read_section`
+- [ ] `list_filings(company)`: the covered periods and events with dates and types, and what isn't covered. `list_sections(filing)`: the standard I–XII contents from stored section paths. `read_section(filing, section_path)`: the whole section, capped in length, one source id per chunk
+- [ ] Compared under 6b.1's keep rule; the result in the done note
+- Verify: `uv run pytest tests/test_tools.py tests/test_sections.py`
+- Files: `backend/agent/tools.py`, `backend/agent/sections.py` (new), `backend/agent/prompts/research.md`, `tests/test_sections.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (agent tools), `supabase-postgres-best-practices` (the queries), `agent-skills:security-and-hardening` (untrusted text)
+- Depends on: 6b.11 · Size: S
+
+### Task 6b.13: `get_table` and its labelled render
+- [ ] `get_table(filing, table_no)`: the split pieces rejoined in order, header rows, unit and section path, one source id per piece (ADR 0042)
+- [ ] A render that puts each value beside its row label and column header, measured against the plain table under 6b.1's rule and kept only if better; the stored index unchanged
+- Verify: `uv run pytest tests/test_tables.py`; the paired runs in `evals/results/`
+- Files: `backend/agent/tools.py`, `backend/agent/tables.py` (new), `tests/test_tables.py` (new)
+- Skills: `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices` (the query), `agent-skills:doubt-driven-development` (the measurement)
+- Depends on: 6b.11 · Size: S
+
+### Task 6b.14: Conversation memory in Postgres (ADR 0045)
+- [ ] Our migration, with a new dependency on the owner's OK:
+  - a private schema for LangGraph's Postgres saver, RLS on, no policies;
+  - `checkpoint_migrations` seeded so the library never runs its own DDL;
+  - a pgTAP test, and a test comparing our schema with the pinned library's migrations
+- [ ] The saver wired with a pool fit for Supavisor (prepared statements off). Resume across processes and concurrent threads tested. Saved state holds source ids, not text
+- [ ] The 30-day cleanup scheduled in 6b, as ADR 0045 says (in the database, e.g. `pg_cron`); a new ADR is needed if it moves to step 7
+- Verify: `supabase test db`; `uv run pytest -m integration tests/test_memory.py`
+- Files: `supabase/migrations/*` (new), `supabase/tests/*` (new), `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`
+- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (LangGraph Postgres saver), `agent-skills:doubt-driven-development` (schema change, deletes data)
+- Depends on: 6b.11 · Size: M
+
+### Task 6b.15: `ask_user` from the research loop
+- [ ] The same `interrupt` as understand's ask-back, at most once per question (cap in code), counted as clarify. With no reply, the loop goes on with the stated default and the answer says which it used (ADR 0042)
+- [ ] Resuming mid-research, designed against ADR 0045: the turn's working state lives in untracked channels and runs use `durability="exit"`. So either the loop is rerun on resume (counted against the caps), or its state is checkpointed (amending ADR 0045). Checked against current LangGraph docs for interrupts inside `Send` branches
+- [ ] Tested with 6b.14's saver: ask, reply, no reply, the cap, a resume in a new process
+- Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; `uv run pytest -m integration tests/test_memory.py`
+- Files: `backend/agent/research.py`, `backend/agent/tools.py`, `backend/agent/graph.py`, tests
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (interrupts in subgraphs and `Send`), `agent-skills:doubt-driven-development` (the ask-back cap)
+- Depends on: 6b.14 · Size: S
+
+### Checkpoint 6b-C: the whole agent on the development set
+- [ ] A full development run of the agent and the same-commit pipeline, normal and oracle, with the probe tuning half only. Each component is read against its keep rule. The owner decides which components stay before the serving work
+
+### Task 6b.16: FastAPI with streaming
+- [ ] New dependencies (FastAPI, a server) on the owner's OK. `POST` a question with a thread id: each step is streamed as server-sent events, then the answer, citations and outcome. An ask-back pauses, and a reply resumes the thread
+- [ ] The graph is cancelled when the client disconnects, with no further model calls (tested). Inputs are validated (length, thread id). Errors are sent as typed events without internals. Time to first event is measured (A8's first streamed step)
+- [ ] The event contract written down for step 7's UI; tests with the test client
+- Verify: `uv run pytest tests/test_api.py`
+- Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (FastAPI endpoints), `agent-skills:source-driven-development` (FastAPI streaming, LangGraph streaming), `agent-skills:security-and-hardening` (user input), `agent-skills:observability-and-instrumentation`
+- Depends on: checkpoint 6b-C · Size: M
+
+### Task 6b.17: Guardrails and request logging
+- [ ] A rate limit per client and a daily cost cap (it refuses with a clear message and resets daily), on top of the per-question caps. No route triggers ingestion. A rate-limit library, if one is used, needs the owner's OK
+- [ ] A structured log line and an error report per request. A Langfuse trace per question, with the thread as its session. No keys or internals in logs, events or traces
+- [ ] Tests: the limit hit, the cap hit, a log and a trace checked for secrets
+- Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py`
+- Files: `backend/api/guardrails.py` (new), `backend/api/app.py`, `backend/tracing.py`, `tests/test_guardrails.py` (new)
+- Skills: `agent-skills:security-and-hardening` (rate limits, input handling), `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (the limiter), `langfuse`
+- Depends on: 6b.16 · Size: S
+
+### Task 6b.18: Docker image for the API
+- [ ] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
+- Verify: `docker build`, then the health check and one question against the local stack
+- Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
+- Skills: `agent-skills:security-and-hardening` (image contents), `agent-skills:source-driven-development` (uv in Docker), `agent-skills:observability-and-instrumentation`
+- Depends on: 6b.17 · Size: S
+
+### Checkpoint 6b
+- [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
+- [ ] Full eval on the development set, agent and same-commit pipeline on the same chunks, normal and oracle. The probe judging half is read here, once. The A10 verdict follows 6b.1's rule, marked in-sample. One row per component. A1–A9 are reported (A8 by route, with the first streamed step). The held-out set is not run
+- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [ ] The owner approves; `step6b/agent` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
+---
+
+Later build steps (7–10): tasks are added here from `tasks/plan.md` when each step starts.
