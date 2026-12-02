@@ -77,7 +77,7 @@ Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4
 | A6 | Query understanding resolved correctly: company / period / basis (where gold states one; strict basis reported); ask-back on ambiguous names (probe set) | ≥ 95% / 90% / 90%; ≥ 80% |
 | A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | gated from step 7 on the deployed setup; reported before |
 | A9 | Pipeline cost per question (judge excluded) | p95 ≤ $0.01 |
-| A10 | Step 6b agent vs. step 6a plain pipeline: answer accuracy on comparison and multi-year questions, paired, 95% interval above 0 (ADR 0035) | checked at 6b |
+| A10 | Step 6b agent vs. step 6a plain pipeline: answer accuracy on comparison and multi-year questions, paired, 95% interval above 0 (ADR 0035; measure, repeats, baseline and component keep rules: ADR 0060) | checked at 6b |
 
 Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals; and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
 

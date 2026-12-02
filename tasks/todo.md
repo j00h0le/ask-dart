@@ -45,7 +45,7 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Done 2026-12-02: ADR 0059. Three doubt cycles changed the draft: notes capped at 300 each, titles move even after a table, only headings ride above a moved title (narrowed by the owner after cycle 3). Dry run: 150,844 chunks (−569), 1,305 new texts, 0 quotes lost; draft counts differ, ADR explains. Limits: ~44 titles miss their table.
 
 ### Task 6b.1: A10 and the component keep rules, fixed before any result is read
-- [ ] ADR, A10:
+- [x] ADR, A10:
   - the measure: the judge's correctness verdict, the expected outcome, or both;
   - the questions: the 30 Korean comparison and multi-year development questions, with the 4 English duplicates reported apart (they move with their originals);
   - repeat runs per arm, fixed in advance, and the smallest gain that design can detect;
@@ -53,12 +53,13 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
   - what an oracle run means for an agent that browses;
   - that A10 is in-sample (the agent is tuned on these questions), so step 7's held-out run adds a paired agent-vs-6a read on its comparison and multi-year questions, and pipeline mode is kept for it;
   - what happens on a miss: ADR 0035 says simplify until it beats 6a; the ADR says what happens if that ends back at 6a
-- [ ] The keep rule for each component (router + planner, evidence check + retry, section tools, `get_table` and its labelled render, loop ask-back, report facts if adopted): on which questions, against what (6a or the agent without it), and the guard on everything else (A3, A4, confidently wrong, cost p95, latency); probe tuning half only before checkpoint 6b
-- [ ] Doubt review, findings in the ADR; SPEC §2's A10 line and `evals/README.md` point to it; accepted by the owner before 6b.3's runs are read
+- [x] The keep rule for each component (router + planner, evidence check + retry, section tools, `get_table` and its labelled render, loop ask-back, report facts if adopted): on which questions, against what (6a or the agent without it), and the guard on everything else (A3, A4, confidently wrong, cost p95, latency); probe tuning half only before checkpoint 6b
+- [x] Doubt review, findings in the ADR; SPEC §2's A10 line and `evals/README.md` point to it; accepted by the owner before 6b.3's runs are read
 - Verify: docs lint
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`, `evals/README.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (eval and scoring design)
 - Depends on: none · Size: S
+- Done 2026-12-02: ADR 0060 (accepted). A10 on judge correctness, 5 runs per arm vs. same-commit pipeline; keep reads leave-one-out before A10. Three doubt cycles, 34 findings. Surprise: likely gain ≈ the smallest detectable gain; 6b.2 must price the runs.
 
 ### Task 6b.2: Agent roles, models, caps and the step's spending plan
 - [ ] ADR, roles: a model, a fallback (ADR 0029) and a deadline for each new role: the research loop (tool calling), the router's unclear cases, the planner, the evidence grader, the best-effort write-up. Tool calling on Anthropic and on the OpenAI fallback is checked against current docs

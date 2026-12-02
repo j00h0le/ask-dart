@@ -134,3 +134,6 @@ or removed line in any of them (`locked-eval-edited`).
 5. **Held-out scores are reported separately,** never merged into development numbers; a gap
    between the two is read as overfitting.
 6. **Notable failures are logged for the write-up** (SPEC §12.5), not fixed by editing questions.
+7. **Step 6b (the agent) is read under ADR 0060:** A10's measure, questions, repeats per arm and
+   same-commit baseline, each component's keep rule and the guards, all fixed before any agent
+   result was read.

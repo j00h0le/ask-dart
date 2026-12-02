@@ -4,7 +4,7 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 
 - **Phase:** Build
 - **Step:** build step 6a (plain pipeline) done, merged to `main` 2026-12-02 (owner approved, with ADR 0058). Scores in `evals/results/README.md`: outcome 0.71, A4 0.111 and A5 0.66 still missed, for 6b to beat (A10).
-- **Next:** build step 6b (the agent) on branch `step6b/agent` (tasks 6b.0–6b.18 in `tasks/todo.md`, plan approved 2026-12-02). 6b.0 done (chunker rules, ADR 0059; not yet re-ingested). Next 6b.1–6b.2 (A10 rule, roles, caps, spending plan), then 6b.3's re-chunk and 6a rerun. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month) and check this month's usage before 6b.3.
+- **Next:** build step 6b (the agent) on branch `step6b/agent` (tasks 6b.0–6b.18 in `tasks/todo.md`, plan approved 2026-12-02). 6b.0 done (chunker rules, ADR 0059; not yet re-ingested). 6b.1 done (ADR 0060, accepted: A10 and keep rules). Next 6b.2 (roles, caps, spending plan; it must price ADR 0060's run counts), then 6b.3's re-chunk and 6a rerun. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set spending caps in the consoles (Anthropic $25, OpenAI $3, Voyage $2 a month) and check this month's usage before 6b.3.
 - **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
