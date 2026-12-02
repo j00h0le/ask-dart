@@ -27,7 +27,7 @@ Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs 
 
 ```
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
-   ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
+   ─ 6b.3a generate caution (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
    ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
@@ -93,13 +93,26 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
   - the retrieval target rows (3ps-rq, 6a-rr) as new rows in `rows.json`, the old ones labelled "before";
   - ADR 0055's cutoff rule rerun on its tuning data; if the values move, a new ADR, since the judging half was already read (ADR 0055 decision 9);
   - the answer runs, normal and oracle (tuning probes only), paired against the 045256d runs
+- [ ] Before those answer runs, the answer eval records every verify drop in full: the claim text, the drop reason and stage, and the cited ids. Old runs still load. Today only counts are kept, so whether a drop was right can't be read (side review of 6a's runs, 2026-12-02: verify dropped a claim in 23 of 68 answerable misses, 5 of them on A10's 30 questions)
 - Verify: `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.report --check`; the runs in `evals/results/`
-- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
+- Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `evals/answer.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
 - Skills: `supabase`, `supabase-postgres-best-practices` (backup, bulk reload), `agent-skills:observability-and-instrumentation` (unattended ingest), `agent-skills:doubt-driven-development` (deletes and rewrites chunks)
 - Depends on: 6b.0, 6b.1, 6b.2 · Size: M (long runs)
 
 ### Checkpoint 6b-A: rules before code
 - [ ] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets
+
+### Task 6b.3a: Generate computes asked-for differences and claims no gap the evidence covers (shared node)
+- [ ] Generate (shared by both modes, so A10 stays fair, ADR 0060 decision 4) stops being overly cautious on cases that 6a's runs showed even with the gold passages:
+  - it computes a difference or change the question asks for through `calculate` when it has both inputs (my-002, fu-004);
+  - it doesn't state "not in the evidence" for a fact its passages hold (text-004, nt-np1);
+  - it answers every side of a comparison it has evidence for, not one side (my-008, cmp-009)
+- [ ] Tests for each case on recorded evidence. Then one paired answer run (normal and oracle, development + probe tuning half), both modes, against 6b.3's runs. A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds). The drop log from 6b.3 is read to see whether verify removes the new claims
+- [ ] Done before any agent tuning or keep read (6b.8 on), so none is done on the old generate behaviour. If the owner defers it, `tasks/plan.md` records the deferral
+- Verify: `uv run pytest tests/test_generate.py tests/test_verify.py`; the runs in `evals/results/`
+- Files: `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `tests/test_generate.py`, `evals/results/README.md`
+- Skills: `agent-skills:doubt-driven-development` (answer/partial/refuse logic), `claude-api` (prompt changes)
+- Depends on: checkpoint 6b-A · Size: S
 
 ### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
 - [ ] Tool calling:
@@ -153,7 +166,7 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; the run in `evals/results/`
 - Files: `backend/agent/research.py` (new), `backend/agent/prompts/research.md` (new), `backend/agent/graph.py`, `tests/test_research.py` (new)
 - Skills: `langchain-build-agent` (explicit `StateGraph`, no `create_agent`, ADR 0014), `agent-skills:source-driven-development` (LangGraph subgraphs), `agent-skills:observability-and-instrumentation`, `langfuse`, `agent-skills:doubt-driven-development` (agent caps)
-- Depends on: 6b.7 · Size: M
+- Depends on: 6b.7, 6b.3a (or its recorded deferral) · Size: M
 
 ### Task 6b.9: Evidence check and retry
 - [ ] Per sub-question, rules first (ADR 0055 decision 8):
