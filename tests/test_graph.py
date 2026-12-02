@@ -1,0 +1,357 @@
+"""The 6a graph (task 6a.8): understand → search (+ financials) → generate, with caps in code; fake model
+calls, a fake search and reranker, a fake financials tool (no database, no network)."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from backend.agent import graph
+from backend.agent.facts import FactsResult
+from backend.agent.financials import FinancialsResult
+from backend.agent.generate import Draft, DraftClaim, assemble
+from backend.agent.graph import Deps, _answered, answer_question, financial_accounts
+from backend.agent.understand import QueryForm, Turn
+from backend.agent.verify import ClaimVerdict, Verdicts
+from backend.llm.call import BadRequest, Reply, Usage
+from tests.test_generate import REV, REV_ID
+from tests.test_generate import draft as make_draft
+from tests.test_generate import evidence as make_evidence
+from tests.test_retrieve import Reranker, Search
+from tests.test_understand import COVER, form
+
+PASSAGE_ID = "20260101000001#1"  # the fake search's first hit
+
+
+class Provider:
+    """Answers understand with `form`, generate with `draft`, verify with all supported; can fail or stall."""
+
+    def __init__(self, form: QueryForm, draft: Draft | None = None, error=None, delay=0.0):
+        self.form, self.draft, self.error, self.delay = form, draft, error, delay
+        self.schemas: list[type] = []
+
+    def complete(self, spec, system, user, schema, timeout):
+        self.schemas.append(schema)
+        time.sleep(self.delay)
+        if self.error:
+            raise self.error
+        if schema is Verdicts:  # every claim supported
+            n = user.count("Claim ")
+            reply = Verdicts(verdicts=[ClaimVerdict(claim=i, supported=True, unneeded=[], reason="ok")
+                                       for i in range(1, n + 1)])  # fmt: skip
+        else:
+            reply = self.form if schema is QueryForm else self.draft
+        return Reply(reply, Usage(input_tokens=2000, output_tokens=300), spec.model)
+
+
+class Financials:
+    def __init__(self, result=None, error=None):
+        self.result = result or FinancialsResult((REV,), ())
+        self.error = error
+        self.calls: list[tuple] = []
+
+    def __call__(self, conn, companies, periods, accounts, basis):
+        self.calls.append((tuple(companies), tuple(periods), tuple(accounts), basis))
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def deps(provider, *, search=None, financials=None, providers=None, reranker=None) -> Deps:
+    return Deps(
+        coverage=COVER,
+        providers=providers or {"anthropic": provider},
+        search=search or Search(),
+        reranker=reranker or Reranker(),
+        conn=None,
+        get_financials=financials or Financials(),
+    )
+
+
+DRAFT = Draft(
+    claims=[
+        DraftClaim(text="삼성전자의 2025년 연결 매출액은 300조원입니다.", sources=[REV_ID]),
+        DraftClaim(text="본문에 따르면 반도체가 주력입니다.", sources=[f"[{PASSAGE_ID}]"]),
+    ],
+    calculations=[],
+    missing=[],
+    notes=[],
+)
+QUESTION = "삼성전자의 2025년 매출액은?"
+
+
+def test_a_figure_question_runs_understand_search_financials_and_generate():
+    provider, fin = Provider(form(), DRAFT), Financials()
+    steps = []
+    r = answer_question(QUESTION, deps=deps(provider, financials=fin), on_step=lambda n, s: steps.append(n))
+    assert r.outcome == "answer", r
+    assert steps == ["understand", "search", "generate", "verify"]
+    assert fin.calls == [(("00126380",), ("2025FY",), ("revenue",), "연결")]
+    assert provider.schemas == [QueryForm, Draft, Verdicts]
+    assert r.answer is not None and r.answer.repaired == 1
+    assert r.text.startswith("삼성전자의 2025년 연결 매출액은 300조원입니다.[1]")
+    assert "재무 수치는 연결 기준입니다." in r.text
+    assert r.spend["calls"] == {"generate": 1, "understand": 1, "verify": 1}
+
+
+def test_a_text_question_skips_the_financials_tool():
+    provider, fin = Provider(form(measure="text", metric="최대주주"), DRAFT), Financials()
+    answer_question("삼성전자의 2025년 최대주주는?", deps=deps(provider, financials=fin))
+    assert fin.calls == []
+
+
+def test_a_failing_financials_call_leaves_the_text_answer_standing(caplog):
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider, financials=Financials(error=ValueError("too many"))))
+    assert r.outcome == "partial"  # the figure claim cites an id no longer in the evidence
+    assert [c.text for c in r.answer.claims] == ["본문에 따르면 반도체가 주력입니다."]
+    assert "financials_failed" in caplog.text
+
+
+def test_a_group_name_asks_back_without_searching():
+    provider, search = Provider(form(companies=["LG"], standalone_question="LG 매출은?")), Search()
+    r = answer_question("LG의 2025년 매출은?", deps=deps(provider, search=search))
+    assert r.outcome == "clarify" and "LG화학" in r.options
+    assert search.calls == [] and provider.schemas == [QueryForm]
+
+
+def test_a_company_outside_the_corpus_is_refused_without_searching():
+    provider, search = Provider(form(companies=["TSMC"], standalone_question="TSMC 매출은?")), Search()
+    r = answer_question("TSMC의 2025년 매출은?", deps=deps(provider, search=search))
+    assert (r.outcome, r.reason) == ("refuse", "not_covered")
+    assert "TSMC" in r.text and search.calls == []
+
+
+def test_history_reaches_the_understand_node():
+    provider = Provider(form(standalone_question=QUESTION), DRAFT)
+    turns = [Turn("user", "삼성전자 2024년 매출은?"), Turn("assistant", "...")]
+    r = answer_question("2025년은?", turns, deps=deps(provider))
+    assert r.understanding is not None and r.understanding.question == QUESTION
+
+
+def test_the_question_is_stopped_at_its_time_cap():
+    class SlowSearch(Search):
+        def __call__(self, query, filters, k):
+            time.sleep(2)
+            return super().__call__(query, filters, k)
+
+    provider = Provider(form(), DRAFT)
+    start = time.monotonic()
+    r = answer_question(QUESTION, deps=deps(provider, search=SlowSearch()), max_seconds=0.3)
+    assert time.monotonic() - start < 1.5
+    assert (r.outcome, r.reason) == ("error", "time_cap")
+    assert "시간" in r.text
+
+
+def test_the_question_is_stopped_at_its_spend_cap():
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider), max_usd=1e-9)
+    assert (r.outcome, r.reason) == ("error", "spend_cap")
+
+
+def test_a_billing_or_auth_stop_is_a_provider_stop_the_eval_can_tell_apart():
+    from backend.llm.call import BillingOrAuth
+
+    provider = Provider(form(), error=BillingOrAuth("credit balance too low"))
+    r = answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    assert (r.outcome, r.reason) == ("error", "provider_stop")
+    assert "credit" not in r.text
+
+
+def test_a_model_failure_is_an_error_result_without_its_details():
+    provider = Provider(form(), error=BadRequest("secret detail"))
+    r = answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    assert (r.outcome, r.reason) == ("error", "model_error")
+    assert "secret detail" not in r.text
+
+
+def test_an_english_question_gets_english_notes_and_messages():
+    provider = Provider(form(language="en", standalone_question="Samsung revenue in 2025?"), DRAFT)
+    r = answer_question("What was Samsung Electronics' revenue in 2025?", deps=deps(provider))
+    assert "Financial figures are consolidated." in r.text
+
+
+def test_the_compiled_graph_carries_a_recursion_limit():
+    assert 3 <= graph.RECURSION_LIMIT <= 20
+
+
+@pytest.mark.parametrize(
+    ("metric", "accounts"),
+    [
+        ("매출액", ("revenue",)),
+        ("영업이익률", ("operating_income", "revenue")),
+        ("부채 비율", ("total_liabilities", "total_equity")),
+        ("ROE", ("net_income_owners", "equity_owners")),
+        ("연구개발비", ()),  # not in the catalog: the passages answer it
+        (None, ()),
+    ],
+)
+def test_financial_accounts_maps_a_metric_to_catalog_accounts(metric, accounts):
+    assert financial_accounts(metric) == accounts
+
+
+def test_the_cli_prints_the_steps_and_the_answer(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+    from backend.ingest import store
+
+    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    code = cli.main([QUESTION], deps=lambda conn: deps(Provider(form(), DRAFT)))
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert "· understood: 삼성전자 · 2025FY · proceed" in err
+    assert out.startswith("삼성전자의 2025년 연결 매출액은 300조원입니다.[1]")
+    assert "— answer · " in out and "출처:" in out
+
+
+def test_the_cli_exits_1_on_an_error_result(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+    from backend.ingest import store
+
+    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    failing = Provider(form(), error=BadRequest("x"))
+    code = cli.main(
+        [QUESTION], deps=lambda conn: deps(failing, providers={"anthropic": failing, "openai": failing})
+    )
+    assert code == 1 and "— error" in capsys.readouterr().out
+
+
+def test_any_other_failure_is_an_internal_error_result_and_logged(caplog):
+    class BrokenSearch(Search):
+        def __call__(self, query, filters, k):
+            raise ConnectionError("db at 10.0.0.5 is down")
+
+    provider = Provider(form(), DRAFT)
+    r = answer_question(QUESTION, deps=deps(provider, search=BrokenSearch()))
+    assert (r.outcome, r.reason) == ("error", "internal_error")
+    assert "10.0.0.5" not in r.text and r.steps == ("understood: 삼성전자 · 2025FY · proceed",)
+    (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
+    # the message and traceback reach the log, never the visitor (review, checkpoint 6a)
+    assert record.fields == {
+        "reason": "internal_error",
+        "error": "ConnectionError",
+        "detail": "db at 10.0.0.5 is down",
+    }
+    assert record.exc_info is not None and record.exc_info[0] is ConnectionError
+
+
+def test_a_model_failure_is_logged_with_its_type(caplog):
+    provider = Provider(form(), error=BadRequest("x"))
+    answer_question(QUESTION, deps=deps(provider, providers={"anthropic": provider, "openai": provider}))
+    (record,) = [r for r in caplog.records if r.getMessage() == "question_failed"]
+    assert record.fields["reason"] == "model_error" and record.fields["error"] == "LLMRequestError"
+    assert "rejected the request" in record.fields["detail"]
+
+
+def test_a_period_note_is_in_the_answer_language():
+    q = "삼성전자의 최대주주는?"
+    ko = form(standalone_question=q, period_words=[], measure="text", metric="최대주주")
+    r = answer_question(q, deps=deps(Provider(ko, DRAFT)))
+    assert "- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다" in r.text
+    en_q = "Who is Samsung Electronics' largest shareholder?"
+    en = form(standalone_question=en_q, period_words=[], measure="text", metric="최대주주", language="en")
+    r = answer_question(en_q, deps=deps(Provider(en, DRAFT)))
+    assert "- no period named: used the latest report (2026Q3)" in r.text
+
+
+def test_every_drop_is_on_the_result_with_its_stage():
+    draft = Draft(
+        claims=[*DRAFT.claims, DraftClaim(text="영업이익은 많습니다.", sources=["nope"])],
+        calculations=[],
+        missing=[],
+        notes=[],
+    )
+    r = answer_question(QUESTION, deps=deps(Provider(form(), draft)))
+    assert r.outcome == "partial"
+    assert [(d.stage, d.reason) for d in r.drops] == [("generate", "unknown_id")]
+
+
+def test_the_result_keeps_the_drafted_answer_and_its_evidence_for_the_judge():
+    wrong = Draft(claims=[DraftClaim(text="삼성전자의 2025년 매출액은 999조원입니다.", sources=[REV_ID])],
+                  calculations=[], missing=[], notes=[])  # fmt: skip
+    r = answer_question(QUESTION, deps=deps(Provider(form(), wrong)))  # verify drops it in code
+    assert r.outcome == "refuse" and r.answer is not None and not r.answer.claims
+    assert r.drafted is not None and len(r.drafted.claims) == 1  # before verify dropped it
+    assert r.evidence is not None and r.drafted.claims[0].source_ids[0] in r.evidence.texts
+
+
+def test_the_result_carries_the_searches_for_the_eval_to_count_reranker_fallbacks():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
+    assert r.retrieval is not None and r.retrieval.results
+    assert r.retrieval.results[0].cutoff is not None
+
+
+def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
+    cutoff = [d for d in r.drops if d.stage == "cutoff"]
+    assert cutoff and all(d.target == "passage" and d.reason == "cutoff" for d in cutoff)
+
+
+# ---- notes facts (task 6a.15) ------------------------------------------------------------
+
+
+class Facts:
+    """A fake `get_facts`: one notes fact per call, or an error."""
+
+    def __init__(self, error=None):
+        self.error = error
+        self.calls: list[tuple] = []
+
+    def __call__(self, conn, corp_code, period, queries, basis, *, rcept_nos=()):
+        from tests.test_generate import note_fact
+
+        self.calls.append((corp_code, period, tuple(queries), basis, tuple(rcept_nos)))
+        if self.error:
+            raise self.error
+        return FactsResult((note_fact(),), ())
+
+
+def test_facts_are_read_for_a_figure_question_when_the_tool_is_set():
+    provider, facts = Provider(form(), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    r = answer_question(QUESTION, deps=d)
+    corp, period, queries, basis, _ = facts.calls[0]
+    assert (corp, period, basis) == ("00126380", "2025FY", "연결")
+    assert queries[-1] == "매출액"  # the metric closes the queries, after the question
+    assert not any("삼성전자" in q for q in queries)  # company names left out
+    assert r.facts is not None and len(r.facts.facts) == 1
+    assert any("주석" in line for line in r.evidence.figures)
+    assert "notes facts" in r.steps[1]
+
+
+def test_facts_are_off_unless_the_tool_is_set_and_never_read_for_a_text_question():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+    assert r.facts is None
+    provider, facts = Provider(form(measure="text", metric="최대주주"), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    answer_question("삼성전자의 2025년 최대주주는?", deps=d)
+    assert facts.calls == []
+
+
+def test_a_failing_facts_call_is_logged_and_the_answer_goes_on(caplog):
+    d = deps(Provider(form(), DRAFT))
+    d.get_facts = Facts(error=FileNotFoundError("zip"))
+    r = answer_question(QUESTION, deps=d)
+    assert r.outcome == "answer"
+    assert "facts_failed" in caplog.text
+
+
+def test_nicknames_are_left_out_of_the_fact_queries_too():
+    provider, facts = Provider(form(), DRAFT), Facts()
+    d = deps(provider)
+    d.get_facts = facts
+    answer_question("삼전 2025년 매출액은?", deps=d)
+    assert not any("삼전" in q or "삼성전자" in q for q in facts.calls[0][2])
+
+
+def test_the_trace_output_carries_the_notes_and_what_each_drop_was():
+    d = make_draft([("매출액은 300조원입니다.", [REV_ID])], notes=["기준일 참고", "<b>x</b>"])
+    out = _answered(assemble(d, make_evidence(), language="ko"))
+    assert out["caveats"] == ["기준일 참고"]
+    assert out["drops"] == [{"what": "<b>x</b>", "reason": "markup", "stage": "generate", "target": "note"}]

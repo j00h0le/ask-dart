@@ -1,6 +1,6 @@
 # ADR 0029: Model calls have timeouts, limited retries and a fallback model
 
-Date: 2026-11-25 · Status: accepted (owner, before step 6). The models per role, and so each role's fallback, are chosen in step 6a's models ADR ("step 6" below means 6a). The exact limits are set there too.
+Date: 2026-11-25 · Status: accepted (owner, before step 6); retries amended by 0046. The models per role, and so each role's fallback, are chosen in step 6a's models ADR ("step 6" below means 6a). The exact limits are set there too.
 
 ## Context
 One question makes about 8 model calls (SPEC §10.3). The spec caps steps, time and cost per question, but says nothing about a single call that hangs, a provider that returns errors or rate-limits us, or a model that declines to answer (Claude's newer models can stop with a `refusal` reason). Today, any of these means a failed answer or an outage of the public demo, and a hung call could hold up the whole per-question time budget.

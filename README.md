@@ -12,7 +12,8 @@ A personal portfolio project, built in public steps. Data comes from DART (금�
 | 3 | Korean keyword search (Kiwi morphemes + BM25 in SQL), eval harness, frozen corpus snapshot, locked test set of 123 questions | done |
 | 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | done |
 | 5 | Reranker (Voyage rerank-3 over the API, ADR 0043; keep rule fixed before any run, ADR 0041); provisional score cutoff | done |
-| 6a / 6b | Plain pipeline (the baseline), then the LangGraph agent, which must beat it | planned |
+| 6a | Plain pipeline, the baseline: query understanding, one search per sub-question, generation with citations, claim and number verification (answer / partial / refuse), probe and notes sets, AI judge, answer-level eval | done |
+| 6b | The LangGraph agent, which must beat 6a | planned |
 | 7–9 | Web UI and deployment, CI eval gate, ablations and failure write-up | planned |
 
 ## Results so far
@@ -25,6 +26,12 @@ Passage recall: the share of expected passages whose verbatim quote appears in t
 | + vector (BGE-M3) merged by RRF (step 4) | 0.61 | 0.90 |
 | + LLM-written queries in the filings' terms (Haiku 5.5), question searched too (step 4, measured ahead of step 6a; the pool step 5 is judged on) | 0.76 | 0.97 |
 | + reranker over the top 50 (Voyage rerank-3, step 5; kept: R@5 0.67 → 0.77, [ADR 0041](docs/adr/0041-reranker-one-model-keep-rule.md)) | 0.91 | 0.97 |
+
+Answers (step 6a, the plain pipeline): the 143 development and probe questions answered end to end, scored against the gold outcome and figures; targets in [SPEC §2](SPEC.md). Step 6b's agent must beat this row.
+
+| Pipeline | Outcome right | Refuses when it should | False refusals | Asked figures right | Confidently wrong | Cost per question (p50) |
+|---|---|---|---|---|---|---|
+| 6a plain pipeline | 0.71 | 18/19 | 0.11 | 0.66 | 0.14 | $0.0012 |
 
 ## How it's built
 

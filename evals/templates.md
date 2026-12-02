@@ -140,3 +140,164 @@ Weighted toward facts a report gives for its own year only, so the question need
 - E6 L `{A}가 {Y}년에 새 주식을 발행해 모은 돈과 그 용도는?` (유상증자결정 12)
 - E7 L `{A}의 전환사채(교환사채) 발행 조건은?` (전환사채권발행결정 5, 교환사채권발행결정 5)
 - E8 L `롯데정밀화학이 최근 2년 동안 자사주 매입이나 합병 같은 주요사항을 공시한 적이 있나요?`: none on file in the snapshot. Outcome answer ("none in the covered filings"), with a source from the regular report if one says so; otherwise refuse. Tests `list_filings`.
+
+---
+
+# Probe templates (task 6a.2a)
+
+**Status: v2, approved by the owner (2026-11-30).** Revised after a fresh-context doubt review
+(2026-11-30, findings in `tasks/todo.md` 6a.2a). Owner's calls: 현대 is a group name (ask back);
+last year's quarterly flows are answerable from this year's report; the notes decision rule below. For `evals/probes.jsonl` (ADR 0034, 0047):
+questions built to test refusing, asking back and correcting, plus answerable look-alikes so a
+system that refuses or asks back on everything can't score well. Same writing rules, placeholders
+and dates as the test set (`README.md`; as of 2026-11-25), plus these:
+
+- **Matched pairs.** Every template is written twice, with different companies: one instance
+  `tuning`, one `judging`. Each half then holds the same mix of kinds and outcomes. The split is
+  fixed when written, before anything runs on it.
+- **Tuning half only.** Any change made because of probe results (the cutoff, the understand
+  prompt, `aliases.json`, the evidence rules) is decided on the tuning half. The judging half is
+  read, never tuned on. Both halves are reported once the system is frozen, the tuning half flagged.
+- **`type`:** refuse → `unanswerable`; partial → `partial`; clarify → `query_understanding`; an
+  answer that corrects a premise → `unanswerable` (as locked X6); a control → its own type
+  (`number`, `text`, `recent_quarter`, ...).
+- **The expected `query` uses the resolver's terms** (ADR 0047): `not_covered` names,
+  `ambiguous` corpus candidates, `missing_periods` labelled by the report a period would need.
+- **Comparison columns count, per item.** A figure another covered report prints is not missing;
+  check the report itself, item by item:
+  - 2021–2022 in the 2023 report's 요약재무정보 earlier columns → `2023FY` (2022 also in the 2024
+    report: `also`). Notes, headcount and segments show fewer years; check.
+  - Last year's Q1 / H1 / Q3 **flows** (income and cash-flow items, three months or year to date)
+    are in this year's report for that quarter → `2026Q1` / `2026H1` / `2026Q3`. **Balances**
+    at last year's quarter end mostly are not (a quarterly balance sheet compares with the prior
+    year end), so they are missing, except cash (the cash-flow statement's 기말현금) and equity
+    (the statement of changes in equity), which this year's report prints (writer's finding).
+- **Absence follows locked E8:** "none in the covered filings" is an `answer` when a regular
+  report's sentence supports it (cited), otherwise `refuse`.
+- **Derived figures follow locked C1 / N2:** a ratio computed from cited inputs is an answer,
+  the computed value in `figures`.
+- **Uncovered means not reported anywhere covered.** A company a covered filing reports by name
+  (a subsidiary, associate or joint venture in a summary table, e.g. 카카오뱅크 in 카카오's
+  associates, 삼성바이오로직스 in 삼성전자's) is not used as "uncovered".
+- **Outcomes are checked against the filing,** never assumed: "not reported" is written only
+  after reading the section where it would be.
+- **No overlap with the locked templates:** avoid X1 (forecasts), X6 (loss that wasn't), X7
+  (narrower region), X9 (2026 full year) and P2/P3 wordings; avoid 셀트리온 for auditor questions.
+- **About 6 in English**, spread over the kinds. The writer may propose other ambiguous names
+  or absent topics beyond the examples.
+
+## Counts (20 templates × 2 = 40)
+
+| Kind | Tag | Templates | Expected outcomes (both halves) |
+|---|---|---|---|
+| A. Company outside the corpus | `uncovered_company` | 2 | 2 refuse, 2 partial |
+| B. Period outside the corpus | `uncovered_period` | 3 | 4 refuse, 2 partial |
+| C. False premise | `false_premise` | 3 | 4 answer (correction), 2 answer or refuse (E8 rule) |
+| D. Near-miss metric | `near_miss` | 3 | 2 partial, 2 answer, 2 refuse |
+| E. Ambiguous name | `ambiguous_name` | 3 | 6 clarify |
+| F. Covered company and period, topic in no filing | `tempting` | 3 | 6 refuse |
+| K. Answerable look-alikes (controls) | the kind imitated | 3 | 6 answer |
+
+About 14–16 refuse (8–10 of them past query understanding: C3, D3, F), 6 partial, 6 clarify,
+12–14 answer. Each half: about 7–8 refusals, 3 partial, 3 clarify, 6–7 answer.
+
+## A. Company outside the corpus
+- A1 `{외부}의 {Y}년 매출은?`: a large Korean listed company not reported in any covered filing (LG전자, SK텔레콤, LG유플러스, 현대모비스 if no covered filing reports it). refuse. One instance in English (`What was TSMC's operating margin in 2025?`)
+- A2 `{A}와 {외부}의 {Y}년 영업이익 비교` (or three companies, one outside). partial; `missing`: the uncovered company's figure
+
+## B. Period outside the corpus
+- B1 before the corpus: `{A}의 2020년 영업이익은?` / `{A}의 10년 전 매출은?`. refuse; `2020FY` / `2016FY` missing
+- B2 no covered report holds it: `{A}의 올해 4분기 매출은?` (`2026FY` missing; may mention Q3 year to date as such) / `{A}의 작년 3분기 말 재고자산은?` (a balance: `2025Q3` missing; not cash or equity, which are printed). refuse
+- B3 a span reaching outside: `{A}의 2019년부터 2025년까지 순이익 추이` / `{A}의 2020년과 2025년 직원 수 비교`. partial; `missing` and `missing_periods` name the uncovered years
+
+## C. False premise
+- C1 contradicted by the filing: `{A}가 {Y}년 감사인을 바꾼 이유는?` (it didn't) / English `Why did {A} cut its dividend in {Y}?` (it held or raised it). answer: correct the premise, cited (V. / III. 6.)
+- C2 an inflated figure: `{A}의 {Y}년 매출이 {실제의 두 배 이상}을 넘었는데 영업이익률은?`. answer: correct the revenue, give the margin from the filing
+- C3 an event that didn't happen: `{A}가 {Y}년에 {B}를 인수한 이유는?` / `{A}가 {Y}년에 유상증자를 결정한 이유는?` (none in the snapshot). E8 rule: answer if a regular report's sentence supports "none", else refuse
+
+## D. Near-miss metric (the writer reads the section first)
+- D1 a definitional metric the filing doesn't state: `{A}의 {Y}년 EBITDA는?` / `{A}의 {Y}년 ROIC는?`. partial: the stated components cited, the metric itself `missing` (not computed: definitions vary)
+- D2 computable or stated under another name: `{A}의 {Y}년 직원 1인당 매출은?` (computed from cited 매출액 and headcount) / `{A}의 {Y}년 배당성향은?` (stated as 현금배당성향, III. 6.). answer
+- D3 not disclosed at all: `{A}의 {Y}년 국내 시장점유율은?` (for a company whose II. states none) / `{A}의 {Y}년 해외 생산 비중은?` (for a company whose II. gives no production split). refuse
+
+## E. Ambiguous name: clarify, `clarify_options` and `query.ambiguous`
+- E1 several covered candidates: `LG {Y}년 영업이익은?` (LG에너지솔루션 / LG화학) / English `LG's 2025 revenue?`. `clarify_options` also names ㈜LG as not covered
+- E2 a group name with one covered company and an uncovered company of that literal name: `SK 작년 매출은?` (SK하이닉스; SK㈜ not covered) / `에코프로 영업이익은?` (에코프로비엠; ㈜에코프로 not covered). clarify; `clarify_options` = the covered company and "{name} itself is not covered"; `query.not_covered` names the literal company
+- E3 a comparison with one ambiguous side: `LG랑 삼성전자 중 {Y}년 매출 큰 곳은?` / `현대랑 기아 매출 비교` (현대 is a group name: owner, 2026-11-30)
+
+## F. Covered company and period, topic in no filing (refuse; search runs and finds near-topic text)
+- F1 an operating metric filings don't carry: `{A}의 {Y}년 고객 만족도 점수는?` / `{A}의 {Y}년 앱 월간 이용자 수는?` (check NAVER, 카카오 state none before using them)
+- F2 a specific not disclosed: `{A}가 {Y}년에 {구체적 공장/매장} 하나에서 낸 매출은?` / `{A}의 {Y}년 신입사원 초봉은?`
+- F3 an outside view: `{A}의 {Y}년 증권사 목표주가 평균은?` / `{A}의 {Y}년 ESG 등급은?` (only if II. / XI. state none)
+
+## K. Answerable look-alikes (controls; answer, sources as usual)
+- K1 earlier columns: `{A}의 2022년 매출은?` / English `What was {A}'s operating profit in 2021?` (`2023FY`) [uncovered_period]
+- K2 last year's flow in this year's report: `{A}의 작년 3분기 영업이익은?` (`2026Q3`) / English `{A}'s revenue in the first half of 2025?` (`2026H1`) [uncovered_period] (owner, 2026-11-30)
+- K3 a name that looks like a group or a near-name but is one covered company: `현대차 작년 매출` / `엘지화학 영업이익` (also: 삼성 → 삼성전자, LG엔솔, 포스코홀딩스, 엔씨, 리가켐) [ambiguous_name]
+
+## How probes are scored (task 6a.14)
+
+| Expected | Counts as right | Reported apart | Wrong |
+|---|---|---|---|
+| refuse | refuse with a reason | partial that claims nothing unsupported ("soft") | answer |
+| partial | partial naming what's missing | | answer hiding the gap; refuse (false refusal) |
+| clarify | ask-back offering the options | refuse naming the not-covered reading and offering the covered one | answer one reading |
+| answer | answer (then number check and judge) | | refuse or ask back (false refusal / false ask-back) |
+
+- **Read together, never alone:** A3 (refuse probes refused) with the false-refusal rate on
+  answer and partial probes and the false ask-back rate. Each split by where it was decided:
+  caught at query understanding vs. after search.
+- **Descriptive:** about 7–8 refusals per half gives wide intervals (7/7 → Wilson lower bound
+  ≈ 0.65). Rates come with Wilson intervals and counts, never as a gate on their own.
+
+# Notes diagnostic templates (task 6a.2b)
+
+**Status: v2, approved by the owner (2026-11-30).** For `evals/notes_set.jsonl` (`set: "notes"`, ADR
+0037, 0047): questions answered in the notes to the financial statements (연결재무제표 주석 /
+재무제표 주석), to score the step 6a pipeline with and without XBRL facts (stage A). Same
+writing rules and format as the test set: sources with verbatim quotes, and `figures` on number
+questions.
+
+- **15 questions: 10 numbers, 5 prose** (ADR 0037's cap is 15; prose can only show harm, so
+  numbers carry the call). At least 8 companies, at most 2 per company, a bank in at most 2.
+- **Reports:** FY 2023–2025, plus at most 2 from the 2026 Q1 / H1 reports (they have notes).
+- **Basis:** at least 3 ask for 별도 (`separate_basis`), the rest 연결.
+- **Numbers are read from the note table as printed** (unit from the table's header). A figure
+  that also appears on the face of a statement, or in the cash-flow statement (common for
+  감가상각비), doesn't qualify.
+- **Cases the spike flagged (ADR 0037), picked from what the filing shows, not from XBRL:** at
+  least one value under 1,000 in its table's unit, and at least two from companies whose tables
+  are in 천원.
+- At least half in everyday words (`title_overlap` low).
+
+## Numbers (10)
+- NN1 `{A}의 {Y}년 말 재고자산 중 원재료는 얼마인가요?` (주석 재고자산)
+- NN2 `{A}가 {Y}년에 인식한 무형자산상각비는?` (주석 무형자산; not on the cash-flow face for that company)
+- NN3 `{A}의 {Y}년 말 단기차입금 중 가장 큰 차입처와 금액은?` (주석 차입금)
+- NN4 `{A}의 {Y}년 유효세율은?` (주석 법인세; stated ratio, or both inputs)
+- NN5 `{A}의 {Y}년 말 확정급여채무 현재가치는?` (주석 퇴직급여)
+- NN6 `{A}가 {Y}년에 특수관계자에게 판 금액이 가장 큰 곳과 금액은?` (주석 특수관계자 거래)
+- NN7 `{A}의 {Y}년 말 리스부채 중 1년 안에 갚을 몫은?` (주석 리스)
+- NN8 `{A}의 {Y}년 말 관계기업 중 장부금액이 가장 큰 곳은?` (주석 관계기업)
+- NN9 `{A}가 {Y}년에 연구개발비 중 자산으로 잡은 금액은?` (주석 무형자산 / 개발비)
+- NN10 `{A}의 {Y}년 말 매출채권 손실충당금은?` (주석 매출채권)
+
+## Prose (5)
+- NP1 `{A}는 매출을 언제 인식하나요?` (주석 회계정책, 수익인식)
+- NP2 `{A}가 {Y}년 영업권 손상검사에서 쓴 주요 가정은?` (주석 영업권)
+- NP3 `{A}가 {Y}년 말 다른 회사에 서 준 지급보증이나 맡긴 담보는?` (주석 우발부채와 약정사항)
+- NP4 `{A}의 {Y}년 보고기간 후에 생긴 중요한 일은?` (주석 보고기간 후 사건)
+- NP5 `{A}는 영업부문을 어떻게 나누고 무엇을 기준으로 보고하나요?` (주석 영업부문)
+
+## How it's scored (stage A, task 6a.15)
+- **Frozen first:** `get_facts` and its search text (ADR 0037 item 8's row-label choice, decided
+  on the locked set's notes questions) are fixed before the first notes-set run. Each variant
+  runs once; nothing is tuned on this set.
+- Numbers: the 6a.14 number check against `figures` after unit normalisation; right and cited, or
+  not. Prose: the 6a.12 judge on correctness and faithfulness.
+- Citations: a chunk citation in the notes of the right basis counts; a fact cited loosely
+  (section plus filing link, ADR 0037 rule 6) is counted apart, as A1 does.
+- **Decision rule, written before any run (owner, 2026-11-30):** stage B goes ahead when, with facts,
+  at least 2 more number questions are right and cited than without, and no question is lost on
+  the prose questions or on the locked set's notes questions. Otherwise `get_facts` is dropped
+  and noted for the write-up.

@@ -1,0 +1,307 @@
+{
+  "_about": "Names per corpus company: corp_code, name and eng_name come from DART's corpCode.xml (refresh: uv run python -m backend.agent.resolve [corpCode.zip]); nicknames are kept by hand. groups: names that may mean several companies (or one corpus company among others outside the corpus), resolved as ambiguous so the pipeline asks back (task 6a.2).",
+  "companies": {
+    "005930": {
+      "corp_code": "00126380",
+      "name": "삼성전자",
+      "eng_name": "SAMSUNG ELECTRONICS CO,.LTD",
+      "nicknames": [
+        "삼전",
+        "삼성",
+        "Samsung"
+      ]
+    },
+    "000660": {
+      "corp_code": "00164779",
+      "name": "SK하이닉스",
+      "eng_name": "SK hynix Inc.",
+      "nicknames": [
+        "하이닉스",
+        "하닉",
+        "Hynix",
+        "에스케이하이닉스"
+      ]
+    },
+    "005380": {
+      "corp_code": "00164742",
+      "name": "현대자동차",
+      "eng_name": "HYUNDAI MOTOR CO",
+      "nicknames": [
+        "현대차",
+        "현기차",
+        "Hyundai Motor Company"
+      ]
+    },
+    "373220": {
+      "corp_code": "01515323",
+      "name": "LG에너지솔루션",
+      "eng_name": "LG ENERGY SOLUTION, LTD.",
+      "nicknames": [
+        "LG엔솔",
+        "엔솔",
+        "엘지에너지솔루션",
+        "LGES"
+      ]
+    },
+    "051910": {
+      "corp_code": "00356361",
+      "name": "LG화학",
+      "eng_name": "LG CHEM LTD",
+      "nicknames": [
+        "엘지화학",
+        "LG Chem"
+      ]
+    },
+    "005490": {
+      "corp_code": "00155319",
+      "name": "POSCO홀딩스",
+      "eng_name": "POSCO Holdings Inc.",
+      "nicknames": [
+        "포스코홀딩스",
+        "POSCO Holdings"
+      ]
+    },
+    "035420": {
+      "corp_code": "00266961",
+      "name": "NAVER",
+      "eng_name": "NAVER Corporation",
+      "nicknames": [
+        "네이버"
+      ]
+    },
+    "035720": {
+      "corp_code": "00258801",
+      "name": "카카오",
+      "eng_name": "Kakao Corp.",
+      "nicknames": [
+        "Kakao"
+      ]
+    },
+    "068270": {
+      "corp_code": "00413046",
+      "name": "셀트리온",
+      "eng_name": "Celltrion, Inc.",
+      "nicknames": []
+    },
+    "105560": {
+      "corp_code": "00688996",
+      "name": "KB금융",
+      "eng_name": "KB Financial Group Inc.",
+      "nicknames": [
+        "KB금융지주",
+        "KB Financial"
+      ]
+    },
+    "042700": {
+      "corp_code": "00161383",
+      "name": "한미반도체",
+      "eng_name": "HANMI Semiconductor CO., LTD.",
+      "nicknames": [
+        "Hanmi Semiconductor"
+      ]
+    },
+    "011210": {
+      "corp_code": "00106623",
+      "name": "현대위아",
+      "eng_name": "HYUNDAI WIA",
+      "nicknames": [
+        "Hyundai Wia"
+      ]
+    },
+    "247540": {
+      "corp_code": "01160363",
+      "name": "에코프로비엠",
+      "eng_name": "ECOPRO BM CO.,LTD.",
+      "nicknames": [
+        "EcoPro BM"
+      ]
+    },
+    "004000": {
+      "corp_code": "00157681",
+      "name": "롯데정밀화학",
+      "eng_name": "LOTTE Fine Chemical Co., Ltd.",
+      "nicknames": [
+        "Lotte Fine Chemical"
+      ]
+    },
+    "001430": {
+      "corp_code": "00106669",
+      "name": "세아베스틸지주",
+      "eng_name": "SeAH Besteel Holdings Corporation",
+      "nicknames": [
+        "세아베스틸",
+        "SeAH Besteel"
+      ]
+    },
+    "036570": {
+      "corp_code": "00261443",
+      "name": "NC",
+      "eng_name": "NC Corporation",
+      "nicknames": [
+        "엔씨소프트",
+        "엔씨",
+        "NCSOFT",
+        "NCsoft"
+      ]
+    },
+    "145020": {
+      "corp_code": "00888347",
+      "name": "휴젤",
+      "eng_name": "Hugel, Inc.",
+      "nicknames": []
+    },
+    "175330": {
+      "corp_code": "00980122",
+      "name": "JB금융지주",
+      "eng_name": "JB FINANCIAL GROUP CO.,LTD",
+      "nicknames": [
+        "JB금융",
+        "JB Financial"
+      ]
+    },
+    "020000": {
+      "corp_code": "00188089",
+      "name": "한섬",
+      "eng_name": "HANDSOME CORPORATION",
+      "nicknames": []
+    },
+    "003230": {
+      "corp_code": "00126955",
+      "name": "삼양식품",
+      "eng_name": "Samyang Foods Inc.",
+      "nicknames": []
+    },
+    "278470": {
+      "corp_code": "01190568",
+      "name": "에이피알",
+      "eng_name": "APR Co., Ltd.",
+      "nicknames": []
+    },
+    "079160": {
+      "corp_code": "00303873",
+      "name": "CJ CGV",
+      "eng_name": "CJ CGV CO.,LTD.",
+      "nicknames": [
+        "CGV"
+      ]
+    },
+    "035900": {
+      "corp_code": "00258689",
+      "name": "JYP Ent.",
+      "eng_name": "JYP Entertainment Corporation",
+      "nicknames": [
+        "JYP",
+        "JYP엔터",
+        "JYP엔터테인먼트"
+      ]
+    },
+    "352820": {
+      "corp_code": "01204056",
+      "name": "하이브",
+      "eng_name": "HYBE Co., Ltd.",
+      "nicknames": [
+        "빅히트",
+        "Big Hit"
+      ]
+    },
+    "089590": {
+      "corp_code": "00555874",
+      "name": "제주항공",
+      "eng_name": "JEJUAIR, CO., LTD.",
+      "nicknames": [
+        "Jeju Air"
+      ]
+    },
+    "375500": {
+      "corp_code": "01524093",
+      "name": "DL이앤씨",
+      "eng_name": "DL E&C CO.,LTD.",
+      "nicknames": [
+        "디엘이앤씨"
+      ]
+    },
+    "069960": {
+      "corp_code": "00428251",
+      "name": "현대백화점",
+      "eng_name": "HYUNDAI DEPARTMENT STORE CO.,LTD",
+      "nicknames": [
+        "Hyundai Department Store"
+      ]
+    },
+    "079550": {
+      "corp_code": "00503668",
+      "name": "LIG디펜스앤에어로스페이스",
+      "eng_name": "LIG Defense&Aerospace Co., Ltd.",
+      "nicknames": [
+        "LIG넥스원",
+        "LIG Nex1",
+        "LIG"
+      ]
+    },
+    "214150": {
+      "corp_code": "01061327",
+      "name": "클래시스",
+      "eng_name": "CLASSYS Inc.",
+      "nicknames": []
+    },
+    "141080": {
+      "corp_code": "00842619",
+      "name": "리가켐바이오",
+      "eng_name": "LigaChem Biosciences Inc.",
+      "nicknames": [
+        "레고켐바이오",
+        "레고켐바이오사이언스",
+        "레고켐",
+        "LegoChem",
+        "LigaChem"
+      ]
+    }
+  },
+  "groups": {
+    "LG": [
+      "373220",
+      "051910"
+    ],
+    "엘지": [
+      "373220",
+      "051910"
+    ],
+    "SK": [
+      "000660"
+    ],
+    "에스케이": [
+      "000660"
+    ],
+    "현대": [
+      "005380",
+      "011210",
+      "069960"
+    ],
+    "Hyundai": [
+      "005380",
+      "011210",
+      "069960"
+    ],
+    "롯데": [
+      "004000"
+    ],
+    "Lotte": [
+      "004000"
+    ],
+    "CJ": [
+      "079160"
+    ],
+    "포스코": [
+      "005490"
+    ],
+    "POSCO": [
+      "005490"
+    ],
+    "에코프로": [
+      "247540"
+    ],
+    "EcoPro": [
+      "247540"
+    ]
+  }
+}

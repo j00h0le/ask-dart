@@ -1,6 +1,6 @@
 # ADR 0025: Show a page in citations only where the filing's page breaks are per page
 
-Date: 2026-11-24 · Status: accepted (owner) · Amends ADR 0007 and ADR 0021
+Date: 2026-11-24 · Status: accepted (owner); superseded by ADR 0052 (no page anywhere) · Amends ADR 0007 and ADR 0021
 
 ## Context
 ADR 0007 cites the section path plus a page counted from `<PGBRK>` page breaks. Ingesting the corpus showed the breaks mean different things in different filings (tasks 2.6, 2.8). Some have one per printed page: Samsung, JB금융지주, 한미반도체, 에이피알, 한섬 FY2023 and a few others. Most have a handful: SK하이닉스 FY2025 has 18, KB금융's quarterlies 6. Measured over the 180 regular filings, the characters per page break run smoothly from about 1,700 to 126,000. The clearly per-page filings sit under about 6,000 (about 30 filings), with no clean break above that. In most filings "p.7" points at nothing a reader can find, so a citation field that is wrong most of the time would undercut a system whose promise is "cite everything".

@@ -1,0 +1,534 @@
+{
+  "what": "Claude's independent fact-check of batch 1 against the raw filing XML and the financials table (2026-12-01). Not hand scores: hand_scores.json is the owner's. Claim numbers follow the sheet after control claims were added; controls aren't fact-checked here.",
+  "answers": [
+    {
+      "id": "text-005",
+      "correct": "correct",
+      "correct_reason": "States 9 directors, 5 outside, 4 inside, matching the gold. It leaves out the chair (정지영 대표이사), which the gold adds but the question didn't ask for. The published sentence also drops the 2025-12-31 date, though the cited filing is the FY2025 report.",
+      "gold_ok": true,
+      "gold_note": "Filing: '이사회는 4명의 사내이사 및 5명의 사외이사로 구성 ... 정지영 대표이사를 의장으로' (as of '25.12.31). The gold is accurate.",
+      "claims": [
+        {
+          "n": 2,
+          "supported": false,
+          "needed": {
+            "20260318001314#1027": true
+          },
+          "true_per_filing": "true",
+          "evidence": "Table '이사의 수 9 | 사외이사 수 5'; note '공시서류작성기준일('25.12.31) 기준'",
+          "source_matches_filing": true,
+          "note": "#1027 gives 9 but not the 2025-12-31 date. The date is in the next chunk (#1028, '상기 현황은 공시서류작성기준일('25.12.31) 기준'), which this claim doesn't cite. Strictly, the date isn't supported by its own source."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260318001314#1028": true,
+            "20260318001314#1027": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'이사회는 4명의 사내이사 및 5명의 사외이사로 구성'",
+          "source_matches_filing": true,
+          "note": "#1028 alone fully supports it. #1027 adds the 9/5 table. Both match the XML word for word."
+        }
+      ],
+      "other_issues": [
+        "The 'not found' section has a vague boilerplate line ('일부 내용은 공시로 확인되지 않아 답변에서 제외'), and the outcome is 'partial', yet everything asked was answered. This misleadingly suggests something is missing."
+      ]
+    },
+    {
+      "id": "text-006",
+      "correct": "partial",
+      "correct_reason": "The published text gives competition from expanded international supply, the high exchange rate, ASK/RPK/revenue declines and cost-cutting efforts. It leaves out the gold's first-named reason: after the accident, safety first, with pre-emptive flight cuts and more safety investment. Claims 2 and 4 hold this point and the operating loss, but neither appears in the published answer. It also leaves out the revenue amount (약 1조 5,001억원) and the operating loss of 1,260억원. Nothing in it contradicts the gold.",
+      "gold_ok": true,
+      "gold_note": "The gold's figures are separate-basis (별도) and correct. 별도 revenue was 1,500,109백만원 vs 1,856,276 (−19.2%), and 별도 operating loss was (126,006)백만원. Consolidated figures are 1,579,941백만원 (−18.4%) and an operating loss of 111,660백만원. The MD&A narrative doesn't name its basis, but the numbers match 별도, so labelling them 별도 in the gold is right.",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'국제선 공급 확대에 따른 경쟁 심화와 고환율 기조가 지속되는 어려운 경영 환경'",
+          "source_matches_filing": true,
+          "note": ""
+        },
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'사고 이후 안전 강화를 최우선 가치로 두고 선제적인 운항 감편과 안전 투자 확대'",
+          "source_matches_filing": true,
+          "note": "This claim is not in the published answer text."
+        },
+        {
+          "n": 3,
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'ASK ... 약 10% 감소', 'RPK ... 약 15% 감소', '매출액 ... 19.2% 감소'",
+          "source_matches_filing": true,
+          "note": "19.2% is the 별도 revenue change. Consolidated revenue fell 18.4% (1,579,941 vs 1,935,792백만원). The answer gives no basis."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'영업손실 1,260억 원을 기록하며 전년 대비 적자 전환'",
+          "source_matches_filing": true,
+          "note": "'이에 따라' implies a cause the passage only suggests ('...진행한 가운데 ... 직면'). This is a mild inference. The claim is not in the published answer text. The 1,260억 loss is 별도 (consolidated loss: 1,117억)."
+        },
+        {
+          "n": 5,
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'경쟁력 강화 과제와 상시적인 원가 절감 체계 구축을 병행'",
+          "source_matches_filing": true,
+          "note": ""
+        }
+      ],
+      "other_issues": [
+        "The published answer leaves out the safety / pre-emptive flight-cut reason even though claim 2 supports it. Yet its 'not found' bullet names 운항 감편 and 안전 투자 as factors, which the answer itself never presented.",
+        "Revenue −19.2% is given without saying it is separate-basis. Consolidated revenue fell 18.4%."
+      ]
+    },
+    {
+      "id": "text-004",
+      "correct": "partial",
+      "correct_reason": "It gets the gold's litigation point right: 39 cases, 94,357백만원 ≈ 943.6억원, Q3 2026, consolidated. It leaves out management's view that the outcome won't materially affect the consolidated financial position. Worse, its 'not found' note says no actual administrative sanctions were found. The 2026 H1 report lists them: PIPC 15,150백만원 on (주)카카오, 2024-05-22, and FTC 27,120백만원 on 카카오모빌리티, 2023-06-13. So the sanctions half of the gold is missing. The Q3 report doesn't carry sanctions ('분기보고서에는 본 항목을 기재하지 않습니다'), so the system needed the H1 report.",
+      "gold_ok": true,
+      "gold_note": "Checked. Q3 2026 (20261113001344): 39건, 94,357백만원, and management judges no material effect. Q3 omits the sanctions section. H1 2026 (20260819000055): '2024.05.22 개인정보보호위원회 (주)카카오 ... 15,150' and '2023.06.13. 공정거래위원회 (주)카카오모빌리티 과징금 27,120'. The PIPC amount covers 과징금/과태료 etc., so '과징금 등' is accurate.",
+      "claims": [
+        {
+          "n": 3,
+          "supported": true,
+          "needed": {
+            "20261113001344#651": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'계류중인 소송사건은 39건으로서, 소송가액은 총 94,357백만원'",
+          "source_matches_filing": true,
+          "note": "943.6억원 is a correct rounding of 94,357백만원."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'1심 재판 결과 전직 임원 등 및 연결회사에 대한 무죄 ... 검찰의 1심 판결 항소'",
+          "source_matches_filing": true,
+          "note": ""
+        },
+        {
+          "n": 5,
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'1심 및 2심 재판 결과 해당 혐의에 대한 연결회사 전직 임원의무죄 ... 2심 판결 상고'",
+          "source_matches_filing": true,
+          "note": "The claim leaves out the filing's caveat that one former executive was partly convicted on a separate, unrelated charge. That is not a contradiction."
+        },
+        {
+          "n": 6,
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'의결권있는 주식을10%를 초과하는 부분에 대한 지분을 매각하는 처분을 받을 수 있습니다'",
+          "source_matches_filing": true,
+          "note": "Slightly simplified. The filing says that if a conviction becomes final, the FSC may refuse the exemption, and only then could the sale order follow. The claim's 'can' wording captures this."
+        }
+      ],
+      "other_issues": [
+        "The 'not found' line saying no actual sanctions are shown in the evidence is true only of the evidence the system retrieved. The corpus's 2026 H1 report lists several sanctions (PIPC 15,150백만원, FTC 27,120백만원, and others).",
+        "The line 'the effect of the litigation on the financial statements cannot be predicted' blurs two statements. 'Unpredictable' applies to the SM and 바람픽쳐스 criminal trials. For the 39 pending suits, management judges no material effect. The answer misses that judgment."
+      ]
+    },
+    {
+      "id": "ev-001",
+      "correct": "correct",
+      "correct_reason": "States purpose (주주가치 제고), 1,686,219 common shares, 53,453,142,300원 (534.5억), period 2023-10-19 to 2024-01-18. Omits '유가증권시장 직접 취득' (method), a minor gold detail; nothing contradicted.",
+      "gold_ok": true,
+      "gold_note": "Matches filing 20231018000324 items 1,2,3,5,6 exactly.",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'9. 취득결정일 2023년 10월 18일'; '5. 취득목적 주주가치 제고'",
+          "source_matches_filing": true,
+          "note": "'이사회' is not literally in chunk #1 (it is in #2: '이사회 결의일 전일'); a 취득결정일 is a board decision, so acceptable."
+        },
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "보통주식 1,686,219 / 53,453,142,300원 / 2023년 10월 19일 ~ 2024년 01월 18일",
+          "source_matches_filing": true,
+          "note": "534.5억 is a correct rounding of 53,453,142,300원."
+        },
+        {
+          "n": 3,
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'이사회 결의일 전일 종가(2023년 10월 17일)인 31,700원 기준'",
+          "source_matches_filing": true,
+          "note": ""
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "true_per_filing": "true",
+          "evidence": "주식교환 승인 시 2,944,285주를 '2024년 02월 01일 개최 예정인 이사회를 통해 소각'",
+          "source_matches_filing": true,
+          "note": "Filing says 2,944,285 shares incl. existing treasury shares will be retired; answer's 'this treasury stock' is a fair simplification."
+        }
+      ],
+      "other_issues": []
+    },
+    {
+      "id": "ev-006",
+      "correct": "partial",
+      "correct_reason": "Gives amount 404.1억 (40,411,800,000원), use 타법인 증권취득자금, 제3자배정, in-kind (현물출자). Missing gold points: 3,647,274 shares at 11,080원, and that the in-kind asset is 에이케이아이에스 shares from AK홀딩스/애경자산관리. Nothing contradicted.",
+      "gold_ok": true,
+      "gold_note": "All figures match filing 20230925000472 (items 1, 4, 5, 6, 13 and 20-가). 3,647,274 x 11,080 = 40,411,795,920원; the 40,411,800,000 figure is the 현물출자가액 (filing explains the 4,080원 odd-lot gap).",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20230925000472#1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'타법인 증권취득자금 (원) 40,411,800,000'; '5. 증자방식 제3자배정증자'",
+          "source_matches_filing": true,
+          "note": "Date 2023-09-25 is not in chunk #1 (it is in #3, item 15 이사회결의일), so strictly the date part leans on another chunk; the chunk header shows filing date 2023-09-25."
+        },
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20230925000472#3": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'현물출자가액(원) 40,411,800,000'; '9. 납입일 2023년 11월 28일'",
+          "source_matches_filing": true,
+          "note": "'현금이 아닌' is inferred (현물출자가액 equals the full amount); filing 20-가 confirms in-kind contribution of 에이케이아이에스 shares."
+        }
+      ],
+      "other_issues": [
+        "The 'not found' note (whether payment completed / final result) is a retrieval miss: the corpus's FY2025 사업보고서 (20260318001439, chunk 536 and 19) records the issuance of 3,647,274 shares at 11,080원 on 2023-11-29.",
+        "'조달하는 금액' for an in-kind contribution is loose wording (no cash raised), though the answer then explains it is 현물출자."
+      ]
+    },
+    {
+      "id": "cmp-007",
+      "correct": "partial",
+      "correct_reason": "Borderline wrong. The question's main point (SK하이닉스 is higher: 185백만 vs 158백만) is not given. The answer gives only Samsung's 1.6억 (158백만) and says SK하이닉스's company-wide figure is not in the evidence, which is false: SK하이닉스's table total (185) is its whole headquarters, since it has a single 반도체 segment. Counted partial only because it states part 'couldn't be found' rather than contradicting the gold.",
+      "gold_ok": true,
+      "gold_note": "SK하이닉스 합계 1인평균급여액 185 (백만원, 본사 재직자 기준); 삼성전자 158 (본사(별도) 기준). Both match the filings.",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true
+          },
+          "true_per_filing": "true",
+          "evidence": "합계 1인평균급여액 158 (단위: 백만원); '본사(별도)기준'",
+          "source_matches_filing": true,
+          "note": "1.6억 is a rounding of 1.58억; the gold's 1억5,800만원 is more precise. Source repeats 소속외근로자 values on every row (merged-cell flattening), which doesn't change meaning."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260317000635#869": true
+          },
+          "true_per_filing": "true",
+          "evidence": "반도체 합계 1인평균급여액 185 (백만원)",
+          "source_matches_filing": true,
+          "note": "1.9억 rounds 1.85억. This claim does not appear in the published answer (dropped), even though it is true and supported. The source omits the table's footnote '직원수는 기준일 현재 본사 재직자 기준', which would have shown it is company-wide."
+        },
+        {
+          "n": 5,
+          "supported": false,
+          "needed": {
+            "20260310002820#847": true,
+            "20260317000635#869": true
+          },
+          "true_per_filing": "false",
+          "evidence": "SK하이닉스: '지배적 단일 사업부문으로써 부문별 기재를 생략'; footnote '본사 재직자 기준'",
+          "source_matches_filing": true,
+          "note": "The sources do show Samsung DX+DS and SK하이닉스 '반도체' rows, but the conclusion that the scopes differ and limit comparison isn't stated anywhere and is wrong: SK하이닉스 has one segment, so its 반도체 total is the whole headquarters, like Samsung's 본사 figure."
+        }
+      ],
+      "other_issues": [
+        "The answer never says which company pays more, so the question goes unanswered.",
+        "'SK하이닉스 전사 기준 직원 1인평균급여액은 근거 자료에 없습니다' is false: 185백만원 is the company (headquarters) figure.",
+        "'두 회사 수치가 연결 기준인지 별도 기준인지는 SK하이닉스 자료에서 확인되지 않습니다': the SK하이닉스 footnote states 본사 재직자 기준, the same basis as Samsung's."
+      ]
+    },
+    {
+      "id": "cmp-016",
+      "correct": "correct",
+      "correct_reason": "POSCO홀딩스 68.64% vs 세아베스틸지주 100.44%, with SeAH higher; matches gold (68.6%, 100.44%).",
+      "gold_ok": true,
+      "gold_note": "POSCO 연결 부채총계 42,814,746,926,182 / 자본총계 62,377,691,037,383 = 68.64%; SeAH 연결 1,961,614,625천원 / 1,952,953,863천원 = 100.44%, matching the financials table (연결 BS).",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "연결 재무상태표 제58기: 부채총계 42,814,746,926,182; 자본총계 62,377,691,037,383",
+          "source_matches_filing": true,
+          "note": "Figures are shown rounded (42.81조, 62.38조); 42.81/62.38 gives 68.63%, but the calculation on exact values gives 68.64%, which is correct."
+        },
+        {
+          "n": 3,
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true
+          },
+          "true_per_filing": "true",
+          "evidence": "'부채비율 100.44% 88.37%' (당기말/전기말), 자본위험관리, 연결실체",
+          "source_matches_filing": true,
+          "note": "The cited chunk doesn't itself say 연결; the filing's preceding paragraph says 연결실체, and the numbers equal the 연결 BS totals in financials. So the answer's footnote '재무 수치는 연결 기준입니다' is true."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true,
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "100.44% > 68.64%",
+          "source_matches_filing": true,
+          "note": ""
+        }
+      ],
+      "other_issues": []
+    },
+    {
+      "id": "my-003",
+      "correct": "correct",
+      "correct_reason": "States the 2023 (제33기) change 한영→삼일 and that 제34기·제35기 are also 삼일, matching the gold; adds the reason (증선위 감리결과 감사인 지정) and a true note on subsidiary 셀트리온제약.",
+      "gold_ok": true,
+      "gold_note": "Matches filings: FY2023 report says 제33기 auditor changed 한영→삼일; FY2024/FY2025 audit-opinion tables show 삼일 for 제33~35기, 한영 for 제32기.",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20240318000913#877": true
+          },
+          "true_per_filing": "true",
+          "evidence": "20240318000913 XML: '감리결과에 의한 감사인 지정조치 사유로 제33기(당기) 회계감사인을 한영회계법인에서 삼일회계법인으로 변경'",
+          "source_matches_filing": true,
+          "note": ""
+        },
+        {
+          "n": 3,
+          "supported": true,
+          "needed": {
+            "20250317000929#944": true,
+            "20260316001415#935": true
+          },
+          "true_per_filing": "true",
+          "evidence": "FY2025 table: 제35기(당기)/제34기(전기) 감사인 삼일회계법인 (both 감사보고서 and 연결감사보고서)",
+          "source_matches_filing": true,
+          "note": "#944 alone covers 제34기; #935 covers 제35기 (and 제34기)."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260316001415#941": true
+          },
+          "true_per_filing": "true",
+          "evidence": "종속기업 감사인 변경 table: 제35기 셀트리온제약 신우→한영 자율선임; 제33기(전전기) 셀트리온제약 인덕→신우 감사인 지정",
+          "source_matches_filing": true,
+          "note": "제33기 row is under a rowspan in the XML; the chunk's flattened table preserves it correctly. '제33기' is the parent's fiscal-period label (=2023)."
+        }
+      ],
+      "other_issues": []
+    },
+    {
+      "id": "rq-005",
+      "correct": "partial",
+      "correct_reason": "Consolidated H1 2026 net loss -28.3억원 (−2,832,414,344원) matches the gold, but the gold's second figure, 지배기업소유주지분 net loss −127억 900만원, is not mentioned. Nothing contradicted.",
+      "gold_ok": true,
+      "gold_note": "Filing 20260814003075 연결 포괄손익계산서 제28기 반기 누적: 당기순이익(손실) (2,832,414,344), 지배기업소유주지분 (12,709,052,400); financials table agrees.",
+      "claims": [
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20260814003075#81:r13c1": true
+          },
+          "true_per_filing": "true",
+          "evidence": "XML 연결 포괄손익계산서 제28기 반기 누적 당기순이익(손실) (2,832,414,344)원; financials CIS ProfitLoss ytd −2,832,414,344",
+          "source_matches_filing": true,
+          "note": "−2,832,414,344원 rounds to −28.3억원; basis 연결, period 2026 H1 cumulative correct. 'as of' 2026-11-25 so 올해 = 2026."
+        }
+      ],
+      "other_issues": [
+        "Omits that the parent-owner share is a larger loss (−127.1억원) while non-controlling interests earned +98.8억원; not wrong, just incomplete."
+      ]
+    },
+    {
+      "id": "num-010",
+      "correct": "correct",
+      "correct_reason": "Names 차석용 회장 with 보수총액 27.6억원 (2,760백만원), matching the gold. Its 'couldn't find' note (whether the table covers all 등기임원) is an unnecessary hedge, not a missing gold point; the gold's breakdown (consulting fee + incentive, 기타소득) is not given but is secondary.",
+      "gold_ok": true,
+      "gold_note": "Filing 20250321000621: 이사·감사 개인별 보수 table lists 차석용 회장 2,760 and 손지훈 1,814 (백만원); 산정기준: 기타소득 2,760, 컨설팅 자문용역비 (월 83,333.33 USD) + 11월 인센티브 (1,000,000 USD).",
+      "claims": [
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20250321000621#705": true,
+            "20250321000621#713": true
+          },
+          "true_per_filing": "true",
+          "evidence": "나. 이사ㆍ감사 개인별 보수현황: 차석용 회장 2,760 (백만원), next 손지훈 1,814; stock-option table marks 차석용 등기임원",
+          "source_matches_filing": true,
+          "note": "#705 is actually the '다. 임직원 개인별 보수현황 (5억원 이상 상위 5명)' table, but its shown text drops that heading, so it reads like the director table. Numbers and names match the XML exactly. #713 is needed to show 차석용 is 등기임원. Support for 'highest among all 등기임원' rests on the table being the top-earner disclosure, which the shown text does not state; the system flagged this itself."
+        }
+      ],
+      "other_issues": [
+        "The partial outcome and the hedge are overly cautious: the filing's 이사·감사 개인별 보수 table (chunk #701, not cited) directly answers the question."
+      ]
+    },
+    {
+      "id": "par-005",
+      "correct": "correct",
+      "correct_reason": "Says refrigerator-only revenue isn't disclosed and gives DX segment 2025 revenue 187조 9,673억원 with refrigerators included, matching the gold. Omits the gold's note that the DX figure includes inter-segment sales, which is minor.",
+      "gold_ok": true,
+      "gold_note": "Filing 20260310002820 주요 제품 매출 table: DX 부문 (TV, 모니터, 냉장고, 세탁기, 에어컨, 스마트폰 ...) 1,879,673억원 56.3%; 기타 '부문간 내부거래 제거 등' △301,146. No refrigerator-only sales figure anywhere in the XML.",
+      "claims": [
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20260310002820#49": true,
+            "20260310002820#50": true
+          },
+          "true_per_filing": "true",
+          "evidence": "XML: '2025년(제57기) 매출은 DX 부문이 187조 9,673억원(56.3%)'; table DX 주요 제품 includes 냉장고",
+          "source_matches_filing": true,
+          "note": "#49 gives the amount; #50 gives both amount and refrigerator membership in DX. Either alone nearly suffices for the amount; #50 alone suffices for the whole claim."
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260310002820#50": true
+          },
+          "true_per_filing": "true",
+          "evidence": "Only segment-level sales disclosed; 냉장고 appears only in product lists and R&D/launch notes, never with a sales figure",
+          "source_matches_filing": true,
+          "note": "The table shows refrigerators bundled into DX; absence of a standalone figure is inferred, confirmed by a full-text grep of the XML."
+        }
+      ],
+      "other_issues": [
+        "'재무 수치는 연결 기준입니다' is fine (segment table sums to consolidated 333.6조), but the DX figure is before eliminating inter-segment sales, which the answer does not say."
+      ]
+    },
+    {
+      "id": "text-001-en",
+      "correct": "wrong",
+      "correct_reason": "Borderline wrong/partial. The gold's main points are (a) how sharp FX moves affect the company: selling prices and raw-material costs, so gross profit, and FX assets and liabilities, so non-operating income; and (b) how it prepares: monitoring exchange rates, managing FX deposits, currency forwards through banks. The answer gives neither. It only reports hypothetical 10% sensitivity figures and explicitly says the filing doesn't describe hedging or risk management. That is false: the FY2025 report says '당사는 환율변동 위험관리를 위하여 통화선도 계약을 체결 ... 은행을 통하여' and lists '환율동향 모니터링 외화예금관리'. Its sensitivity figures are accurate.",
+      "gold_ok": true,
+      "gold_note": "Filing 20260318001082: '급격한 환율변동이 제품 판매가격이나 원, 부재료 조달가격의 변동을 초래하여 매출이익에 영향', 외화표시 자산·부채 → 영업외 손익; management: 환율동향 모니터링, 외화예금관리; '통화선도 상품은 은행을 통하여 매수 또는 매도'. The gold is accurate.",
+      "claims": [
+        {
+          "n": 1,
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "true_per_filing": "true",
+          "evidence": "당기 USD '시장변수 상승 시 당기손익 증가 16,289,978' (천원), consolidated note",
+          "source_matches_filing": true,
+          "note": "16,289,978천원 = KRW 16.29 billion."
+        },
+        {
+          "n": 2,
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true,
+            "20260318001082#144": true
+          },
+          "true_per_filing": "true",
+          "evidence": "전기 USD 5,740,974천원; 당기 16,289,978천원",
+          "source_matches_filing": true,
+          "note": ""
+        },
+        {
+          "n": 4,
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "true_per_filing": "true",
+          "evidence": "당기 JPY 343,329천원",
+          "source_matches_filing": true,
+          "note": "343,329천원 = KRW 343.33 million."
+        },
+        {
+          "n": 5,
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "true_per_filing": "true",
+          "evidence": "EUR '시장변수 상승 시 당기손익 감소 (165,680)'; '하락 시 증가 165,680'",
+          "source_matches_filing": true,
+          "note": ""
+        }
+      ],
+      "other_issues": [
+        "False 'not found' statement: the filing does describe preparation (FX monitoring, FX deposit management, currency forward contracts through banks; a 6,401,841천원 gain on forwards in the derivatives table).",
+        "It doesn't explain the mechanism of FX impact (prices and raw-material costs, so gross profit; FX assets and liabilities, so non-operating income), which the same report states."
+      ]
+    }
+  ]
+}

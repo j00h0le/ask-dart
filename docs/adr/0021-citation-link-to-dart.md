@@ -1,6 +1,6 @@
 # ADR 0021: Every citation links to the original filing on DART
 
-Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0007 · Amended by ADR 0025 (page only where reliable)
+Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0007 · Amended by ADR 0025 (page only where reliable), then ADR 0052 (no page)
 
 ## Context
 ADR 0007 cites the section path plus a page counted from `<PGBRK>` tags ("page in DART XML"). That's consistent inside our system, but a reader can't check "p.31" against anything they can open: DART's viewer and PDF don't show those numbers.

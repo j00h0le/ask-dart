@@ -12,13 +12,15 @@ What `search_filings` (step 6a) and the eval's `--rerank` call, on the top 50 of
 
 The reranker reads each chunk as header + newline + content, the text both indexes hold. Equal
 scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
-`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `PROVISIONAL_CUTOFF` (task 5.4) is
-provisional until step 6a's probe set and is tied to `INSTRUCTION`; `provisional_cutoff` computes it.
+`below_cutoff`; chunks past k are dropped by k, not by the cutoff. `CUTOFFS` holds the final values per
+language of the reranked text (ADR 0055, set at task 6a.14 by `evals.rerank_eval`; `cutoff_for` picks
+one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule.
 
-A failure never raises (ADR 0029, ADR 0043 decision 4): a timeout (2 s in total, no retry), an HTTP error
-such as a 429, or a response missing a score returns the pool's top k in its own order, flagged
-with `fallback` and the error, unscored (so no cutoff applies; step 6a's evidence check uses a
-hybrid-rank rule then), and logged as a `rerank_fallback` warning. Callers count these.
+A failure never raises (ADR 0029, ADR 0043 decision 4, ADR 0048): a 429 or 5xx is retried once after a
+short wait if the 2 s total deadline still has room; a timeout, any other HTTP error, a second failure
+or a response missing a score returns the pool's top k in its own order, flagged with `fallback` and
+the error, unscored (so no cutoff applies; 6b's evidence check sends it to the LLM grade, ADR 0055), and
+logged as a `rerank_fallback` warning. `retried` marks a call that needed the retry. Callers count both.
 
 Voyage's REST reference (checked 2026-11-28, as in task 5.1's API spike):
 https://docs.voyageai.com/reference/reranker-api — `POST /v1/rerank` with `model`, `query`,
@@ -32,11 +34,12 @@ from __future__ import annotations
 import logging
 import math
 import os
+import random
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import httpx
@@ -48,27 +51,34 @@ log = logging.getLogger("rerank")
 
 URL = "https://api.voyageai.com/v1/rerank"
 MODEL = "rerank-3"
-TIMEOUT_S = 2.0  # on the request path, in total (httpx's own timeout is per phase); no retry (ADR 0043)
+TIMEOUT_S = 2.0  # on the request path, in total, the retry included (httpx's own timeout is per phase)
+# One retry inside TIMEOUT_S on a status that can pass (ADR 0048, amending ADR 0043 decision 4): Voyage
+# answers a rate limit with 429 and asks callers to pace (https://docs.voyageai.com/docs/rate-limits).
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+RETRY_WAIT_S = 0.25  # plus up to as much again of jitter, so parallel searches don't retry in step
+RETRIED_NOTE = "rerank: failed after one retry (ADR 0048)"  # added to the error; rerank() counts it
+MIN_RETRY_S = 0.8  # the retry needs at least this much of the deadline left (rerank p95 ~0.7 s, task 5.3)
 # Frozen with ADR 0043: changing it shifts scores, so the cutoff is tied to it.
 INSTRUCTION = (
     "Rank passages from Korean company filings. A passage is relevant only if it contains the "
     "specific figure, table row or statement that answers the question; a general overview of the "
     "same topic is not relevant."
 )
-# Provisional (task 5.4): row 3ps-rq's Korean value, rounded down, the lower of two runs (scores move
-# ~0.0002 run to run); tied to INSTRUCTION. Step 6a's probe set sets the final value and the refusal
-# side (ADR 0041 decision 5).
-PROVISIONAL_CUTOFF = 0.6678
+# ADR 0055's rule over the resolved development run and the probes' tuning half (task 6a.14,
+# evals/results/2026-12-01T155038_cutoff.json); tied to INSTRUCTION. English: the paired offset.
+CUTOFFS = {"ko": 0.6666, "en": 0.649}
 
 
 @dataclass(frozen=True)
 class Scored:
     """A reranker's reply: one score per document in the order sent, the model that served it, and
-    the tokens it counted (None when not reported)."""
+    the tokens it counted (None when not reported); `retried` when the first try failed and the retry
+    served it."""
 
     scores: list[float]
     model: str | None
     total_tokens: int | None
+    retried: bool = False
 
 
 class Reranker(Protocol):
@@ -99,6 +109,7 @@ class Reranked:
     model: str | None
     total_tokens: int | None
     ms: float
+    retried: bool = False  # the reranker retried once (ADR 0048), whether or not the retry worked
 
 
 def rerank(
@@ -111,12 +122,14 @@ def rerank(
     start = time.perf_counter()
     if not hits:
         return Reranked([], [], False, None, None, None, 0.0)
+    scored = None
     try:
         scored = reranker.score(query, [embed_text(h.header, h.content, "full") for h in hits])
         if len(scored.scores) != len(hits):
             raise ValueError(f"{len(scored.scores)} scores for {len(hits)} candidates")
     except (httpx.HTTPError, ValueError) as exc:
         ms = _ms(start)
+        retried = RETRIED_NOTE in getattr(exc, "__notes__", ()) or bool(scored and scored.retried)
         error = f"{type(exc).__name__}: {str(exc)[:300]}"
         log.warning(
             "rerank_fallback",
@@ -126,17 +139,29 @@ def rerank(
                     "candidates": len(hits),
                     "error_type": type(exc).__name__,
                     "error": str(exc)[:300],
+                    "retried": retried,
                     "ms": ms,
                 }
             },
         )
         top = [RerankedHit(h, None, n, n) for n, h in enumerate(hits[:k], start=1)]
-        return Reranked(top, [], True, error, None, None, ms)
+        return Reranked(top, [], True, error, None, None, ms, retried)
     order = sorted(range(len(hits)), key=lambda i: (-scored.scores[i], i))
     ranked = [RerankedHit(hits[i], scored.scores[i], n, i + 1) for n, i in enumerate(order[:k], start=1)]
     kept = [r for r in ranked if cutoff is None or r.score >= cutoff]
     below = [r for r in ranked if cutoff is not None and r.score < cutoff]
-    return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start))
+    return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start), scored.retried)
+
+
+def text_language(text: str) -> str:
+    """The language a cutoff is chosen by (ADR 0055 decision 2): "ko" when the text sent to the
+    reranker holds any Hangul syllable (a Korean question full of English terms stays Korean), else "en"."""
+    return "ko" if any("\uac00" <= ch <= "\ud7a3" for ch in text) else "en"
+
+
+def cutoff_for(text: str) -> float:
+    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2)."""
+    return CUTOFFS[text_language(text)]
 
 
 def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:
@@ -163,19 +188,34 @@ def _ms(start: float) -> float:
 
 
 class VoyageReranker:
-    """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s total deadline and no retry.
+    """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s total deadline and one retry.
 
     httpx's timeout applies to each phase (connect, write, each read) and a read restarts on every
-    chunk, so the call runs on a worker thread and is abandoned once `deadline_s` passes in total;
+    chunk, so each try runs on a worker thread and is abandoned once its share of `deadline_s` passes;
     the abandoned request still ends within httpx's per-phase timeout. Missing the deadline raises
-    `httpx.ReadTimeout`, which `rerank()` turns into a fallback."""
+    `httpx.ReadTimeout`, which `rerank()` turns into a fallback, and is not retried (no time is left).
+    A status in `RETRY_STATUSES` is retried once after `RETRY_WAIT_S` plus jitter, with the time left,
+    when at least `MIN_RETRY_S` remains (ADR 0048); an error raised after a retry carries
+    `RETRIED_NOTE` in its notes. `sleep`, `clock` and `jitter` are injectable for tests."""
 
     id = f"voyage/{MODEL}"
 
-    def __init__(self, api_key: str, client: httpx.Client | None = None, deadline_s: float = TIMEOUT_S):
+    def __init__(
+        self,
+        api_key: str,
+        client: httpx.Client | None = None,
+        deadline_s: float = TIMEOUT_S,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        jitter: Callable[[], float] = random.random,
+    ):
         self._key = api_key
         self._client = client or httpx.Client()
         self.deadline_s = deadline_s
+        self._sleep = sleep
+        self._clock = clock
+        self._jitter = jitter
         self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rerank")
 
     @classmethod
@@ -187,16 +227,44 @@ class VoyageReranker:
         return cls(key)
 
     def score(self, query: str, documents: Sequence[str]) -> Scored:
-        future = self._pool.submit(self._post, query, list(documents))
+        documents = list(documents)
+        start = self._clock()
+        response = self._try(query, documents, self.deadline_s)
+        retried = False
+        if response.status_code in RETRY_STATUSES:
+            wait = RETRY_WAIT_S * (1 + self._jitter())
+            left = self.deadline_s - (self._clock() - start) - wait
+            if left >= MIN_RETRY_S:
+                self._sleep(wait)
+                retried = True
+                try:
+                    response = self._try(query, documents, left)
+                except httpx.HTTPError as exc:
+                    exc.add_note(RETRIED_NOTE)
+                    raise
         try:
-            response = future.result(timeout=self.deadline_s)
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            if retried:
+                exc.add_note(RETRIED_NOTE)
+            raise
+        try:
+            scored = _parse(response.json(), len(documents))
+        except ValueError as exc:  # a malformed reply (bad JSON is a ValueError too)
+            if retried:
+                exc.add_note(RETRIED_NOTE)
+            raise
+        return replace(scored, retried=retried)
+
+    def _try(self, query: str, documents: list[str], timeout_s: float) -> httpx.Response:
+        future = self._pool.submit(self._post, query, documents, timeout_s)
+        try:
+            return future.result(timeout=timeout_s)
         except FutureTimeout:
             future.cancel()
             raise httpx.ReadTimeout(f"no reply within {self.deadline_s} s in total") from None
-        response.raise_for_status()
-        return _parse(response.json(), len(documents))
 
-    def _post(self, query: str, documents: list[str]) -> httpx.Response:
+    def _post(self, query: str, documents: list[str], timeout_s: float) -> httpx.Response:
         return self._client.post(
             URL,
             json={
@@ -206,7 +274,7 @@ class VoyageReranker:
                 "truncation": True,
             },
             headers={"Authorization": f"Bearer {self._key}"},
-            timeout=self.deadline_s,
+            timeout=timeout_s,
         )
 
 
@@ -254,5 +322,6 @@ def settings(reranker: Reranker, depth: int) -> dict:
         "instruction": INSTRUCTION,
         "depth": depth,
         "timeout_s": TIMEOUT_S,
-        "retries": 0,
+        "retries": 1,
+        "retry_on": list(RETRY_STATUSES),
     }

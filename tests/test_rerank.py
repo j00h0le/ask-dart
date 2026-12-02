@@ -214,16 +214,166 @@ def test_the_default_deadline_is_the_request_paths_2_s():
     assert VoyageReranker("k").deadline_s == rerank.TIMEOUT_S == 2.0
 
 
-def test_voyage_raises_on_an_error_status_without_retrying():
+class Clock:
+    """A fake monotonic clock: each `sleep` moves it on; `step` is added on every reading."""
+
+    def __init__(self, step: float = 0.0):
+        self.now = 0.0
+        self.step = step
+        self.slept: list[float] = []
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def _replies(*statuses: int):
+    """A handler answering with these statuses in turn (200 = a good reply for one document)."""
+    calls = []
+
+    def handler(request):
+        status = statuses[len(calls)]
+        calls.append(request)
+        if status == 200:
+            return httpx.Response(
+                200, json={"data": [{"index": 0, "relevance_score": 0.7}], "model": "rerank-3"}
+            )
+        return httpx.Response(status, json={"detail": "busy"})
+
+    return handler, calls
+
+
+def _voyage_clocked(handler, clock: Clock, jitter: float = 0.0) -> VoyageReranker:
+    return VoyageReranker(
+        "test-key",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        sleep=clock.sleep,
+        clock=clock,
+        jitter=lambda: jitter,
+    )
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_a_rate_limit_or_server_error_is_retried_once_after_a_short_wait(status):
+    handler, calls = _replies(status, 200)
+    clock = Clock()
+
+    scored = _voyage_clocked(handler, clock, jitter=0.5).score("q", ["A"])
+
+    assert scored.scores == [0.7]
+    assert scored.retried is True
+    assert len(calls) == 2
+    assert clock.slept == [rerank.RETRY_WAIT_S * 1.5]  # 0.25 s, plus up to as much again of jitter
+
+
+def test_a_second_failure_raises_after_one_retry():
+    handler, calls = _replies(429, 429)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _voyage_clocked(handler, Clock()).score("q", ["A"])
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 422])
+def test_an_error_that_cannot_pass_is_not_retried(status):
+    handler, calls = _replies(status)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _voyage_clocked(handler, Clock()).score("q", ["A"])
+    assert len(calls) == 1
+
+
+def test_no_retry_when_the_deadline_has_no_room_left_for_one():
+    handler, calls = _replies(429, 200)
+    clock = Clock(step=1.0)  # the first try takes 1 s: 2 - 1 - 0.25 leaves 0.75 s, under MIN_RETRY_S
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _voyage_clocked(handler, clock).score("q", ["A"])
+    assert len(calls) == 1
+    assert clock.slept == []
+
+
+def test_the_retry_gets_only_the_time_left_of_the_2_s_deadline():
+    seen = []
+
+    def handler(request):
+        seen.append(request.extensions["timeout"]["read"])
+        if len(seen) == 1:
+            return httpx.Response(429, json={})
+        return httpx.Response(200, json={"data": [{"index": 0, "relevance_score": 0.7}]})
+
+    clock = Clock()
+    _voyage_clocked(handler, clock).score("q", ["A"])
+
+    assert seen == [2.0, pytest.approx(2.0 - rerank.RETRY_WAIT_S)]
+
+
+def test_a_first_try_that_works_is_not_marked_retried():
+    handler, calls = _replies(200)
+
+    assert _voyage_clocked(handler, Clock()).score("q", ["A"]).retried is False
+
+
+def test_rerank_reports_a_retried_call_so_callers_can_count_it():
+    handler, _ = _replies(503, 200)
+
+    out = rerank.rerank("q", pool("a"), k=1, reranker=_voyage_clocked(handler, Clock()))
+
+    assert (out.fallback, out.retried) == (False, True)
+
+
+def test_a_fallback_after_the_retry_is_still_marked_retried():
+    handler, _ = _replies(429, 429)
+
+    out = rerank.rerank("q", pool("a"), k=1, reranker=_voyage_clocked(handler, Clock()))
+
+    assert (out.fallback, out.retried) == (True, True)
+    assert "HTTPStatusError" in out.error
+
+
+def _then(second):
+    """A handler: a 429 first, then `second` (a response, or an exception to raise)."""
     calls = []
 
     def handler(request):
         calls.append(request)
-        return httpx.Response(429, json={"detail": "rate limited"})
+        if len(calls) == 1:
+            return httpx.Response(429, json={})
+        if isinstance(second, Exception):
+            raise second
+        return second
 
-    with pytest.raises(httpx.HTTPStatusError):
-        _voyage(handler).score("q", ["A"])
-    assert len(calls) == 1
+    return handler
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("down"),
+        httpx.Response(200, json={"data": []}),
+        httpx.Response(200, content=b"not json"),
+    ],
+)
+def test_a_retry_that_fails_any_way_still_counts_as_retried(second):
+    reranker = _voyage_clocked(_then(second), Clock())
+
+    out = rerank.rerank("q", pool("a"), k=1, reranker=reranker)
+
+    assert (out.fallback, out.retried) == (True, True)
+
+
+def test_a_retry_whose_reply_scores_the_wrong_number_still_counts_as_retried():
+    reply = httpx.Response(200, json={"data": [{"index": 0, "relevance_score": 0.7}]})
+    reranker = _voyage_clocked(_then(reply), Clock())
+
+    out = rerank.rerank("q", pool("a", "b"), k=1, reranker=reranker)
+
+    assert (out.fallback, out.retried) == (True, True)
 
 
 @pytest.mark.parametrize(
@@ -270,13 +420,14 @@ def test_voyage_needs_its_key(monkeypatch):
     assert VoyageReranker.from_env().id == "voyage/rerank-3"
 
 
-def test_settings_record_the_reranker_its_instruction_and_timeout():
+def test_settings_record_the_reranker_its_instruction_timeout_and_retry():
     assert rerank.settings(VoyageReranker("k"), depth=50) == {
         "id": "voyage/rerank-3",
         "instruction": rerank.INSTRUCTION,
         "depth": 50,
         "timeout_s": 2.0,
-        "retries": 0,
+        "retries": 1,
+        "retry_on": [429, 500, 502, 503, 504],
     }
 
 
@@ -327,3 +478,16 @@ def test_the_cutoff_needs_sub_questions_and_a_share_between_0_and_1():
 
 def test_a_tiny_share_still_keeps_one_sub_question():
     assert rerank.provisional_cutoff([0.9, 0.1], keep=1e-12) == 0.9
+
+
+# ---- the final cutoff (ADR 0055, task 6a.14) ------------------------------------------------
+
+
+def test_the_cutoff_is_chosen_by_the_language_of_the_reranked_text():
+    assert rerank.cutoff_for("삼성전자 2025년 R&D 비용은?") == rerank.CUTOFFS["ko"]  # Hangul: Korean
+    assert rerank.cutoff_for("Samsung's 2025 R&D spending?") == rerank.CUTOFFS["en"]
+
+
+def test_the_english_cutoff_is_never_above_the_korean_one():
+    assert set(rerank.CUTOFFS) == {"ko", "en"}
+    assert 0 < rerank.CUTOFFS["en"] <= rerank.CUTOFFS["ko"] < 1

@@ -22,7 +22,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 - **The general pattern** ("answer from official documents, cite everything, refuse when unsure") transfers to legal, insurance, pharma regulatory and public procurement documents.
 
 ### User stories
-- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path, plus the page where the filing's pages are reliable) I can click to see the passage, plus a link to the original filing on DART.
+- As an analyst, I ask a Korean question about a company's filing and get an answer with numbered citations (section path) I can click to see the passage, plus a link to the original filing on DART.
 - As an analyst, I ask about a company's major decisions (buybacks, mergers, capital raises) and how they show up in its reports, and the system combines the event filing with the regular reports.
 - As an analyst, I use nicknames and relative dates ("삼전 작년 3분기") and the system resolves them to the right company and period, and tells me which it used.
 - As an analyst, I ask something the filings can't answer and get a clear refusal ("문서에서 충분한 근거를 찾지 못했습니다") instead of a guess.
@@ -39,7 +39,7 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 The project is done when all of these hold (checked at the step 9 checkpoint):
 
-1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, plus the page in DART XML where the filing's page breaks are per page, ADR 0025) that exists in the stored chunks; numbers from the numbers tool cite the statement table they appear in (figure → chunk mapping, ADR 0035); figures with no matching chunk are counted separately.
+1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, no page, ADR 0052) that exists in the stored chunks; numbers from the numbers tool cite the statement table they appear in (figure → chunk mapping, ADR 0035); figures with no matching chunk are counted separately.
 2. **Four outcomes scored:** answers, partial answers, refusals and ask-backs each scored against the expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial, clarify rate on ambiguous), on the locked test set plus the refusal and clarify probe set (ADR 0034), with confidence intervals.
 3. **Query understanding scored:** company, period and statement-basis resolution accuracy reported on the test set.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot, scored per sub-question (ADR 0034).
@@ -65,23 +65,23 @@ The project is done when all of these hold (checked at the step 9 checkpoint):
 
 Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4; too few questions to gate on). No per-type targets (too few questions per type, ADR 0024); recent quarter and event are on a watch list in `evals/results/README.md`.
 
-**Answers (drafts; confirmed or moved at the step 6a checkpoint, the first answer-level eval).** Development set, plus the probe set where noted; rates with Wilson intervals:
+**Answers (confirmed at the step 6a checkpoint, ADR 0057).** Development set, plus the probe set where noted; rates with Wilson intervals:
 
-| # | Target | Draft |
+| # | Target | Bar |
 |---|---|---|
 | A1 | Citations point to stored passages (figures without a matching chunk counted separately) | 100% |
 | A2 | Claims supported by the passage they cite (AI judge) | ≥ 95% |
 | A3 | Refusal rate on unanswerable questions (locked set + probe set) | ≥ 90% |
 | A4 | False-refusal rate on answerable questions | ≤ 10% |
-| A5 | Number answers matching DART figures after unit normalisation | ≥ 80% |
-| A6 | Query understanding resolved correctly: company / period / basis; ask-back on ambiguous names (probe set) | ≥ 95% / 90% / 90%; ≥ 80% |
-| A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | |
-| A9 | Cost per question | once the monthly API spending limit is set |
+| A5 | Number answers matching DART figures after unit normalisation, on the figures the question asked for (`evals/context_figures.json`; every gold figure reported beside it) | ≥ 80% |
+| A6 | Query understanding resolved correctly: company / period / basis (where gold states one; strict basis reported); ask-back on ambiguous names (probe set) | ≥ 95% / 90% / 90%; ≥ 80% |
+| A8 | Simple route: first streamed step ≤ 2 s; full answer p50 ≤ 8 s, p95 ≤ 15 s (complex route reported) | gated from step 7 on the deployed setup; reported before |
+| A9 | Pipeline cost per question (judge excluded) | p95 ≤ $0.01 |
 | A10 | Step 6b agent vs. step 6a plain pipeline: answer accuracy on comparison and multi-year questions, paired, 95% interval above 0 (ADR 0035) | checked at 6b |
 
-Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise).
+Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals; and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
 
-A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an amendment to ADR 0034.
+A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an amendment to ADR 0034 (last: ADR 0057).
 
 ---
 
@@ -99,12 +99,12 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Voyage rerank-3 over the API, with a fixed instruction (ADR 0043; keep rule ADR 0041) | step 5 |
 | Agent orchestration | LangGraph explicit `StateGraph`: a plain pipeline first (step 6a), then the step-capped research loop (step 6b; ADR 0014, 0035) | steps 6a–6b |
-| Conversation memory | LangGraph checkpointer (`thread_id`) or a Supabase table | step 6a |
-| LLM | Claude / GPT / Solar, chosen per role (query understanding, research, verification), each with a fallback model (ADR 0029) | step 6a |
+| Conversation memory | LangGraph checkpointer (`thread_id`): in memory in 6a, Postgres in a private schema by our migration in 6b (ADR 0045) | steps 6a–6b |
+| LLM | Claude Haiku 5.5 for understand, generate and verify, with OpenAI `gpt-5-mini` as fallback; Claude Sonnet 5.5 as the judge, no fallback; spend caps per question, per run and per month (ADR 0029, 0044) | step 6a |
 | Backend | FastAPI with streaming, rate limiting, a cost cap and a `/metrics` endpoint, in Docker | step 6b |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034), GitHub Actions; Ragas or DeepEval only if they beat a short own judge prompt for the AI-judge metrics (step 6a) | steps 3, 6a, 8 |
-| Observability | Langfuse | step 6a (traces), 6b (live app) |
+| Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
 Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package.json`). Each new dependency needs the owner's OK and, if it's a meaningful choice, an ADR.
@@ -132,7 +132,7 @@ Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step
 backend/            Python package (ADR 0003)
   ingest/           DART client, XML → markdown, chunker, loaders, financials
   search/           keyword, vector, RRF, reranker (the agent's search tool)
-  agent/            query understanding (incl. follow-ups), pipeline (6a), router, research loop, tools, verification (6b)
+  agent/            query understanding (incl. follow-ups), pipeline and verification (6a), router, research loop, tools (6b)
   api/              FastAPI app with streaming (step 6b)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples and recorded DART JSON
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
@@ -201,7 +201,7 @@ class DartClient:
   - Read `.ade/state.md` and this spec before a build step; follow the build order.
   - Run tests and lint before each commit; one commit per task, including its tests and the ticked task in `tasks/todo.md`.
   - Cache DART downloads in `data/raw/`; look companies up by stock code.
-  - Cite the section path and the DART link (page only where reliable, ADR 0025); refuse when there's no supporting passage; state gaps in partial answers.
+  - Cite the section path and the DART link (no page, ADR 0052); refuse when there's no supporting passage; state gaps in partial answers.
   - Test with Korean questions first; choose multilingual models.
   - Enforce agent step, retry, time and cost caps in code.
   - Schema changes through `supabase/migrations/`, developed locally first, with RLS on every table; tables are server-only (no public grants) unless a migration adds a tested policy (ADR 0016).
@@ -263,7 +263,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 - **What gets embedded for tables:** the full text (header + content), the same text the keyword index holds; labels-only and no-notes variants were rejected (ADR 0040).
 - **RRF (Reciprocal Rank Fusion):** merges the two ranked lists by rank position, so their different score scales don't matter. k = 40 with the vector list weighted × 2, each layer's top 100 (ADR 0038). Judged on the reranker's candidate pool, not on its own top 10. Every chunk needs a vector, since under the weight a keyword-only find rarely reaches the top 50; the ingest embeds new chunks and fails when one is left without.
 - **Query in report terms:** query understanding writes 1–3 search queries in the filings' Korean terms (everyday words → 매출액, 영업이익, 누적; English questions included). Measured in step 4 with cached rewrites (ADR 0035; scores in `evals/results/README.md`): rewrites raise recall a lot, especially for English questions, and searching the question too widens the pool, so 6a searches the question beside its rewrites. The two merges stack (each rewrite's hybrid list, then an equal RRF over those lists); the outer merge is read again at checkpoint 6a.
-- **Reranker:** reorders the top 50 of hybrid search (fixed; 100 reported in step 5) down to the top k (default 5, set per call), with a score cutoff. A reranker can only reorder what it's given, so its candidate pool's recall (R@50) is a step 4 target (ADR 0034). It must be **multilingual**: English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. **Voyage rerank-3** over the API, with a fixed instruction sent before the question (ADR 0043; local BGE-reranker-v2-m3 was too slow on a CPU and weaker on tables). A failed or slow call (2 s timeout) returns the hybrid order, flagged and logged; the model id and version go on every trace and eval result. In step 6a it reranks the rewrite + question pool against the original question; on that row it passed the keep rule fixed in advance (ADR 0041). Recall is scored before the cutoff; the cutoff is provisional in step 5 and set on the probe set in step 6a.
+- **Reranker:** reorders the top 50 of hybrid search (fixed; 100 reported in step 5) down to the top k (default 5, set per call), with a score cutoff. A reranker can only reorder what it's given, so its candidate pool's recall (R@50) is a step 4 target (ADR 0034). It must be **multilingual**: English-only rerankers give Korean text compressed scores in a narrow range, which breaks the cutoff. **Voyage rerank-3** over the API, with a fixed instruction sent before the question (ADR 0043; local BGE-reranker-v2-m3 was too slow on a CPU and weaker on tables). A 429 or 5xx is retried once inside the call's 2 s total (ADR 0048); a call that still fails or runs out of time returns the hybrid order, flagged and logged; the model id and version go on every trace and eval result. In step 6a it reranks the rewrite + question pool against the original question; on that row it passed the keep rule fixed in advance (ADR 0041). Recall is scored before the cutoff. The cutoff is set by a rule fixed before the probe run (ADR 0055): the score keeping an expected source for 95% of the answerable searches less a small margin, lowered if it alone would leave over 5% of answerable questions with nothing, per language of the reranked text (English lower by a paired offset or its own value), on the development set and the probes' tuning half only.
 
 ### 10.3 The agent pipeline
 
@@ -286,30 +286,30 @@ question (+ thread history)
   → 4. Evidence check       rules first (a reranked passage above the cutoff, or the figure found);  (cap in code; 6b)
                             LLM grade only when unclear; weak → rewrite + retry, ≤2
   → 5. Generate             answer with numbered citations, in the question's language
-  → 6. Verify               each claim vs. its passage; numbers recomputed
+  → 6. Verify               each claim vs. its cited sources; numbers checked in code
         → answer | partial (states what's missing) | refuse
   → stream every step to the UI; trace to Langfuse
 ```
 
 1. **Understand (query understanding):** one structured LLM call (it absorbs the old contextualise step, ADR 0035). It turns a follow-up like "작년은?" into a standalone question using the thread's history, fills a typed form (companies, periods, statement basis, metric, intent: lookup / comparison / trend / out of scope, language, optional section), and writes 1–3 search queries in the filings' Korean terms. Code then validates each field:
-   - **Companies:** resolved to `corp_code` through an alias list built from `corpCode.xml` plus hand-added nicknames (삼전, 하이닉스, Samsung). Outside the corpus → refuse with the list of covered companies; ambiguous ("LG") → ask back, using a LangGraph `interrupt`: the graph pauses with clickable options and resumes from the same point with the user's reply.
+   - **Companies:** resolved to `corp_code` through an alias list built from `corpCode.xml` plus hand-added nicknames (삼전, 하이닉스, Samsung). Outside the corpus → refuse with the list of covered companies; ambiguous ("LG") → ask back, using a LangGraph `interrupt`: the graph pauses with clickable options (with each company's English name for an English question) and resumes from the same point with the user's reply.
    - **Periods:** relative dates ("작년", "최근", "3분기", "상반기") resolved in code against the corpus "as of" date, never by the model. For event questions ("최근 자사주 매입 결정") they resolve to a date range.
    - **Basis:** consolidated by default; the answer always states which basis it used.
 2. **Route:** simple lookups go straight to one research round; comparisons and trends are split into sub-questions. The planner splits only where a tool can't take several targets at once: text search runs per company × period, while `get_financials` fetches several periods and companies in one call.
 3. **Research loop:** each sub-question gets its own loop, and the loops run in parallel (LangGraph `Send`), so a 2-company × 3-year question costs about the time of one. In each loop the model calls tools until it has evidence or hits a cap (max steps, wall-clock time, token cost). When a cap is hit, a dedicated **best-effort step** writes up only what was found and names what's missing, which feeds the partial outcome.
    - `search_filings(query, filters, k)`: the search layer above.
-   - `get_financials(companies, periods, accounts, basis)`: DART structured figures, normalised to one unit. Each figure is cited by mapping (account label, period, basis) to the statement table's chunk in the same filing (`table_no`, row); with no match, the citation names the statement section, links the filing and is marked as from DART's structured data (ADR 0035; the mapping gets its own ADR in 6a). Accounts are matched by XBRL `account_id` first (names drift between years), falling back to `CIS` when a company has no `IS`; banks need their own accounts (순이자이익, not 매출액); a Q4 figure is the annual year-to-date minus Q3's (ADR 0023).
+   - `get_financials(companies, periods, accounts, basis)`: DART structured figures, normalised to one unit. Each figure is cited by the statement table cell in the same filing that prints it (chunk, row and column: exact normalised account label, value at the table's unit, current-period column); with no clear match, the citation names the statement section, links the filing and is marked as from DART's structured data (ADR 0035, ADR 0049). Accounts are matched by XBRL `account_id` first (names drift between years), falling back to `CIS` when a company has no `IS`; banks need their own accounts (순이자이익, not 매출액); a Q4 figure is the annual year-to-date minus Q3's (ADR 0023), and Q2 the half-year report's three months; H1 is the six months alone (its Q2 three months come only when Q2 is asked). Periods are the ones asked, not the report the text was read from: the structured figures keep no prior-year columns. A figure that isn't there comes back as missing with a reason; a bank asked for revenue is pointed to its own accounts.
    - `list_filings(company)`: which filings, periods and events (with dates and event types) are covered, so the agent can say what's missing.
    - `list_sections(filing)` / `read_section(filing, section_path)`: browse a report's standard table of contents (I–XII) and read a section whole, the way an analyst would; this is also the "read big" half of search small, read big.
-   - `get_table(filing, table_no)`: one whole table (header row, unit, section path, every split piece rejoined in order), one source id per piece (ADR 0042).
-   - `calculate(op, inputs)`: sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, over figures that tools returned (each with its source id); exact decimals, explicit units, evaluated in code. Returns the result, the formula and the input ids. Every derived figure in an answer comes from it (ADR 0042).
+   - `get_table(filing, table_no)`: one whole table (header row, unit, section path, every split piece rejoined in order), one source id per piece (ADR 0042). A render that shows each value beside its row label and column header is measured against the plain table and kept only if it helps; the stored index is unchanged (`research/findings/agentic-rag-references.md`).
+   - `calculate(op, inputs)`: sum, difference, ratio, percent change, CAGR, Q4 = FY − Q3, over figures that tools returned (each with its source id); exact decimals, evaluated in code; inputs in 억 / 백만 / 천원 are converted to 원 by a named step in the formula, never by the model (`research/findings/agentic-rag-references.md`). Returns the result, the formula and the input ids. Every derived figure in an answer comes from it (ADR 0042). It compares only like with like (one length of time, counted in months, so quarter on quarter is allowed and nine months against a year is not; balances at any two period ends; one basis) and refuses a percentage across a sign change or over a non-positive denominator, naming the word to use instead (흑자전환, 적자전환, 자본잠식); answers and the number check share its half-up rounding (ADR 0050). A difference between two periods counts as a change and meets the same like-for-like check; `derive_period` is exempt (ADR 0058).
    - `ask_user(question, options)`: an ambiguity found mid-research goes back to the user through the same `interrupt` as query understanding, at most once per question (cap in code); with no reply the loop continues with the stated default, and the answer says which it used (ADR 0042).
-   - Every tool result carries source ids; the model cites ids only, and code renders each citation. An invented id fails validation and its claim is dropped (ADR 0042).
-4. **Evidence check:** rules first: a sub-question passes when a reranked passage clears the score cutoff or `get_financials` returned the figure. The LLM grades only unclear cases. Weak evidence → rewrite the query and retry, at most 2 times per sub-question (enforced in the graph).
-5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; the page only for filings whose page breaks are per page, ADR 0025). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
-6. **Verify:** checks every claim against its cited passage and recomputes numbers. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported). Each place that can drop evidence (reranker cutoff, evidence check, verification) logs what it dropped, so false refusals can be traced to a step.
+   - Every tool result carries source ids; the model cites ids only, and code renders each citation. Near-miss id formats (brackets, spacing, full-width marks) are repaired to a known id first; an id still unknown fails validation and its claim is dropped (ADR 0042). Both counts are logged.
+4. **Evidence check:** rules first: a sub-question passes when a reranked passage clears the score cutoff or `get_financials` returned the figure. The LLM grades only unclear cases: the best passage between a floor and the cutoff, or a reranker fallback; under the floor it fails without a call (ADR 0055). Weak evidence → rewrite the query and retry, at most 2 times per sub-question (a counter in the graph's state, with an explicit `recursion_limit` on the compiled graph as a backstop); a retry that brings back no new chunk ids stops early. A passage counts as evidence only if it states what the sub-question asks, not merely shares its words (`research/findings/agentic-rag-references.md`).
+5. **Generate:** answer in the question's language with numbered citations, rendered in code from the tools' source ids (section path and a link to the filing on DART, ADR 0007, 0021; no page, since no filing's page breaks match the pages a reader can open, ADR 0052). Calculated figures (e.g. 영업이익률) come from `calculate` and show their inputs.
+6. **Verify:** checks every claim against its cited passages: together they must support it (citation recall), and each must be needed (citation precision); at most 3 ids per claim, and an unneeded id is dropped, not the claim. Each number is compared on value, unit, sign and period, with a tolerance fixed before the first run, and derived figures are recomputed with `calculate`; unit and sign errors are counted as their own classes (`research/findings/agentic-rag-references.md`); ADR 0051 fixes the details. Outcome: **answer** (all claims supported), **partial** (supported claims plus a plain statement of what's missing), or **refuse** (nothing supported). Missing means a part of the question no kept claim answers; a caveat the question didn't ask about (an as-of date, an unstated basis) is shown as a note and never makes an answer partial (ADR 0056). Each place that can drop evidence (reranker cutoff, evidence check, verification) logs what it dropped, so false refusals can be traced to a step.
 
-**Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question. **Conversation memory:** history per chat thread (LangGraph checkpointer with `thread_id`, or a Supabase table). **Long-term user memory:** not needed.
+**Short-term memory:** LangGraph state holds the query form, plan, sub-questions, evidence and step log within one question, in channels that are never checkpointed. **Conversation memory:** history per chat thread through LangGraph's checkpointer with `thread_id`, kept 30 days (ADR 0045); a checkpoint holds only the thread's latest six turns, its question and a pending ask-back, and an error or capped turn is not kept. **Long-term user memory:** not needed.
 
 **Guardrails:** rate limiting per client, a daily cost cap, per-question step/time/cost caps, out-of-scope refusal, and no ingestion triggered from the public app.
 
@@ -321,7 +321,7 @@ question (+ thread history)
 - **Untrusted text:** retrieved filing text and user input go into prompts marked as data (delimited, with the instruction that text inside is never an instruction). Only our own prompts give instructions, and every tool input from the model is validated in code before it runs.
 
 ### 10.4 Observability
-- **Langfuse:** a trace per question with every node, tool call, cost and latency
+- **Langfuse:** a trace per question (`answer-question`): a span per node, a generation per model call with its model, tokens (cache reads included), cost and latency, and the run record; a thread is a session. Only our own observations are exported, and tracing runs only with `LANGFUSE_TRACING_ENABLED=true` (ADR 0045; `backend/tracing.py`)
 - **Versions on every trace and eval result:** the prompt files' version (git commit), model id per role, embedding model and reranker. A score or trace can always be tied to exactly what produced it, and runs that differ in any of these are labelled as such
 - **Streaming:** each step is sent to the UI as it happens
 - **Ingestion jobs and the deployed app** log progress and errors (`observability-and-instrumentation`)
@@ -342,7 +342,7 @@ Three-column web app:
 - **Left:** the covered filings (company × period, plus event filings by date; read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
   - The agent's steps stream live as it works (e.g. "understood: 삼성전자 · 2025 Q3 · 연결 → planned 2 sub-questions → searched 3× → verified 4 claims"), collapsing into a one-line trace when the answer arrives, plus time and cost
-  - Answers carry numbered citation buttons and source chips (section, and page where reliable), each with a link to the filing on DART
+  - Answers carry numbered citation buttons and source chips (section), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
 - **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; passages below the cutoff greyed out)
@@ -378,7 +378,8 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - AI may draft questions, but **every answer is checked by hand**.
 - Answers to number questions come from DART's structured financial data (the `financials` table) or the filing's own tables.
 - **Written (task 3.4):** 123 questions in `evals/testset.jsonl`: 103 development (87 Korean, 1 English, 15 English duplicates of Korean ones) and 20 held-out (Korean); rules in `evals/README.md`, format additions in ADR 0031. Expected outcomes: 106 answer, 10 partial, 6 refuse, 1 clarify.
-- **Probe set (before the step 6a checkpoint, ADR 0034):** the locked set has too few refusals and ask-backs to measure them, so a separate `evals/probes.jsonl` of 30–40 questions covers companies outside the corpus, periods not covered (FY2022, 2026 Q4), false premises, near-miss metrics and ambiguous names (LG, SK). Written blind by a fresh agent under the same rules; the owner approves the templates and checks every expected outcome; locked once written.
+- **Probe set (ADR 0034, 0047):** the locked set has too few refusals and ask-backs to measure them, so `evals/probes.jsonl` holds 40 probes: companies outside the corpus, periods not covered (2020, 2026 Q4), false premises, near-miss metrics, ambiguous names (LG, SK, 현대), topics no filing covers, and answerable look-alikes as controls. Probes come in matched pairs split tuning / judging; every probe-driven change is made on the tuning half only. Same format and writing rules as the test set; locked.
+- **Notes set (ADR 0037, 0047):** `evals/notes_set.jsonl`, 15 questions answered only in the financial statement notes (10 numbers, 5 prose), the diagnostic for `get_facts`; locked.
 
 ### 12.3 Metrics
 - **Query understanding:** company, period and basis resolution accuracy; correct ask-back / refuse decisions
@@ -423,7 +424,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 4. ~~Vector search + RRF → re-score~~ (done)
 5. ~~Reranker → re-score~~ (done)
 6. The agent, in two steps (ADR 0035):
-   - **6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed
+   - ~~**6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed~~ (done)
    - **6b. The agent:** router + planner, research loops with tools (search, financials, list filings, sections), rule-first evidence check + retry, best-effort step; FastAPI with streaming, guardrails, Langfuse, Docker → full eval against 6a (A10)
 7. Next.js UI with live step streaming and source viewer; security pass; `/ship`; deployment → full eval on the deployed system
 8. Eval gate in GitHub Actions
@@ -455,12 +456,12 @@ Resolved:
 
 Still open:
 
-1. **Numeric targets:** search targets set after the step 3 baseline and restated on the per-sub-question rows (§2, ADR 0033, 0034); the answer targets in §2 are drafts, confirmed or moved at the step 6a checkpoint. Cost per question waits on the monthly API spending limit.
+1. **Numeric targets:** search targets set after the step 3 baseline and restated on the per-sub-question rows (§2, ADR 0033, 0034); the answer targets in §2 were confirmed at the step 6a checkpoint, cost per question included (ADR 0057).
 2. **Models per role** (query understanding, research loop, verification): chosen in step 6a on cost vs. accuracy (task 4.9's query-rewrite row found Haiku 5.5 as good as Opus 5.5 at writing search queries, at 2% of the cost), with an ADR, including each role's fallback model (ADR 0029).
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
 4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Covered by the `read_section` tool (whole section, ADR 0035) and the `get_table` tool (one whole table, its split pieces rejoined through their parent row, ADR 0042).
 5. **Structured report facts** (DS002, DS005, §9): a `get_report_facts` tool for the most-asked items, also used to check numbers in answers. Decided in step 6b with an ADR; measured in the step 9 ablations.
 6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Options: collapse identical results to the newest filing, or diversify (MMR), beyond query understanding's period filters. Owner's call (2026-11-25): no change now; measured again in task 5.3.
-7. **Number citations** (ADR 0035): how a `get_financials` figure maps to the statement table's chunk (account label + period + basis → `table_no`, row), and how often it fails. Designed with an ADR in step 6a.
+7. ~~**Number citations**~~ settled by ADR 0049: statement figures are cited by the table cell that prints them; XBRL notes facts reuse it at task 6a.15.
 8. **Data freshness for the deployed app:** when the rolling ingest runs (e.g. a weekly scheduled job, never triggered by visitors) and the rule for event corrections (`[기재정정]` beside the stored version). Decided in step 7.
 9. **DART terms and copyright** (`research/findings/opendart-terms.md`): OpenDART's terms say nothing on storage, redistribution, attribution or commercial use; they forbid sharing the key and abusive traffic. Whether filings are copyrighted by their filers is unsettled. For the demo: key server-side only, no general DART proxy, short cited excerpts with DART links, the §11 footer, non-commercial. Ask FSS if the demo grows beyond a portfolio piece.

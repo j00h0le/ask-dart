@@ -9,6 +9,9 @@ existed** (ADR 0020, 0024), so neither can be bent to fit the numbers.
 |---|---|
 | `testset.jsonl` | The test set: one question per line, format in `testset.py` (task 3.4) |
 | `corpus_snapshot.json` | The 486 filings every eval runs on, as of 2026-11-25 (ADR 0015, 0030) |
+| `probes.jsonl` | The probe set: 40 refuse / clarify / correct probes and answerable look-alikes, split tuning / judging (task 6a.2a, ADR 0047) |
+| `notes_set.jsonl` | The notes diagnostic set: 15 questions answered in the financial statement notes (task 6a.2b, ADR 0037) |
+| `context_figures.json` | Gold figures a question didn't ask for, left out of A5 (task 6a.20, ADR 0057); its rule is written in the file |
 | `templates.md` | The question templates per type, approved by the owner before drafting |
 | `sample_questions.jsonl` | Three smoke-test questions for the harness. Not part of the test set |
 | `results/` | One dated JSON per run, recording what produced it (SPEC §12.5) |
@@ -23,7 +26,7 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --comp
                                               # keyword + vector merged by RRF (task 4.5)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --scan exact --variant labels
                                               # a table-text variant (task 4.8: full | labels | no-notes)
-uv run --group llm python -m evals.rewrite [--model claude-haiku-5-5]
+uv run python -m evals.rewrite [--model claude-haiku-5-5]
                                               # task 4.9: cache 1-3 report-term queries per development
                                               # question (needs ANTHROPIC_API_KEY; $5 cap by default)
 uv run --group embed python -m evals.run --layer hybrid --periods --split --rewrites evals/rewrites/claude-opus-5-5.rw-1.jsonl [--with-question]
@@ -43,16 +46,19 @@ same check after a parser or chunker change.
 
 ## The lock
 
-The test set and the snapshot are **locked**. Any edit to either (a question, an answer, a
+The test set, the snapshot, the probe set and the notes set are **locked**. Any edit to any of them (a question, an answer, a
 quote, a filing) needs the owner's OK, with the reason recorded in the commit message and in the
 change log below. Never edit them to make scores look better: fix the system, and log the failure
 for the write-up. A new snapshot starts a new results series. The floor guard flags any changed
-or removed line in either file (`locked-eval-edited`).
+or removed line in any of them (`locked-eval-edited`).
 
 ### Change log
 
 | Date | File | Change | Reason | Owner's OK |
 |---|---|---|---|---|
+| 2026-11-30 | `probes.jsonl` | Created: 40 probes (ADR 0047) | Refusal and ask-back scoring (A3, 6a.3, 6a.13) | Yes, every expected outcome checked, 2026-11-30 |
+| 2026-11-30 | `notes_set.jsonl` | Created: 15 notes questions (ADR 0047) | Notes diagnostic for `get_facts` (ADR 0037) | Yes, every answer checked, 2026-11-30 |
+| 2026-12-02 | `context_figures.json` (new; locked files unchanged) | 13 questions' context figures, held-out included (ADR 0057) | A5 counted figures the questions didn't ask for; labelled under a written rule, checked by a fresh reviewer, 3 rescuing labels reverted | Yes, 2026-12-02 |
 
 ## Writing rules (ADR 0020, 0024)
 

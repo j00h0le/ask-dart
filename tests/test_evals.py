@@ -251,6 +251,99 @@ def test_malformed_optional_fields_are_refused(overrides, message):
         parse_question(_line(**overrides), "t")
 
 
+# ---- probe and notes sets (task 6a.2a) ----------------------------------------------------
+
+_NO_QUERY = {"companies": [], "periods": [], "date_range": None, "basis": None}
+
+
+def _probe(**overrides) -> dict:
+    return (
+        _line(
+            id="pr-001",
+            set="probe",
+            split="tuning",
+            type="unanswerable",
+            outcome="refuse",
+            sources=[],
+            title_overlap=None,
+            question="애플의 2025년 매출은?",
+            answer="애플은 다루는 기업이 아닙니다.",
+            query=_NO_QUERY | {"periods": ["2025FY"], "not_covered": ["애플"]},
+            tags=["uncovered_company"],
+        )
+        | overrides
+    )
+
+
+def test_a_probe_carries_its_split_and_what_the_query_cant_resolve():
+    q = parse_question(
+        _probe(
+            query={
+                "companies": [],
+                "periods": [],
+                "date_range": None,
+                "basis": None,
+                "not_covered": ["LG전자"],
+                "ambiguous": {"LG": ["373220", "051910"]},
+                "missing_periods": ["2026FY", "2019-01-01..2019-12-31"],
+            }
+        ),
+        "t",
+    )
+
+    assert q.set == "probe"
+    assert q.split == "tuning"
+    assert q.query.not_covered == ("LG전자",)
+    assert q.query.ambiguous == (("LG", ("373220", "051910")),)
+    assert q.query.missing_periods == ("2026FY", "2019-01-01..2019-12-31")
+    assert q.tags == frozenset({"uncovered_company"})
+
+
+def test_a_locked_set_line_still_parses_with_no_probe_fields():
+    q = parse_question(_line(), "t")
+
+    assert q.split is None
+    assert q.query.not_covered == ()
+    assert q.query.ambiguous == ()
+    assert hash(q.query)  # still usable as a key
+    assert q.query.missing_periods == ()
+
+
+def test_a_notes_set_question_uses_the_test_set_format():
+    q = parse_question(_line(id="nt-001", set="notes"), "t")
+
+    assert q.set == "notes"
+    assert q.split is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"split": None}, "a probe needs split"),
+        ({"split": "train"}, "split 'train'"),
+        ({"query": _NO_QUERY | {"not_covered": ["  "]}}, "not_covered"),
+        ({"query": _NO_QUERY | {"not_covered": "애플"}}, "not_covered must be a list"),
+        ({"query": _NO_QUERY | {"ambiguous": {"LG": []}}}, "candidates for 'LG'"),
+        ({"query": _NO_QUERY | {"ambiguous": {"LG": ["LG화학"]}}}, "not a stock code"),
+        ({"query": _NO_QUERY | {"ambiguous": ["LG"]}}, "ambiguous must be"),
+        ({"query": _NO_QUERY | {"missing_periods": ["2026Q4"]}}, "missing period '2026Q4'"),
+        ({"query": _NO_QUERY | {"missing_periods": ["2019-12-31..2019-01-01"]}}, "missing period"),
+        ({"query": _NO_QUERY | {"extra": []}}, "query keys"),
+    ],
+)
+def test_malformed_probe_fields_are_refused(overrides, message):
+    line = _probe(**overrides)
+    if line.get("split") is None:
+        del line["split"]
+    with pytest.raises(InvalidTestset, match=message):
+        parse_question(line, "t")
+
+
+def test_only_probes_carry_a_split():
+    with pytest.raises(InvalidTestset, match="split is for probes only"):
+        parse_question(_line(split="judging"), "t")
+
+
 # ---- quote matching ----------------------------------------------------------------------
 
 
@@ -746,8 +839,46 @@ def test_a_run_with_no_questions_in_the_chosen_set_fails(tmp_path, capsys):
     testset = tmp_path / "set.jsonl"
     testset.write_text(json.dumps(_line()) + "\n", encoding="utf-8")
 
-    assert run.main(["--testset", str(testset), "--set", "held_out"]) == 1
+    assert run.main(["--testset", str(testset), "--set", "held_out", "--held-out-run", "step7"]) == 1
     assert "No held_out questions" in capsys.readouterr().err
+
+
+# ---- the held-out set only at the step 7 and step 9 runs (review, checkpoint 6a) ----------------
+
+
+def test_the_held_out_set_needs_the_run_it_is_for(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "held_out"])
+
+    assert code == 1
+    assert "--held-out-run" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_held_out_run_records_which_step_it_is_for(tmp_path, monkeypatch):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "held_out", "--held-out-run", "step7"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_held_out.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["held_out_run"] == "step7"
+    assert [q["id"] for q in result["questions"]] == ["held-1"]
+
+
+def test_the_all_set_leaves_the_held_out_questions_out(tmp_path, monkeypatch):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--set", "all"])
+
+    assert code == 0
+    [path] = (tmp_path / "results").glob("*_keyword_all.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert [q["id"] for q in result["questions"]] == ["num-001"]
+    assert result["held_out_run"] is None
+
+
+def test_held_out_run_is_only_for_the_held_out_set(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--held-out-run", "step9"])
+
+    assert code == 1
+    assert "--set held_out" in capsys.readouterr().err
 
 
 # ---- comparing two runs ------------------------------------------------------------------
@@ -1581,9 +1712,26 @@ def test_the_eval_retries_a_failed_rerank_call_and_counts_first_try_fallbacks():
     assert record["rerank_fallbacks"] == 0
     assert waits == [rerank_eval.RETRY_WAIT_S]
     settings = reorder.settings()
-    assert (settings["retries"], settings["eval_retries"]) == (0, 3)  # the request path never retries
+    # the request path's one retry (ADR 0048) sits inside each try; the eval's retries come on top
+    assert (settings["retries"], settings["eval_retries"]) == (1, 3)
     assert (settings["first_try_fallbacks"], settings["fallbacks"]) == (1, 0)
+    assert settings["request_path_retries"] == 0
     assert settings["first_try_errors"] == {"ValueError": 1}
+
+
+def test_the_eval_counts_calls_the_request_paths_own_retry_served():
+    from dataclasses import replace as _replace
+
+    class RetriedOnce(ScoreByContent):
+        def score(self, query, documents):
+            return _replace(super().score(query, documents), retried=True)
+
+    reorder = rerank_eval.Reorder(RetriedOnce(), 50)
+
+    reorder("q", [_chunk(0), _chunk(1)])
+
+    settings = reorder.settings()
+    assert (settings["request_path_retries"], settings["first_try_fallbacks"]) == (1, 0)
 
 
 def test_a_call_that_fails_every_retry_falls_back():

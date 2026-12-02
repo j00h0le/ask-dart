@@ -1,6 +1,6 @@
 # ADR 0031: Test-set sources may list alternatives; questions carry expected figures, missing parts, clarify options and tags
 
-Date: 2026-11-25 · Status: accepted (owner, task 3.4) · Amends ADR 0024 and ADR 0030 (a quote counts only in its own filing)
+Date: 2026-11-25 · Status: accepted (owner, task 3.4) · Amends ADR 0024 and ADR 0030 (a quote counts only in its own filing) · Amended by ADR 0047 (probe and notes sets)
 
 ## Context
 An independent review of the draft question templates (task 3.4) found that the format from task 3.3 couldn't score several question types fairly:

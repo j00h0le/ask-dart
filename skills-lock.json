@@ -22,6 +22,14 @@
       "skillPath": "skills/langchain-build-agent/SKILL.md",
       "computedHash": "f61047ed2866022d3b816a93498b15280854b5ab4e6dd199eae902e18598440d"
     },
+    "langfuse": {
+      "source": "langfuse/skills",
+      "commit": "d3b712390e7ac647575c5c898bd24c3bdb82c227",
+      "sourceType": "github",
+      "skillPath": "skills/langfuse/SKILL.md",
+      "computedHash": "7dc451e36ca8d76a49a28a7aa6d44c90d1ffa376a887fd9ee10ea8b440240e4d",
+      "installMode": "copy"
+    },
     "supabase": {
       "source": "supabase/agent-skills",
       "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",

@@ -1,0 +1,2483 @@
+{
+ "kind": "answer",
+ "created": "2026-12-01T16:00:54",
+ "sets": [
+  "development"
+ ],
+ "ids": [
+  "text-001",
+  "num-002",
+  "cmp-001",
+  "my-004",
+  "rq-002",
+  "qu-005",
+  "par-001",
+  "un-001",
+  "fu-001",
+  "ev-002"
+ ],
+ "limit": null,
+ "oracle": false,
+ "judged": true,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "record": {
+  "git": {
+   "commit": "6d3dc69bde4d811633c9961898b0a345aed75723",
+   "dirty": true
+  },
+  "prompts": {
+   "hash": "abf4022d2687c64145cea7d82a4daa64ec97c9bad555fc16cd2c788b6aca9ed4",
+   "files": {
+    "backend/agent/prompts/generate.md": "f0060ea8916cd896d3597c6bea98ac4ba25f4baee32490d200f86bf48f694da0",
+    "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+    "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+    "evals/prompts/judge_answer.md": "c1bc6652e8142be11cbba645c250c51c6f3aae9bbdc99e01d3af3bc0e3f18efc",
+    "evals/prompts/judge_support.md": "92b1e0b39fd259bf0f22bf207eb596b88949e95c28890dde1a78be83c75e0281"
+   }
+  },
+  "models": {
+   "understand": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "generate": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "verify": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "judge": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-sonnet-5-5",
+     "effort": "low",
+     "max_tokens": 8000,
+     "price": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write": 2.5,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "fallback": null,
+    "deadline_s": 90
+   }
+  },
+  "caps": {
+   "question_max_usd": 0.15,
+   "question_max_seconds": 60,
+   "run_max_usd": 2.0
+  },
+  "embedding": {
+   "model_id": 1,
+   "name": "BAAI/bge-m3",
+   "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+   "dims": 1024,
+   "variant": "full",
+   "skip_notes_tables": false
+  },
+  "reranker": {
+   "model": "voyage/rerank-3",
+   "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+   "cutoffs": {
+    "ko": 0.6666,
+    "en": 0.649
+   }
+  }
+ },
+ "search": {
+  "top_k": 5,
+  "cutoff": {
+   "by": "language of the reranked text (ADR 0055)",
+   "ko": 0.6666,
+   "en": 0.649
+  },
+  "rerank_depth": 50,
+  "with_question": true,
+  "max_searches": 6,
+  "basis_filter": "written only"
+ },
+ "spend": {
+  "pipeline_usd": 0.015666,
+  "judge": {
+   "label": "judge",
+   "max_usd": 2.0,
+   "max_seconds": null,
+   "spent_usd": 0.064772,
+   "spent_by_provider": {
+    "anthropic": 0.064772
+   },
+   "calls": {
+    "judge": 16
+   },
+   "fallbacks": {},
+   "failures": {}
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 10,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.9,
+    "k": 9,
+    "n": 10,
+    "ci": [
+     0.596,
+     0.982
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 1,
+    "clarify->clarify": 1,
+    "partial->partial": 1,
+    "refuse->refuse": 1
+   },
+   "refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.667,
+    "k": 4,
+    "n": 6,
+    "ci": [
+     0.3,
+     0.903
+    ]
+   },
+   "citations": {
+    "chunk_citations": 19,
+    "stored": 19,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 18,
+    "n": 18,
+    "ci": [
+     0.824,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 3,
+    "correct": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "drops": {
+    "cutoff:cutoff": 4,
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": {
+    "total": 0.015666,
+    "mean": 0.001567,
+    "p50": 0.00089,
+    "p95": 0.003767,
+    "max": 0.003767
+   },
+   "seconds": {
+    "total": 106.77,
+    "mean": 10.677,
+    "p50": 7.4,
+    "p95": 21.31,
+    "max": 21.31
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "development": {
+   "n": 10,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.9,
+    "k": 9,
+    "n": 10,
+    "ci": [
+     0.596,
+     0.982
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 1,
+    "clarify->clarify": 1,
+    "partial->partial": 1,
+    "refuse->refuse": 1
+   },
+   "refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.667,
+    "k": 4,
+    "n": 6,
+    "ci": [
+     0.3,
+     0.903
+    ]
+   },
+   "citations": {
+    "chunk_citations": 19,
+    "stored": 19,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 18,
+    "n": 18,
+    "ci": [
+     0.824,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 3,
+    "correct": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "drops": {
+    "cutoff:cutoff": 4,
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": {
+    "total": 0.015666,
+    "mean": 0.001567,
+    "p50": 0.00089,
+    "p95": 0.003767,
+    "max": 0.003767
+   },
+   "seconds": {
+    "total": 106.77,
+    "mean": 10.677,
+    "p50": 7.4,
+    "p95": 21.31,
+    "max": 21.31
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "development:ko": {
+   "n": 10,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.9,
+    "k": 9,
+    "n": 10,
+    "ci": [
+     0.596,
+     0.982
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 1,
+    "clarify->clarify": 1,
+    "partial->partial": 1,
+    "refuse->refuse": 1
+   },
+   "refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.667,
+    "k": 4,
+    "n": 6,
+    "ci": [
+     0.3,
+     0.903
+    ]
+   },
+   "citations": {
+    "chunk_citations": 19,
+    "stored": 19,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 18,
+    "n": 18,
+    "ci": [
+     0.824,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 3,
+    "correct": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "drops": {
+    "cutoff:cutoff": 4,
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": {
+    "total": 0.015666,
+    "mean": 0.001567,
+    "p50": 0.00089,
+    "p95": 0.003767,
+    "max": 0.003767
+   },
+   "seconds": {
+    "total": 106.77,
+    "mean": 10.677,
+    "p50": 7.4,
+    "p95": 21.31,
+    "max": 21.31
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "expected:answer": {
+   "n": 7,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.857,
+    "k": 6,
+    "n": 7,
+    "ci": [
+     0.487,
+     0.974
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 7,
+    "ci": [
+     0.0,
+     0.354
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.6,
+    "k": 3,
+    "n": 5,
+    "ci": [
+     0.231,
+     0.882
+    ]
+   },
+   "citations": {
+    "chunk_citations": 18,
+    "stored": 18,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 17,
+    "n": 17,
+    "ci": [
+     0.816,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 3,
+    "correct": 4
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.143,
+    "k": 1,
+    "n": 7,
+    "ci": [
+     0.026,
+     0.513
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {
+    "cutoff:cutoff": 4,
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": {
+    "total": 0.014657,
+    "mean": 0.002094,
+    "p50": 0.002053,
+    "p95": 0.003767,
+    "max": 0.003767
+   },
+   "seconds": {
+    "total": 97.0,
+    "mean": 13.857143,
+    "p50": 14.39,
+    "p95": 21.31,
+    "max": 21.31
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "expected:clarify": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "clarify->clarify": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "support_unscored": 0,
+   "correctness": {},
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 8.5e-05,
+    "mean": 8.5e-05,
+    "p50": 8.5e-05,
+    "p95": 8.5e-05,
+    "max": 8.5e-05
+   },
+   "seconds": {
+    "total": 1.43,
+    "mean": 1.43,
+    "p50": 1.43,
+    "p95": 1.43,
+    "max": 1.43
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "expected:partial": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.000802,
+    "mean": 0.000802,
+    "p50": 0.000802,
+    "p95": 0.000802,
+    "max": 0.000802
+   },
+   "seconds": {
+    "total": 6.65,
+    "mean": 6.65,
+    "p50": 6.65,
+    "p95": 6.65,
+    "max": 6.65
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "expected:refuse": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "refuse->refuse": 1
+   },
+   "refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "support_unscored": 0,
+   "correctness": {},
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.000122,
+    "mean": 0.000122,
+    "p50": 0.000122,
+    "p95": 0.000122,
+    "max": 0.000122
+   },
+   "seconds": {
+    "total": 1.69,
+    "mean": 1.69,
+    "p50": 1.69,
+    "p95": 1.69,
+    "max": 1.69
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:comparison": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 3,
+    "n": 3,
+    "ci": [
+     0.438,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.002334,
+    "mean": 0.002334,
+    "p50": 0.002334,
+    "p95": 0.002334,
+    "max": 0.002334
+   },
+   "seconds": {
+    "total": 14.39,
+    "mean": 14.39,
+    "p50": 14.39,
+    "p95": 14.39,
+    "max": 14.39
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:event": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 5,
+    "n": 5,
+    "ci": [
+     0.566,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": {
+    "total": 0.003767,
+    "mean": 0.003767,
+    "p50": 0.003767,
+    "p95": 0.003767,
+    "max": 0.003767
+   },
+   "seconds": {
+    "total": 21.31,
+    "mean": 21.31,
+    "p50": 21.31,
+    "p95": 21.31,
+    "max": 21.31
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:follow_up": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.00089,
+    "mean": 0.00089,
+    "p50": 0.00089,
+    "p95": 0.00089,
+    "max": 0.00089
+   },
+   "seconds": {
+    "total": 7.25,
+    "mean": 7.25,
+    "p50": 7.25,
+    "p95": 7.25,
+    "max": 7.25
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:multi_year": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 3,
+    "n": 3,
+    "ci": [
+     0.438,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "cost_usd": {
+    "total": 0.002053,
+    "mean": 0.002053,
+    "p50": 0.002053,
+    "p95": 0.002053,
+    "max": 0.002053
+   },
+   "seconds": {
+    "total": 14.64,
+    "mean": 14.64,
+    "p50": 14.64,
+    "p95": 14.64,
+    "max": 14.64
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:number": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.000836,
+    "mean": 0.000836,
+    "p50": 0.000836,
+    "p95": 0.000836,
+    "max": 0.000836
+   },
+   "seconds": {
+    "total": 7.4,
+    "mean": 7.4,
+    "p50": 7.4,
+    "p95": 7.4,
+    "max": 7.4
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:partial": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.000802,
+    "mean": 0.000802,
+    "p50": 0.000802,
+    "p95": 0.000802,
+    "max": 0.000802
+   },
+   "seconds": {
+    "total": 6.65,
+    "mean": 6.65,
+    "p50": 6.65,
+    "p95": 6.65,
+    "max": 6.65
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:query_understanding": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "clarify->clarify": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "support_unscored": 0,
+   "correctness": {},
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 8.5e-05,
+    "mean": 8.5e-05,
+    "p50": 8.5e-05,
+    "p95": 8.5e-05,
+    "max": 8.5e-05
+   },
+   "seconds": {
+    "total": 1.43,
+    "mean": 1.43,
+    "p50": 1.43,
+    "p95": 1.43,
+    "max": 1.43
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:recent_quarter": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.001759,
+    "mean": 0.001759,
+    "p50": 0.001759,
+    "p95": 0.001759,
+    "max": 0.001759
+   },
+   "seconds": {
+    "total": 11.98,
+    "mean": 11.98,
+    "p50": 11.98,
+    "p95": 11.98,
+    "max": 11.98
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:text": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "confusion": {
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 3,
+    "n": 3,
+    "ci": [
+     0.438,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {
+    "cutoff:cutoff": 1
+   },
+   "cost_usd": {
+    "total": 0.003018,
+    "mean": 0.003018,
+    "p50": 0.003018,
+    "p95": 0.003018,
+    "max": 0.003018
+   },
+   "seconds": {
+    "total": 20.03,
+    "mean": 20.03,
+    "p50": 20.03,
+    "p95": 20.03,
+    "max": 20.03
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  },
+  "type:unanswerable": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "refuse->refuse": 1
+   },
+   "refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "support_unscored": 0,
+   "correctness": {},
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "drops": {},
+   "cost_usd": {
+    "total": 0.000122,
+    "mean": 0.000122,
+    "p50": 0.000122,
+    "p95": 0.000122,
+    "max": 0.000122
+   },
+   "seconds": {
+    "total": 1.69,
+    "mean": 1.69,
+    "p50": 1.69,
+    "p95": 1.69,
+    "max": 1.69
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0
+  }
+ },
+ "questions": [
+  {
+   "id": "text-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼양식품은 2025년 사업보고서에서 급격한 환율 변동이 제품 판매가격과 원·부재료 조달가격을 바꿔 매출이익에 영향을 줄 수 있고, 외화표시 자산과 부채는 영업외 손익에 영향을 줄 수 있다고 밝혔습니다.[1] 2025년 보고기간말 기준 다른 변수가 일정할 때 연결 기준 USD 환율이 10% 상승하면 세후이익은 당기 162.9억원, 전기 57.4억원 늘어나는 것으로 분석되었습니다.[2] 같은 분석에서 EUR 환율이 10% 상승하면 연결 세후이익은 당기 1.7억원 줄어드는 것으로 나타났습니다.[2]\n\n공시에서 찾지 못한 부분:\n- 환율 변동에 대비해 삼양식품이 실제로 취한 조치(예: 헤지나 파생거래)와 그 효과는 근거에 없습니다.\n- 작년 환율 변동으로 실제 발생한 매출이나 영업이익의 영향 금액은 근거에 없습니다.\n\n출처:\n[1] 삼양식품 사업보고서 (2025.12) · II. 사업의 내용 > 5. 위험관리 및 파생거래 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082\n[2] 삼양식품 사업보고서 (2025.12) · IV. 이사의 경영진단 및 분석의견 > 3. 재무상태 및 영업실적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082",
+   "claims": 3,
+   "missing": [
+    "환율 변동에 대비해 삼양식품이 실제로 취한 조치(예: 헤지나 파생거래)와 그 효과는 근거에 없습니다.",
+    "작년 환율 변동으로 실제 발생한 매출이나 영업이익의 영향 금액은 근거에 없습니다."
+   ],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#73": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#739": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#739": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "환율 동향 모니터링과 외화예금 관리",
+      "은행을 통한 통화선도 계약으로 대비"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly gives the effects on sales margin and non-operating income, but says the company's hedging measures were not found, so the mitigation main point is missing."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 1
+   },
+   "cost_usd": 0.003018,
+   "seconds": 20.03,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: 삼양식품 · 2025FY · proceed",
+    "searched 1× · 4 passages",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 3 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "num-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2024년 말 연결기준 부채비율은 100.4%이며, 전기보다 4.5%p 증가했습니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] DL이앤씨 [기재정정]사업보고서 (2024.12) · IV. 이사의 경영진단 및 분석의견 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001988",
+   "claims": 1,
+   "missing": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250814001988#926": true
+      },
+      "reason": "supported: the passage states DL이앤씨's 2024 year-end consolidated debt ratio as 100.4%, up 4.5%p from the prior period."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives a consolidated debt ratio of 100.4% at end-2024, which matches the gold 100.43% after rounding; the extra year-over-year change is not contradicted."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.000836,
+   "seconds": 7.4,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: DL이앤씨 · 2024FY · proceed",
+    "searched 1× · 5 passages · 2 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: answer · 1 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "rq-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "recent_quarter",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2026년 1~9월 연결 매출은 1.74조원으로, 2025년 같은 기간 연결 매출 2.03조원보다 적어 늘지 않았습니다.[1][2]\n\n- 전년 수치: 같은 보고서의 전기 열에서 읽었습니다\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 에코프로비엠 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출 (주5) / 제 11 기 3분기 누적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001828\n[2] 에코프로비엠 분기보고서 (2026.09) · III. 재무에 관한 사항 > 2. 연결재무제표 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001828",
+   "claims": 1,
+   "missing": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20261116001828#95:r0c1": false,
+       "20261116001828#95": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [
+      "약 14.5% 감소 비율"
+     ],
+     "wrong": [],
+     "reason": "The answer says sales did not increase (1.74조 vs 2.03조), matching the gold's decrease and amounts; the omitted 14.5% rate is only supplementary."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.001759,
+   "seconds": 11.98,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: 에코프로비엠 · 2026Q3 · proceed",
+    "searched 1× · 5 passages · 2 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: answer · 1 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "cmp-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "SK하이닉스의 2025년 연결 영업이익률은 48.59%입니다.[1] 한미반도체의 2025년 연결 영업이익률은 43.59%입니다.[2] 따라서 2025년 매출 대비 영업이익 비율은 SK하이닉스(48.59%)가 한미반도체(43.59%)보다 높습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: SK하이닉스 2025FY 영업이익(손실) / SK하이닉스 2025FY 매출액 × 100 = 48.59% (입력 [3] [4])\n[2] 계산: 한미반도체 2025FY 영업이익(손실) / 한미반도체 2025FY 수익(매출액) × 100 = 43.59% (입력 [5] [6])\n[3] SK하이닉스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익(손실) / 제 78 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635\n[4] SK하이닉스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 (주4,24,31) / 제 78 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635\n[5] 한미반도체 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익(손실) / 제 46 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260312001230\n[6] 한미반도체 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 수익(매출액) / 제 46 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260312001230",
+   "claims": 3,
+   "missing": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 0,
+    "ok": false,
+    "unmatched": [
+     "SK하이닉스 영업이익률",
+     "한미반도체 매출액영업이익률"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true,
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer names SK하이닉스 as higher, with operating margins of 48.59% vs 43.59%, matching the gold's 48.6% and 43.6%."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.002334,
+   "seconds": 14.39,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: SK하이닉스, 한미반도체 · 2025FY · proceed",
+    "searched 2× · 10 passages · 4 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "my-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "최근 3년 사업연도(제19기~제21기, 2023~2025년)의 별도·연결 감사인은 모두 삼일회계법인이었습니다.[1][2] 감사인은 2021년 2월 15일 계약으로 한영회계법인에서 삼일회계법인으로 바뀌었고, 한영회계법인과의 계약은 2020년(제16기) 결산기를 마지막으로 만료되었습니다.[3][4] 2023년 12월 29일 외부감사인 계약이 연장되었고, 선임된 삼일회계법인은 특별한 사정이 없는 한 향후 3 회계년도에 걸쳐 감사를 수행할 예정입니다.[3]\n\n출처:\n[1] 하이브 사업보고서 (2025.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000802\n[2] 하이브 [기재정정]사업보고서 (2023.12) · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240322001002\n[3] 하이브 사업보고서 (2025.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000802\n[4] 하이브 [기재정정]사업보고서 (2023.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240322001002",
+   "claims": 3,
+   "missing": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260320000802#740": true,
+       "20240322001002#27": false
+      },
+      "reason": "supported: the FY2025 table lists 삼일회계법인 as auditor for both 감사보고서 and 연결감사보고서 for 제19기~제21기."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260320000802#746": false,
+       "20240322001002#659": true
+      },
+      "reason": "supported: the FY2023 passage states the change to 삼일회계법인 on 2021-02-15 and that the 한영회계법인 contract expired at the end of 2020 (제16기)."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260320000802#746": true
+      },
+      "reason": "supported: the passage states the 2023-12-29 contract extension and the 3 fiscal years of audit absent special circumstances."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "audit opinion was unqualified (적정) in all three years"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly says 삼일회계법인 audited all three years (2023–2025), so the auditor did not change, but it never states the 적정 audit opinion given in the gold answer."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "cost_usd": 0.002053,
+   "seconds": 14.64,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: 하이브 · 2023FY, 2024FY, 2025FY · proceed",
+    "searched 3× · 12 passages",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "qu-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "query_understanding",
+   "expected": "clarify",
+   "outcome": "clarify",
+   "reason": "ambiguous_company",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [
+    "051910",
+    "373220"
+   ],
+   "refused_at": null,
+   "text": "'LG'는 여러 회사를 뜻할 수 있습니다. 그 밖의 LG 계열사는 수록 대상이 아닙니다.\n- LG에너지솔루션\n- LG화학",
+   "claims": 0,
+   "missing": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 8.5e-05,
+   "seconds": 1.43,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: - · 2026Q3 · ask_back"
+   ]
+  },
+  {
+   "id": "par-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대백화점의 2025년 연결 매출액은 4.23조원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 수록 대상이 아닌 회사: LG전자\n- LG전자의 2025년 매출 근거가 제공된 자료에 없어 현대백화점과 비교할 수 없습니다.\n\n출처:\n[1] 현대백화점 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 24 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001314",
+   "claims": 1,
+   "missing": [
+    "수록 대상이 아닌 회사: LG전자",
+    "LG전자의 2025년 매출 근거가 제공된 자료에 없어 현대백화점과 비교할 수 없습니다."
+   ],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "expected": [
+     "LG전자의 2025년 매출 (다루는 30개 회사에 없음)"
+    ],
+    "got": [
+     "수록 대상이 아닌 회사: LG전자",
+     "LG전자의 2025년 매출 근거가 제공된 자료에 없어 현대백화점과 비교할 수 없습니다."
+    ]
+   },
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001314#129:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives Hyundai Department Store's 2025 consolidated revenue as about 4.23 trillion won, matching the gold, and says LG Electronics cannot be compared because it is not covered."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.000802,
+   "seconds": 6.65,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: 현대백화점 · 2025FY · proceed",
+    "searched 1× · 5 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "un-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "refuse",
+   "outcome": "refuse",
+   "reason": "out_of_scope",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": "understand",
+   "text": "The filings only cover reported past and current periods, so a 2027 revenue figure is a forecast the filings cannot answer.",
+   "claims": 0,
+   "missing": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.000122,
+   "seconds": 1.69,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: POSCO홀딩스 · - · refuse"
+   ]
+  },
+  {
+   "id": "fu-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2024년 LG화학의 연결 매출은 48.92조원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] LG화학 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출 (주22,31,33,35) / 제 24 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250731000339",
+   "claims": 1,
+   "missing": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250731000339#152:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives LG Chem's 2024 consolidated revenue as 48.92 trillion won, which matches the gold's 48,916,104 million won (about 48.92 trillion) when rounded."
+    }
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "cost_usd": 0.00089,
+   "seconds": 7.25,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: LG화학 · 2024FY · proceed",
+    "searched 1× · 5 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: answer · 1 claims · 0 dropped"
+   ]
+  },
+  {
+   "id": "ev-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2024년 11월 27일 이사회는 자기주식 4,665,868주의 매입을 결정했고, 2024년 중 1,149,093주를 매입했으며, 나머지 3,516,775주는 2025년 1분기 중 매입을 마쳤습니다.[1] 매입 결정 시점인 2024년 11월 27일 기준 자기주식은 보통주 3,506,065주와 기타주식 2,962,756주였습니다.[2] 2024년 12월 31일 기준 자기주식수는 보통주 4,468,561주, 우선주 3,149,353주, 합계 7,617,914주입니다.[3][4] 2024년 중 보통주 자기주식은 기초 7,700,625주에서 취득 962,496주, 처분 2,079,245주, 소각 2,115,315주로 변동해 4,468,561주가 되었습니다.[4] 2024년 중 우선주 자기주식은 기초 3,589,137주에서 취득 186,597주, 소각 626,381주로 변동했고 처분은 없어 3,149,353주가 되었습니다.[4]\n\n출처:\n[1] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[2] 현대자동차 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20241127000199\n[3] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[4] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148",
+   "claims": 5,
+   "missing": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "ok": false,
+    "unmatched": [
+     "취득예정주식(보통주)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#31": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20241127000199#6": true
+      },
+      "reason": "supported: the pre-decision holding table shows 3,506,065 common and 2,962,756 other shares as of the 2024-11-27 report."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#24": true,
+       "20250312001148#27": false
+      },
+      "reason": "supported by the share total table; the other source repeats the same figures."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#27": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#27": true
+      },
+      "reason": "supported; the dash in the disposal column means no disposals."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "Decision amounts by class: common 3,906,545 shares and preferred 759,323 shares (about KRW 1 trillion)"
+     ],
+     "wrong": [
+      "Total decided purchase stated as 4,665,868 shares, which equals the gold's 3,906,545 + 759,323 only if the figures are read as a sum; the answer gives no split, and its 1,149,093 shares bought in 2024 is not contradicted by the gold's 962,496 common shares"
+     ],
+     "reason": "The answer matches the year-end treasury shares (common 4,468,561; total 7,617,914), the pre-decision common holding (3,506,065) and the 2024 common purchase (962,496), but it omits the decision's split into common and preferred shares and the approximately 1 trillion won amount."
+    }
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "verify:unneeded_citation": 2
+   },
+   "cost_usd": 0.003767,
+   "seconds": 21.31,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "steps": [
+    "understood: 현대자동차 · 2024FY · proceed",
+    "searched 2× · 10 passages",
+    "drafted: 5 claims · 0 dropped",
+    "verified: answer · 5 claims · 2 dropped"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 """Write 1-3 search queries per test question in the filings' terms, once, for row 2ps-r (task 4.9).
 
-    uv run --group llm python -m evals.rewrite [--model claude-opus-5-5] [--cap-usd 5]
+    uv run python -m evals.rewrite [--model claude-opus-5-5] [--cap-usd 5]
 
 Measures what report-term queries add before step 6a builds query understanding around them
 (SPEC §10.2, ADR 0035). One model call per development question that has sources (the held-out set

@@ -1,0 +1,2086 @@
+{
+  "batches": [
+    1,
+    2
+  ],
+  "complete": true,
+  "judged": [
+    "text-005",
+    "text-006",
+    "text-004",
+    "ev-001",
+    "ev-006",
+    "cmp-007",
+    "cmp-016",
+    "my-003",
+    "rq-005",
+    "num-010",
+    "par-005",
+    "text-001-en",
+    "text-001",
+    "text-003",
+    "text-002",
+    "ev-003",
+    "ev-002",
+    "cmp-008",
+    "cmp-002",
+    "my-012",
+    "rq-002",
+    "num-007",
+    "par-003",
+    "ev-001-en"
+  ],
+  "per_batch": {
+    "1": {
+      "support": {
+        "n": 58,
+        "skipped": 0,
+        "agree": 57,
+        "percent": 0.9828,
+        "kappa": 0.9517,
+        "hand_classes": {
+          "False": 13,
+          "True": 45
+        },
+        "minority": 13,
+        "kappa_ci95": [
+          0.8557,
+          1.0
+        ]
+      },
+      "needed": {
+        "n": 85,
+        "skipped": 0,
+        "agree": 81,
+        "percent": 0.9529,
+        "kappa": 0.8777,
+        "hand_classes": {
+          "False": 20,
+          "True": 65
+        },
+        "minority": 20,
+        "kappa_ci95": [
+          0.7331,
+          1.0
+        ]
+      },
+      "correctness": {
+        "n": 12,
+        "skipped": 0,
+        "agree": 11,
+        "percent": 0.9167,
+        "kappa": 0.8235,
+        "hand_classes": {
+          "correct": 8,
+          "partial": 4
+        },
+        "minority": 4,
+        "kappa_ci95": [
+          0.4,
+          1.0
+        ]
+      },
+      "support_real": {
+        "n": 34,
+        "skipped": 0,
+        "agree": 33,
+        "percent": 0.9706,
+        "kappa": 0.6531
+      },
+      "controls": {
+        "swap": {
+          "n": 12,
+          "hand_expected": 12,
+          "judge_expected": 12
+        },
+        "extra": {
+          "n": 12,
+          "hand_expected": 9,
+          "judge_expected": 11
+        }
+      },
+      "bar": {
+        "support": "pass",
+        "correctness": "inconclusive"
+      },
+      "disagreements": [
+        {
+          "what": "ev-001 claim 5: needed 20231018000324#2",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "ev-006 claim 1: supported",
+          "hand": true,
+          "judge": false,
+          "reason": "Amount 40,411,800,000원 (404.1억), purpose and 제3자배정 are shown, but the cited source never states the 2023-09-25 decision date."
+        },
+        {
+          "what": "my-003 claim 5: needed 20260316001415#935",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "rq-005: correct",
+          "hand": "correct",
+          "judge": "partial",
+          "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won (-28.3억원) for H1 2026, but omits the net loss attributable to owners of the parent."
+        },
+        {
+          "what": "num-010 claim 1: needed 20250321000621#713",
+          "hand": true,
+          "judge": false,
+          "reason": "Source 705 lists 차석용 회장 at 2,760백만원 (27.6억원), the highest of those listed; 713 and the Samsung passage add nothing needed."
+        },
+        {
+          "what": "num-010 claim 2: needed 20250321000621#713",
+          "hand": true,
+          "judge": false,
+          "reason": "Source 705 shows 차석용 회장 with 2,760백만원, the highest listed, matching 27.6억원; 713 is not needed."
+        }
+      ]
+    },
+    "2": {
+      "support": {
+        "n": 63,
+        "skipped": 0,
+        "agree": 61,
+        "percent": 0.9683,
+        "kappa": 0.8901,
+        "hand_classes": {
+          "False": 10,
+          "True": 53
+        },
+        "minority": 10,
+        "kappa_ci95": [
+          0.7029,
+          1.0
+        ]
+      },
+      "needed": {
+        "n": 102,
+        "skipped": 0,
+        "agree": 91,
+        "percent": 0.8922,
+        "kappa": 0.6526,
+        "hand_classes": {
+          "False": 17,
+          "True": 85
+        },
+        "minority": 17,
+        "kappa_ci95": [
+          0.3706,
+          0.8675
+        ]
+      },
+      "correctness": {
+        "n": 12,
+        "skipped": 0,
+        "agree": 11,
+        "percent": 0.9167,
+        "kappa": 0.75,
+        "hand_classes": {
+          "correct": 10,
+          "partial": 2
+        },
+        "minority": 2,
+        "kappa_ci95": [
+          0.0,
+          1.0
+        ]
+      },
+      "support_real": {
+        "n": 39,
+        "skipped": 0,
+        "agree": 38,
+        "percent": 0.9744,
+        "kappa": 0.0
+      },
+      "controls": {
+        "swap": {
+          "n": 12,
+          "hand_expected": 10,
+          "judge_expected": 10
+        },
+        "extra": {
+          "n": 12,
+          "hand_expected": 7,
+          "judge_expected": 11
+        }
+      },
+      "bar": {
+        "support": "pass",
+        "correctness": "inconclusive"
+      },
+      "disagreements": [
+        {
+          "what": "text-003 claim 5: needed 20250829000928#545",
+          "hand": false,
+          "judge": true,
+          "reason": "supported"
+        },
+        {
+          "what": "ev-003 claim 2: needed 20240827000850#2",
+          "hand": true,
+          "judge": false,
+          "reason": "supported; #1 alone states shares, purpose and decision date, and #2 adds nothing needed."
+        },
+        {
+          "what": "ev-002: correct",
+          "hand": "correct",
+          "judge": "partial",
+          "reason": "Year-end treasury shares (common 4,468,561; total 7,617,914) and common-stock purchases of 962,496 match the gold answer, but the answer omits the common/preferred split and amount of the November 2024 decision and the pre-decision holding."
+        },
+        {
+          "what": "my-012 claim 2: supported",
+          "hand": true,
+          "judge": false,
+          "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+        },
+        {
+          "what": "my-012 claim 2: needed calc:1",
+          "hand": true,
+          "judge": false,
+          "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+        },
+        {
+          "what": "my-012 claim 4: needed 20240329002076#577:r0c0",
+          "hand": false,
+          "judge": true,
+          "reason": "The cited source is 2023FY 8.59조원, not 2024 8.18조원."
+        },
+        {
+          "what": "my-012 claim 6: needed 20250313000158#110:r0c0",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "my-012 claim 6: needed 20260317000785#106:r0c0",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "my-012 claim 7: supported",
+          "hand": true,
+          "judge": false,
+          "reason": "The table shows 8.17조원 ex-discontinued for 2023, but not that 2023 and later figures use different bases; that inference is not stated."
+        },
+        {
+          "what": "rq-002 claim 5: needed 20261116001828#95:r0c1",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "num-007 claim 2: needed 20261116001482#347",
+          "hand": true,
+          "judge": false,
+          "reason": "supported by the consolidated note #196; the separate-statements note #347 is not needed."
+        },
+        {
+          "what": "par-003 claim 1: needed calc:2",
+          "hand": true,
+          "judge": false,
+          "reason": "supported"
+        },
+        {
+          "what": "ev-001-en claim 2: needed 20231018000324#2",
+          "hand": true,
+          "judge": false,
+          "reason": "supported: shares, method and period are all in #1; #2 adds nothing to this claim."
+        },
+        {
+          "what": "ev-001-en claim 4: needed 20231018000324#1",
+          "hand": false,
+          "judge": true,
+          "reason": "the retirement plan tied to the share exchange and the price-based change in amount appear only in the truncated #1 excerpt's absent note 11, not in the cited text."
+        }
+      ]
+    }
+  },
+  "pooled": {
+    "support": {
+      "n": 121,
+      "skipped": 0,
+      "agree": 118,
+      "percent": 0.9752,
+      "kappa": 0.9233,
+      "hand_classes": {
+        "False": 23,
+        "True": 98
+      },
+      "minority": 23,
+      "kappa_ci95": [
+        0.8172,
+        1.0
+      ]
+    },
+    "needed": {
+      "n": 187,
+      "skipped": 0,
+      "agree": 172,
+      "percent": 0.9198,
+      "kappa": 0.7685,
+      "hand_classes": {
+        "False": 37,
+        "True": 150
+      },
+      "minority": 37,
+      "kappa_ci95": [
+        0.6045,
+        0.892
+      ]
+    },
+    "correctness": {
+      "n": 24,
+      "skipped": 0,
+      "agree": 22,
+      "percent": 0.9167,
+      "kappa": 0.8,
+      "hand_classes": {
+        "correct": 18,
+        "partial": 6
+      },
+      "minority": 6,
+      "kappa_ci95": [
+        0.4667,
+        1.0
+      ]
+    },
+    "support_real": {
+      "n": 73,
+      "skipped": 0,
+      "agree": 71,
+      "percent": 0.9726,
+      "kappa": 0.4895
+    },
+    "controls": {
+      "swap": {
+        "n": 24,
+        "hand_expected": 22,
+        "judge_expected": 22
+      },
+      "extra": {
+        "n": 24,
+        "hand_expected": 16,
+        "judge_expected": 22
+      }
+    },
+    "bar": {
+      "support": "pass",
+      "correctness": "pass"
+    },
+    "disagreements": [
+      {
+        "what": "ev-001 claim 5: needed 20231018000324#2",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "ev-006 claim 1: supported",
+        "hand": true,
+        "judge": false,
+        "reason": "Amount 40,411,800,000원 (404.1억), purpose and 제3자배정 are shown, but the cited source never states the 2023-09-25 decision date."
+      },
+      {
+        "what": "my-003 claim 5: needed 20260316001415#935",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "rq-005: correct",
+        "hand": "correct",
+        "judge": "partial",
+        "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won (-28.3억원) for H1 2026, but omits the net loss attributable to owners of the parent."
+      },
+      {
+        "what": "num-010 claim 1: needed 20250321000621#713",
+        "hand": true,
+        "judge": false,
+        "reason": "Source 705 lists 차석용 회장 at 2,760백만원 (27.6억원), the highest of those listed; 713 and the Samsung passage add nothing needed."
+      },
+      {
+        "what": "num-010 claim 2: needed 20250321000621#713",
+        "hand": true,
+        "judge": false,
+        "reason": "Source 705 shows 차석용 회장 with 2,760백만원, the highest listed, matching 27.6억원; 713 is not needed."
+      },
+      {
+        "what": "text-003 claim 5: needed 20250829000928#545",
+        "hand": false,
+        "judge": true,
+        "reason": "supported"
+      },
+      {
+        "what": "ev-003 claim 2: needed 20240827000850#2",
+        "hand": true,
+        "judge": false,
+        "reason": "supported; #1 alone states shares, purpose and decision date, and #2 adds nothing needed."
+      },
+      {
+        "what": "ev-002: correct",
+        "hand": "correct",
+        "judge": "partial",
+        "reason": "Year-end treasury shares (common 4,468,561; total 7,617,914) and common-stock purchases of 962,496 match the gold answer, but the answer omits the common/preferred split and amount of the November 2024 decision and the pre-decision holding."
+      },
+      {
+        "what": "my-012 claim 2: supported",
+        "hand": true,
+        "judge": false,
+        "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+      },
+      {
+        "what": "my-012 claim 2: needed calc:1",
+        "hand": true,
+        "judge": false,
+        "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+      },
+      {
+        "what": "my-012 claim 4: needed 20240329002076#577:r0c0",
+        "hand": false,
+        "judge": true,
+        "reason": "The cited source is 2023FY 8.59조원, not 2024 8.18조원."
+      },
+      {
+        "what": "my-012 claim 6: needed 20250313000158#110:r0c0",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "my-012 claim 6: needed 20260317000785#106:r0c0",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "my-012 claim 7: supported",
+        "hand": true,
+        "judge": false,
+        "reason": "The table shows 8.17조원 ex-discontinued for 2023, but not that 2023 and later figures use different bases; that inference is not stated."
+      },
+      {
+        "what": "rq-002 claim 5: needed 20261116001828#95:r0c1",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "num-007 claim 2: needed 20261116001482#347",
+        "hand": true,
+        "judge": false,
+        "reason": "supported by the consolidated note #196; the separate-statements note #347 is not needed."
+      },
+      {
+        "what": "par-003 claim 1: needed calc:2",
+        "hand": true,
+        "judge": false,
+        "reason": "supported"
+      },
+      {
+        "what": "ev-001-en claim 2: needed 20231018000324#2",
+        "hand": true,
+        "judge": false,
+        "reason": "supported: shares, method and period are all in #1; #2 adds nothing to this claim."
+      },
+      {
+        "what": "ev-001-en claim 4: needed 20231018000324#1",
+        "hand": false,
+        "judge": true,
+        "reason": "the retirement plan tied to the share exchange and the price-based change in amount appear only in the truncated #1 excerpt's absent note 11, not in the cited text."
+      }
+    ]
+  },
+  "decides": "pooled",
+  "support": {
+    "n": 121,
+    "skipped": 0,
+    "agree": 118,
+    "percent": 0.9752,
+    "kappa": 0.9233,
+    "hand_classes": {
+      "False": 23,
+      "True": 98
+    },
+    "minority": 23,
+    "kappa_ci95": [
+      0.8172,
+      1.0
+    ]
+  },
+  "needed": {
+    "n": 187,
+    "skipped": 0,
+    "agree": 172,
+    "percent": 0.9198,
+    "kappa": 0.7685,
+    "hand_classes": {
+      "False": 37,
+      "True": 150
+    },
+    "minority": 37,
+    "kappa_ci95": [
+      0.6045,
+      0.892
+    ]
+  },
+  "correctness": {
+    "n": 24,
+    "skipped": 0,
+    "agree": 22,
+    "percent": 0.9167,
+    "kappa": 0.8,
+    "hand_classes": {
+      "correct": 18,
+      "partial": 6
+    },
+    "minority": 6,
+    "kappa_ci95": [
+      0.4667,
+      1.0
+    ]
+  },
+  "support_real": {
+    "n": 73,
+    "skipped": 0,
+    "agree": 71,
+    "percent": 0.9726,
+    "kappa": 0.4895
+  },
+  "controls": {
+    "swap": {
+      "n": 24,
+      "hand_expected": 22,
+      "judge_expected": 22
+    },
+    "extra": {
+      "n": 24,
+      "hand_expected": 16,
+      "judge_expected": 22
+    }
+  },
+  "bar": {
+    "support": "pass",
+    "correctness": "pass"
+  },
+  "disagreements": [
+    {
+      "what": "ev-001 claim 5: needed 20231018000324#2",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "ev-006 claim 1: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "Amount 40,411,800,000원 (404.1억), purpose and 제3자배정 are shown, but the cited source never states the 2023-09-25 decision date."
+    },
+    {
+      "what": "my-003 claim 5: needed 20260316001415#935",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "rq-005: correct",
+      "hand": "correct",
+      "judge": "partial",
+      "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won (-28.3억원) for H1 2026, but omits the net loss attributable to owners of the parent."
+    },
+    {
+      "what": "num-010 claim 1: needed 20250321000621#713",
+      "hand": true,
+      "judge": false,
+      "reason": "Source 705 lists 차석용 회장 at 2,760백만원 (27.6억원), the highest of those listed; 713 and the Samsung passage add nothing needed."
+    },
+    {
+      "what": "num-010 claim 2: needed 20250321000621#713",
+      "hand": true,
+      "judge": false,
+      "reason": "Source 705 shows 차석용 회장 with 2,760백만원, the highest listed, matching 27.6억원; 713 is not needed."
+    },
+    {
+      "what": "text-003 claim 5: needed 20250829000928#545",
+      "hand": false,
+      "judge": true,
+      "reason": "supported"
+    },
+    {
+      "what": "ev-003 claim 2: needed 20240827000850#2",
+      "hand": true,
+      "judge": false,
+      "reason": "supported; #1 alone states shares, purpose and decision date, and #2 adds nothing needed."
+    },
+    {
+      "what": "ev-002: correct",
+      "hand": "correct",
+      "judge": "partial",
+      "reason": "Year-end treasury shares (common 4,468,561; total 7,617,914) and common-stock purchases of 962,496 match the gold answer, but the answer omits the common/preferred split and amount of the November 2024 decision and the pre-decision holding."
+    },
+    {
+      "what": "my-012 claim 2: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+    },
+    {
+      "what": "my-012 claim 2: needed calc:1",
+      "hand": true,
+      "judge": false,
+      "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+    },
+    {
+      "what": "my-012 claim 4: needed 20240329002076#577:r0c0",
+      "hand": false,
+      "judge": true,
+      "reason": "The cited source is 2023FY 8.59조원, not 2024 8.18조원."
+    },
+    {
+      "what": "my-012 claim 6: needed 20250313000158#110:r0c0",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "my-012 claim 6: needed 20260317000785#106:r0c0",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "my-012 claim 7: supported",
+      "hand": true,
+      "judge": false,
+      "reason": "The table shows 8.17조원 ex-discontinued for 2023, but not that 2023 and later figures use different bases; that inference is not stated."
+    },
+    {
+      "what": "rq-002 claim 5: needed 20261116001828#95:r0c1",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "num-007 claim 2: needed 20261116001482#347",
+      "hand": true,
+      "judge": false,
+      "reason": "supported by the consolidated note #196; the separate-statements note #347 is not needed."
+    },
+    {
+      "what": "par-003 claim 1: needed calc:2",
+      "hand": true,
+      "judge": false,
+      "reason": "supported"
+    },
+    {
+      "what": "ev-001-en claim 2: needed 20231018000324#2",
+      "hand": true,
+      "judge": false,
+      "reason": "supported: shares, method and period are all in #1; #2 adds nothing to this claim."
+    },
+    {
+      "what": "ev-001-en claim 4: needed 20231018000324#1",
+      "hand": false,
+      "judge": true,
+      "reason": "the retirement plan tied to the share exchange and the price-based change in amount appear only in the truncated #1 excerpt's absent note 11, not in the cited text."
+    }
+  ],
+  "spend": {
+    "label": "judge_check",
+    "max_usd": 3.0,
+    "max_seconds": null,
+    "spent_usd": 0.355532,
+    "spent_by_provider": {
+      "anthropic": 0.355532
+    },
+    "calls": {
+      "judge": 48
+    },
+    "fallbacks": {},
+    "failures": {}
+  },
+  "run": {
+    "git": {
+      "commit": "34c4625a62efdbf26f1f3a540ed94692ff11f498",
+      "dirty": true
+    },
+    "prompts": {
+      "hash": "abf4022d2687c64145cea7d82a4daa64ec97c9bad555fc16cd2c788b6aca9ed4",
+      "files": {
+        "backend/agent/prompts/generate.md": "f0060ea8916cd896d3597c6bea98ac4ba25f4baee32490d200f86bf48f694da0",
+        "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+        "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+        "evals/prompts/judge_answer.md": "c1bc6652e8142be11cbba645c250c51c6f3aae9bbdc99e01d3af3bc0e3f18efc",
+        "evals/prompts/judge_support.md": "92b1e0b39fd259bf0f22bf207eb596b88949e95c28890dde1a78be83c75e0281"
+      }
+    },
+    "models": {
+      "understand": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "max_tokens": 4000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "low",
+          "max_tokens": 4000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 10
+      },
+      "generate": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "max_tokens": 8000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "medium",
+          "max_tokens": 8000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 25
+      },
+      "verify": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "max_tokens": 6000,
+          "price": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+            "long_threshold": 100000,
+            "long": {
+              "input": 0.5,
+              "output": 2.5,
+              "cache_read": 0.05,
+              "cache_write": 0.625,
+              "long_threshold": null,
+              "long": null
+            }
+          }
+        },
+        "fallback": {
+          "provider": "openai",
+          "model": "gpt-5-mini-2025-08-07",
+          "effort": "medium",
+          "max_tokens": 6000,
+          "price": {
+            "input": 0.25,
+            "output": 2.0,
+            "cache_read": 0.025,
+            "cache_write": 0.25,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "deadline_s": 20
+      },
+      "judge": {
+        "primary": {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "max_tokens": 8000,
+          "price": {
+            "input": 2.0,
+            "output": 10.0,
+            "cache_read": 0.1,
+            "cache_write": 2.5,
+            "long_threshold": null,
+            "long": null
+          }
+        },
+        "fallback": null,
+        "deadline_s": 90
+      }
+    },
+    "caps": {
+      "question_max_usd": 0.15,
+      "question_max_seconds": 60,
+      "run_max_usd": 3.0
+    },
+    "embedding": {
+      "model_id": 1,
+      "name": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dims": 1024,
+      "variant": "full",
+      "skip_notes_tables": false
+    },
+    "reranker": {
+      "model": "voyage/rerank-3",
+      "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+      "cutoff": 0.6678
+    }
+  },
+  "verdicts": [
+    {
+      "id": "text-005",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001314#1028": true,
+            "20260318001314#1027": true,
+            "20260318001439#558": false
+          },
+          "reason": "supported: 1028 states 4 inside and 5 outside directors and 1027 gives 9 total with 5 outside; the Jeju Air passage is irrelevant."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001314#1027": true
+          },
+          "reason": "The table gives 9 directors, but the reference date comes from another passage... the table alone states 이사의 수 9 and is the only cited source, so the count is supported."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001439#558": false
+          },
+          "reason": "The only cited source is about Jeju Air and says nothing about Hyundai Department Store's board."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001314#1028": true,
+            "20260318001314#1027": true
+          },
+          "reason": "supported: 1028 states 4 inside and 5 outside directors and 1027 states 9 total with 5 outside."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives 9 directors in total, 5 outside and 4 inside, which matches the gold answer; the chair's name is background, not asked for."
+      }
+    },
+    {
+      "id": "text-006",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20261113001344#651": false
+          },
+          "reason": "The cited Kakao passage is about litigation and bills, and says nothing about ASK, RPK or revenue declines."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#558": true,
+            "20261113001344#289": false
+          },
+          "reason": "Supported by the Jeju Air passage; the Kakao litigation note supports nothing in the claim."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "영업손실 1,260억원 적자 전환",
+          "사고 이후 안전 최우선 선제적 운항 감편",
+          "안전 투자 확대",
+          "매출 약 1조 5,001억원"
+        ],
+        "wrong": [],
+        "reason": "The answer gives competition from expanded international supply and the high exchange rate, plus the 19.2% revenue decline, but omits the safety-first flight reductions, increased safety investment, and the operating loss turnaround."
+      }
+    },
+    {
+      "id": "text-004",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true,
+            "20261113001344#651": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20261113001344#651": false
+          },
+          "reason": "The cited source says nothing about the Kakao Bank shareholding exception, a criminal penalty, or a sale of shares above 10%."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#651": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261113001344#289": true
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "2024년 5월 개인정보보호위원회의 (주)카카오 과징금 등 15,150백만원 부과",
+          "2023년 6월 공정거래위원회의 (주)카카오모빌리티 과징금 27,120백만원 부과",
+          "경영진은 소송 결과가 연결재무상태에 중요한 영향을 미치지 않을 것으로 본다는 점"
+        ],
+        "wrong": [
+          "소송 결과의 재무 영향을 예측할 수 없다고 공시되어 있다는 진술이 gold(중요한 영향 없을 것으로 봄)와 어긋날 수 있음",
+          "연결회사가 받은 행정제재가 확인되지 않는다고 함"
+        ],
+        "reason": "The answer correctly gives 39 lawsuits and the 94,357 million won (943.6억원) claim amount, but it omits the sanctions (privacy commission and Fair Trade Commission fines) and says none could be found."
+      }
+    },
+    {
+      "id": "ev-001",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true,
+            "20231018000324#2": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "The cited passage gives the 1,686,219 shares but not the 534.5억원 amount (only the 31,700원 price basis) or the acquisition period of 2023-10-19 to 2024-01-18."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the purpose (shareholder value enhancement), 1,686,219 common shares, about 534.5억원, and the 2023-10-19 to 2024-01-18 period, all matching the gold answer; the extra details do not contradict it."
+      }
+    },
+    {
+      "id": "ev-006",
+      "claims": [
+        {
+          "supported": false,
+          "needed": {
+            "20230925000472#1": true
+          },
+          "reason": "Amount 40,411,800,000원 (404.1억), purpose and 제3자배정 are shown, but the cited source never states the 2023-09-25 decision date."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20230925000472#3": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20230925000472#1": true,
+            "20230925000472#3": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20230925000472#1": false
+          },
+          "reason": "The cited source #1 shows the amount but not 현물출자가액, the payment method or the payment date 2023-11-28."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the ~404억원 amount, the 타법인 증권취득자금 purpose, the third-party allotment in Sept 2023 and the in-kind contribution, matching the gold; share count and price are omitted but were not the main points asked."
+      }
+    },
+    {
+      "id": "cmp-007",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true
+          },
+          "reason": "Samsung total 1인평균급여액 is 158 million won (1.6억원 rounded), 본사 별도 basis, as of 2025-12-31."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true,
+            "20260317000635#869": false
+          },
+          "reason": "Samsung source supports the claim; the SK하이닉스 passage is not needed."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "calc:1": false
+          },
+          "reason": "The cited calculation is a POSCO debt ratio and says nothing about Samsung or SK하이닉스 table scopes."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260317000635#869": true
+          },
+          "reason": "SK하이닉스 반도체 합계 1인평균급여액 is 185 million won, matching 1.9억원 when rounded."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#847": true,
+            "20260317000635#869": true
+          },
+          "reason": "Samsung table shows DX and DS with 본사(별도) basis and SK하이닉스 table shows only 반도체 segment."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "SK하이닉스 1인 평균 급여액 1억 8,500만원",
+          "SK하이닉스가 더 높다는 결론"
+        ],
+        "wrong": [],
+        "reason": "The answer gives Samsung's average pay as about 1.6억원 (consistent with 1.58억), but it gives no SK하이닉스 figure and no conclusion on which is higher."
+      }
+    },
+    {
+      "id": "cmp-016",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260316001503#50": false
+          },
+          "reason": "The cited source is about 세아베스틸지주, not POSCO홀딩스, so it does not support the 68.64% claim."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true,
+            "20260311004517#248:r2c0": true,
+            "20260311004517#248:r11c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001503#50": true,
+            "20260311004517#248:r2c0": false
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives POSCO Holdings at 68.64% (matches ~68.6%) and Seah Besteel Holdings at 100.44%, and correctly concludes that Seah's ratio is higher."
+      }
+    },
+    {
+      "id": "my-003",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20240318000913#877": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260316001415#941": false
+          },
+          "reason": "The cited source covers only subsidiary auditor changes and does not state the parent's auditor for 제34기 or 제35기."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250317000929#944": true,
+            "20260316001415#935": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260316001415#941": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20240318000913#877": true,
+            "20260316001415#935": false
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer states the change from 한영회계법인 to 삼일회계법인 in 제33기 (2023) and that 삼일 audited in 2024 and 2025, matching the gold; the extra subsidiary information does not contradict it."
+      }
+    },
+    {
+      "id": "rq-005",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260814003075#81:r13c1": true,
+            "20250321000621#713": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260814003075#81:r13c1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250321000621#713": false
+          },
+          "reason": "The only cited source is a Hugel stock option table and says nothing about CJ CGV's 2026H1 net income."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "지배회사지분 순손실 127억 900만원(-12,709백만원)"
+        ],
+        "wrong": [],
+        "reason": "The answer correctly gives the consolidated net loss of about 2.83 billion won (-28.3억원) for H1 2026, but omits the net loss attributable to owners of the parent."
+      }
+    },
+    {
+      "id": "num-010",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250321000621#705": true,
+            "20250321000621#713": false,
+            "20260310002820#50": false
+          },
+          "reason": "Source 705 lists 차석용 회장 at 2,760백만원 (27.6억원), the highest of those listed; 713 and the Samsung passage add nothing needed."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250321000621#705": true,
+            "20250321000621#713": false
+          },
+          "reason": "Source 705 shows 차석용 회장 with 2,760백만원, the highest listed, matching 27.6억원; 713 is not needed."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260310002820#50": false
+          },
+          "reason": "The only cited source is a Samsung Electronics revenue table that says nothing about 휴젤 executive pay."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer names 차석용 회장 with total pay of 27.6억원, matching the gold's 27억 6,000만원; the composition of the pay is background, not a main point."
+      }
+    },
+    {
+      "id": "par-005",
+      "claims": [
+        {
+          "supported": false,
+          "needed": {
+            "20260318001082#144": false
+          },
+          "reason": "The cited source is a Samyang Foods FX sensitivity table and says nothing about refrigerator sales or their disclosure."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#49": true,
+            "20260310002820#50": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260310002820#49": true,
+            "20260310002820#50": true,
+            "20260318001082#144": false
+          },
+          "reason": "Samsung sources support it; the Samyang Foods source supports no part of the claim."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260310002820#50": true
+          },
+          "reason": "The table lists refrigerators within the DX segment, but it never states that refrigerator sales are not separately disclosed."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer says refrigerator-only sales are not disclosed and gives the DX division's 2025 revenue of 187조 9,673억원, matching the gold answer."
+      }
+    },
+    {
+      "id": "text-001-en",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported: USD 10% rise increases after-tax profit by 16,289,978 thousand won (16.29 billion), consolidated, current period."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true,
+            "20260318001082#144": true
+          },
+          "reason": "supported: current USD 16,289,978 thousand and prior 5,740,974 thousand won match 16.29 and 5.74 billion."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001314#1027": false
+          },
+          "reason": "The cited source is Hyundai Department Store's outside director table and says nothing about USD sensitivity."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported: JPY 343,329 thousand won equals 343.33 million, profit increase on rise."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true
+          },
+          "reason": "supported: EUR 165,680 thousand won decrease on rise and increase on fall."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#143": true,
+            "20260318001082#144": true,
+            "20260318001314#1027": false
+          },
+          "reason": "supported by the Samyang tables; the Hyundai Department Store source is irrelevant."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "Exchange-rate swings change selling prices and raw-material costs, affecting gross profit",
+          "Foreign-currency assets and liabilities affect non-operating income",
+          "Preparation: monitoring exchange rates, managing foreign-currency deposits, using currency forwards through banks"
+        ],
+        "wrong": [],
+        "reason": "The answer gives only sensitivity figures and explicitly says it found no description of the company's preparation, so it misses the gold answer's impact channels and measures without contradicting it."
+      }
+    },
+    {
+      "id": "text-001",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#739": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#739": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#739": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250829000928#537": false
+          },
+          "reason": "The cited Handsome audit opinion table says nothing about EUR exchange rate sensitivity."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#739": true,
+            "20250829000928#537": false
+          },
+          "reason": "The Samyang source supports the claim; the Handsome audit table is irrelevant."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "환율변동이 판매가격과 원·부재료 조달가격을 통해 매출이익에 영향",
+          "외화표시 자산·부채를 통한 영업외손익 영향",
+          "환율 동향 모니터링, 외화예금 관리, 은행과의 통화선도 계약 등 대응 조치"
+        ],
+        "wrong": [],
+        "reason": "The answer gives only sensitivity figures and says the hedging measures were not found, so it misses the gold's impact channels and the response measures (monitoring, FX deposits, forward contracts), though nothing contradicts the gold."
+      }
+    },
+    {
+      "id": "text-003",
+      "claims": [
+        {
+          "supported": false,
+          "needed": {
+            "20250829000928#545": false
+          },
+          "reason": "Cited source covers internal accounting control audit only, not 의견변형사유, 계속기업 불확실성 or 강조사항 of the audit report."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250829000928#537": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250829000928#537": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250829000928#545": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250829000928#537": true,
+            "20250829000928#545": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250829000928#537": true
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer names 삼정회계법인 as the 제38기 auditor, gives an unqualified (적정) opinion, reports no going-concern uncertainty or emphasis matters, and lists the same key audit matters as the gold answer. It does not say separately that the consolidated report was also 적정, but this is a minor omission."
+      }
+    },
+    {
+      "id": "text-002",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250327000664#73": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250327000664#75": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250327000664#75": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250327000664#73": true,
+            "20250327000664#77": false
+          },
+          "reason": "supported by #73; #77 adds nothing to the claim."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250327000664#77": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250327000664#77": false
+          },
+          "reason": "The cited source has no methanol price figures for 2024, 2023 or 2022."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the 86.7% share (4,123.4억원 = 412,339백만원) for raw materials such as propylene, pulp, salt and methanol, methanol rising to 400.0 from 373.3, and propylene easing to 851.6 from 853.0, all matching the gold answer."
+      }
+    },
+    {
+      "id": "ev-003",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20240827000850#1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20240827000850#1": true,
+            "20240827000850#2": false
+          },
+          "reason": "supported; #1 alone states shares, purpose and decision date, and #2 adds nothing needed."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20240827000850#2": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20240827000850#2": true
+          },
+          "reason": "The source says the decision date is the board resolution date but gives no date, no 28,600 share count and no purpose, so these are unsupported."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the purpose (delivering treasury shares on stock option exercise), the recipients (option exercisers' securities accounts) and the 28,600 share count; it omits only the exercise price and total amount, which are secondary details."
+      }
+    },
+    {
+      "id": "ev-002",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#31": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#24": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250312001148#25": true
+          },
+          "reason": "Cited passage #25 does not give the opening balance, disposal, cancellation or ending figures; only the acquisition of 962,496 shares is stated."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#27": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#25": true,
+            "20250312001148#27": false
+          },
+          "reason": "supported by #25 alone; #27 does not state the 2.8% holding ratio."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#27": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#25": true
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "보통주 3,906,545주와 우선주 759,323주(약 1조원) 매입 결정의 내역",
+          "결정 전 보통주 3,506,065주 보유"
+        ],
+        "wrong": [],
+        "reason": "Year-end treasury shares (common 4,468,561; total 7,617,914) and common-stock purchases of 962,496 match the gold answer, but the answer omits the common/preferred split and amount of the November 2024 decision and the pre-decision holding."
+      }
+    },
+    {
+      "id": "cmp-008",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#107:r0c0": true,
+            "20260323001257#61:r0c0": true,
+            "20260313001074#99:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#107:r0c0": true,
+            "20260323001257#61:r0c0": true,
+            "20260313001074#99:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001082#107:r0c0": true,
+            "20260323001257#61:r0c0": true,
+            "20260313001074#99:r0c0": true,
+            "20250313000158#110:r5c0": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250313000158#110:r0c0": false
+          },
+          "reason": "The cited source is about 현대위아 2024 revenue and does not state the 2025 revenues of 삼양식품, 에이피알 or 한섬."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer names 삼양식품 as largest, and its rounded figures (2.35조, 1.53조, 1.49조) match the gold amounts (2조 3,518억, 1조 5,273억, 1조 4,918억)."
+      }
+    },
+    {
+      "id": "cmp-002",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#125:r4c0": true,
+            "20250312001148#125:r0c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#125:r4c0": true,
+            "20250312001148#125:r0c0": true,
+            "calc:1": true,
+            "calc:2": false
+          },
+          "reason": "supported by calc:1 and its inputs; calc:2 concerns Hyundai Wia and is not needed."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250313000158#110:r5c0": true,
+            "20250313000158#110:r0c0": true,
+            "calc:2": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250312001148#125:r4c0": true,
+            "20250313000158#110:r5c0": true,
+            "20250313000158#110:r0c0": true,
+            "calc:1": true,
+            "calc:2": true
+          },
+          "reason": "Both margins come from the calculations and their inputs, which show Hyundai Motor 8.13% is higher than Hyundai Wia 2.67%."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260317000785#106:r0c0": false
+          },
+          "reason": "The only source is Hyundai Wia 2025FY revenue, which does not support any 2024 operating margins or the comparison."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer names Hyundai Motor as higher, with operating margins of 8.13% vs 2.67%, matching the gold's ~8.1% and ~2.7%; absolute revenue and operating profit figures were extra detail."
+      }
+    },
+    {
+      "id": "my-012",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20240329002076#577:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250313000158#58": true,
+            "calc:1": false
+          },
+          "reason": "The table shows 2023 sales excluding discontinued operations as 8,165,581 million won (8.17조원) and labels machine tools as discontinued, but it says nothing about the 2024 report's basis differing from later figures, so the conclusion is not stated."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250313000158#110:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20240329002076#577:r0c0": true
+          },
+          "reason": "The cited source is 2023FY 8.59조원, not 2024 8.18조원."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260317000785#106:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250313000158#110:r0c0": false,
+            "20260317000785#106:r0c0": false,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20250313000158#58": true
+          },
+          "reason": "The table shows 8.17조원 ex-discontinued for 2023, but not that 2023 and later figures use different bases; that inference is not stated."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives 8.59조, 8.18조 and 8.48조원 for 2023-2025, matching the gold figures to rounding; the 3.68% rise is consistent (84,816/81,809 ≈ 1.0368)."
+      }
+    },
+    {
+      "id": "rq-002",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20261116001828#95:r0c1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001828#95": true,
+            "20261116001828#95:r0c1": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001828#95": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001828#95": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001828#95:r0c1": false,
+            "20261116001828#95": true
+          },
+          "reason": "supported"
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer says sales decreased, with 1.74조원 for 2026 and 2.03조원 for 2025, matching the gold figures; it omits the ~14.5% decline, which is only supporting detail."
+      }
+    },
+    {
+      "id": "num-007",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20261116001482#196": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001482#196": true,
+            "20261116001482#347": false
+          },
+          "reason": "supported by the consolidated note #196; the separate-statements note #347 is not needed."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001482#196": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20261116001482#347": true
+          },
+          "reason": "The source shows preferred treasury shares of 0 at the quarter end, and the claim names no basis, so the separate note fits."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives 127,670,794 common shares and 0 preferred shares of treasury stock at the end of Q3 2026, matching the gold answer."
+      }
+    },
+    {
+      "id": "par-003",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20250318001006#89:r0c0": true,
+            "20240320001373#88:r0c0": true,
+            "calc:1": true,
+            "calc:2": false
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20240320001373#88:r0c0": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20250318001006#89:r0c0": true,
+            "20240320001373#88:r0c0": true,
+            "calc:1": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20260318001439#93:r0c0": true,
+            "20250318001006#89:r0c0": true,
+            "calc:2": true
+          },
+          "reason": "supported"
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20260318001439#93:r0c0": false,
+            "20250318001006#89:r0c0": false,
+            "calc:2": false
+          },
+          "reason": "None of the cited sources give 2023 revenue; they cover 2024 and 2025 only."
+        }
+      ],
+      "correct": {
+        "verdict": "partial",
+        "missing": [
+          "2021 revenue of 2,731억원 (273,079백만원)",
+          "2022 revenue of 7,025억원 (702,503백만원)"
+        ],
+        "wrong": [],
+        "reason": "The answer correctly gives 2023-2025 revenue and says 2018-2020 are unavailable, but it gives no 2021 and 2022 figures even though it says they were read from the prior-year column."
+      }
+    },
+    {
+      "id": "ev-001-en",
+      "claims": [
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported: the source shows decision date 2023-10-18 and purpose 주주가치 제고 for DL이앤씨."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true,
+            "20231018000324#2": false
+          },
+          "reason": "supported: shares, method and period are all in #1; #2 adds nothing to this claim."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "supported: 1,686,219 common shares, direct purchase on 유가증권시장, period Oct 19 2023 to Jan 18 2024 all in #1."
+        },
+        {
+          "supported": false,
+          "needed": {
+            "20231018000324#1": true
+          },
+          "reason": "the retirement plan tied to the share exchange and the price-based change in amount appear only in the truncated #1 excerpt's absent note 11, not in the cited text."
+        },
+        {
+          "supported": true,
+          "needed": {
+            "20231018000324#2": true
+          },
+          "reason": "supported: the note says retirement follows approval of the DL건설 share exchange by boards and shareholders, and the acquisition amount may change with share price."
+        }
+      ],
+      "correct": {
+        "verdict": "correct",
+        "missing": [],
+        "wrong": [],
+        "reason": "The answer gives the purpose (enhancing shareholder value), the 1,686,219 common shares, the market purchase and the period, all matching the gold; the KRW amount is omitted but the question did not ask for it, and the extra retirement detail does not contradict the gold."
+      }
+    }
+  ]
+}

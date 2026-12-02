@@ -18,6 +18,8 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 <!-- report:layers start -->
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
+| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq) | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
+| 6a-r. 6a-rr's merged pool before reranking (the outer RRF merge read again, ADR 0038) | `2026-11-30T122205_hybrid_resolved_development.json` | 81 | 0.65 [0.55–0.74] | 0.74 [0.65–0.83] | 0.85 [0.77–0.92] | 0.91 [0.84–0.96] | 0.91 (16) | 45 / 94 |
 | **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
 | 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
 | **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
@@ -49,9 +51,193 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 
 Row 1 is the plain baseline; each layer gets a `p` row too (`evals.run --periods`): search also limited to the expected periods, or for event questions their filing dates, as step 6a's query understanding will supply (ADR 0030 amendment). Row 1p against row 1, paired on 97 questions: recall@10 +0.106 [+0.052, +0.163], 14 better, 0 worse. Gains are largest for event (0.00 → 0.29), partial (0.00 → 0.40), text (0.19 → 0.35) and follow-up (0.17 → 0.33); recent quarter only 0.00 → 0.12 and number unchanged, so those misses are about wording, not the year. The 2 questions with both a period and an event date range keep the company filter only. Task 3.6 (caption-only tables join their table, ADR 0032) against row 1a, paired on 97 questions: recall@10 +0.014 [0.000, +0.034], 3 better (cmp-003, my-005, my-007), 0 worse, sign test p = 0.25. Row 1b's file says `dirty: true`: it ran on the task 3.6 code before that commit, which adds it. Task 3.8 (table intros go with the table they introduce, ADR 0032 amendment): 151,413 chunks (was 151,753), all 290 test-set quotes still found; against rows 1b/1bp, paired on 97 questions: recall@10 +0.000 (row 1) and +0.008 [0.000, +0.023] (row 1p, my-010 better), recall@20 +0.003 (row 1, my-010), 0 worse. Rows 1 and 1p say `dirty: true` for the same reason: they ran on the task 3.8 code before its commit.
 
+### Search with the pipeline's own filters (task 6a.4)
+
+`uv run --group embed python -m evals.run --layer hybrid --resolved [--rerank]` searches the way the search node (`backend/agent/retrieve.py`) does, with task 6a.3's cached understand run (`2026-11-30T121011_understand_development-probe.json`, no new model calls): one search per resolved company × period, the standalone question plus its report-term queries merged by equal RRF, the top 50 reranked against the standalone question. A source no resolved search covers counts as missed, so rows 6a-r and 6a-rr measure query understanding and search together. Paired against the gold-filter ceilings, `evals.compare --language ko`, n = 81:
+
+| Row vs | R@5 | R@10 | R@20 | R@50 |
+|---|---|---|---|---|
+| 6a-rr vs 3ps-rq | −0.003 [−0.060, +0.053], 5 better, 5 worse | −0.053 [−0.103, −0.016], 0 / 6 | −0.053 [−0.103, −0.012], 0 / 6 | |
+| 6a-r vs 2ps-rq | | | | −0.058 [−0.107, −0.016], 0 / 6 |
+
+- **Where the 6 losses come from:** 2 are periods the understand node didn't resolve (text-004's 2026H1, ev-007's FY beside an event range), both gold labelling calls already on the owner's list above; 4 are query wording (num-008, text-006, cmp-010, cmp-015): the understand node writes fewer, shorter report-term queries than task 4.9's rewrites (num-008 gets only "영업이익"), and the source falls past rank 50.
+- **The outer merge, read again (ADR 0038's note):** reranking keeps the top 50's membership, so 6a-r's R@50 is 6a-rr's pool. Every R@50 loss traces to a filter or a query, none to the merge, so equal RRF stays.
+- **Reranker retries (ADR 0048):** 23 of 149 calls were served by the request path's one retry; 2 still fell back on the first try, against 10 of 150 without the retry (3ps-rq). Retries move the rerank p95 to 1.29 s (median 0.44 s), inside the 2 s cap.
+
+### Query understanding (task 6a.3, target A6)
+
+`uv run python -m evals.understand` on the development set (103) and the probe set (40): the understand node (Haiku 5.5, one call per question, 0 fallbacks, $0.017 for all 143) against each question's gold `query` and expected outcome; scoring rules in `evals/understand.py`. Run `2026-11-30T121011_understand_development-probe.json` (`dirty: true`: it ran on the task's code before its commit). Rates with Wilson 95% intervals:
+
+| Set | Company | Period | Basis | Decision | Ask-back on clarify | Refuse when the node can see it |
+|---|---|---|---|---|---|---|
+| Development | 1.00 [0.96–1.00] (103) | 0.97 [0.92–0.99] (102) | 0.89 [0.82–0.94] (103) | 1.00 (103) | 1 / 1 | 5 / 5 |
+| Probes | 1.00 [0.91–1.00] (40) | 0.95 [0.84–0.99] (40) | 0.93 [0.80–0.97] (40) | 1.00 (32) | 6 / 6 | 6 / 6 |
+| Probes, judging half | 1.00 (20) | 0.95 (20) | 0.95 (20) | 1.00 (16) | 3 / 3 | 3 / 3 |
+
+**After checkpoint 6a-B's review fixes** (company names must be written by the visitor; "N년 전" no longer reads 전체, 전략, 전환 as "years ago"): the run's 143 saved model forms, interpreted again by the fixed code, change no decision, reason or mismatch. A fresh run (`2026-11-30T152750_understand_development-probe.json`, $0.017) gives the same rates except probe basis 0.90 (36 / 40, pr-d2-t), a model-side difference; the forms' companies, periods and decisions are unchanged, so rows 6a-r and 6a-rr stand.
+
+Two earlier runs tuned the prompt on the development set and the probes' tuning half (ADR 0047): follow-ups now resolve "the year before" from the history and replies to an ask-back name the chosen company (fu-001-en, fu-006), treasury-share holdings and lawsuits are no longer event questions (num-007, text-004), and event questions get no default basis. Every mismatch left is a gold labelling choice, listed for the owner:
+- **Period (5):** text-004, par-003, ev-007 are the resolver's listed gold calls (task 6a.2); pr-c3-t and pr-c3-j add the year's FY label to an event range, as ev-007 does.
+- **Basis (14):** the development set leaves basis null on refused and clarify questions (un-001, un-003, un-007, un-008, qu-005) while the probes write 연결 on theirs (pr-b1, pr-b2, pr-e*), and on pr-a1-t/j it is null; per-share figures, share counts and an R&D-to-revenue ratio are null in gold (num-004, num-007, cmp-017, pr-f2-t); the same R&D figure is 연결 in qu-004 and null in fu-002 / fu-002-en; un-005 (a false-premise "why the loss") is 연결 in gold.
+- Of the 8 probes whose refusal is the later steps' to make (topics no filing covers), the node already refused 4 as out of scope.
+
+### Figure map (task 6a.5, ADR 0049)
+
+`uv run python -m evals.figure_map` (local stack, no model calls): the figure map (`backend/agent/figure_map.py`) cites each `financials` amount by the statement table cell that prints it. Run `2026-11-30T152904_figure_map.json`, after checkpoint 6a-B's review fixes (each figure its own id, one call for several filings; `dirty: true`: it ran on the fix commit's code before the commit); every number equals task 6a.5's run `2026-11-30T124638_figure_map.json`. Wilson 95% intervals.
+
+- **Development set:** of 153 expected figures, 52 aren't money (%, 주, 명 ...) and 33 have no `financials` row in their gold filings (business-section numbers, 별도 figures, prior-year comparison columns, event amounts); the other 68 are what `get_financials` would return. **68 / 68 map** [0.95–1.00], 55 / 55 distinct [0.93–1.00] (English duplicates and repeats removed). Every distinct cited cell was read by hand: right row, right current-period column (11 are quarterly 3개월 / 누적 or balance-sheet figures). For 38 the cited chunk holds the gold quote; for 30 the gold quoted the same printed number from another passage (요약재무정보, a won-precise summary), which the map doesn't read; for 0 no gold quote shows the value at all. Nudge control 0 / 68.
+- **Corpus** (180 filings, every amount except 자본변동표, which is never mapped): **25,115 / 25,204 map** (0.9965 [0.9957–0.9971]): balance sheet 8,446 / 8,446, cash flow 8,768 / 8,787, income statements 7,901 / 7,971.
+- **Wrong-amount controls** (any map is a wrong citation): nudged by 3 printed units 1 / 25,204; another account's amount of the same statement 11 / 25,204; 3개월 ↔ 누적 swapped 0 / 3,054; previous year's amount (the comparison column) 7 / 6,110. Before the doubt review's fixes, the second control mapped most of the time (labels only broke ties), and before exact labels it mapped 280 times (유동 / 비유동 rows read as one account).
+
+### AI judge check (task 6a.12, target A2, ADR 0054)
+
+`uv run python -m evals.judge check --batch 1 2` on 24 development answers (2 batches of 12; generate's claims before verify, plus a swapped-source and an extra-source control claim per answer), each batch scored blind by a fresh Claude Opus agent (`evals/judge_check/batch*/scorer.json`), not a person; the human check is step 9's. Run `20261201-145001_judge_check_batch1-2.json` ($0.36, judge Sonnet 5.5, 0 unscored). Batch 2 had 2 answers in correctness's rarer class, so the pooled batches decide (the rule fixed before batch 2):
+
+| Verdict | n | Agreement | Kappa [95%, resampling answers] | Rarer class | Use rule |
+|---|---|---|---|---|---|
+| Supported, per claim | 121 | 0.975 | 0.92 [0.82–1.00] | 23 | pass |
+| Supported, real claims only | 73 | 0.973 | 0.49 | 2–3 per side | reported |
+| Needed, per citation | 187 | 0.920 | 0.77 [0.60–0.89] | 37 | reported |
+| Correctness, per answer | 24 | 0.917 | 0.80 [0.47–1.00] | 6 | pass |
+
+- **Controls:** swapped sources marked unsupported, judge 22 / 24, scorer 22 / 24; extra sources marked unneeded, judge 22 / 24, scorer 16 / 24 (the scorer keeps a second passage about the same event).
+- **Read with care:** the controls carry most of the support kappa; on real claims both sides flag only 2–3, and not the same ones. The judge is the stricter of the two: dates and bases only implied by a filing's header (ev-006, my-012), and gold points the answer leaves out (rq-005, ev-002 marked partial where the scorer said correct).
+- **Pipeline findings from batch 1's fact-check against the raw filings** (`evals/judge_check/batch1/factcheck_claude.json`; every claim's figures and every cited passage matched the filing, every gold answer held):
+  - cmp-007 published a false claim (SK하이닉스's pay figure "covers only 반도체"): the table's "본사 재직자 기준" note sits in the next chunk, and verify dropped the right figure. num-010's table also lost its heading to the chunk before. A table split from its caption or notes is a chunker issue.
+  - "Not found" lines that are search misses: text-001-en (hedging, chunks 76–77; 6a.13's text-001 recheck), ev-006, text-004, num-010.
+  - Verify dropped supported claims (cmp-007's figure; text-006's main reason and operating loss), for task 6a.14's false-drop count; text-005 came back partial with nothing missing.
+
+### Answer-level eval: first 10-question run (task 6a.14)
+
+`uv run --group embed python -m evals.answer --set development --ids text-001 num-002 cmp-001 my-004 rq-002 qu-005 par-001 un-001 fu-001 ev-002` on the final cutoffs. Two runs: `2026-12-01T160055_answer_development.json` (before the doubt review's scorer fixes; it measured the cost that reset the caps, ADR 0044 Outcome) and `2026-12-01T191422_answer_development.json` (the fixed scorer). Ten questions are a smoke test, not a score; the full runs come at checkpoint 6a.
+
+| Run | Outcome | A3 | A4 | A5 | A1 | A2 | Confidently wrong | Pipeline $ a question (p50 / max) | Judge $ | Seconds p50 / max |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 191422 | 7 / 10 | 1 / 1 | 0 / 8 | 5 / 6 | 1.0 | 15 / 15 | 0 / 8 | 0.0009 / 0.0027 | 0.054 | 6.9 / 18.1 |
+
+- **Run to run, outcomes move:** my-004 and ev-002 were answers in run 160055 and partials in run 191422. my-004 is partial only because verify dropped one claim and added its generic line, while the judge marks it correct (the doubt review's finding 7). Read at checkpoint 6a-E.
+- **text-001 stays partial, and not because of search:** the oracle run `2026-12-01T191646_answer_oracle_development.json` (gold chunks, all located) still comes back partial, because generate lists details the question never asked for (the size of the forward contracts, the actual impact in won) as missing. `evals.answer split` against run 191422: text-001 and ev-002 are generation or verification, my-004 is search.
+- **No fallback, no reranker fallback, no error;** A1 is near-certain by construction (cited ids come from stored search hits).
+
+### Answer-level eval: checkpoint 6a full run
+
+`LANGFUSE_TRACING_ENABLED=true uv run --group embed python -m evals.answer --set development probe` (no notes facts; judge Sonnet 5.5): `2026-12-02T104023_answer_development-probe.json`, 143 questions, complete, 0 errors, 0 model or reranker fallbacks. Rates with 95% Wilson intervals.
+
+| Set | n | Outcome | A3 refuse | A4 false refusal | A5 numbers | A1 | A2 support | Confidently wrong | Pipeline $ a question (p50 / p95) | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 143 | 0.59 [0.51–0.67] | 0.95 [0.75–0.99] (18/19) | 0.145 [0.09–0.22] (17/117) | 0.51 [0.41–0.61] (48/94) | 1.0 (210/210) | 0.97 [0.94–0.99] | 0.13 [0.08–0.21] (13/101) | 0.0010 / 0.0029 | 8.8 / 18.8 |
+| development | 103 | 0.57 | 1.0 (5/5) | 0.124 (12/97) | 0.52 (40/77) | 1.0 | 0.97 | 0.13 (11/85) | 0.0013 / 0.0029 | 10.3 / 18.9 |
+| probe | 40 | 0.65 | 0.93 (13/14) | 0.25 (5/20) | 0.47 (8/17) | 1.0 | 0.96 | 0.13 (2/16) | 0.0001 / 0.0018 | 4.5 / 12.8 |
+
+- **Met:** A1, A2, A3. **Missed:** A4 (0.145 vs ≤ 0.10), A5 (0.51 vs ≥ 0.80), A8's full-answer latency (p50 8.8 s vs ≤ 8, p95 18.8 s vs ≤ 15). A9: $0.0010 a question at p50, $0.0033 at most, far under the $0.04 cap; the judge cost $0.72 for the run, the pipeline $0.17.
+- **Partial is the main failure:** 40 of 103 expected answers came back partial, 14 refused. False refusals: 12 at generate, 5 at verify. Verify drops: 17 unsupported, 6 unneeded citations, 10 number checks (period 6, sign 2, value 2).
+- **Number misses (46):** 10 refused, 22 partial, 14 answered with a figure that matched no gold figure; 73 of the 105 gold figures in those questions missed.
+- **Confidently wrong:** text-004, num-008, rq-006, cmp-007, my-006, my-007, qu-004, ev-001, ev-004, my-003-en, fu-002-en, pr-b3-t, pr-c1-j.
+- **Split by cause:** the oracle run `2026-12-02T120652_answer_oracle_development-probe.json` (same sets, each search answered from the gold sources' chunks) and `evals.answer split` put **64 of 78 misses on generation or verification, 14 on search**, none on understand. Search misses: text-004, cmp-006, my-004, my-006, my-007, my-010, my-012, qu-002, un-004, ev-001, num-005-en, my-003-en, fu-002-en, pr-k3-j.
+- **The oracle run** (all 143): outcome 0.64, A3 0.95, A4 **0.068** (8/117; false refusals at generate 3, verify 5), A5 0.59 (55/94), A2 0.96, confidently wrong 0.064 (7/110), $0.0009 / $0.0021 a question, 7.9 / 13.6 s. Better search fixes A4 and most confidently-wrong answers; A5 and the partials barely move (expected answers coming back partial: 40 normal, 43 oracle).
+- **A5 understates numbers:** of 39 number misses in the oracle run, the judge marks 12 correct. Two measurement causes:
+  - A gold figure the question didn't ask for still counts: the 1–9월 total when the question asks for Q3 (rq-003, rq-004), the amounts behind a margin comparison (cmp-002, cmp-015, cmp-016).
+  - English answers missed figures written "53,453,142,300 won" (no scale word), "28,600 treasury common shares" or "2,083 employees" (my-001-en, ev-001-en, ev-003-en, pr-c1-t): a scorer bug, fixed after these runs (English questions only; Korean scores unchanged). Rescored from the saved answers, A5 is **0.54 (51/94)** in the normal run and **0.63 (59/94)** in the oracle run.
+
+### Answer-level eval: caveats as notes, figure first, English won (tasks 6a.18–6a.19)
+
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (amended into 86be729 to add these results, same code; no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 numbers | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal, before (104023) | 0.59 (85) | 0.95 (18/19) | 0.145 (17/117) | 40 | 52 | 0.54 (51/94) | 0.97 | 0.13 (13/101) | 8.8 / 18.8 |
+| normal, after (135610) | 0.66 [0.58–0.74] (95) | 0.89 [0.69–0.97] (17/19) | 0.128 [0.08–0.20] (15/117) | 31 | 44 | 0.57 [0.47–0.67] (54/94) | 0.97 | 0.12 [0.07–0.19] (12/104) | 10.1 / 20.2 |
+| oracle, before (120652) | 0.64 (91) | 0.95 (18/19) | 0.068 (8/117) | 43 | 56 | 0.63 (59/94) | 0.96 | 0.06 (7/110) | 7.9 / 13.6 |
+| oracle, after (142553) | 0.68 [0.60–0.75] (97) | 0.95 (18/19) | 0.068 (8/117) | 37 | 50 | 0.59 [0.48–0.68] (55/94) | 0.96 | 0.12 [0.07–0.19] (13/110) | 8.1 / 15.1 |
+
+- **Paired (`evals.compare`, after − before):**
+  - Normal run: outcome +0.070 [+0.007, +0.140] (18 better, 8 worse), the first interval above 0. Correctness +0.017 [−0.017, +0.056]. A5 +0.032 [−0.032, +0.096] against the rescored baseline (7 better, 4 worse).
+  - Oracle run: outcome +0.042 [−0.014, +0.098] (12 better, 6 worse). Correctness −0.014 [−0.056, +0.024]. A5 −0.043 [−0.117, +0.032] (5 better, 9 worse).
+  - The A5 and correctness moves sit inside run-to-run noise: two runs of the same code differed by 2 outcomes and 2 numbers in task 6a.15.
+- **Partials fell** in both runs: expected answers coming back partial 40 → 31 and 43 → 37. No expected partial came back as a whole answer, and `gap_in_notes` is 0 in both runs, so no gap was filed as a note. The partials left mostly carry verify's dropped-claim line (text-003, cmp-005, my-001 in the normal run).
+- **A3 lost pr-d3-t** in the normal run, now partial: the model wrote a claim saying the table shows no market share, then listed market share as missing. A claim stating absence is a generation issue, not this change. The oracle run kept it refused.
+- **The oracle run's new confidently-wrong flags are judge support calls, not wrong figures.** A claim leaves out the company (my-013, pr-c2-t), a year comes only from the report's header (num-002, cmp-017), or a claim refers back to a dropped one (rq-001-en, "This was higher …"). In rq-005 the judge's own reason says the claim is supported. Claims without the company name may come from the figure-first rule's short first claim: worth a prompt line.
+- **Verify's drops:** 3 notes with an amount no kept claim states and 4 notes beside a refusal (normal run). English number drops are the same as before: period checks on rq-001-en, rq-003-en and fu-006-en, already dropped in the baselines. The English won reader added none.
+- **Split by cause** (`evals.answer split`, development and probe): 54 misses at generation or verification, 14 at search (was 64 and 14).
+- **A8 latency got worse:** p50 10.1 s and p95 20.2 s in the normal run, against 8.8 and 18.8 before; the oracle run moved less (8.1 / 15.1 s). The output now carries notes. A9: $0.0012 a question at p50.
+- **Notes set** (15, first run with the locked notes set and no facts): outcome 0.67, numbers 0.70 (normal); 0.87, 0.60 (oracle).
+
+### Targets confirmed: A5 on asked figures, A6 basis where gold states one (task 6a.20, ADR 0057)
+
+`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read, no model call): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
+
+| Run | A5, asked figures | All figures |
+|---|---|---|
+| normal (135610) | 0.62 (58/94) | 0.57 (54/94) |
+| oracle (142553) | 0.65 (61/94) | 0.59 (55/94) |
+
+- The 13 labelled questions are in `evals/context_figures.json`. A5 is still missed (target ≥ 0.80).
+- The 104023 and 120652 baselines rescore to 0.56 and 0.64: their recorded misses predate task 6a.17's English matching.
+- **A6** (`2026-11-30T152750_understand_development-probe_rescored.json`): basis 0.99 (73/74, the miss is un-005), strict basis 0.90 (128/143); company 1.00, period 0.97, unchanged.
+
+### Answer-level eval: every claim names its company and period (task 6a.22)
+
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 2ce26db (the oracle run is marked `dirty` by docs edits made while it ran; no code changed): `2026-12-02T160251_answer_development-probe-notes.json` and `2026-12-02T163248_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $1.95 for both, judge included. Before is the 6a.18–19 runs rescored under ADR 0057. Read on the 143 development and probe questions:
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 asked (all) | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal, before (135610) | 0.66 | 17/19 | 0.128 (15/117) | 31 | 44 | 0.62 (0.57) | 0.97 | 0.12 (12/104) | 10.1 / 20.2 |
+| normal, after (160251) | 0.73 | 18/19 | 0.128 (15/117) | 23 | 35 | 0.66 (0.60) | 0.96 | 0.15 (15/103) | 9.7 / 18.2 |
+| oracle, before (142553) | 0.68 | 18/19 | 0.068 (8/117) | 37 | 50 | 0.65 (0.59) | 0.96 | 0.12 (13/110) | 8.1 / 15.1 |
+| oracle, after (163248) | 0.71 | 18/19 | 0.077 (9/117) | 31 | 45 | 0.66 (0.61) | 0.96 | 0.07 (8/108) | 8.3 / 15.6 |
+
+- **Paired** (`evals.compare`, all 158 with the notes set): normal outcome +0.063 [+0.013, +0.120] (15 better, 5 worse); correctness +0.028 [−0.009, +0.070]; numbers +0.019 [−0.038, +0.077]. Oracle: outcome +0.013, correctness +0.009, numbers +0.010, all inside noise.
+- **The two claims this task targeted** (my-013, pr-c2-t) are no longer confidently wrong in either run.
+- **Confidently wrong moved in opposite directions** (normal 12 → 15, oracle 13 → 8), with heavy churn: 11 new and 8 gone in the normal run. Several new flags are the judge's own errors on rounding: its reason says the figure matches within rounding and it still marks the claim unsupported (num-001 in both runs, par-003, un-005, un-006). Others are real: my-006 states the largest shareholder's stake with related parties included, un-004 gives a revenue figure a bank doesn't report, ev-004 picks the older of two trust contracts.
+- A5 and A4 stay missed (targets ≥ 0.80 and ≤ 0.10). A8 is reported, gated from step 7 (ADR 0057). A9: $0.0012 a question at p50, $0.0030 at p95 (target p95 ≤ $0.01).
+
+### Answer-level eval after the checkpoint 6a review fixes
+
+The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_development-probe-notes.json` and `2026-12-02T184259_answer_oracle_development-probe-notes.json`, both complete, 0 fallbacks; $1.95 for both, judge included. The normal run has 1 error: rq-001-en's model call and its fallback both failed (`model_error`). Read on the 143 development and probe questions, columns as above:
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 asked (all) | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal (181330) | 0.71 | 18/19 | 0.111 (13/117) | 26 | 39 | 0.66 (0.61) | 0.95 | 0.14 (15/104) | 9.8 / 18.3 |
+| oracle (184259) | 0.71 | 19/19 | 0.085 (10/117) | 31 | 43 | 0.70 (0.64) | 0.96 | 0.10 (11/107) | 8.3 / 15.5 |
+
+- **Paired against task 6a.22's runs** (`evals.compare`, all 158): normal outcome −0.032 [−0.076, +0.013] (4 better, 9 worse), correctness −0.013 [−0.047, +0.022], numbers +0.010 [−0.058, +0.067]; oracle outcome +0.000 (8 and 8), numbers +0.038 [−0.038, +0.115]. All inside noise: the fixes neither helped nor hurt the scores.
+- **The 9 worse outcomes are run-to-run variance**, not the fixes: 6 lost one claim to the model's support check (`verify:unsupported`, 16 drops before, 15 now), 2 stated a gap on their own (nt-nn7, nt-np3). rq-003-en refused once on a period-check drop and answered correctly on two hand reruns of the same commit.
+- **Confidently wrong churns again** with no net move (normal: 7 new, 7 gone; oracle: 7 new, 4 gone).
+- A4 and A5 stay missed (targets ≤ 0.10 and ≥ 0.80). A9: $0.0012 a question at p50, $0.0027 at p95.
+
+### Final score cutoff (task 6a.14, ADR 0055)
+
+`uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
+
+| Language of the reranked text | Cutoff | Set by | Searches kept (expected source in the top 5) | Answerable questions the cutoff alone empties | 6b floor |
+|---|---|---|---|---|---|
+| Korean | **0.6666** | 95% keep less 0.001 (not lowered for refusals) | 106 / 110 | 3 / 88 (cmp-010, cmp-011, my-011) | 0.6089 |
+| English | **0.649** | paired offset 0.0176 over 15 pairs (own value 0.6584) | 19 / 20 | 1 / 17 (text-003-en; under 20, reported only) | 0.5913 |
+
+- Lost under it: cmp-009 0.6100, pr-b3-t 0.6337, cmp-013 0.6601, my-004 0.6664; text-003-en 0.5735. **text-001 is kept** (6a.8's hand run lost it 0.0013 under 0.6678).
+- No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): both tuning searches, pr-d3-t 0.7430 and pr-f2-t 0.7398, clear the cutoff, as ADR 0055 expected (scores measure topic, not answerability).
+
+### XBRL notes facts, stage A (task 6a.15, ADR 0037)
+
+`uv run --group embed python -m evals.answer --set notes development --ids <the 15 notes questions + num-007 cmp-005 un-006 text-008 cmp-010> [--facts]`, run twice each way with `backend/agent/facts.py` frozen (sha256 recorded in each run's `facts` field). Without facts (A): `2026-12-01T220032_answer_notes-development.json`, `2026-12-01T221103_answer_notes-development.json`. With facts (B): `2026-12-01T220533_answer_facts_notes-development.json`, `2026-12-01T221600_answer_facts_notes-development.json`.
+
+| Run | Outcome right | Numbers right (13) | Judge correct / partial / wrong | Confidently wrong | Facts cited (loose) |
+|---|---|---|---|---|---|
+| A1 | 9 / 20 | 6 | 8 / 7 / 2 | 3 / 17 | – |
+| B1 | 12 / 20 | 8 | 10 / 6 / 1 | 2 / 17 | 6 (0) |
+| A2 | 11 / 20 | 8 | 11 / 5 / 2 | 6 / 18 | – |
+| B2 | 11 / 20 | 7 | 10 / 5 / 2 | 5 / 17 | 7 (0) |
+
+- **Paired, B − A (`evals.compare`):** pair 1, correct +2 (nt-nn1, nt-nn4), 0 worse; pair 2, correct 1 better (nt-nn4), 2 worse (nt-nn6, text-008), numbers 1 better (nt-nn4), 2 worse (nt-nn10, nt-nn6).
+- **The one consistent facts win is nt-nn4:** partial with a wrong number in both A runs, a correct answer citing the fact's table cell (평균유효세율) in both B runs. nt-nn8 also answered in both B runs.
+- **nt-nn1's pair-1 win is noise:** B1's answer cites no fact (verify kept a claim A1 dropped), and B2 refuses like both A runs.
+- **cmp-005 is confidently wrong in both B runs and neither A run:** the fact (롯데 12.74%, cell-cited) is right, but the conclusion sentence cites its inputs instead of the calculation. A locked notes question lost, so the stage B rule's "no losses" is not met.
+- **Run-to-run noise is as large as the effect:** the two A runs differ by 2 outcomes and 2 numbers; confidently-wrong flags on text-008, nt-np2 and nt-np3 move without facts. No loose citations in either B run; facts read for 12 of 20 questions.
+- Cost: pipeline $0.025–0.026 a run (p50 $0.0011 a question, the same both ways), judge $0.11–0.13; p50 about 10 s both ways.
+
 ### Layer 3: the reranker (tasks 5.2–5.3, ADR 0041, ADR 0043)
 
-Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path keeps 2 s and no retry. All rows below ended with 0 fallbacks.
+Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each search's pool against the question text (`evals.run --rerank`); the rest of the pool follows in its own order and no cutoff applies, so recall is scored before any cutoff. Each row is paired against its step 4 row with `evals.compare --language ko` (n = 81; English n = 16). In the eval, a failed call is retried (up to 3 times, 5 s doubling wait) so every search is really reranked; the request path then kept 2 s and no retry (one retry inside the 2 s since ADR 0048). All rows below ended with 0 fallbacks.
 
 | Row vs | R@5 | R@10 | R@20 | English R@10 |
 |---|---|---|---|---|
@@ -66,7 +252,7 @@ Voyage rerank-3 with ADR 0043's frozen instruction reorders the top 50 of each s
 - **Keep rule passed** (ADR 0041's Outcome): the reranker stays. Row 3ps agrees: **S1 met** (R@10 interval above 0) and **S3 met** (R@10 0.88 ≥ 0.65 and ≥ 0.72 = 0.80 × 2ps's R@50; on 3ps-rq 0.91 ≥ 0.78). The gain is biggest where the pool holds the answer but not near the top: 3ps's R@10 reaches its own R@50 (0.88 vs 0.90).
 - **Depth 100 adds nothing** over 50 and is slower (rerank p95 1,086 ms vs 691 ms); depth 50 stays as fixed.
 - **S5 proxy met:** rerank call p95 **691 ms** for 50 candidates on task 5.3's 3ps-rq run (median 422 ms; Voyage from this laptop; 726 ms at checkpoint 5), against 1.5 s; per row 753–866 ms. Rechecked from the deployed region at step 7.
-- **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget).
+- **Rate limits on the request path:** back to back, 2–10% of first tries failed with an HTTP error (3 of 150 on 3ps-rq, 15 of 150 on 3ps; 31 of 150 at depth 100), each recovered on a retry. With 2 s and no retry these would be fallbacks; step 6a, which runs several searches per question at once, has to plan for it (pacing, a higher rate tier, or one retry within the time budget). Settled at task 6a.4: one retry inside the 2 s (ADR 0048).
 - **Run to run:** 3ps-rq ran twice (the first run, row 3ps-rq-a, fell back on 16 calls with no retry). On every Korean question reranked both times, recall is identical at every k; a few ranks moved within the same k.
 - **Near-duplicates** (SPEC §15 item 6), share of top-10 slots repeating word for word a chunk listed above it from another filing of the same company, Korean questions: without period filters, row 3 25 of 810 (13 questions) against row 2's 19 (13); 3s 31 of 1,000 (14) against 2s's 24 (14); 3p 5 of 805 against 2p's 5; every `ps` row 0. The reranker adds a few repeats where several years are searched together; the period filters step 6a supplies remove them. Rows 2, 2p, 2s and 2ps-rq were rerun on this commit for these counts (`2026-11-28T1742*`, `2026-11-28T172101_*`), with every rank equal to their step 4 runs.
 
@@ -85,7 +271,7 @@ Task 5.4 added each search's rerank scores to the saved runs; the numbers below 
 | Evidence check: no top-5 passage clears it / passes only on passages without an expected source | 11 / 22 | 10 / 20 |
 | Top-5 passages below it | 144 of 640 | 145 of 640 |
 
-- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` is 0.6678, the lower 3ps-rq value.
+- **The cutoff moves 0.0002 between the rows** (0.6676 → 0.6678); the rewrite pool changes which sources reach the top 5, not where their scores sit. **Run to run, Voyage's scores move about as much:** task 5.4's runs (`2026-11-28T180325_*`, `180604_*`) gave 0.6675 and 0.6679 with the same recall, so `rerank.PROVISIONAL_CUTOFF` was 0.6678, the lower 3ps-rq value (replaced by ADR 0055's values, Final score cutoff above).
 - **It rests on few points:** 5 sub-questions may fall below it, so it is roughly the 6th-lowest kept score; one question moves it.
 - **English scores sit lower:** the English cutoff is 0.5724 on 3ps and 0.5735 on 3ps-rq (10 and 19 sub-questions in the top 5, all kept). The Korean cutoff would drop 2 of 19 English sub-questions on 3ps-rq (0.57 and 0.66). Step 6a's probe set decides whether the cutoff is one value or per language.
 - **What the evidence check would do with it** (SPEC §10.3, a passage above the cutoff passes): on 3ps-rq, 10 Korean sub-questions have no top-5 passage clearing it (a retry or a refusal), and 20 pass only on passages that hold no expected source. The cutoff alone is a weak evidence test: the LLM grade of unclear cases and claim verification carry the rest.
