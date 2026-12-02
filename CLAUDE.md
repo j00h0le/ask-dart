@@ -100,7 +100,7 @@ These skills load only when the work looks like their description, so use them e
 4. ~~Vector search + RRF → re-score~~ (done)
 5. ~~Reranker → re-score~~ (done)
 6. The agent, in two steps (ADR 0035):
-   - 6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval
+   - ~~6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval~~ (done)
    - 6b. The agent: router + planner, research loops with tools, evidence check + retry; FastAPI with streaming and guardrails → must beat 6a
 7. Next.js UI with live agent steps; security pass; `/ship`; deployment
 8. GitHub Actions eval gate

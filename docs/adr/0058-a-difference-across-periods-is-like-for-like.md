@@ -1,6 +1,6 @@
 # ADR 0058: A difference between two periods compares like with like
 
-Date: 2026-12-02 · Status: proposed (checkpoint 6a review; the owner's OK pending) · Amends ADR 0050
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; checkpoint 6a review) · Amends ADR 0050
 
 ## Context
 - ADR 0050 decision 2 applies the like-for-like rule (the same length of time, counted in months; balances at any two period ends) to percent change and CAGR only. A `difference` took any two figures.

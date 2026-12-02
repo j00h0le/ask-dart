@@ -424,7 +424,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 4. ~~Vector search + RRF → re-score~~ (done)
 5. ~~Reranker → re-score~~ (done)
 6. The agent, in two steps (ADR 0035):
-   - **6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed
+   - ~~**6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed~~ (done)
    - **6b. The agent:** router + planner, research loops with tools (search, financials, list filings, sections), rule-first evidence check + retry, best-effort step; FastAPI with streaming, guardrails, Langfuse, Docker → full eval against 6a (A10)
 7. Next.js UI with live step streaming and source viewer; security pass; `/ship`; deployment → full eval on the deployed system
 8. Eval gate in GitHub Actions

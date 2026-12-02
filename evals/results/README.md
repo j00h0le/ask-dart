@@ -191,6 +191,20 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - **Confidently wrong moved in opposite directions** (normal 12 → 15, oracle 13 → 8), with heavy churn: 11 new and 8 gone in the normal run. Several new flags are the judge's own errors on rounding: its reason says the figure matches within rounding and it still marks the claim unsupported (num-001 in both runs, par-003, un-005, un-006). Others are real: my-006 states the largest shareholder's stake with related parties included, un-004 gives a revenue figure a bank doesn't report, ev-004 picks the older of two trust contracts.
 - A5 and A4 stay missed (targets ≥ 0.80 and ≤ 0.10). A8 is reported, gated from step 7 (ADR 0057). A9: $0.0012 a question at p50, $0.0030 at p95 (target p95 ≤ $0.01).
 
+### Answer-level eval after the checkpoint 6a review fixes
+
+The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_development-probe-notes.json` and `2026-12-02T184259_answer_oracle_development-probe-notes.json`, both complete, 0 fallbacks; $1.95 for both, judge included. The normal run has 1 error: rq-001-en's model call and its fallback both failed (`model_error`). Read on the 143 development and probe questions, columns as above:
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 asked (all) | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal (181330) | 0.71 | 18/19 | 0.111 (13/117) | 26 | 39 | 0.66 (0.61) | 0.95 | 0.14 (15/104) | 9.8 / 18.3 |
+| oracle (184259) | 0.71 | 19/19 | 0.085 (10/117) | 31 | 43 | 0.70 (0.64) | 0.96 | 0.10 (11/107) | 8.3 / 15.5 |
+
+- **Paired against task 6a.22's runs** (`evals.compare`, all 158): normal outcome −0.032 [−0.076, +0.013] (4 better, 9 worse), correctness −0.013 [−0.047, +0.022], numbers +0.010 [−0.058, +0.067]; oracle outcome +0.000 (8 and 8), numbers +0.038 [−0.038, +0.115]. All inside noise: the fixes neither helped nor hurt the scores.
+- **The 9 worse outcomes are run-to-run variance**, not the fixes: 6 lost one claim to the model's support check (`verify:unsupported`, 16 drops before, 15 now), 2 stated a gap on their own (nt-nn7, nt-np3). rq-003-en refused once on a period-check drop and answered correctly on two hand reruns of the same commit.
+- **Confidently wrong churns again** with no net move (normal: 7 new, 7 gone; oracle: 7 new, 4 gone).
+- A4 and A5 stay missed (targets ≤ 0.10 and ≥ 0.80). A9: $0.0012 a question at p50, $0.0027 at p95.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
