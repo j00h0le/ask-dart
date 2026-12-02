@@ -103,6 +103,7 @@ class Amount:
     negative: bool
     text: str
     start: int = 0
+    maybe_per_share: bool = False  # English "N won" read as money: may be a per-share figure too
 
 
 def _parse(num: str) -> tuple[Decimal, Decimal, bool]:
@@ -143,6 +144,73 @@ def read_amounts(text: str) -> list[Amount]:
             dim = "per_share"
         out.append(Amount(value, dim, step, negative, m.group(), m.start()))
     return out
+
+
+# English won amounts `_AMOUNT` leaves out (task 6a.19, shared with `evals/answer.py`, task 6a.17): won
+# with no scale word or with KRW after it ("995 won", "53,453,142,300 KRW", "1.80 trillion KRW"). A year,
+# or a day after a month name, is never one.
+EN_NUM = r"(?<![\w.,])(?P<n>[-−–]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+_EN_PER_SHARE = r"per[- ](?:(?:common|preferred|ordinary)\s)?share"
+_EN_WON = re.compile(  # not an exchange rate ("1,300 won per US dollar", "KRW/USD")
+    rf"{EN_NUM}\s?(?:(?P<scale>trillion|billion|million)\s)?(?:(?:Korean\s)?won|KRW)\b"
+    r"(?!\s?(?:per\s(?:US\s?)?(?:dollar|\$|USD)|/\s?(?:US)?(?:D|\$)|to\s(?:the|one|a)\s(?:US\s)?dollar))"
+    rf"(?P<ps>\s?{_EN_PER_SHARE})?",
+    re.IGNORECASE,
+)
+_EN_PER_SHARE_BEFORE = re.compile(_EN_PER_SHARE, re.IGNORECASE)
+_AFTER_AN_AMOUNT = re.compile(r"(?:\d|won|KRW)\s?$", re.IGNORECASE)  # "995 won| per share"
+_YEAR = re.compile(r"-?(?:19|20)\d{2}")
+_MONTH = (
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
+_MONTH_BEFORE = re.compile(rf"\b(?:{_MONTH})\.?\s$", re.IGNORECASE)
+
+
+def date_like(text: str, m: re.Match) -> bool:
+    """A year (2024, not 2,024), or a day of the month (December 31): `m`'s group `n`."""
+    return bool(
+        _YEAR.fullmatch(m.group("n")) or _MONTH_BEFORE.search(text[max(0, m.start() - 11) : m.start()])
+    )
+
+
+def _per_share_before(text: str, start: int) -> bool:
+    """A "per share" within 16 characters before an amount ("dividends per share of 995 won") that isn't
+    the previous amount's own ("995 won per share, 53,453,142,300 won in total")."""
+    lo = max(0, start - 16)
+    return any(
+        not _AFTER_AN_AMOUNT.search(text[max(0, lo + w.start() - 8) : lo + w.start()])
+        for w in _EN_PER_SHARE_BEFORE.finditer(text[lo:start])
+    )
+
+
+def read_english_won(text: str) -> list[Amount]:
+    """English won amounts, in `read_amounts`' form; per share when "per share" follows the amount, or
+    comes just before it as no other amount's. Overlaps `read_amounts` on "N trillion won"."""
+    out = []
+    for m in _EN_WON.finditer(text):
+        if date_like(text, m):
+            continue
+        number, step, negative = _parse(m.group("n"))
+        scale = ENGLISH_SCALE.get((m.group("scale") or "").lower(), 1)
+        per_share = m.group("ps") or _per_share_before(text, m.start())
+        dim = "per_share" if per_share else "money"
+        # per share is worded many ways ("won/share", "EPS: 995 won"): a money reading may match one
+        out.append(Amount(number * scale, dim, step * scale, negative, m.group(), m.start(), dim == "money"))
+    return out
+
+
+def _claim_amounts(text: str, english: bool) -> list[Amount]:
+    """`read_amounts`, plus in English the won amounts it leaves out (none read twice), in order."""
+    amounts = read_amounts(text)
+    if english:
+        taken = [(a.start, a.start + len(a.text)) for a in amounts]
+        amounts += [
+            a
+            for a in read_english_won(text)
+            if not any(lo < a.start + len(a.text) and a.start < hi for lo, hi in taken)
+        ]
+    return sorted(amounts, key=lambda a: a.start)
 
 
 # ---------------------------------------------------------------- the tolerance (ADR 0051 decision 2)
@@ -346,7 +414,7 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
     matched: set[str] = set()
     flagged: list[str] = []
     previous_end = 0
-    amounts = read_amounts(text)
+    amounts = _claim_amounts(text, english)
     for k, a in enumerate(amounts):
         end = a.start + len(a.text)
         before = text[previous_end : a.start]
@@ -356,7 +424,7 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
         behind = next((n for n in named if n.start >= end and n.end <= end + len(after)), None)
         phrase = (behind or ahead) if english else (ahead or behind)
         cumulative = bool(_CUMULATIVE.search(text[: a.start + len(a.text) + 6]))
-        same = [c for c in cited if c.dim == a.dim]
+        same = [c for c in cited if c.dim == a.dim or (a.maybe_per_share and c.dim == "per_share")]
         hits = [c for c in same if matches(a, c.value)]
         if not hits:
             slip = [c for c in cited if c.dim in LEVELS and a.dim in LEVELS and _slipped(a, c.value)]
@@ -505,7 +573,7 @@ def verify(
         work = _apply(work, verdict_call.output, evidence, drop, drops, english=english)
 
     kept = [w.claim for w in work]
-    caveats = _caveats(answer.caveats, kept, drops)
+    caveats = _caveats(answer.caveats, kept, drops, english)
     missing = list(answer.missing)
     if any(d.target == "claim" and d.what for d in drops):
         missing.append(DROPPED_LINE[answer.language])
@@ -532,21 +600,33 @@ def verify(
     return verified
 
 
-def _caveats(caveats: Sequence[str], kept: Sequence[Claim], drops: list[Drop]) -> tuple[str, ...]:
+def _caveats(
+    caveats: Sequence[str], kept: Sequence[Claim], drops: list[Drop], english: bool
+) -> tuple[str, ...]:
     """Generate's notes that may stand (task 6a.18). A note is cited by nothing, so it may only qualify
     the kept claims: none stands beside a refusal, and every amount it states must be one a kept claim
     states (a dropped claim's figure must not come back as a note)."""
-    stated = [(a.value, a.dim) for c in kept for a in read_amounts(c.text)]
+    stated = [a for c in kept for a in _claim_amounts(c.text, english)]
     out = []
     for note in caveats:
         reason = "" if kept else "note_without_claims"
-        if not reason and any((a.value, a.dim) not in stated for a in read_amounts(note)):
+        if not reason and not all(_restated(a, stated) for a in _claim_amounts(note, english)):
             reason = "note_amount"
         if reason:
             drops.append(Drop(note[:200], reason, "", stage="verify", target="note"))
         else:
             out.append(note)
     return tuple(out)
+
+
+def _restated(a: Amount, stated: Sequence[Amount]) -> bool:
+    """Whether a note's amount is one a kept claim states, either written more precisely than the
+    other (300.87조원 and 300,870,123,456,789 won)."""
+    money = {"money", "per_share"}
+    return any(
+        (a.dim == k.dim or {a.dim, k.dim} <= money) and (matches(a, k.value) or matches(k, a.value))
+        for k in stated
+    )
 
 
 def _apply(
@@ -610,4 +690,4 @@ def _not_covered(
     ]
 
 
-__all__ = ["REFUSE", "Verdicts", "check_numbers", "matches", "read_amounts", "verify"]
+__all__ = ["REFUSE", "Verdicts", "check_numbers", "matches", "read_amounts", "read_english_won", "verify"]

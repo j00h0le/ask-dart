@@ -14,15 +14,20 @@ from backend.agent.verify import (
     DROPPED_LINE,
     NOT_COVERED_LINE,
     ClaimVerdict,
+    NumberCheck,
     Verdicts,
     check_numbers,
     matches,
     read_amounts,
+    read_english_won,
     verify,
+)
+from backend.agent.verify import (
+    _claim_amounts as claim_amounts,
 )
 from backend.llm.call import Budget, Reply, Usage
 from backend.llm.settings import ROLES
-from tests.test_generate import LOSS, OI, OI_ID, REV, REV_ID, REV_Q3, SAMSUNG, R, evidence, passage
+from tests.test_generate import LOSS, OI, OI_ID, REV, REV_ID, REV_Q3, SAMSUNG, R, evidence, figure, passage
 from tests.test_retrieve import understanding
 
 # ---------- reading amounts from claim text ----------
@@ -577,3 +582,89 @@ def test_a_direction_word_counts_on_the_languages_side_and_inside_the_clause(tex
         language=language,
     )
     assert (a.drops[0].reason if a.drops else None) == reason
+
+
+# ---------- English won amounts (task 6a.19) ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "dim", "step"),
+    [
+        ("Total dividends were 53,453,142,300 won.", "53453142300", "money", "1"),
+        ("Revenue was 300,000,000,000,000 KRW.", "300000000000000", "money", "1"),
+        ("Revenue was 1.8 trillion KRW.", "1800000000000", "money", "100000000000"),
+        ("Revenue was 300 Korean won in total.", "300", "money", "1"),
+        ("The dividend was 1,444 won per share.", "1444", "per_share", "1"),
+        ("Dividends per share of 1,444 won were paid.", "1444", "per_share", "1"),
+    ],
+)
+def test_an_english_won_amount_verify_did_not_read_is_read(text, value, dim, step):
+    (a,) = read_english_won(text)
+    assert (a.value, a.dim, a.step) == (Decimal(value), dim, Decimal(step))
+
+
+def test_a_year_or_a_day_before_won_is_not_an_amount():
+    assert read_english_won("In 2024 won its first order on December 31 won praise.") == []
+
+
+def test_a_wrong_bare_won_amount_in_an_english_claim_is_caught():
+    ev = evidence()
+    wrong = "Samsung's revenue in 2025 was 250,000,000,000,000 won."
+    assert check_numbers(wrong, [REV_ID], ev, english=True).problem == "number_value"
+    right = "Samsung's revenue in 2025 was 300,000,000,000,000 won."
+    assert check_numbers(right, [REV_ID], ev, english=True) == NumberCheck("", matched=frozenset({REV_ID}))
+
+
+def test_an_amount_both_readers_see_is_read_once():
+    (a,) = claim_amounts("Revenue in 2025 was 300 trillion won.", english=True)
+    assert a.text == "300 trillion won"
+
+
+def test_korean_claims_are_read_by_the_korean_reader_alone():
+    text = "2025년 매출액은 250 won, 300조원입니다."
+    assert claim_amounts(text, english=False) == read_amounts(text)
+
+
+EPS = replace(figure("eps", "기본주당이익", 4950, row=7), per_share=True)
+EPS_ID = f"{R}#40:r7c0"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Basic EPS for 2025 was 4,950 won/share.",
+        "Basic EPS for 2025 was 4,950 won a share.",
+        "Basic earnings per share (EPS) for 2025 was 4,950 won.",
+        "In 2025, basic EPS: 4,950 won.",
+    ],
+)
+def test_an_english_won_amount_may_be_a_per_share_figure_however_it_is_worded(text):
+    ev = evidence(figures=(EPS,))
+    assert check_numbers(text, [EPS_ID], ev, english=True).problem == ""
+
+
+def test_a_unicode_minus_before_won_is_read_as_a_minus():
+    ev = evidence(figures=(LOSS,))
+    loss_id = f"{R}#40:r5c0"
+    text = "Net income for 2025 was −5,000,000,000,000 won."
+    assert check_numbers(text, [loss_id], ev, english=True).problem == ""
+    (a,) = read_english_won(text)
+    assert a.negative
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["an exchange rate of 1,300 won per US dollar", "a rate of 1,350 KRW/USD", "1,300 won to the dollar"],
+)
+def test_an_exchange_rate_is_not_a_won_amount(text):
+    assert read_english_won(text) == []
+
+
+def test_a_note_may_restate_a_kept_amount_within_display_rounding():
+    a, _ = run(
+        [("Samsung's 2025 revenue was KRW 300.87 trillion.", [REV_ID])],
+        figures=(replace(REV, value=300_870_123_456_789),),
+        notes=["As filed, 300,870,123,456,789 won."],
+        language="en",
+    )
+    assert a.outcome == "answer" and a.caveats == ("As filed, 300,870,123,456,789 won.",)

@@ -139,6 +139,29 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
   - A gold figure the question didn't ask for still counts: the 1–9월 total when the question asks for Q3 (rq-003, rq-004), the amounts behind a margin comparison (cmp-002, cmp-015, cmp-016).
   - English answers missed figures written "53,453,142,300 won" (no scale word), "28,600 treasury common shares" or "2,083 employees" (my-001-en, ev-001-en, ev-003-en, pr-c1-t): a scorer bug, fixed after these runs (English questions only; Korean scores unchanged). Rescored from the saved answers, A5 is **0.54 (51/94)** in the normal run and **0.63 (59/94)** in the oracle run.
 
+### Answer-level eval: caveats as notes, figure first, English won (tasks 6a.18–6a.19)
+
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 numbers | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal, before (104023) | 0.59 (85) | 0.95 (18/19) | 0.145 (17/117) | 40 | 52 | 0.54 (51/94) | 0.97 | 0.13 (13/101) | 8.8 / 18.8 |
+| normal, after (135610) | 0.66 [0.58–0.74] (95) | 0.89 [0.69–0.97] (17/19) | 0.128 [0.08–0.20] (15/117) | 31 | 44 | 0.57 [0.47–0.67] (54/94) | 0.97 | 0.12 [0.07–0.19] (12/104) | 10.1 / 20.2 |
+| oracle, before (120652) | 0.64 (91) | 0.95 (18/19) | 0.068 (8/117) | 43 | 56 | 0.63 (59/94) | 0.96 | 0.06 (7/110) | 7.9 / 13.6 |
+| oracle, after (142553) | 0.68 [0.60–0.75] (97) | 0.95 (18/19) | 0.068 (8/117) | 37 | 50 | 0.59 [0.48–0.68] (55/94) | 0.96 | 0.12 [0.07–0.19] (13/110) | 8.1 / 15.1 |
+
+- **Paired (`evals.compare`, after − before):**
+  - Normal run: outcome +0.070 [+0.007, +0.140] (18 better, 8 worse), the first interval above 0. Correctness +0.017 [−0.017, +0.056]. A5 +0.032 [−0.032, +0.096] against the rescored baseline (7 better, 4 worse).
+  - Oracle run: outcome +0.042 [−0.014, +0.098] (12 better, 6 worse). Correctness −0.014 [−0.056, +0.024]. A5 −0.043 [−0.117, +0.032] (5 better, 9 worse).
+  - The A5 and correctness moves sit inside run-to-run noise: two runs of the same code differed by 2 outcomes and 2 numbers in task 6a.15.
+- **Partials fell** in both runs: expected answers coming back partial 40 → 31 and 43 → 37. No expected partial came back as a whole answer, and `gap_in_notes` is 0 in both runs, so no gap was filed as a note. The partials left mostly carry verify's dropped-claim line (text-003, cmp-005, my-001 in the normal run).
+- **A3 lost pr-d3-t** in the normal run, now partial: the model wrote a claim saying the table shows no market share, then listed market share as missing. A claim stating absence is a generation issue, not this change. The oracle run kept it refused.
+- **The oracle run's new confidently-wrong flags are judge support calls, not wrong figures.** A claim leaves out the company (my-013, pr-c2-t), a year comes only from the report's header (num-002, cmp-017), or a claim refers back to a dropped one (rq-001-en, "This was higher …"). In rq-005 the judge's own reason says the claim is supported. Claims without the company name may come from the figure-first rule's short first claim: worth a prompt line.
+- **Verify's drops:** 3 notes with an amount no kept claim states and 4 notes beside a refusal (normal run). English number drops are the same as before: period checks on rq-001-en, rq-003-en and fu-006-en, already dropped in the baselines. The English won reader added none.
+- **Split by cause** (`evals.answer split`, development and probe): 54 misses at generation or verification, 14 at search (was 64 and 14).
+- **A8 latency got worse:** p50 10.1 s and p95 20.2 s in the normal run, against 8.8 and 18.8 before; the oracle run moved less (8.1 / 15.1 s). The output now carries notes. A9: $0.0012 a question at p50.
+- **Notes set** (15, first run with the locked notes set and no facts): outcome 0.67, numbers 0.70 (normal); 0.87, 0.60 (oracle).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

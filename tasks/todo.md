@@ -264,12 +264,13 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-02: `Draft.notes` → `Answer.caveats`, shown under 참고:/Note:, never the outcome (ADR 0056). Doubt review, 12 found; fixed: a note stands only beside kept claims and states no amount they don't, a prompt test for asked-but-missing reasons, labelled notes, dropped notes recorded, lines folded, cap after filtering; `gap_in_notes` counts gaps filed as notes. Limits: uncited notes without amounts, note language. Scores with 6a.19. Cross-model offered to the owner.
 
 ### Task 6a.19: Number answers lead with the asked figure; verify reads English won (checkpoint 6a fix)
-- [ ] Generate prompt rule: the asked figure first, in the asked unit and period, before any background figure
-- [ ] Verify's number reader reads English won amounts with no scale word or with KRW after them ("995 won", "53,453,142,300 KRW", "1.8 trillion KRW"), sharing task 6a.17's pattern with `evals/answer.py` rather than a copy; tests
+- [x] Generate prompt rule: the asked figure first, in the asked unit and period, before any background figure
+- [x] Verify's number reader reads English won amounts with no scale word or with KRW after them ("995 won", "53,453,142,300 KRW", "1.8 trillion KRW"), sharing task 6a.17's pattern with `evals/answer.py` rather than a copy; tests
 - Verify: `uv run pytest tests/test_verify.py tests/test_answer_eval.py`; the same eval runs as 6a.18
 - Files: `backend/agent/prompts/generate.md`, `backend/agent/verify.py`, `evals/answer.py`, tests
 - Skills: `agent-skills:incremental-implementation`, `agent-skills:test-driven-development`, `agent-skills:doubt-driven-development` (number-check logic)
 - Depends on: 6a.18 · Size: S
+- Done 2026-12-02: `read_english_won` in verify, imported by the A5 scorer (same scores on 286 saved answers). Doubt review, 8 found; fixed: per-share wordings, Unicode minus, exchange rates, notes within rounding. 6a.18+19 runs: outcome 0.59 → 0.66 (paired +0.07, above 0), expected answers → partial 40 → 31, A4 0.145 → 0.128, A5 0.54 → 0.57; oracle A5 0.63 → 0.59, latency p50 8.8 → 10.1 s (`evals/results/README.md`).
 
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass
