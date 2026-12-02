@@ -98,6 +98,7 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Verify: `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.report --check`; the runs in `evals/results/`
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `evals/answer.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
 - Skills: `supabase`, `supabase-postgres-best-practices` (backup, bulk reload), `agent-skills:observability-and-instrumentation` (unattended ingest), `agent-skills:doubt-driven-development` (deletes and rewrites chunks)
+- Tier: 1 (rewrites stored chunks; scores rest on it)
 - Depends on: 6b.0, 6b.1, 6b.2 · Size: M (long runs)
 
 ### Checkpoint 6b-A: rules before code
@@ -123,6 +124,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_calculate.py tests/test_generate.py tests/test_verify.py`; docs lint; the runs in `evals/results/`
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`, `backend/agent/calculate.py`, `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `backend/agent/verify.py`, tests, `evals/results/README.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (number-check logic, answer/partial/refuse), `claude-api` (prompt changes)
+- Tier: 1 (answer/partial/refuse logic, number claims)
 - Depends on: checkpoint 6b-A, 6b.3's drop log · Size: M
 
 ### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
@@ -138,6 +140,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_llm_tools.py tests/test_llm.py`
 - Files: `backend/llm/call.py`, `backend/llm/tools.py` (new), `backend/llm/settings.py`, `tests/test_llm_tools.py` (new), `tests/test_llm.py`
 - Skills: `claude-api`, `agent-skills:source-driven-development` (both SDKs' tool use), `agent-skills:api-and-interface-design` (tool definitions), `agent-skills:security-and-hardening` (model-written tool inputs)
+- Tier: 2 (interface, tests pin it; its security checks on model-written inputs are Tier 1 if they change a rule)
 - Depends on: checkpoint 6b-A · Size: M
 
 ### Task 6b.5: Search ready for parallel loops
@@ -147,6 +150,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_rerank.py tests/test_hybrid.py`
 - Files: `backend/search/rerank.py`, `backend/search/hybrid.py`, `backend/agent/retrieve.py`, tests
 - Skills: `agent-skills:performance-optimization` (pacing, cache), `agent-skills:observability-and-instrumentation` (fallback flags), `agent-skills:source-driven-development` (Voyage limits)
+- Tier: 2 (caching and pacing; tests pin them)
 - Depends on: 6b.4 · Size: S
 
 ### Task 6b.6: Research tools over what 6a built
@@ -160,6 +164,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_tools.py`
 - Files: `backend/agent/tools.py` (new), `backend/agent/retrieve.py`, `tests/test_tools.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `agent-skills:security-and-hardening` (untrusted text), `langchain-build-agent` (with the ADR 0014 override)
+- Tier: 2 (interface over existing search; untrusted-text marking follows existing rules)
 - Depends on: 6b.5 · Size: M
 
 ### Task 6b.7: Agent mode beside pipeline mode, and the eval format
@@ -168,6 +173,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_graph.py tests/test_answer_eval.py`
 - Files: `backend/agent/graph.py`, `backend/agent/__main__.py`, `evals/answer.py`, `evals/compare.py`, tests
 - Skills: `agent-skills:api-and-interface-design` (the eval format other runs depend on), `langchain-build-agent`
+- Tier: 1 (the multi-run comparison is scoring design (ADR 0060))
 - Depends on: 6b.6 · Size: S
 
 ### Task 6b.8: The research loop, simple route, end to end
@@ -177,6 +183,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; the run in `evals/results/`
 - Files: `backend/agent/research.py` (new), `backend/agent/prompts/research.md` (new), `backend/agent/graph.py`, `tests/test_research.py` (new)
 - Skills: `langchain-build-agent` (explicit `StateGraph`, no `create_agent`, ADR 0014), `agent-skills:source-driven-development` (LangGraph subgraphs), `agent-skills:observability-and-instrumentation`, `langfuse`, `agent-skills:doubt-driven-development` (agent caps)
+- Tier: 1 (agent caps)
 - Depends on: 6b.7, 6b.3a (or its recorded deferral) · Size: M
 
 ### Task 6b.9: Evidence check and retry
@@ -190,6 +197,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_evidence.py tests/test_research.py`
 - Files: `backend/agent/evidence.py` (new), `backend/agent/prompts/grade.md` (new), `backend/agent/research.py`, `evals/rerank_eval.py`, `tests/test_evidence.py` (new)
 - Skills: `agent-skills:doubt-driven-development` (evidence check, answer/partial/refuse logic), `langchain-build-agent`
+- Tier: 1 (answer/partial/refuse logic)
 - Depends on: 6b.8 · Size: M
 
 ### Task 6b.10: Structured report facts (decision, alongside 6b.4–6b.9)
@@ -204,6 +212,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: docs lint
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `research/findings/dart-api.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (structured-facts ADR), `agent-skills:source-driven-development` (DART DS002 / DS005)
+- Tier: 1 (schema and data if adopted)
 - Depends on: checkpoint 6b-A · Size: S
 
 ### Checkpoint 6b-B: the simple-route agent (go/no-go)
@@ -217,6 +226,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_route.py tests/test_plan.py tests/test_graph.py`
 - Files: `backend/agent/route.py` (new), `backend/agent/plan.py` (new), `backend/agent/prompts/plan.md` (new), `backend/agent/graph.py`, `tests/test_route.py` + `tests/test_plan.py` (new)
 - Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`Send`), `agent-skills:doubt-driven-development` (agent caps)
+- Tier: 1 (agent caps)
 - Depends on: checkpoint 6b-B · Size: M
 
 ### Task 6b.12: Browsing tools: `list_filings`, `list_sections`, `read_section`
@@ -225,6 +235,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_tools.py tests/test_sections.py`
 - Files: `backend/agent/tools.py`, `backend/agent/sections.py` (new), `backend/agent/prompts/research.md`, `tests/test_sections.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `supabase-postgres-best-practices` (the queries), `agent-skills:security-and-hardening` (untrusted text)
+- Tier: 2 (read-only tools; kept by ADR 0060's rule)
 - Depends on: 6b.11 · Size: S
 
 ### Task 6b.13: `get_table` and its labelled render
@@ -233,6 +244,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_tables.py`; the paired runs in `evals/results/`
 - Files: `backend/agent/tools.py`, `backend/agent/tables.py` (new), `tests/test_tables.py` (new)
 - Skills: `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices` (the query), `agent-skills:doubt-driven-development` (the measurement)
+- Tier: 2 (read-only tool; kept by ADR 0060's rule)
 - Depends on: 6b.11 · Size: S
 
 ### Task 6b.14: Conversation memory in Postgres (ADR 0045)
@@ -245,6 +257,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `supabase test db`; `uv run pytest -m integration tests/test_memory.py`
 - Files: `supabase/migrations/*` (new), `supabase/tests/*` (new), `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`
 - Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (LangGraph Postgres saver), `agent-skills:doubt-driven-development` (schema change, deletes data)
+- Tier: 1 (schema and migration)
 - Depends on: 6b.11 · Size: M
 
 ### Task 6b.15: `ask_user` from the research loop
@@ -254,6 +267,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; `uv run pytest -m integration tests/test_memory.py`
 - Files: `backend/agent/research.py`, `backend/agent/tools.py`, `backend/agent/graph.py`, tests
 - Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (interrupts in subgraphs and `Send`), `agent-skills:doubt-driven-development` (the ask-back cap)
+- Tier: 2 (uses 6b.14's saver; outcome rules unchanged)
 - Depends on: 6b.14 · Size: S
 
 ### Checkpoint 6b-C: the whole agent on the development set
@@ -266,6 +280,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_api.py`
 - Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (FastAPI endpoints), `agent-skills:source-driven-development` (FastAPI streaming, LangGraph streaming), `agent-skills:security-and-hardening` (user input), `agent-skills:observability-and-instrumentation`
+- Tier: 2 (endpoint, tests pin it)
 - Depends on: checkpoint 6b-C · Size: M
 
 ### Task 6b.17: Guardrails and request logging
@@ -275,6 +290,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py`
 - Files: `backend/api/guardrails.py` (new), `backend/api/app.py`, `backend/tracing.py`, `tests/test_guardrails.py` (new)
 - Skills: `agent-skills:security-and-hardening` (rate limits, input handling), `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (the limiter), `langfuse`
+- Tier: 1 (security)
 - Depends on: 6b.16 · Size: S
 
 ### Task 6b.18: Docker image for the API
@@ -282,6 +298,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Verify: `docker build`, then the health check and one question against the local stack
 - Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
 - Skills: `agent-skills:security-and-hardening` (image contents), `agent-skills:source-driven-development` (uv in Docker), `agent-skills:observability-and-instrumentation`
+- Tier: 2 (packaging; secrets handling follows the existing rule)
 - Depends on: 6b.17 · Size: S
 
 ### Checkpoint 6b

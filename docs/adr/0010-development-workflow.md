@@ -1,6 +1,6 @@
 # ADR 0010: Development workflow: the ADE playbook, adapted for an ongoing personal project
 
-Date: 2026-11-23 · Status: accepted (owner) · Step numbers below are as first written; current ones are in CLAUDE.md (eval runs at checkpoints 3, 4, 5, 6a, 6b, 7, 9; the eval gate at step 8)
+Date: 2026-11-23 · Status: accepted (owner) · Step numbers below are as first written; current ones are in CLAUDE.md (eval runs at checkpoints 3, 4, 5, 6a, 6b, 7, 9; the eval gate at step 8) · Amended by ADR 0062 (process tiers)
 
 ## Context
 The hyundai project (a 4-day competition build) used ADE + addyosmani/agent-skills: a session state file, spec → plan → task list, checkpoints with owner review, a written quality bar enforced by hooks and CI, and ADRs. It worked, but it had drawbacks:

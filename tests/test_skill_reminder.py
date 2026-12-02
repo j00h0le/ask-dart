@@ -41,3 +41,8 @@ def test_build_still_gets_its_reminder():
     result = run_hook("/build")
     assert result.returncode == 0
     assert "incremental-implementation" in result.stdout
+
+
+def test_build_reminder_names_the_task_tier():
+    result = run_hook("/build")
+    assert "Tier:" in result.stdout

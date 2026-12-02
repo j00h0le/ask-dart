@@ -61,12 +61,35 @@ When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as ta
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
 - **`/ship`** before every deployment or public demo.
 - **A `Skills:` line on every task** in `tasks/todo.md`, naming each skill from "Skill moments" below that applies (or "none beyond the `/build` pair"). A skill named anywhere in this file for a kind of work goes on the task that does that work.
+- **A `Tier:` line on every task** (1, 2 or 3; "Process tiers" below), next to its `Skills:` line.
+
+### Process tiers (ADR 0062)
+
+Each task carries a `Tier:` line beside its `Skills:` line; it sets how much review the task gets.
+
+- **Tier 1, full rigor:** anything a score or stored fact rests on, or hard to undo: the high-stakes
+  list under Skill moments, the locked sets and the corpus. Doubt review required (at most 3 cycles,
+  cross-model offered); an ADR as usual.
+- **Tier 2, light:** a normal feature or interface that tests pin down (tools, endpoints, streaming,
+  caching, most UI). At most one doubt cycle, only where something is unclear; an ADR only if a
+  future reader would ask why, about 10–20 lines.
+- **Tier 3, routine:** plumbing, renames, logging, prompt wording that changes no rule, small fixes.
+  No doubt review, no ADR.
+- **Every tier:**
+  - failing test first;
+  - `scripts/check.sh task` and `CONSTRAINTS.md`;
+  - the docs-freshness sweep;
+  - one commit per task;
+  - the eval lock;
+  - the owner's commands and checkpoints.
+- When unsure, the higher tier. Claude may raise a tier (say why in the done note); only the owner
+  lowers one. A Tier 1 subject inside a lower-tier task is done at Tier 1.
 
 ### Skill moments
 
 These skills load only when the work looks like their description, so use them explicitly at these moments.
 
-**Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first.
+**Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first. Read its `Tier:` line too, and apply that tier's review (Process tiers).
 
 - **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
@@ -76,7 +99,7 @@ These skills load only when the work looks like their description, so use them e
 - **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
 - **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
 - **An interface other code depends on** (search functions the agent calls, agent tools, FastAPI endpoints, the test set format): `agent-skills:api-and-interface-design`.
-- **A high-stakes or hard-to-undo decision** (choosing a model, a schema change or migration, eval and scoring design, answer/partial/refuse and number-check logic, agent caps, security, anything that deletes data): before it stands, a fresh-context reviewer tries to disprove it (`agent-skills:doubt-driven-development`). Note what it found in the ADR or done note.
+- **A high-stakes or hard-to-undo decision** (Tier 1; Tier 2 tasks get at most one cycle, Tier 3 none) (choosing a model, a schema change or migration, eval and scoring design, answer/partial/refuse and number-check logic, agent caps, security, anything that deletes data): before it stands, a fresh-context reviewer tries to disprove it (`agent-skills:doubt-driven-development`). Note what it found in the ADR or done note.
 - **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
