@@ -253,6 +253,29 @@ def test_a_claim_with_no_verdict_is_dropped_as_unverified():
     assert [d.reason for d in a.drops] == ["unverified"] and a.outcome == "partial"
 
 
+def test_a_dropped_claim_keeps_its_full_text_and_the_ids_it_cited():
+    """Task 6b.3: whether a drop was right can only be read with the claim and what it cited."""
+    long_claim = "영업이익은 2025년 30조원입니다. " + "근거 " * 120
+    a, _ = run([("매출액은 2025년 300조원입니다.", [REV_ID]), (long_claim, [OI_ID])], [yes(1)])
+    drop = a.drops[0]
+    assert (drop.stage, drop.what, drop.source_ids) == ("verify", long_claim.strip(), (OI_ID,))
+
+
+def test_a_dropped_claim_records_the_ids_as_written_not_as_folded():
+    a, _ = run(
+        [("2025년 영업이익률은 [[c1]]입니다.", [OI_ID, REV_ID])],
+        [no(1)],
+        calculations=[("c1", "ratio", [OI_ID, REV_ID])],
+    )
+    assert set(a.drops[0].source_ids) == {"calc:1", OI_ID, REV_ID}
+
+
+def test_an_unsupported_verdicts_reason_is_kept_whole():
+    reason = "공시에 없음 " * 60
+    a, _ = run([("매출액은 2025년 300조원입니다.", [REV_ID])], [no(1, reason=reason)])
+    assert a.drops[0].detail == reason
+
+
 def test_two_verdicts_for_one_claim_take_the_stricter():
     a, _ = run([("2025년 매출액은 300조원입니다.", [REV_ID])], [yes(1), no(1)])
     assert a.outcome == "refuse"
@@ -384,6 +407,13 @@ def test_an_unneeded_citation_is_dropped_while_its_claim_stays():
     )
     assert a.outcome == "answer" and a.claims[0].source_ids == (REV_ID,)
     assert [(d.reason, d.target, d.what) for d in a.drops] == [("unneeded_citation", "citation", P1)]
+    assert a.drops[0].source_ids == (P1,)
+
+
+def test_an_unneeded_citation_drop_keeps_the_whole_claim_it_left():
+    claim = "2025년 매출액은 300조원입니다. " + "설명 " * 120
+    a, _ = run([(claim, [REV_ID, P1])], [yes(1, unneeded=[P1])], passages=(passage(1, "기타"),))
+    assert a.drops[0].detail == a.claims[0].text
 
 
 def test_removing_an_unneeded_passage_keeps_a_claim_another_passage_still_supports():

@@ -278,6 +278,44 @@ def test_refusals_are_never_confidently_wrong_and_unjudged_answers_are_unknown()
 # ---------- one question's record ----------
 
 
+def test_a_record_logs_every_verify_drop_in_full_and_only_counts_the_others():
+    claim = "영업이익은 30조원입니다. " * 40
+    r = result(
+        drops=(
+            Drop("P9", "cutoff", "rerank score 0.1", stage="cutoff", target="passage"),
+            Drop(claim, "unsupported", "no passage says so", stage="verify", source_ids=("P1", "F2")),
+        )
+    )
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda keys: set(keys))
+
+    assert rec["verify_drops"] == [
+        {
+            "what": claim,
+            "reason": "unsupported",
+            "detail": "no passage says so",
+            "target": "claim",
+            "source_ids": ["P1", "F2"],
+            "calc_inputs": {},
+        }
+    ]
+    assert rec["drops"] == {"cutoff:cutoff": 1, "verify:unsupported": 1}
+
+
+def test_a_verify_drop_citing_a_calculation_records_the_calculations_inputs():
+    calc = Source(
+        "calc:1", "calculation", None, "삼성전자", None, (), detail="a / b", inputs=(f"{R}#1", f"{R}#2")
+    )
+    r = result(
+        drops=(Drop("x", "unsupported", stage="verify", source_ids=("calc:1", f"{R}#4")),),
+        evidence=registry(calc, passage_source(f"{R}#4")),
+    )
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda keys: set(keys))
+
+    assert rec["verify_drops"][0]["calc_inputs"] == {"calc:1": [f"{R}#1", f"{R}#2"]}
+
+
 def test_a_record_holds_outcome_numbers_citations_judge_cost_and_drops():
     q = q_with(figures=(Figure("부채비율", 100.43, "%"),))
     search = SearchResult(("q",), (), (), 0, True, "x", True, None, None, 1.0, 1.0)

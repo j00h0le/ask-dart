@@ -4,8 +4,8 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 
 - **Phase:** Build
 - **Step:** build step 6a (plain pipeline) done, merged to `main` 2026-12-02 (owner approved, with ADR 0058). Scores in `evals/results/README.md`: outcome 0.71, A4 0.111 and A5 0.66 still missed, for 6b to beat (A10).
-- **Next:** build step 6b (the agent) on branch `step6b/agent` (tasks 6b.0–6b.18 in `tasks/todo.md`, plan approved 2026-12-02). 6b.0 done (chunker rules, ADR 0059; not yet re-ingested). 6b.1 done (ADR 0060, accepted: A10 and keep rules). 6b.2 done (ADR 0061, accepted; plan in `research/findings/6b-spending-plan.md`). Next 6b.3's re-chunk and 6a rerun (now also logging every verify drop in full), then 6b.3a (calculations take numbers from cited passages, an ADR amending 0050; generate fixes) before agent tuning. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set step 6b's limits in the consoles (Anthropic $25 Dec / $65 Jan, Voyage $30 over the step, OpenAI $3) and read this month's Anthropic and Voyage usage before 6b.3.
-- **Local DB:** 486 filings, 151,413 chunks, all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
+- **Next:** build step 6b (the agent) on branch `step6b/agent` (tasks 6b.0–6b.18 in `tasks/todo.md`, plan approved 2026-12-02). 6b.0 done (chunker rules, ADR 0059). 6b.1 done (ADR 0060, accepted: A10 and keep rules). 6b.2 done (ADR 0061, accepted; plan in `research/findings/6b-spending-plan.md`). 6b.3 done (re-chunked, 6a measured again: inside noise; cutoff move recorded as noise by the owner). Next checkpoint 6b-A (owner reads 6b.3), then 6b.3a (calculations take numbers from cited passages, an ADR amending 0050; generate fixes) before agent tuning. Owner: read the gold labelling calls tasks 6a.3–6a.4 found (`evals/results/README.md`). Owner: set step 6b's console limits (Anthropic $25 Dec / $65 Jan, Voyage $30, OpenAI $3); 6b.3 ran on the code caps.
+- **Local DB:** 486 filings, 150,844 chunks (re-chunked 6b.3), all with a BGE-M3 vector; frozen eval snapshot `evals/corpus_snapshot.json` (ADR 0030).
 
 ## Open questions
 - Before step 7: Supabase Pro ($25/month); the corpus outgrows the free tier (ADR 0018).
@@ -15,4 +15,4 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 ## Environment
 - Keys in `.env` (git-ignored); local DB URL `SUPABASE_DB_URL`. Cached filings in `data/raw/` (the 14 `[첨부정정]` finals with no document re-ask DART each run).
 - GitHub: private `j00h0le/ask-dart`; CI runs `scripts/check.sh full` on every push; public only on the owner's say-so.
-- semgrep, gitleaks, osv-scanner, libpq (`psql`, `pg_dump`) via Homebrew (CI pins the scanners). Last local DB backup: `data/backups/local-20261128.dump` (restore tested). Local Supabase: `supabase start` (Docker running); data kept across stops; CLI v3.2; `supabase test db` local only.
+- semgrep, gitleaks, osv-scanner, libpq (`psql`, `pg_dump`) via Homebrew (CI pins the scanners). Last local DB backup: `data/backups/local-20261202.dump` (before the 6b.3 re-chunk; 20261128 restore tested). Local Supabase: `supabase start` (Docker running); data kept across stops; CLI v3.2; `supabase test db` local only.

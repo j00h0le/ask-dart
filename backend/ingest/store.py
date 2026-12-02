@@ -142,12 +142,7 @@ def replace_filing(
     embedded text is unchanged (same SHA-256) gets its old vector back, with its original date. A rerun
     therefore keeps every vector, and only changed chunks are left for the embed job.
     """
-    words = morphemes_many(search_text(c) for c in chunks)  # before the transaction: ~0.3 s a filing
-    new_hashes = [
-        (c.index, variant, text_sha256(embed_text(c.header, c.text, variant)))
-        for c in chunks
-        for variant in VARIANTS
-    ]
+    words, hashes = _prepare(chunks)  # before the transaction: ~0.3 s a filing
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             "create temp table kept_vectors on commit drop as"
@@ -180,29 +175,80 @@ def replace_filing(
                 filing.event_type,
             ),
         )
-        # Docs: https://www.psycopg.org/psycopg3/docs/basic/copy.html#writing-data-row-by-row
-        with cur.copy(COPY_CHUNKS) as copy:
-            for chunk, chunk_words in zip(chunks, words, strict=True):
-                copy.write_row(chunk_row(chunk, chunk_words))
+        _write_chunks(cur, filing.rcept_no, chunks, words, hashes)
         with cur.copy(COPY_FINANCIALS) as copy:
             for line in lines:
                 copy.write_row(financial_row(line))
-        # Same text, same vector: identical passages share one (distinct on picks any of them).
+
+
+def replace_chunks(conn: psycopg.Connection, filing: Filing, chunks: Sequence[Chunk]) -> None:
+    """Replace one stored filing's chunks, all or nothing (task 6b.3's re-chunk). The filing row and
+    its financial lines stay as they are; vectors of unchanged text are kept as in `replace_filing`."""
+    words, hashes = _prepare(chunks)
+    with conn.transaction(), conn.cursor() as cur:
         cur.execute(
-            "insert into public.chunk_embeddings"
-            " (chunk_id, model_id, variant, text_sha256, embedding, embedded_at)"
-            " select distinct on (c.id, k.model_id, k.variant)"
-            " c.id, k.model_id, k.variant, k.text_sha256, k.embedding, k.embedded_at"
-            " from unnest(%s::integer[], %s::text[], %s::bytea[]) as n(chunk_index, variant, sha)"
-            " join public.chunks c on c.rcept_no = %s and c.chunk_index = n.chunk_index"
-            " join kept_vectors k on k.variant = n.variant and k.text_sha256 = n.sha",
-            (
-                [h[0] for h in new_hashes],
-                [h[1] for h in new_hashes],
-                [h[2] for h in new_hashes],
-                filing.rcept_no,
-            ),
+            "create temp table kept_vectors on commit drop as"
+            " select ce.model_id, ce.variant, ce.text_sha256, ce.embedding, ce.embedded_at"
+            " from public.chunk_embeddings ce"
+            " join public.chunks c on c.id = ce.chunk_id"
+            " where c.rcept_no = %s",
+            (filing.rcept_no,),
         )
+        cur.execute("delete from public.chunks where rcept_no = %s", (filing.rcept_no,))
+        _write_chunks(cur, filing.rcept_no, chunks, words, hashes)
+
+
+def _prepare(chunks: Sequence[Chunk]) -> tuple[list[list[str]], list[tuple[int, str, bytes]]]:
+    """Each chunk's keyword morphemes, and the SHA-256 of what each variant embeds."""
+    words = morphemes_many(search_text(c) for c in chunks)
+    hashes = [
+        (c.index, variant, text_sha256(embed_text(c.header, c.text, variant)))
+        for c in chunks
+        for variant in VARIANTS
+    ]
+    return words, hashes
+
+
+def _write_chunks(
+    cur: psycopg.Cursor,
+    rcept_no: str,
+    chunks: Sequence[Chunk],
+    words: Sequence[list[str]],
+    hashes: Sequence[tuple[int, str, bytes]],
+) -> None:
+    """Copy the chunks in, then give back each one whose embedded text is in `kept_vectors` its vector."""
+    # Docs: https://www.psycopg.org/psycopg3/docs/basic/copy.html#writing-data-row-by-row
+    with cur.copy(COPY_CHUNKS) as copy:
+        for chunk, chunk_words in zip(chunks, words, strict=True):
+            copy.write_row(chunk_row(chunk, chunk_words))
+    # Same text, same vector: identical passages share one (distinct on picks any of them).
+    cur.execute(
+        "insert into public.chunk_embeddings"
+        " (chunk_id, model_id, variant, text_sha256, embedding, embedded_at)"
+        " select distinct on (c.id, k.model_id, k.variant)"
+        " c.id, k.model_id, k.variant, k.text_sha256, k.embedding, k.embedded_at"
+        " from unnest(%s::integer[], %s::text[], %s::bytea[]) as n(chunk_index, variant, sha)"
+        " join public.chunks c on c.rcept_no = %s and c.chunk_index = n.chunk_index"
+        " join kept_vectors k on k.variant = n.variant and k.text_sha256 = n.sha",
+        ([h[0] for h in hashes], [h[1] for h in hashes], [h[2] for h in hashes], rcept_no),
+    )
+
+
+def stored_filings(conn: psycopg.Connection) -> list[Filing]:
+    """The stored filings as `Filing`s, by receipt number: what a re-chunk rewrites (task 6b.3).
+    Each is the version whose document was stored, so its ZIP is `data/raw/<rcept_no>.zip`."""
+    from backend.ingest.dart_client import Filing  # a type-only import at module level
+
+    rows = conn.execute(
+        "select rcept_no, report_name, filing_date, fiscal_year, corp_code, company, report_type,"
+        " period, event_type from public.filings order by rcept_no"
+    ).fetchall()
+    return [Filing(r[0], r[1], r[2].isoformat(), *r[3:]) for r in rows]
+
+
+def financial_line_count(conn: psycopg.Connection) -> int:
+    """Stored financial lines: a re-chunk must leave the count as it found it."""
+    return conn.execute("select count(*) from public.financials").fetchone()[0]
 
 
 def prune_filings(conn: psycopg.Connection, corp_code: str, keep: Sequence[str]) -> list[str]:

@@ -82,24 +82,26 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Done 2026-12-02: ADR 0061 (accepted). Haiku 5.5 for every new role, fallback restarts a loop; reserve-before-call budget; Voyage paced. Plan: ~$69 Anthropic, ~637M Voyage tokens; limits raised (Jan $65, Voyage $30). Surprise: Voyage's free tokens are one-time.
 
 ### Task 6b.3: Re-chunk the stored filings; 6a measured again
-- [ ] An ingest mode that re-chunks only the stored filings from `data/raw/` with no DART list calls, so no new or corrected filing enters. Then:
+- [x] An ingest mode that re-chunks only the stored filings from `data/raw/` with no DART list calls, so no new or corrected filing enters. Then:
   - the database is backed up first;
   - the set of stored `rcept_no` is unchanged after the run;
   - changed chunks are re-embedded, every chunk has a vector, and the counts go in the done note
-- [ ] The locked sets and `evals/corpus_snapshot.json` stay unchanged; any edit needed stops for the owner's OK. Checks after the re-chunk:
+- [x] The locked sets and `evals/corpus_snapshot.json` stay unchanged; any edit needed stops for the owner's OK. Checks after the re-chunk:
   - `tests/test_testset_quotes.py` (integration) passes;
   - the figure-map eval is rerun;
   - the results README notes that runs before the re-chunk can't be rescored or re-judged on the new chunks (citations key on `rcept_no#chunk_index`)
-- [ ] 6a measured again on the new chunks:
+- [x] 6a measured again on the new chunks:
   - the retrieval target rows (3ps-rq, 6a-rr) as new rows in `rows.json`, the old ones labelled "before";
   - ADR 0055's cutoff rule rerun on its tuning data; if the values move, a new ADR, since the judging half was already read (ADR 0055 decision 9);
   - the answer runs, normal and oracle (tuning probes only), paired against the 045256d runs
-- [ ] Before those answer runs, the answer eval records every verify drop in full: the claim text, the drop reason and stage, and the cited ids. Old runs still load. Today only counts are kept, so whether a drop was right can't be read (side review of 6a's runs, 2026-12-02: verify dropped a claim in 23 of 68 answerable misses, 5 of them on A10's 30 questions)
+- [x] Before those answer runs, the answer eval records every verify drop in full: the claim text, the drop reason and stage, and the cited ids. Old runs still load. Today only counts are kept, so whether a drop was right can't be read (side review of 6a's runs, 2026-12-02: verify dropped a claim in 23 of 68 answerable misses, 5 of them on A10's 30 questions)
 - Verify: `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.report --check`; the runs in `evals/results/`
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `evals/answer.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
 - Skills: `supabase`, `supabase-postgres-best-practices` (backup, bulk reload), `agent-skills:observability-and-instrumentation` (unattended ingest), `agent-skills:doubt-driven-development` (deletes and rewrites chunks)
 - Tier: 1 (rewrites stored chunks; scores rest on it)
 - Depends on: 6b.0, 6b.1, 6b.2 · Size: M (long runs)
+- Done 2026-12-03: backed up (`local-20261202.dump`), then `--rechunk`: 486 filings, receipts and 41,509 financial lines unchanged, 151,413 → 150,844 chunks (ADR 0059's count), 1,283 re-embedded, 0 without a vector. Quotes and figure map unchanged; retrieval rows unchanged except fu-006-en (rank 10 → 11). Answer runs inside noise against 045256d (normal outcome +0.014, oracle +0.029); 35 verify drops now logged in full.
+- Cutoff rule rerun: ko 0.6666 → 0.6669, en 0.649 → 0.6489, same kept counts, under the 0.001 margin; The owner recorded it as noise, so `CUTOFFS` is unchanged and there is no new ADR. Surprise: a test called `main --rechunk` unstubbed and rewrote part of the real DB before it was stopped (the full run redid it); the test now patches `store.connect` and `--no-embed` is refused. One doubt cycle (drop ids recorded as written, not folded; `stored_filings` filter removed).
 
 ### Checkpoint 6b-A: rules before code
 - [ ] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets

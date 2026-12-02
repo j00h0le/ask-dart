@@ -343,3 +343,49 @@ def test_a_correction_inherits_the_vectors_of_text_it_repeats(conn):
         if (old.header, old.text) == (new.header, new.text)
     )
     assert len(_vectors(conn, corrected.rcept_no)) == same_text
+
+
+# ---- re-chunking stored filings (task 6b.3) ---------------------------------------------------
+
+
+@pytest.mark.integration
+def test_stored_filings_rebuilds_each_filing_as_it_was_written(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    store.replace_filing(conn, EVENT, EVENT_CHUNKS, [])
+
+    assert [f for f in store.stored_filings(conn) if f.corp_code == TEST_CORP] == [FILING, EVENT]
+
+
+@pytest.mark.integration
+def test_replace_chunks_leaves_the_filing_and_its_financial_lines_alone(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    fewer = CHUNKS[:-1]
+
+    store.replace_chunks(conn, FILING, fewer)
+
+    assert _counts(conn, FILING.rcept_no) == (1, len(fewer), len(LINES))
+
+
+@pytest.mark.integration
+def test_replace_chunks_keeps_the_vectors_of_unchanged_text_only(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    _embed_test_corp(conn)
+    before = _vectors(conn, FILING.rcept_no)
+    changed = [dataclasses.replace(CHUNKS[0], text=CHUNKS[0].text + " (정정)"), *CHUNKS[1:]]
+
+    store.replace_chunks(conn, FILING, changed)
+
+    after = _vectors(conn, FILING.rcept_no)
+    assert sorted(after) == [c.index for c in CHUNKS[1:]]
+    assert all(after[i] == before[i] for i in after)  # kept with their original date
+
+
+@pytest.mark.integration
+def test_a_failed_chunk_rewrite_leaves_the_previous_chunks_in_place(conn):
+    store.replace_filing(conn, FILING, CHUNKS, LINES)
+    bad = [dataclasses.replace(CHUNKS[0], kind="not-a-kind"), *CHUNKS[1:]]
+
+    with pytest.raises(psycopg.Error):
+        store.replace_chunks(conn, FILING, bad)
+
+    assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))

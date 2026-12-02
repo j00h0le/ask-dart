@@ -534,6 +534,7 @@ class _Work:
     claim: Claim
     flagged: tuple[str, ...] = ()
     matched: frozenset[str] = frozenset()
+    cited: tuple[str, ...] = ()  # the claim's ids as written
 
 
 def _fold(claim: Claim, evidence: Evidence) -> Claim:
@@ -557,12 +558,14 @@ def verify(
     english = answer.language == "en"
     drops = list(answer.drops)
 
-    def drop(claim: Claim, reason: str, detail: str = "") -> None:
-        drops.append(Drop(claim.text, reason, detail, stage="verify"))
+    def drop(claim: Claim, reason: str, detail: str = "", cited: tuple[str, ...] = ()) -> None:
+        # `cited`: the ids as the claim was written, before folding or removing unneeded ones (task 6b.3)
+        drops.append(Drop(claim.text, reason, detail, stage="verify", source_ids=cited or claim.source_ids))
 
     work: list[_Work] = []
-    for claim in answer.claims:
-        claim = _fold(claim, evidence)
+    for written in answer.claims:
+        claim = _fold(written, evidence)
+        cited = written.source_ids
         bad = next(
             (
                 p
@@ -572,13 +575,13 @@ def verify(
             "",
         )
         if bad:
-            drop(claim, "calc_mismatch", bad)
+            drop(claim, "calc_mismatch", bad, cited)
             continue
         check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
         if check.problem:
-            drop(claim, check.problem, check.detail)
+            drop(claim, check.problem, check.detail, cited)
             continue
-        work.append(_Work(claim, check.flagged, check.matched))
+        work.append(_Work(claim, check.flagged, check.matched, cited))
 
     verdict_call: CallResult[Verdicts] | None = None
     if work:
@@ -634,7 +637,7 @@ def _caveats(
         if not reason and not all(_restated(a, stated) for a in _claim_amounts(note, english)):
             reason = "note_amount"
         if reason:
-            drops.append(Drop(note[:200], reason, "", stage="verify", target="note"))
+            drops.append(Drop(note, reason, "", stage="verify", target="note"))
         else:
             out.append(note)
     return tuple(out)
@@ -666,26 +669,26 @@ def _apply(
     for n, w in enumerate(work, 1):
         v = by_claim.get(n)
         if v is None:
-            drop(w.claim, "unverified", "no verdict")
+            drop(w.claim, "unverified", "no verdict", w.cited)
             continue
         if not v.supported:
-            drop(w.claim, "unsupported", v.reason[:200])
+            drop(w.claim, "unsupported", v.reason, w.cited)
             continue
         ids = list(w.claim.source_ids)
         for raw in v.unneeded:
             if raw in ids and raw not in w.matched and len(ids) > 1:
                 ids.remove(raw)
-                drops.append(Drop(raw, "unneeded_citation", w.claim.text[:200], "verify", "citation"))
+                drops.append(Drop(raw, "unneeded_citation", w.claim.text, "verify", "citation", (raw,)))
         claim = replace(w.claim, source_ids=tuple(ids))
         if len(ids) != len(w.claim.source_ids):
             # an amount still flagged rests on a passage left in, which the model judged with the claim;
             # with no passage left, check_numbers reports it as a problem itself
             check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
             if check.problem:
-                drop(claim, check.problem, check.detail)
+                drop(claim, check.problem, check.detail, w.cited)
                 continue
         if len(ids) > MAX_IDS:
-            drop(claim, "citation_cap", f"{len(ids)} ids")
+            drop(claim, "citation_cap", f"{len(ids)} ids", w.cited)
             continue
         kept.append(_Work(claim))
     return kept

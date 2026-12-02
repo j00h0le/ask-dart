@@ -18,9 +18,11 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 <!-- report:layers start -->
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq) | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
+| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq); on task 6b.3's re-chunked chunks | `2026-12-02T232354_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 85 / 128 |
+| *6a-rr-b. 6a-rr before task 6b.3's re-chunk* | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
 | 6a-r. 6a-rr's merged pool before reranking (the outer RRF merge read again, ADR 0038) | `2026-11-30T122205_hybrid_resolved_development.json` | 81 | 0.65 [0.55–0.74] | 0.74 [0.65–0.83] | 0.85 [0.77–0.92] | 0.91 [0.84–0.96] | 0.91 (16) | 45 / 94 |
-| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
+| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041); on task 6b.3's re-chunked chunks** | `2026-12-02T232118_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.91 (16) | 110 / 169 |
+| *3ps-rq-b. 3ps-rq before task 6b.3's re-chunk (6b.0 chunker rules not yet applied)* | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
 | 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
 | **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
 | 3s. 2s reranked | `2026-11-28T182249_hybrid_rerank_split_development.json` | 81 | 0.51 [0.41–0.62] | 0.58 [0.48–0.68] | 0.65 [0.56–0.74] | 0.67 [0.58–0.77] | 0.19 (16) | 86 / 116 |
@@ -204,6 +206,17 @@ The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_devel
 - **The 9 worse outcomes are run-to-run variance**, not the fixes: 6 lost one claim to the model's support check (`verify:unsupported`, 16 drops before, 15 now), 2 stated a gap on their own (nt-nn7, nt-np3). rq-003-en refused once on a period-check drop and answered correctly on two hand reruns of the same commit.
 - **Confidently wrong churns again** with no net move (normal: 7 new, 7 gone; oracle: 7 new, 4 gone).
 - A4 and A5 stay missed (targets ≤ 0.10 and ≥ 0.80). A9: $0.0012 a question at p50, $0.0027 at p95.
+
+### 6a measured again on the re-chunked corpus (task 6b.3)
+
+6b.0's chunker rules applied to every stored filing from the cached ZIPs, with no DART list calls (`python -m backend.ingest --rechunk`). 486 filings, the same receipts; 151,413 → 150,844 chunks; 1,283 re-embedded; financial lines unchanged. **Runs before the re-chunk can't be rescored or re-judged on today's chunks:** citations key on `rcept_no#chunk_index`, and the indexes moved. Read them as they were saved.
+
+- **Retrieval unchanged.** 3ps-rq and 6a-rr are rerun in the layer table, and the old files are kept as the "before" rows. Paired at k = 5, 10, 20 and 50, nothing moved except one question each way: 6a-rr R@5 gains my-008, and 3ps-rq English R@10 drops 0.97 → 0.91 because fu-006-en's source moved from rank 10 to rank 11.
+- **The cutoff rule was rerun** on the same tuning data (`2026-12-02T232627_hybrid_rerank_resolved_development.json`, `2026-12-02T232643_hybrid_rerank_resolved_probe-tuning.json` → `2026-12-02T232653_cutoff.json`): Korean 0.6669 (was 0.6666), English 0.6489 (was 0.649). The kept counts are the same (106/110, 19/20), and the 6b floors are 0.6091 and 0.5911. Both moves are under the rule's 0.001 margin. The owner recorded this as noise (2026-12-03): `rerank.CUTOFFS` stays at 0.6666 and 0.649, and there is no new ADR.
+- **Answer runs** on the 138 development, notes and probe-tuning questions (the judging half is left out), with the judge: `2026-12-03T000012_answer_development-probe-notes.json` and `2026-12-03T002835_answer_oracle_development-probe-notes.json`. 0 fallbacks; the oracle run has 1 `model_error` (nt-np4). Normal: outcome 0.71, A3 10/12, A4 0.090 (11/122), A5 0.656 (63/96), wrong 0.195 (22/113). Oracle: outcome 0.73, A4 0.074, A5 0.677.
+- **Paired against the 045256d runs** (`evals.compare`, 138 shared ids): normal outcome +0.014 [−0.029, +0.065], correct −0.004, numbers +0.000. Oracle outcome +0.029 [−0.029, +0.087], correct −0.014, numbers −0.021. Everything is inside noise.
+- **Misses by cause** (`evals.answer split`): 47 generation or verification, 16 search and 1 unstable understand (before: 49 and 20).
+- **Every verify drop is now logged in full** (`verify_drops` on each record). The normal run has 35: unsupported 21, unneeded citation 4, note amount 4, number period 3, and 3 others. These are 6b.3a's input.
 
 ### Final score cutoff (task 6a.14, ADR 0055)
 

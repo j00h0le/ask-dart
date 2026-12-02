@@ -1,9 +1,15 @@
 [
  {
   "row": "6a-rr",
-  "label": "Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq)",
-  "file": "2026-11-30T122411_hybrid_rerank_resolved_development.json",
+  "label": "Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq); on task 6b.3's re-chunked chunks",
+  "file": "2026-12-02T232354_hybrid_rerank_resolved_development.json",
   "style": "plain"
+ },
+ {
+  "row": "6a-rr-b",
+  "label": "6a-rr before task 6b.3's re-chunk",
+  "file": "2026-11-30T122411_hybrid_rerank_resolved_development.json",
+  "style": "historical"
  },
  {
   "row": "6a-r",
@@ -13,9 +19,15 @@
  },
  {
   "row": "3ps-rq",
-  "label": "2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)",
-  "file": "2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "label": "2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041); on task 6b.3's re-chunked chunks",
+  "file": "2026-12-02T232118_hybrid_rewrites-q_rerank_periods_split_development.json",
   "style": "target"
+ },
+ {
+  "row": "3ps-rq-b",
+  "label": "3ps-rq before task 6b.3's re-chunk (6b.0 chunker rules not yet applied)",
+  "file": "2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json",
+  "style": "historical"
  },
  {
   "row": "3ps-rq-100",

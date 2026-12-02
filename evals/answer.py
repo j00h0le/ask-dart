@@ -409,6 +409,29 @@ def drop_counts(drops: Iterable[Drop]) -> dict[str, int]:
     return dict(sorted(Counter(f"{d.stage}:{d.reason}" for d in drops).items()))
 
 
+def verify_drops(drops: Iterable[Drop], evidence: Any = None) -> list[dict[str, Any]]:
+    """Every verify drop in full (task 6b.3), so whether it was right can be read: the claim, note or
+    citation, the reason, its detail, the ids cited as written, and each cited calculation's inputs
+    (a calculation id means nothing outside its run). Runs before 6b.3 have no `verify_drops` key, only
+    `drops` counts: read it with `.get`, since a missing key is not an empty list. Passage ids are
+    `rcept_no#chunk_index`, so they point at other text across a re-chunk."""
+    registry = getattr(evidence, "registry", None)
+    out = []
+    for d in (d for d in drops if d.stage == "verify"):
+        known = [i for i in d.source_ids if registry is not None and i in registry]
+        out.append(
+            {
+                "what": d.what,
+                "reason": d.reason,
+                "detail": d.detail,
+                "target": d.target,
+                "source_ids": list(d.source_ids),
+                "calc_inputs": {i: list(registry[i].inputs) for i in known if registry[i].inputs},
+            }
+        )
+    return out
+
+
 def confidently_wrong(outcome: str, judged: Mapping[str, Any] | None) -> bool | None:
     """An answer or partial with an unsupported claim or a wrong item; unknown while unjudged."""
     if outcome not in ANSWERED:
@@ -459,6 +482,7 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "judge": dict(judged) if judged is not None else None,
         "confidently_wrong": None if error else confidently_wrong(result.outcome, judged),
         "drops": drop_counts(result.drops),
+        "verify_drops": verify_drops(result.drops, result.evidence),
         "cost_usd": round(spend.get("spent_usd", 0.0), 6),
         "seconds": result.seconds,
         "llm_fallbacks": sum(spend.get("fallbacks", {}).values()),

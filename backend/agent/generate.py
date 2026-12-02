@@ -135,6 +135,7 @@ class Drop:
     detail: str = ""
     stage: str = "generate"  # cutoff | generate | verify (ADR 0051)
     target: str = "claim"  # claim | calculation | citation | passage | note: what was dropped
+    source_ids: tuple[str, ...] = ()  # verify: the ids the dropped claim cited, or the dropped citation
 
 
 @dataclass(frozen=True)

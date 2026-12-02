@@ -105,6 +105,9 @@ class Recorder:
     def refresh_search_stats(self):
         self.refreshes += 1
 
+    def rewrite_chunks(self, filing, chunks):
+        self.written[filing.rcept_no] = len(chunks)
+
 
 def _events(caplog) -> list[dict]:
     return [r.fields | {"event": r.getMessage()} for r in caplog.records if hasattr(r, "fields")]
@@ -532,3 +535,185 @@ def test_a_registry_mismatch_is_logged_as_an_embed_failure(monkeypatch, caplog):
         assert ingest.main(["005930"]) == 1
     record = next(r for r in caplog.records if r.getMessage() == "embed_failed")
     assert record.fields["error_type"] == "RegistryMismatch"
+
+
+# ---- re-chunking the stored filings from the cache (task 6b.3) ----------------------------------
+
+
+def _cache(tmp_path: Path, rcept_no: str, xml: bytes | None = None) -> None:
+    with zipfile.ZipFile(tmp_path / f"{rcept_no}.zip", "w") as zf:
+        zf.writestr(f"{rcept_no}.xml", xml or FIXTURE.read_bytes())
+
+
+def test_rechunk_rewrites_each_stored_filings_chunks_from_its_cached_zip(tmp_path, caplog):
+    stored = [_filing("R2025", 2025), _filing("R2024", 2024)]
+    for f in stored:
+        _cache(tmp_path, f.rcept_no)
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.rechunk(stored, tmp_path, writer)
+
+    assert sorted(writer.written) == ["R2024", "R2025"] and all(writer.written.values())
+    assert writer.lines == {}  # financial lines are never touched
+    assert not result.failed and result.corp_codes == ["00126380"]
+    assert writer.refreshes == 1
+    finished = next(e for e in _events(caplog) if e["event"] == "run_finished")
+    assert finished["mode"] == "rechunk" and finished["filings"] == 2
+
+
+def test_rechunk_fails_a_filing_with_no_cached_zip_and_never_downloads(tmp_path, caplog):
+    stored = [_filing("R2025", 2025), _filing("R2024", 2024)]
+    _cache(tmp_path, "R2024")
+    writer = Recorder()
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        result = ingest.rechunk(stored, tmp_path, writer)
+
+    assert list(writer.written) == ["R2024"]
+    assert result.failed == ["R2025"]
+    failed = next(e for e in _events(caplog) if e["event"] == "filing_failed")
+    assert failed["error_type"] == "FileNotFoundError"
+    assert not any(p.name == "R2025.zip" for p in tmp_path.iterdir())
+
+
+def test_rechunk_never_writes_a_partial_parse(tmp_path):
+    trapped = (
+        "<DOCUMENT><BODY><SECTION-1><TITLE>I. 개요</TITLE><P>본문"
+        "<SECTION-2><TITLE>2. 사업</TITLE><P>내용</P></SECTION-2></P></SECTION-1></BODY></DOCUMENT>"
+    )
+    _cache(tmp_path, "R2025", trapped.encode())
+    writer = Recorder()
+
+    result = ingest.rechunk([_filing("R2025", 2025)], tmp_path, writer)
+
+    assert writer.written == {} and result.failed == ["R2025"]
+
+
+class ChunkRecorder(Recorder):
+    def __init__(self):
+        super().__init__()
+        self.chunks: dict[str, list] = {}
+
+    def write(self, filing, chunks, lines):
+        self.chunks[filing.rcept_no] = chunks
+
+    def rewrite_chunks(self, filing, chunks):
+        self.chunks[filing.rcept_no] = chunks
+
+
+def test_a_rechunk_stores_the_same_chunks_a_full_ingest_stores(tmp_path):
+    """Contract: the stored Filing row (the version whose document was stored) chunks as the ingest did,
+    for a regular filing served by an earlier version and for an event filing."""
+    final = replace(_filing("20260515002339", 2025), report_name="[첨부정정]사업보고서 (2025.12)")
+    original = replace(_filing("20260318001439", 2025), filing_date="2026-03-18")
+    event = Filing(
+        "20260821000001", "주요사항보고서(자기주식취득결정)", "2026-08-21", None, "00126380",
+        "테스트전자", "주요사항보고서", None, "자기주식취득결정",
+    )  # fmt: skip
+    client = FakeClient(tmp_path, {"005930": [final, event]})
+    client.fallbacks[final.rcept_no] = original
+    client.documents[event.rcept_no] = (FIXTURE.parent / "report_event_small.xml").read_bytes()
+    ingested, rechunked = ChunkRecorder(), ChunkRecorder()
+
+    ingest.run(["005930"], client, ingested)
+    ingest.rechunk([original, event], tmp_path, rechunked)
+
+    assert sorted(ingested.chunks) == [original.rcept_no, event.rcept_no]
+    assert rechunked.chunks == ingested.chunks
+
+
+def _wire_rechunk_main(monkeypatch, before, after, embed_result=True):
+    """main --rechunk with the store stubbed: `before` and `after` are the stored filings read at
+    the start and the end. Returns what was re-chunked and embedded."""
+    seen: dict = {"reads": 0}
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def stored_filings(conn):
+        seen["reads"] += 1
+        return before if seen["reads"] == 1 else after
+
+    def financial_line_count(conn):
+        seen["reads_fin"] = seen.get("reads_fin", 0) + 1
+        return 10 if seen["reads_fin"] == 1 else seen.get("fin_after", 10)
+
+    def fake_rechunk(filings, raw_dir, sink):
+        seen["rechunked"] = [f.rcept_no for f in filings]
+        return ingest.RunResult(corp_codes=sorted({f.corp_code for f in filings}))
+
+    def no_dart(*a, **k):
+        raise AssertionError("--rechunk must not build a DART client")
+
+    def fake_embed(conn, corp_codes, device=None):
+        seen["embedded"] = list(corp_codes)
+        return embed_result
+
+    monkeypatch.setattr(ingest, "DartClient", no_dart)
+    monkeypatch.setattr(ingest.store, "connect", FakeConn)
+    monkeypatch.setattr(ingest.store, "stored_filings", stored_filings)
+    monkeypatch.setattr(ingest.store, "financial_line_count", financial_line_count)
+    monkeypatch.setattr(ingest, "rechunk", fake_rechunk)
+    monkeypatch.setattr("backend.ingest.embed.embed_companies", fake_embed)
+    return seen
+
+
+def test_main_rechunk_rewrites_every_stored_filing_without_dart_and_embeds_them(monkeypatch, caplog):
+    stored = [_filing("R1", 2025, "A"), _filing("R2", 2024, "B")]
+    seen = _wire_rechunk_main(monkeypatch, stored, stored)
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        assert ingest.main(["--rechunk"]) == 0
+
+    assert seen["rechunked"] == ["R1", "R2"] and seen["embedded"] == ["A", "B"]
+    checked = next(e for e in _events(caplog) if e["event"] == "receipts_checked")
+    assert checked == checked | {"before": 2, "after": 2, "unchanged": True}
+
+
+def test_main_rechunk_fails_when_the_stored_receipts_changed(monkeypatch, caplog):
+    stored = [_filing("R1", 2025, "A"), _filing("R2", 2024, "B")]
+    _wire_rechunk_main(monkeypatch, stored, stored[:1])
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        assert ingest.main(["--rechunk"]) == 1
+
+    checked = next(e for e in _events(caplog) if e["event"] == "receipts_checked")
+    assert checked["unchanged"] is False and checked["missing"] == ["R2"]
+
+
+def test_main_rechunk_fails_when_the_financial_lines_changed(monkeypatch, caplog):
+    stored = [_filing("R1", 2025, "A")]
+    seen = _wire_rechunk_main(monkeypatch, stored, stored)
+    seen["fin_after"] = 9
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        assert ingest.main(["--rechunk"]) == 1
+
+    checked = next(e for e in _events(caplog) if e["event"] == "receipts_checked")
+    assert (checked["financial_lines_before"], checked["financial_lines_after"]) == (10, 9)
+
+
+def test_main_rechunk_fails_when_nothing_is_stored(monkeypatch, caplog):
+    seen = _wire_rechunk_main(monkeypatch, [], [])
+
+    with caplog.at_level(logging.INFO, logger=ingest.log.name):
+        assert ingest.main(["--rechunk"]) == 1
+
+    assert "rechunked" not in seen
+    assert any(e["event"] == "rechunk_nothing_stored" for e in _events(caplog))
+
+
+@pytest.mark.parametrize("argv", [["--rechunk", "005930"], ["--rechunk", "--no-embed"]])
+def test_main_rechunk_takes_no_stock_codes_and_always_embeds(argv, capsys, monkeypatch):
+    def no_db():
+        raise AssertionError("refused arguments must never reach the database")
+
+    monkeypatch.setattr(ingest.store, "connect", no_db)
+    with pytest.raises(SystemExit):
+        ingest.main(argv)
+    assert "--rechunk" in capsys.readouterr().err

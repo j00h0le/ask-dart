@@ -23,6 +23,12 @@ After loading, the companies' new and changed chunks are embedded (backend/inges
 needs the `embed` dependency group: `uv run --group embed python -m backend.ingest`; `--no-embed`
 skips it.
 Exits 1 when any company or filing failed, or a chunk was left without a vector.
+
+`--rechunk` (task 6b.3) re-chunks every stored filing from its cached ZIP in data/raw/ after a
+chunker change, with no DART call: no new or corrected filing enters, nothing is pruned, filing rows
+and financial lines stay, and a filing with no cached ZIP fails. It checks the stored receipts are
+the same set afterwards (`receipts_checked`), then refreshes the keyword statistics and embeds the
+changed chunks as above.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Protocol
 
 import psycopg
@@ -45,8 +52,8 @@ import psycopg
 from backend.ingest import financials, store
 from backend.ingest.chunker import Chunk, chunk_report
 from backend.ingest.corpus import COMPANIES, snapshot_receipts
-from backend.ingest.dart_client import DartClient, Filing, pick_main_document
-from backend.ingest.dart_xml import parse_report
+from backend.ingest.dart_client import RAW_DIR, DartClient, Filing, pick_main_document
+from backend.ingest.dart_xml import ParsedReport, parse_report
 from backend.ingest.financials import FinancialLine
 
 log = logging.getLogger("ingest")
@@ -65,6 +72,10 @@ class Sink(Protocol):
         """Recount the keyword-search statistics over what is stored now (ADR 0027)."""
         ...
 
+    def rewrite_chunks(self, filing: Filing, chunks: list[Chunk]) -> None:
+        """Replace a stored filing's chunks only (task 6b.3's re-chunk)."""
+        ...
+
 
 @dataclass
 class DbSink:
@@ -78,6 +89,9 @@ class DbSink:
 
     def refresh_search_stats(self) -> None:
         store.refresh_keyword_stats(self.conn)
+
+    def rewrite_chunks(self, filing: Filing, chunks: list[Chunk]) -> None:
+        store.replace_chunks(self.conn, filing, chunks)
 
 
 class JsonFormatter(logging.Formatter):
@@ -136,6 +150,8 @@ class RunResult:
     ingested: list[FilingStats] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)  # stock codes or receipt numbers
     corp_codes: list[str] = field(default_factory=list)  # companies that resolved: what gets embedded
+    rechunked: list[str] = field(default_factory=list)  # receipts whose chunks a re-chunk rewrote
+    chunks: int = 0  # chunks a re-chunk wrote
 
 
 def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats:
@@ -143,11 +159,7 @@ def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats
     calls_before = client.calls_made
     filing, zip_path = client.download_document(filing)  # may be an earlier version (task 2.8)
     downloaded = client.calls_made > calls_before
-    _, xml_bytes, _ = pick_main_document(zip_path, filing.rcept_no)
-    report = parse_report(xml_bytes)
-    if report.coverage_gaps:  # never replace a stored filing with a partial parse
-        raise IncompleteParse(f"{filing.report_name}: " + "; ".join(report.coverage_gaps))
-    chunks = chunk_report(report, filing)
+    report, chunks = _parse_and_chunk(filing, zip_path)
     basis, lines = None, []
     if filing.event_type is None:  # 주요사항보고서 have no structured financials (ADR 0019)
         basis, items = financials.fetch_statements(client, filing)
@@ -170,6 +182,62 @@ def ingest_filing(client: DartClient, filing: Filing, sink: Sink) -> FilingStats
         downloaded=downloaded,
         seconds=round(time.monotonic() - start, 2),
     )
+
+
+def _parse_and_chunk(filing: Filing, zip_path: Path) -> tuple[ParsedReport, list[Chunk]]:
+    _, xml_bytes, _ = pick_main_document(zip_path, filing.rcept_no)
+    report = parse_report(xml_bytes)
+    if report.coverage_gaps:  # never replace a stored filing with a partial parse
+        raise IncompleteParse(f"{filing.report_name}: " + "; ".join(report.coverage_gaps))
+    return report, chunk_report(report, filing)
+
+
+def rechunk(filings: Sequence[Filing], raw_dir: Path, sink: Sink) -> RunResult:
+    """Rewrite each stored filing's chunks from its cached ZIP (task 6b.3); never calls DART. A filing
+    with no ZIP, or one that fails to parse whole, keeps its old chunks and is reported."""
+    result = RunResult()
+    start = time.monotonic()
+    for filing in filings:
+        began = time.monotonic()
+        try:
+            zip_path = raw_dir / f"{filing.rcept_no}.zip"
+            if not zip_path.exists():
+                raise FileNotFoundError(f"no cached ZIP for {filing.rcept_no} in {raw_dir}")
+            _, chunks = _parse_and_chunk(filing, zip_path)
+            sink.rewrite_chunks(filing, chunks)
+        except Exception as exc:
+            _event(
+                logging.ERROR,
+                "filing_failed",
+                rcept_no=filing.rcept_no,
+                report_name=filing.report_name,
+                **_error_fields(exc),
+            )
+            result.failed.append(filing.rcept_no)
+            continue
+        _event(
+            logging.INFO,
+            "filing_rechunked",
+            rcept_no=filing.rcept_no,
+            company=filing.corp_name,
+            chunks=len(chunks),
+            seconds=round(time.monotonic() - began, 2),
+        )
+        result.rechunked.append(filing.rcept_no)
+        if filing.corp_code not in result.corp_codes:
+            result.corp_codes.append(filing.corp_code)
+        result.chunks += len(chunks)
+    _refresh_search_stats(sink, result)
+    _event(
+        logging.INFO,
+        "run_finished",
+        mode="rechunk",
+        filings=len(result.rechunked),
+        failed=result.failed,
+        chunks=result.chunks,
+        seconds=round(time.monotonic() - start, 1),
+    )
+    return result
 
 
 def run(
@@ -261,7 +329,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("stock_codes", nargs="*", type=_stock_code, help="default: every corpus company")
     parser.add_argument("--no-embed", action="store_true", help="skip embedding the new chunks")
     parser.add_argument("--device", help="torch device for embedding, e.g. mps or cpu")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--rechunk", action="store_true", help="re-chunk every stored filing from data/raw/, no DART calls"
+    )
+    args = parser.parse_args(argv)
+    if args.rechunk and args.stock_codes:
+        parser.error("--rechunk re-chunks every stored filing; it takes no stock codes")
+    if args.rechunk and args.no_embed:
+        parser.error("--rechunk always embeds the changed chunks; it takes no --no-embed")
+    return args
 
 
 def main(argv: list[str]) -> int:
@@ -274,12 +350,41 @@ def main(argv: list[str]) -> int:
     logging.getLogger("embed").addHandler(handler)  # the embed step's lines carry this run's id
     logging.getLogger("embed").setLevel(logging.INFO)
 
+    if args.rechunk:
+        return _rechunk_main(args)
     codes = args.stock_codes or [c.stock_code for c in COMPANIES]
     client = DartClient()
     with store.connect() as conn:
         result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
         embedded = _embed_new_chunks(conn, result.corp_codes, args)
     return 1 if result.failed or not embedded else 0
+
+
+def _rechunk_main(args: argparse.Namespace) -> int:
+    with store.connect() as conn:
+        before = store.stored_filings(conn)
+        if not before:  # an empty or wrong database: nothing to re-chunk is a failure, not a success
+            _event(logging.ERROR, "rechunk_nothing_stored")
+            return 1
+        lines_before = store.financial_line_count(conn)
+        result = rechunk(before, RAW_DIR, DbSink(conn))
+        after = {f.rcept_no for f in store.stored_filings(conn)}
+        lines_after = store.financial_line_count(conn)
+        receipts = {f.rcept_no for f in before}
+        unchanged = after == receipts and lines_after == lines_before
+        _event(
+            logging.INFO if unchanged else logging.ERROR,
+            "receipts_checked",
+            before=len(receipts),
+            after=len(after),
+            unchanged=unchanged,
+            missing=sorted(receipts - after),
+            added=sorted(after - receipts),
+            financial_lines_before=lines_before,
+            financial_lines_after=lines_after,
+        )
+        embedded = _embed_new_chunks(conn, result.corp_codes, args)
+    return 1 if result.failed or not unchanged or not embedded else 0
 
 
 EMBED_HINT = (
