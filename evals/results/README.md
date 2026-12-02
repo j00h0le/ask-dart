@@ -141,7 +141,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Answer-level eval: caveats as notes, figure first, English won (tasks 6a.18–6a.19)
 
-`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (amended into 86be729 to add these results, same code; no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
 
 | Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 numbers | A2 support | Confidently wrong | Seconds p50 / p95 |
 |---|---|---|---|---|---|---|---|---|---|

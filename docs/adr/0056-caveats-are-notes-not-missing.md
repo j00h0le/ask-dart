@@ -9,7 +9,7 @@ Date: 2026-12-02 · Status: proposed (the owner accepts it with checkpoint 6a) �
 ## Decision
 1. Generate's structured output has two lists. **`missing`**: a part of the question (a figure, period, company, reason) that no claim gives. It makes the answer partial, as before. **`notes`**: at most 3 caveats that qualify the claims. Shown under a "참고:" / "Note:" heading, never counted toward the outcome.
 2. Code-known gaps (periods not covered, figures not found, searches the cap skipped), verify's dropped-claim line and the not-covered-company line stay missing.
-3. A note is cited by nothing, so code limits it. No note stands beside a refusal. Every amount a note states must be one a kept claim states, so a dropped claim's figure can't come back as a note. Markup is dropped, line breaks are folded, a note repeating a missing line goes, and each dropped note is recorded as a drop (`target: note`) that never changes the outcome.
+3. A note is cited by nothing, so code limits it. No note stands beside a refusal. Every amount a note states must be one a kept claim states, so a dropped claim's figure can't come back as a note. Line breaks are folded. A note repeating a missing line, or an empty or repeated note, is left out silently. A note dropped for markup, the cap, a refusal or an amount is recorded as a drop (`target: note`). No dropped note changes the outcome.
 4. The eval counts a gap filed as a note: `gap.terms_in_notes` per question and `gap_in_notes` in the summary (expected partials published as whole answers with the gold gap named in a note).
 
 ## Alternatives

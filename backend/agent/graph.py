@@ -455,7 +455,9 @@ def _answered(a: Answer) -> dict[str, Any]:
         "claims": [{"text": c.text, "sources": list(c.source_ids)} for c in a.claims],
         "missing": list(a.missing),
         "caveats": list(a.caveats),
-        "drops": [{"what": d.what, "reason": d.reason, "stage": d.stage} for d in a.drops],
+        "drops": [
+            {"what": d.what, "reason": d.reason, "stage": d.stage, "target": d.target} for d in a.drops
+        ],
     }
 
 

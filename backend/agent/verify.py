@@ -153,7 +153,8 @@ EN_NUM = r"(?<![\w.,])(?P<n>[-−–]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
 _EN_PER_SHARE = r"per[- ](?:(?:common|preferred|ordinary)\s)?share"
 _EN_WON = re.compile(  # not an exchange rate ("1,300 won per US dollar", "KRW/USD")
     rf"{EN_NUM}\s?(?:(?P<scale>trillion|billion|million)\s)?(?:(?:Korean\s)?won|KRW)\b"
-    r"(?!\s?(?:per\s(?:US\s?)?(?:dollar|\$|USD)|/\s?(?:US)?(?:D|\$)|to\s(?:the|one|a)\s(?:US\s)?dollar))"
+    r"(?!\s?(?:per\s(?:U\.?S\.?\s?)?(?:dollar|\$|USD)|/\s?(?:US)?(?:D|\$)"
+    r"|(?:to|against)\s(?:the\s|one\s|a\s)?(?:U\.?S\.?\s)?dollar))"
     rf"(?P<ps>\s?{_EN_PER_SHARE})?",
     re.IGNORECASE,
 )

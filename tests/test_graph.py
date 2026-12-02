@@ -10,12 +10,14 @@ import pytest
 from backend.agent import graph
 from backend.agent.facts import FactsResult
 from backend.agent.financials import FinancialsResult
-from backend.agent.generate import Draft, DraftClaim
-from backend.agent.graph import Deps, answer_question, financial_accounts
+from backend.agent.generate import Draft, DraftClaim, assemble
+from backend.agent.graph import Deps, _answered, answer_question, financial_accounts
 from backend.agent.understand import QueryForm, Turn
 from backend.agent.verify import ClaimVerdict, Verdicts
 from backend.llm.call import BadRequest, Reply, Usage
 from tests.test_generate import REV, REV_ID
+from tests.test_generate import draft as make_draft
+from tests.test_generate import evidence as make_evidence
 from tests.test_retrieve import Reranker, Search
 from tests.test_understand import COVER, form
 
@@ -339,3 +341,10 @@ def test_nicknames_are_left_out_of_the_fact_queries_too():
     d.get_facts = facts
     answer_question("삼전 2025년 매출액은?", deps=d)
     assert not any("삼전" in q or "삼성전자" in q for q in facts.calls[0][2])
+
+
+def test_the_trace_output_carries_the_notes_and_what_each_drop_was():
+    d = make_draft([("매출액은 300조원입니다.", [REV_ID])], notes=["기준일 참고", "<b>x</b>"])
+    out = _answered(assemble(d, make_evidence(), language="ko"))
+    assert out["caveats"] == ["기준일 참고"]
+    assert out["drops"] == [{"what": "<b>x</b>", "reason": "markup", "stage": "generate", "target": "note"}]

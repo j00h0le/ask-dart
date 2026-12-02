@@ -654,7 +654,14 @@ def test_a_unicode_minus_before_won_is_read_as_a_minus():
 
 @pytest.mark.parametrize(
     "text",
-    ["an exchange rate of 1,300 won per US dollar", "a rate of 1,350 KRW/USD", "1,300 won to the dollar"],
+    [
+        "an exchange rate of 1,300 won per US dollar",
+        "a rate of 1,350 KRW/USD",
+        "1,300 won to the dollar",
+        "an exchange rate of 1,320 won per U.S. dollar",
+        "1,320 won against the dollar",
+        "1,320 won against the U.S. dollar",
+    ],
 )
 def test_an_exchange_rate_is_not_a_won_amount(text):
     assert read_english_won(text) == []
@@ -668,3 +675,11 @@ def test_a_note_may_restate_a_kept_amount_within_display_rounding():
         language="en",
     )
     assert a.outcome == "answer" and a.caveats == ("As filed, 300,870,123,456,789 won.",)
+
+
+def test_a_note_amount_counts_only_in_its_own_dimension():
+    a, _ = run(
+        [("삼성전자의 2025년 연결 매출액은 300조원입니다.", [REV_ID])],
+        notes=["시장 점유율은 300%가 아닙니다."],
+    )
+    assert a.caveats == () and ("note_amount", "note") in [(d.reason, d.target) for d in a.drops]
