@@ -175,6 +175,22 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - The 104023 and 120652 baselines rescore to 0.56 and 0.64: their recorded misses predate task 6a.17's English matching.
 - **A6** (`2026-11-30T152750_understand_development-probe_rescored.json`): basis 0.99 (73/74, the miss is un-005), strict basis 0.90 (128/143); company 1.00, period 0.97, unchanged.
 
+### Answer-level eval: every claim names its company and period (task 6a.22)
+
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 2ce26db (the oracle run is marked `dirty` by docs edits made while it ran; no code changed): `2026-12-02T160251_answer_development-probe-notes.json` and `2026-12-02T163248_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $1.95 for both, judge included. Before is the 6a.18–19 runs rescored under ADR 0057. Read on the 143 development and probe questions:
+
+| Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 asked (all) | A2 support | Confidently wrong | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| normal, before (135610) | 0.66 | 17/19 | 0.128 (15/117) | 31 | 44 | 0.62 (0.57) | 0.97 | 0.12 (12/104) | 10.1 / 20.2 |
+| normal, after (160251) | 0.73 | 18/19 | 0.128 (15/117) | 23 | 35 | 0.66 (0.60) | 0.96 | 0.15 (15/103) | 9.7 / 18.2 |
+| oracle, before (142553) | 0.68 | 18/19 | 0.068 (8/117) | 37 | 50 | 0.65 (0.59) | 0.96 | 0.12 (13/110) | 8.1 / 15.1 |
+| oracle, after (163248) | 0.71 | 18/19 | 0.077 (9/117) | 31 | 45 | 0.66 (0.61) | 0.96 | 0.07 (8/108) | 8.3 / 15.6 |
+
+- **Paired** (`evals.compare`, all 158 with the notes set): normal outcome +0.063 [+0.013, +0.120] (15 better, 5 worse); correctness +0.028 [−0.009, +0.070]; numbers +0.019 [−0.038, +0.077]. Oracle: outcome +0.013, correctness +0.009, numbers +0.010, all inside noise.
+- **The two claims this task targeted** (my-013, pr-c2-t) are no longer confidently wrong in either run.
+- **Confidently wrong moved in opposite directions** (normal 12 → 15, oracle 13 → 8), with heavy churn: 11 new and 8 gone in the normal run. Several new flags are the judge's own errors on rounding: its reason says the figure matches within rounding and it still marks the claim unsupported (num-001 in both runs, par-003, un-005, un-006). Others are real: my-006 states the largest shareholder's stake with related parties included, un-004 gives a revenue figure a bank doesn't report, ev-004 picks the older of two trust contracts.
+- A5 and A4 stay missed (targets ≥ 0.80 and ≤ 0.10). A8 is reported, gated from step 7 (ADR 0057). A9: $0.0012 a question at p50, $0.0030 at p95 (target p95 ≤ $0.01).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

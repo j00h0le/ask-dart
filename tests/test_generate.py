@@ -589,3 +589,13 @@ def test_a_ratio_fact_shows_as_percent():
         retrieval(), None, NAMES, facts=FactsResult((note_fact(value=Decimal("24.57"), unit="%"),), ())
     )
     assert ev.figures[0].endswith("| 24.57%")
+
+
+def test_the_prompt_asks_every_claim_to_name_its_company_and_period():
+    """Task 6a.22: short figure-first claims left the company out (my-013, pr-c2-t), and the judge read
+    them as unsupported."""
+    from backend.agent.generate import PROMPT
+
+    text = PROMPT.read_text(encoding="utf-8")
+    assert "Every claim names its company and its period" in text
+    assert "stands alone" in text
