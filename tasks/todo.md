@@ -304,8 +304,8 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-02: my-013 and pr-c2-t no longer flagged. Normal run: outcome 0.66 → 0.73 (paired +0.063, above 0), expected answers → partial 31 → 23, A5 0.62 → 0.66, A4 0.128 unchanged; confidently wrong 12 → 15 in the normal run and 13 → 8 in the oracle run, with several new flags the judge's own rounding errors.
 
 ### Checkpoint 6a
-- [ ] All tests, lint and `scripts/check.sh task` pass
-- [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK; done, ADR 0057), A8's full-answer latency reported; stage B decided (not taken, task 6a.21)
+- [x] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too, 2026-12-02)
+- [x] Full answer-level run on the development set and the probes saved (task 6a.22's runs); A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK: ADR 0057), A8's full-answer latency reported; stage B decided (not taken, task 6a.21)
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step6a/pipeline` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

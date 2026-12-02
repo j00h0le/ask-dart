@@ -1,6 +1,6 @@
 # ADR 0044: Models per role and spend caps: Claude Haiku 5.5 answers, Claude Sonnet 5.5 judges, OpenAI gpt-5-mini is the pipeline's fallback, under a $30 monthly limit
 
-Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); decision 5's retries amended by 0046 · Build step 6a, task 6a.0 · Sets what ADR 0029 left to step 6a (models, fallbacks, limits) · Amends SPEC §3 (LLM row), §2 (A9)
+Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); decision 5's retries amended by 0046; decision 9's A9 target amended by 0057 · Build step 6a, task 6a.0 · Sets what ADR 0029 left to step 6a (models, fallbacks, limits) · Amends SPEC §3 (LLM row), §2 (A9)
 
 ## Context
 - Step 6a calls a model in four roles: understand (query form + report-term queries), generate (answer citing source ids), verify (each claim against its passage), judge (eval only; never the answer model, SPEC §12.3). ADR 0029: a timeout, limited retries and a fallback per role, preferably from another provider, fallbacks counted.

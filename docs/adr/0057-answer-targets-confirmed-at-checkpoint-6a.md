@@ -1,6 +1,6 @@
 # ADR 0057: Answer targets confirmed at checkpoint 6a: A5 counts the asked figures, A6 basis where gold states one, A8 gated from step 7, A9 set
 
-Date: 2026-12-02 · Status: accepted (owner, 2026-12-02) · Task 6a.20 · Amends ADR 0034 (the answer targets), SPEC §2
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02) · Task 6a.20 · Amends ADR 0034 (the answer targets), ADR 0044 decision 9 (A9), SPEC §2
 
 ## Context
 - SPEC §2's answer targets were drafts to be confirmed or moved at checkpoint 6a, the first answer-level eval. Scores: `evals/results/README.md`, checkpoint 6a sections.

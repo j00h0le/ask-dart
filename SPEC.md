@@ -456,7 +456,7 @@ Resolved:
 
 Still open:
 
-1. **Numeric targets:** search targets set after the step 3 baseline and restated on the per-sub-question rows (§2, ADR 0033, 0034); the answer targets in §2 are drafts, confirmed or moved at the step 6a checkpoint. Cost per question waits on the monthly API spending limit.
+1. **Numeric targets:** search targets set after the step 3 baseline and restated on the per-sub-question rows (§2, ADR 0033, 0034); the answer targets in §2 were confirmed at the step 6a checkpoint, cost per question included (ADR 0057).
 2. **Models per role** (query understanding, research loop, verification): chosen in step 6a on cost vs. accuracy (task 4.9's query-rewrite row found Haiku 5.5 as good as Opus 5.5 at writing search queries, at 2% of the cost), with an ADR, including each role's fallback model (ADR 0029).
 3. **Attachments** (audit reports): skipped for now (ADR 0005); add them only if the test set needs audit-opinion questions.
 4. **Search small, read big** (parent-child retrieval): search small chunks, then hand the agent the surrounding section. Covered by the `read_section` tool (whole section, ADR 0035) and the `get_table` tool (one whole table, its split pieces rejoined through their parent row, ADR 0042).
