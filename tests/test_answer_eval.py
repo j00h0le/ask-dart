@@ -793,3 +793,117 @@ def test_cited_facts_are_counted_with_loose_ones_apart():
         "cited": 2,
         "cited_loose": 1,
     }
+
+
+# ---------- English answers (checkpoint 6a: A5 missed figures written in English) ----------
+
+
+def en(*figures):
+    return q_with(figures=figures, language="en")
+
+
+def test_an_english_headcount_matches_its_people_word():
+    q = en(Figure("2023년 직원 수", 2083, "명"), Figure("2024년 직원 수", 2390, "명"))
+    text = "Samyang Foods had 2,083 Employees as of December 31, 2023. It had 2,390 full-time staff in 2024."
+    assert ae.number_check(q, text)["ok"] is True
+    assert ae.number_check(q, "Samyang Foods had 2,083 stores and 2,390 trucks.")["matched"] == 0
+    assert (
+        ae.number_check(en(Figure("소액주주 수", 125000, "명")), "125,000 minority shareholders")["ok"]
+        is True
+    )
+
+
+def test_a_won_amount_without_a_scale_word_matches():
+    q = en(Figure("취득예정금액", 53453142300, "원"))
+    assert ae.number_check(q, "for a planned amount of 53,453,142,300 won.[1]")["ok"] is True
+    assert ae.number_check(q, "for a planned amount of 53,453,142,300 KRW.")["ok"] is True
+    assert ae.number_check(q, "for a planned amount of 53,453,142,300 Korean won.")["ok"] is True
+    assert ae.number_check(q, "for a planned amount of 53,453,142,300.[1]")["ok"] is False  # no unit
+
+
+def test_a_per_share_won_amount_in_english_matches():
+    q = en(Figure("2024 dividend per share", 995, "원"), Figure("2023 dividend per share", 855, "원"))
+    text = "The dividend per common share rose to 995 won in 2024 from 855 won in the prior year."
+    assert ae.number_check(q, text)["ok"] is True
+
+
+def test_a_total_after_a_per_share_amount_stays_money():
+    q = en(Figure("배당금총액", 53453142300, "원"))
+    assert ae.number_check(q, "995 won per share, totaling 53,453,142,300 won.")["ok"] is True
+    assert ae.number_check(q, "995 won per share, 53,453,142,300 won in total.")["ok"] is True
+    assert ae.number_check(q, "53,453,142,300 won per share")["ok"] is False  # a per-share amount
+
+
+def test_shares_with_a_qualifier_between_the_number_and_shares_match():
+    q = en(Figure("처분예정주식", 28600, "주"), Figure("취득예정주식", 1686219, "주"))
+    text = "dispose of 28,600 treasury common shares and buy back 1,686,219 common shares."
+    assert ae.number_check(q, text)["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "text, value",
+    [
+        ("28,600 employees own shares.", 28600),
+        ("holds 10 percent of shares.", 10),
+        ("a dividend of 995 won per share.", 995),
+        ("In FY2023 treasury shares were cancelled.", 2023),
+        ("On March 5, 2024 treasury shares were cancelled.", 2024),
+        ("As of December 31 treasury shares totaled 28,600.", 31),
+        ("1.5 million shares", 1.5),
+    ],
+)
+def test_a_number_near_shares_is_not_a_share_count(text, value):
+    assert ae.number_check(en(Figure("주식수", value, "주")), text)["ok"] is False
+
+
+def test_a_year_is_never_won_or_people():
+    assert ae.number_check(en(Figure("수상", 2024, "원")), "In 2024 won the award.")["ok"] is False
+    assert (
+        ae.number_check(en(Figure("직원 수", 2024, "명")), "As of 2024 staff numbered 2,390.")["ok"] is False
+    )
+
+
+def test_english_unit_words_leave_korean_scoring_as_it_was():
+    q = q_with(figures=(Figure("직원 수", 2083, "명"), Figure("취득예정주식", 1686219, "주")))
+    assert q.language == "ko"
+    assert ae.number_check(q, "직원 2,083 staff, 1,686,219 common shares")["matched"] == 0
+
+
+# ---------- doubt review, cycle 2 ----------
+
+
+def test_verbs_that_start_like_a_month_do_not_hide_an_amount():
+    assert ae.number_check(
+        en(Figure("2024 dividend per share", 995, "원")), "It declared 995 won per share."
+    )["ok"]
+    assert ae.number_check(en(Figure("처분예정주식", 28600, "주")), "It decided 28,600 treasury shares")["ok"]
+
+
+def test_a_total_after_a_krw_per_share_price_stays_money():
+    q = en(Figure("취득예정금액", 53453142300, "원"))
+    text = "buy back 1,686,219 shares at KRW 31,700 per share, 53,453,142,300 won in total"
+    assert ae.number_check(q, text)["ok"] is True
+
+
+def test_a_scaled_amount_followed_by_krw_matches():
+    q = en(Figure("H1 2025 revenue", 1803369024709, "원"))
+    assert ae.number_check(q, "revenue of 1.80 trillion KRW")["ok"] is True
+    assert ae.number_check(q, "revenue of 1.80 trillion Korean won")["ok"] is True
+
+
+@pytest.mark.parametrize("text", ["995 won per common share", "a dividend per share of 995 won"])
+def test_a_money_only_figure_does_not_match_a_per_share_amount(text):
+    assert ae.number_check(en(Figure("배당금", 995, "원")), text)["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["added 307 more employees", "pay of the 307 highest-paid employees", "held 307 shareholders' meetings"],
+)
+def test_a_number_beside_people_that_is_not_a_headcount_does_not_match(text):
+    assert ae.number_check(en(Figure("직원 수", 307, "명")), text)["ok"] is False
+
+
+def test_share_class_words_include_own_and_stock():
+    q = en(Figure("처분예정주식", 28600, "주"))
+    assert ae.number_check(q, "28,600 treasury stock shares")["ok"] is True

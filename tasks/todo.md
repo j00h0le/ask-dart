@@ -246,6 +246,13 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - Done 2026-12-02: `answer-question` root, a span per node, a `call-<role>` generation per model call (errors by type name only); the suite forces tracing off. 21 tests. Real traces: 9 units a question; the next question reads every fixed prompt part from cache (understand: 2,989 cached, 32 not).
   Surprise: the Anthropic SDK emits its own span per request, which Langfuse exported by default (each call's cost twice, plus account ids); only our observations are exported now.
 
+### Task 6a.17: A5 scorer reads figures written in English (checkpoint 6a fix)
+- [x] English answers' won amounts without a scale word or with KRW after them, shares with share-class words, and headcounts named in English count as gold figures; English questions only, so Korean scoring is unchanged; verify's reader untouched
+- Verify: `uv run pytest tests/test_answer_eval.py`; old and new scorer agree on every Korean answer in the checkpoint runs
+- Files: `evals/answer.py`, `tests/test_answer_eval.py`
+- Skills: `agent-skills:doubt-driven-development` (number-check logic), `agent-skills:test-driven-development`
+- Done 2026-12-02: rescored A5 0.51 → 0.54 (normal run), 0.59 → 0.63 (oracle); only my-001-en, ev-001-en, ev-003-en, pr-c1-t move. Doubt review: 2 cycles, ~30 findings, the realistic ones fixed (shares after verbs, month-like verbs, a per-share tag leaking to the next amount); limits kept: scaled share counts, counts after the noun, year-like counts, bold numbers. Verify's own reader also misses bare "N won" in English claims (not changed here).
+
 ### Checkpoint 6a
 - [ ] All tests, lint and `scripts/check.sh task` pass
 - [ ] Full answer-level run on the development set and the probes saved; A1–A7 and A9 confirmed or moved (ADR 0034 amendment, the owner's OK), A8's full-answer latency reported; stage B decided

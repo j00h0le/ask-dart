@@ -119,6 +119,26 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 - **text-001 stays partial, and not because of search:** the oracle run `2026-12-01T191646_answer_oracle_development.json` (gold chunks, all located) still comes back partial, because generate lists details the question never asked for (the size of the forward contracts, the actual impact in won) as missing. `evals.answer split` against run 191422: text-001 and ev-002 are generation or verification, my-004 is search.
 - **No fallback, no reranker fallback, no error;** A1 is near-certain by construction (cited ids come from stored search hits).
 
+### Answer-level eval: checkpoint 6a full run
+
+`LANGFUSE_TRACING_ENABLED=true uv run --group embed python -m evals.answer --set development probe` (no notes facts; judge Sonnet 5.5): `2026-12-02T104023_answer_development-probe.json`, 143 questions, complete, 0 errors, 0 model or reranker fallbacks. Rates with 95% Wilson intervals.
+
+| Set | n | Outcome | A3 refuse | A4 false refusal | A5 numbers | A1 | A2 support | Confidently wrong | Pipeline $ a question (p50 / p95) | Seconds p50 / p95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 143 | 0.59 [0.51–0.67] | 0.95 [0.75–0.99] (18/19) | 0.145 [0.09–0.22] (17/117) | 0.51 [0.41–0.61] (48/94) | 1.0 (210/210) | 0.97 [0.94–0.99] | 0.13 [0.08–0.21] (13/101) | 0.0010 / 0.0029 | 8.8 / 18.8 |
+| development | 103 | 0.57 | 1.0 (5/5) | 0.124 (12/97) | 0.52 (40/77) | 1.0 | 0.97 | 0.13 (11/85) | 0.0013 / 0.0029 | 10.3 / 18.9 |
+| probe | 40 | 0.65 | 0.93 (13/14) | 0.25 (5/20) | 0.47 (8/17) | 1.0 | 0.96 | 0.13 (2/16) | 0.0001 / 0.0018 | 4.5 / 12.8 |
+
+- **Met:** A1, A2, A3. **Missed:** A4 (0.145 vs ≤ 0.10), A5 (0.51 vs ≥ 0.80), A8's full-answer latency (p50 8.8 s vs ≤ 8, p95 18.8 s vs ≤ 15). A9: $0.0010 a question at p50, $0.0033 at most, far under the $0.04 cap; the judge cost $0.72 for the run, the pipeline $0.17.
+- **Partial is the main failure:** 40 of 103 expected answers came back partial, 14 refused. False refusals: 12 at generate, 5 at verify. Verify drops: 17 unsupported, 6 unneeded citations, 10 number checks (period 6, sign 2, value 2).
+- **Number misses (46):** 10 refused, 22 partial, 14 answered with a figure that matched no gold figure; 73 of the 105 gold figures in those questions missed.
+- **Confidently wrong:** text-004, num-008, rq-006, cmp-007, my-006, my-007, qu-004, ev-001, ev-004, my-003-en, fu-002-en, pr-b3-t, pr-c1-j.
+- **Split by cause:** the oracle run `2026-12-02T120652_answer_oracle_development-probe.json` (same sets, each search answered from the gold sources' chunks) and `evals.answer split` put **64 of 78 misses on generation or verification, 14 on search**, none on understand. Search misses: text-004, cmp-006, my-004, my-006, my-007, my-010, my-012, qu-002, un-004, ev-001, num-005-en, my-003-en, fu-002-en, pr-k3-j.
+- **The oracle run** (all 143): outcome 0.64, A3 0.95, A4 **0.068** (8/117; false refusals at generate 3, verify 5), A5 0.59 (55/94), A2 0.96, confidently wrong 0.064 (7/110), $0.0009 / $0.0021 a question, 7.9 / 13.6 s. Better search fixes A4 and most confidently-wrong answers; A5 and the partials barely move (expected answers coming back partial: 40 normal, 43 oracle).
+- **A5 understates numbers:** of 39 number misses in the oracle run, the judge marks 12 correct. Two measurement causes:
+  - A gold figure the question didn't ask for still counts: the 1–9월 total when the question asks for Q3 (rq-003, rq-004), the amounts behind a margin comparison (cmp-002, cmp-015, cmp-016).
+  - English answers missed figures written "53,453,142,300 won" (no scale word), "28,600 treasury common shares" or "2,083 employees" (my-001-en, ev-001-en, ev-003-en, pr-c1-t): a scorer bug, fixed after these runs (English questions only; Korean scores unchanged). Rescored from the saved answers, A5 is **0.54 (51/94)** in the normal run and **0.63 (59/94)** in the oracle run.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

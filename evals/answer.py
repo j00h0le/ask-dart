@@ -82,7 +82,7 @@ from typing import Any
 from backend.agent.generate import Answer, Drop
 from backend.agent.graph import PROVIDER_STOP, Result
 from backend.agent.understand import Turn
-from backend.agent.verify import DROPPED_LINE, matches, read_amounts
+from backend.agent.verify import DROPPED_LINE, ENGLISH_SCALE, Amount, matches, read_amounts
 from backend.llm.call import LLMStop
 from backend.llm.settings import QUESTION_MAX_USD, RUN_MAX_USD
 from backend.search.keyword import Hit, SearchFilters
@@ -106,12 +106,49 @@ ANSWERED = ("answer", "partial")
 
 MONEY_UNITS = {"원": 1, "천원": 10**3, "백만원": 10**6, "억원": 10**8, "조원": 10**12}
 _PER_SHARE_LABEL = re.compile(r"주당|per share", re.IGNORECASE)
-_PLAIN = re.compile(r"(?<![\d.,])-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_NUMBER = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_PLAIN = re.compile(rf"(?<![\d.,]){_NUMBER}")
 _MARKER = re.compile(r"\[\d+\]")  # a citation number in the published text
 # a plain figure's unit word must follow it; a unit with none (US$/MT) takes any number but a date's
 PLAIN_UNIT_WORDS = {"명": r"\s?명", "배": r"\s?배", "사": r"\s?(?:개\s?)?사"}
 _NOT_A_DATE = r"(?!\s?(?:년|월|일|분기))"
 DISPLAY_RTOL = Decimal("0.05")  # how far the pipeline's own display rounding may sit from the value
+# English answers (checkpoint 6a), read only for English questions so Korean scoring stays as it was:
+# what verify's reader leaves out. Won with no scale word or with KRW after it ("995 won",
+# "53,453,142,300 KRW", "1.80 trillion KRW"), shares with share-class words between ("28,600 treasury
+# common shares"), and people named with a word ("2,390 full-time staff"). A year, or a day after a
+# month name, is never one of these.
+_EN_NUM = rf"(?<![\w.,])(?P<n>{_NUMBER})"
+_EN_PER_SHARE = r"per[- ](?:(?:common|preferred|ordinary)\s)?share"
+_EN_WON = re.compile(
+    rf"{_EN_NUM}\s?(?:(?P<scale>trillion|billion|million)\s)?(?:(?:Korean\s)?won|KRW)\b"
+    rf"(?P<ps>\s?{_EN_PER_SHARE})?",
+    re.IGNORECASE,
+)
+_EN_SHARE_CLASS = r"(?:treasury|common|preferred|ordinary|outstanding|registered|new|own|stock)"
+_EN_SHARES = re.compile(rf"{_EN_NUM}\s(?:{_EN_SHARE_CLASS}\s){{1,2}}shares?\b", re.IGNORECASE)
+_EN_PEOPLE_QUALIFIER = (
+    r"(?:full-time|part-time|permanent|regular|contract|temporary|total|registered|minority)"
+)
+_EN_PEOPLE = (
+    rf"\s?(?i:(?:{_EN_PEOPLE_QUALIFIER}\s)?(?:employees|people|persons|staff|workers|members"
+    r"|shareholders|directors|officers|executives)\b(?!'))"
+)
+_EN_PER_SHARE_BEFORE = re.compile(_EN_PER_SHARE, re.IGNORECASE)
+_AFTER_AN_AMOUNT = re.compile(r"(?:\d|won|KRW)\s?$", re.IGNORECASE)  # "995 won| per share"
+_YEAR = re.compile(r"-?(?:19|20)\d{2}")
+_MONTH = (
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
+_MONTH_BEFORE = re.compile(rf"\b(?:{_MONTH})\.?\s$", re.IGNORECASE)
+
+
+def _date_like(text: str, m: re.Match) -> bool:
+    """A year (2024, not 2,024), or a day of the month (December 31)."""
+    return bool(
+        _YEAR.fullmatch(m.group("n")) or _MONTH_BEFORE.search(text[max(0, m.start() - 11) : m.start()])
+    )
 
 
 def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
@@ -132,12 +169,20 @@ def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
     return None
 
 
-def _plain_match(value: Decimal, unit: str, text: str) -> bool:
+def _plain_match(value: Decimal, unit: str, text: str, english: bool = False) -> bool:
     """A number followed by its unit word (or, for a unit without one, any number that isn't a date)
-    that shows `value` rounded half up at its own precision."""
-    pattern = re.compile(f"(?P<n>{_PLAIN.pattern}){PLAIN_UNIT_WORDS.get(unit, _NOT_A_DATE)}")
-    for m in pattern.finditer(text):
-        raw = m.group("n").lstrip("-").replace(",", "")
+    that shows `value` rounded half up at its own precision; in English answers, people may be named
+    with a word ("2,083 employees")."""
+    shown = [
+        m.group("n")
+        for m in re.finditer(f"(?P<n>{_PLAIN.pattern}){PLAIN_UNIT_WORDS.get(unit, _NOT_A_DATE)}", text)
+    ]
+    if english and unit == "명":
+        shown += [
+            m.group("n") for m in re.finditer(f"{_EN_NUM}{_EN_PEOPLE}", text) if not _date_like(text, m)
+        ]
+    for written in shown:
+        raw = written.lstrip("-").replace(",", "")
         step = Decimal(1).scaleb(-(len(raw.split(".")[1]) if "." in raw else 0))
         if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP):
             return True
@@ -157,11 +202,47 @@ def _at_gold_precision(shown: Decimal, value: Decimal, last_digit: Decimal) -> b
     return (shown / last_digit).quantize(Decimal(1), rounding=ROUND_HALF_UP) * last_digit == value
 
 
-def figure_matched(f: Figure, text: str) -> bool:
+def _per_share_before(text: str, start: int) -> bool:
+    """A "per share" within 16 characters before an amount ("dividends per share of 995 won") that isn't
+    the previous amount's own ("995 won per share, 53,453,142,300 won in total")."""
+    lo = max(0, start - 16)
+    return any(
+        not _AFTER_AN_AMOUNT.search(text[max(0, lo + w.start() - 8) : lo + w.start()])
+        for w in _EN_PER_SHARE_BEFORE.finditer(text[lo:start])
+    )
+
+
+def english_amounts(text: str) -> list[Amount]:
+    """The English amounts `read_amounts` doesn't read, in its form. Won is per share when "per share"
+    follows it, or comes just before it as no other amount's."""
+    out = []
+    for pattern, dim in ((_EN_WON, "money"), (_EN_SHARES, "shares")):
+        for m in pattern.finditer(text):
+            if _date_like(text, m):
+                continue
+            raw = m.group("n")
+            digits = raw.lstrip("-").replace(",", "")
+            scale = ENGLISH_SCALE.get((m.groupdict().get("scale") or "").lower(), 1)
+            step = Decimal(1).scaleb(-(len(digits.split(".")[1]) if "." in digits else 0)) * scale
+            per_share = dim == "money" and (m.group("ps") or _per_share_before(text, m.start()))
+            out.append(
+                Amount(
+                    value=Decimal(digits) * scale,
+                    dim="per_share" if per_share else dim,
+                    step=step,
+                    negative=raw.startswith("-"),
+                    text=m.group(),
+                    start=m.start(),
+                )
+            )
+    return out
+
+
+def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
     text = _MARKER.sub(" ", text)
     target = figure_target(f)
     if target is None:
-        return _plain_match(abs(Decimal(str(f.value))), f.unit, text)
+        return _plain_match(abs(Decimal(str(f.value))), f.unit, text, english)
     value, last_digit, dims = target
     return any(
         a.dim in dims
@@ -170,7 +251,7 @@ def figure_matched(f: Figure, text: str) -> bool:
             or _at_gold_precision(a.value, value, last_digit)
             or (a.dim != "percent" and _display_rounding(a.value, a.step, value))
         )
-        for a in read_amounts(text)
+        for a in [*read_amounts(text), *(english_amounts(text) if english else ())]
     )
 
 
@@ -178,7 +259,7 @@ def number_check(q: Question, text: str) -> dict[str, Any] | None:
     """Each gold figure found in `text` (the published claims); None for a question without figures."""
     if not q.figures:
         return None
-    unmatched = [f.label for f in q.figures if not figure_matched(f, text)]
+    unmatched = [f.label for f in q.figures if not figure_matched(f, text, english=q.language == "en")]
     n = len(q.figures)
     return {"figures": n, "matched": n - len(unmatched), "ok": not unmatched, "unmatched": unmatched}
 
