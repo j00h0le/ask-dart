@@ -138,7 +138,7 @@ class Deps:
     providers: Mapping[str, Provider]
     search: Search
     reranker: Reranker
-    conn: Any  # for get_financials
+    db: Any  # lends connections to get_financials and facts: `store.open_pool()` or `store.OneConnection`
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     memory: BaseCheckpointSaver | None = None  # conversation threads (`new_checkpointer()`); None: none kept
@@ -313,7 +313,8 @@ def build_graph(
             log.warning("facts_capped", extra={"fields": {"skipped": pairs[MAX_SEARCHES:]}})
         for corp, period in pairs[:MAX_SEARCHES]:
             try:
-                out = deps.get_facts(deps.conn, corp, period, queries, u.basis, rcept_nos=rcept_nos)
+                with deps.db.connection() as conn:
+                    out = deps.get_facts(conn, corp, period, queries, u.basis, rcept_nos=rcept_nos)
             except Exception as exc:  # the answer goes on without them; the log keeps why
                 log.warning("facts_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
                 continue
@@ -328,9 +329,10 @@ def build_graph(
         if not (form and form.measure in FIGURE_MEASURES and not form.event and accounts and periods):
             return None
         try:
-            return deps.get_financials(
-                deps.conn, [c.corp_code for c in u.companies], list(periods), list(accounts), u.basis
-            )
+            with deps.db.connection() as conn:
+                return deps.get_financials(
+                    conn, [c.corp_code for c in u.companies], list(periods), list(accounts), u.basis
+                )
         except Exception as exc:  # the text answer goes on; the log keeps why
             log.warning("financials_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
             return None

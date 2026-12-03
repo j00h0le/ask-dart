@@ -766,7 +766,9 @@ class _real_asker:
         self._conn = store.connect()
         conn = self._conn.__enter__()
         # the snapshot's filings only, as `evals.answer` searches (review, checkpoint 6a)
-        deps = replace(real_deps(conn), base=SearchFilters(rcept_nos=load_snapshot().rcept_nos))
+        deps = replace(
+            real_deps(store.OneConnection(conn)), base=SearchFilters(rcept_nos=load_snapshot().rcept_nos)
+        )
         return lambda question: answer_question(question, deps=deps)
 
     def __exit__(self, *exc: object) -> None:

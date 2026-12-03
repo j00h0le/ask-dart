@@ -389,3 +389,70 @@ def test_a_failed_chunk_rewrite_leaves_the_previous_chunks_in_place(conn):
         store.replace_chunks(conn, FILING, bad)
 
     assert _counts(conn, FILING.rcept_no) == (1, len(CHUNKS), len(LINES))
+
+
+# ---- connections for parallel branches (task 6b.5 follow-up, ADR 0061 decision 3) -------------
+
+
+def test_one_connection_serves_the_pool_interface_one_user_at_a_time():
+    import threading
+    import time
+
+    shared = object()
+    db = store.OneConnection(shared)
+    active, peak, lock = [0], [0], threading.Lock()
+
+    def use():
+        with db.connection() as c:
+            assert c is shared
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.02)
+            with lock:
+                active[0] -= 1
+
+    threads = [threading.Thread(target=use) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+
+    assert peak[0] == 1
+
+
+def test_the_pool_holds_one_connection_per_parallel_branch():
+    assert store.POOL_MAX == 6  # LangGraph's max_concurrency for the research loops (ADR 0061)
+
+
+@pytest.mark.integration
+def test_the_pool_lends_separate_autocommit_connections_to_parallel_branches():
+    import threading
+
+    pids: list[int] = []
+    both_in = threading.Barrier(2, timeout=5)
+
+    with store.open_pool(max_size=2) as pool:
+
+        def branch():
+            with pool.connection() as c:
+                assert c.autocommit is True
+                pids.append(c.execute("select pg_backend_pid()").fetchone()[0])
+                both_in.wait()  # both connections are out at once
+
+        threads = [threading.Thread(target=branch) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+
+    assert len(set(pids)) == 2
+
+
+@pytest.mark.integration
+def test_a_failed_query_leaves_a_pooled_connection_usable():
+    with store.open_pool(max_size=1) as pool:
+        with pytest.raises(psycopg.errors.UndefinedTable), pool.connection() as c:
+            c.execute("select * from public.no_such_table")
+        with pool.connection() as c:
+            assert c.execute("select 1").fetchone()[0] == 1

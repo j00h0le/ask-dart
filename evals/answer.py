@@ -1013,9 +1013,12 @@ def _connect() -> Any:  # the local stack
 
 
 def _real_deps(conn: Any) -> Any:
+    # one question after another, so the run's own connection serves the graph too (agent mode's
+    # parallel loops will borrow from a pool, task 6b.7)
     from backend.agent.__main__ import real_deps
+    from backend.ingest.store import OneConnection
 
-    return real_deps(conn)
+    return real_deps(OneConnection(conn))
 
 
 def main(

@@ -14,6 +14,7 @@ from backend.agent.generate import Draft, DraftClaim, assemble
 from backend.agent.graph import Deps, _answered, answer_question, financial_accounts
 from backend.agent.understand import QueryForm, Turn
 from backend.agent.verify import ClaimVerdict, Verdicts
+from backend.ingest import store
 from backend.llm.call import BadRequest, Reply, Usage
 from tests.test_generate import REV, REV_ID
 from tests.test_generate import draft as make_draft
@@ -64,7 +65,7 @@ def deps(provider, *, search=None, financials=None, providers=None, reranker=Non
         providers=providers or {"anthropic": provider},
         search=search or Search(),
         reranker=reranker or Reranker(),
-        conn=None,
+        db=store.OneConnection(None),
         get_financials=financials or Financials(),
     )
 

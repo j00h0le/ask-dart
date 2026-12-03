@@ -26,9 +26,10 @@ from backend.agent.graph import Deps, Result, answer_question
 REPO = Path(__file__).resolve().parents[2]
 
 
-def real_deps(conn: Any) -> Deps:
-    """The app's dependencies: hybrid search on `conn` with BGE-M3, Voyage reranking (cached on disk),
-    the model roles."""
+def real_deps(db: Any) -> Deps:
+    """The app's dependencies: hybrid search with BGE-M3 on a connection borrowed from `db` per search
+    (a pool, so parallel branches each get their own; ADR 0061), Voyage reranking (cached on disk), the
+    model roles."""
     from backend.agent.resolve import Coverage
     from backend.ingest.corpus import EVAL_SNAPSHOT
     from backend.llm.call import providers_from_env, require_keys
@@ -41,14 +42,15 @@ def real_deps(conn: Any) -> Deps:
     embedder.embed(["warm-up"])  # load the model now, outside the question's time cap
 
     def search(query, filters, k):
-        return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
+        with db.connection() as conn:
+            return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
 
     return Deps(
         coverage=Coverage.from_snapshot(EVAL_SNAPSHOT),
         providers=providers_from_env(),
         search=search,
         reranker=CachedReranker(VoyageReranker.from_env()),  # data/cache/rerank (ADR 0061 decision 8)
-        conn=conn,
+        db=db,
     )
 
 
@@ -69,8 +71,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = rea
 
     from backend.ingest import store
 
-    with store.connect() as conn:
-        result = answer_question(args.question, deps=deps(conn), on_step=step)
+    with store.open_pool() as pool:
+        result = answer_question(args.question, deps=deps(pool), on_step=step)
     tracing.flush()  # with LANGFUSE_TRACING_ENABLED=true: send the trace before the process exits
     print(render(result))
     return 1 if result.outcome == "error" else 0

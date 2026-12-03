@@ -8,12 +8,15 @@ be replaced in one transaction, so a crash never leaves a filing half-loaded.
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import psycopg
 from dotenv import load_dotenv
+from psycopg_pool import ConnectionPool
 
 from backend.ingest.dart_client import REPO_ROOT
 from backend.search.embed import VARIANTS, embed_text, text_sha256
@@ -84,6 +87,41 @@ def get_db_url() -> str:
             "2. Copy DB_URL from `supabase status` into .env as SUPABASE_DB_URL="
         )
     return url
+
+
+# One connection per parallel branch: LangGraph runs at most 6 research loops at once (ADR 0061 decision 3).
+POOL_MAX = 6
+
+
+def open_pool(db_url: str | None = None, max_size: int = POOL_MAX) -> ConnectionPool:
+    """A pool of autocommit connections for the app's parallel branches; use it as a context manager
+    (opened on entry, closed on exit) and borrow with `with pool.connection() as conn:`. A borrower that
+    waits past `timeout` gets `PoolTimeout` (an `OperationalError`); a broken connection is replaced.
+    Docs: https://www.psycopg.org/psycopg3/docs/advanced/pool.html (psycopg_pool 3.3, `open` passed
+    explicitly as the docs ask)."""
+    return ConnectionPool(
+        db_url or get_db_url(),
+        min_size=1,
+        max_size=max_size,
+        kwargs={"autocommit": True},
+        open=False,
+        name="ask-dart",
+        timeout=10.0,
+    )
+
+
+class OneConnection:
+    """One connection behind the pool's `connection()` interface, lent to one borrower at a time (tests,
+    and the eval, which answers one question after another on its own connection)."""
+
+    def __init__(self, conn: Any):
+        self._conn = conn
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def connection(self) -> Iterator[Any]:
+        with self._lock:
+            yield self._conn
 
 
 def connect(db_url: str | None = None) -> psycopg.Connection:
