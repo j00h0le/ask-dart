@@ -4,6 +4,7 @@ calls, a fake search and reranker, a fake financials tool (no database, no netwo
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -364,3 +365,153 @@ def test_the_trace_output_carries_the_notes_and_what_each_drop_was():
     out = _answered(assemble(d, make_evidence(), language="ko"))
     assert out["caveats"] == ["기준일 참고"]
     assert out["drops"] == [{"what": "<b>x</b>", "reason": "markup", "stage": "generate", "target": "note"}]
+
+
+# ---- agent mode beside pipeline mode (task 6b.7) ----------------------------------------------------
+
+
+def research_outcome(**changes):
+    from backend.agent.retrieve import Retrieval
+    from backend.agent.tools import ResearchOutcome, ToolCounts
+
+    base = ResearchOutcome(
+        retrieval=Retrieval((), ()),
+        financials=FinancialsResult((REV,), ()),
+        loops=2,
+        tool_calls={"get_financials": ToolCounts(calls=1, ok=1)},
+        caps_hit=("turns",),
+        best_effort=True,
+    )
+    return replace(base, **changes)
+
+
+class Research:
+    """A stand-in for 6b.8's research loop: records the understanding, returns `outcome`."""
+
+    def __init__(self, outcome=None):
+        self.outcome = outcome or research_outcome()
+        self.asked = []
+
+    def __call__(self, u, *, deps, budget, guard, report):
+        guard()
+        self.asked.append(u)
+        return self.outcome
+
+
+def test_agent_mode_runs_research_in_place_of_search_and_feeds_generate():
+    provider, research, s = Provider(form(), DRAFT), Research(), Search()
+    d = replace(deps(provider, search=s), research=research)
+    steps = []
+
+    r = answer_question(QUESTION, deps=d, mode="agent", on_step=lambda n, _: steps.append(n))
+
+    assert steps == ["understand", "research", "generate", "verify"]
+    assert [c.name for c in research.asked[0].companies] == ["삼성전자"]
+    assert s.calls == []  # the pipeline's search node didn't run
+    assert r.mode == "agent" and r.research is research.outcome
+    assert REV_ID in r.evidence.registry  # research's figures reached generate
+
+
+def test_agent_mode_step_summary_counts_loops_and_tool_calls():
+    d = replace(deps(Provider(form(), DRAFT)), research=Research())
+    seen = []
+
+    answer_question(QUESTION, deps=d, mode="agent", on_step=lambda n, s: seen.append(s))
+
+    assert (
+        seen[1]
+        == "researched: 2 loops · 1 tool calls · 0 passages · 1 figures · caps hit: turns · best effort"
+    )
+
+
+def test_pipeline_mode_is_the_default_and_records_itself():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+
+    assert r.mode == "pipeline" and r.research is None
+
+
+def test_agent_mode_without_a_research_step_is_refused_up_front():
+    with pytest.raises(ValueError, match="research"):
+        answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)), mode="agent")
+
+
+def test_an_unknown_mode_is_refused():
+    with pytest.raises(ValueError, match="mode"):
+        answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)), mode="loop")
+
+
+def test_agent_mode_asks_back_without_research():
+    research = Research()
+    d = replace(deps(Provider(form(companies=["LG"]), DRAFT)), research=research)
+
+    r = answer_question("LG 매출은?", deps=d, mode="agent")
+
+    assert r.outcome == "clarify" and research.asked == []
+    assert r.mode == "agent"
+
+
+def test_a_research_failure_is_an_internal_error_result(caplog):
+    class Broken(Research):
+        def __call__(self, u, *, deps, budget, guard, report):
+            raise RuntimeError("loop broke")
+
+    d = replace(deps(Provider(form(), DRAFT)), research=Broken())
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert r.outcome == "error" and r.reason == "internal_error" and r.mode == "agent"
+    assert "loop broke" not in r.text
+
+
+def test_the_cli_runs_agent_mode_with_the_flag(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
+    research = Research()
+    code = cli.main(
+        ["--agent", QUESTION], deps=lambda db: replace(deps(Provider(form(), DRAFT)), research=research)
+    )
+
+    assert code == 0 and research.asked
+    assert "· researched: 2 loops" in capsys.readouterr().err
+
+
+def test_a_failure_mid_research_keeps_the_counts_it_reported():
+    partial = research_outcome(loops=1, caps_hit=(), best_effort=False)
+
+    class StopsHalfway(Research):
+        def __call__(self, u, *, deps, budget, guard, report):
+            report(partial)
+            raise RuntimeError("cap hit mid-loop")
+
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=StopsHalfway()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.research is partial
+
+
+def test_build_graph_refuses_an_unknown_mode_and_agent_mode_without_research():
+    import threading
+
+    from backend.agent.graph import build_graph
+    from backend.llm.call import Budget
+
+    d, b = deps(Provider(form(), DRAFT)), Budget("question", 1.0, 60)
+    with pytest.raises(ValueError, match="mode"):
+        build_graph(d, b, threading.Event(), mode="loop")
+    with pytest.raises(ValueError, match="research"):
+        build_graph(d, b, threading.Event(), mode="agent")
+
+
+def test_the_cli_refuses_agent_mode_without_a_research_loop(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
+
+    assert cli.main(["--agent", QUESTION], deps=lambda db: deps(Provider(form(), DRAFT))) == 2
+    assert "research loop" in capsys.readouterr().err

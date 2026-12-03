@@ -9,6 +9,12 @@ Two calls on the judge role (Claude Sonnet 5.5, no fallback, ADR 0044), each wit
 A model error leaves the item unscored (`None`), counted and re-judged later; a stop (spend cap, billing)
 propagates so the run ends and is saved as incomplete.
 
+**Cache** (task 6b.7, ADR 0061 decision 8): with `cache=JudgeCache(...)` a call whose judge model, prompt
+and user message (question, gold, answer, claims with their cited text, all inside it) were judged
+before is answered from disk (`data/cache/judge/`, git-ignored). Only complete results are stored: a
+correctness verdict, or support with a verdict for every claim, so an unscored item is always judged
+again. A file that doesn't read is a miss.
+
 **The check** (run before the judge is used; the counts and the rule fixed before any scoring):
 
     uv run --group embed python -m evals.judge collect [--batch 1]   # answers 12 questions, writes the sheet
@@ -32,10 +38,13 @@ propagates so the run ends and is saved as incomplete.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
+import os
 import random
 import sys
+import threading
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
@@ -57,6 +66,7 @@ EVALS = Path(__file__).parent
 PROMPTS = EVALS / "prompts"
 CHECK_DIR = EVALS / "judge_check"
 RESULTS_DIR = EVALS / "results"
+CACHE_DIR = EVALS.parent / "data" / "cache" / "judge"  # git-ignored
 TESTSET = EVALS / "testset.jsonl"
 
 # (group, number per batch): a type of Korean development question, or "english" for any type
@@ -110,6 +120,44 @@ def claims_for_judge(answer: Answer, evidence: Evidence) -> list[JudgedClaim]:
     ]
 
 
+# ---------------------------------------------------------------- the cache
+
+
+def cache_key(prompt: Any, user: str, schema: type[StrictOutput]) -> str:
+    """One judge call's identity: the judge role's model settings, the system text sent (the prompt file
+    and the data rule), the output schema and the user message (question, gold, answer, the claims'
+    cited text). The question id is not in it: the question's text is, so a changed question misses."""
+    spec = asdict(ROLES["judge"].primary)
+    body = json.dumps(
+        [spec, prompt.system, schema.model_json_schema(), user], ensure_ascii=False, sort_keys=True
+    )
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+class JudgeCache:
+    """Judge outputs on disk by `cache_key`; counts hits and misses for the run record."""
+
+    def __init__(self, directory: Path = CACHE_DIR):
+        self.directory = directory
+        self.hits = self.misses = 0
+
+    def get[T: StrictOutput](self, key: str, schema: type[T]) -> T | None:
+        """The stored output, or None (a miss) when there is none or it doesn't read as `schema`."""
+        try:
+            out = schema.model_validate_json((self.directory / f"{key}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # pydantic's ValidationError is a ValueError
+            self.misses += 1
+            return None
+        self.hits += 1
+        return out
+
+    def put(self, key: str, output: StrictOutput) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        tmp = self.directory / f"{key}.{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp.write_text(output.model_dump_json(), encoding="utf-8")
+        tmp.replace(self.directory / f"{key}.json")
+
+
 # ---------------------------------------------------------------- the support call
 
 
@@ -146,26 +194,36 @@ def support_message(claims: Sequence[JudgedClaim]) -> str:
 
 
 def judge_support(
-    claims: Sequence[JudgedClaim], *, providers: Mapping[str, Provider], budgets: Sequence[Budget]
+    claims: Sequence[JudgedClaim],
+    *,
+    providers: Mapping[str, Provider],
+    budgets: Sequence[Budget],
+    cache: JudgeCache | None = None,
 ) -> list[ClaimScore]:
     """One verdict per claim; claims the judge skipped, or all of them on a model error, are unscored."""
     if not claims:
         return []
-    try:
-        result = call(
-            ROLES["judge"],
-            prompt=load_prompt(PROMPTS / "judge_support.md"),
-            user=support_message(claims),
-            schema=SupportVerdicts,
-            budgets=budgets,
-            providers=providers,
-        )
-    except LLMStop:
-        raise
-    except LLMError as e:
-        log.warning("judge_unscored", extra={"call": "support", "error": type(e).__name__})
-        return [_unscored(c) for c in claims]
-    by_claim = {v.claim: v for v in result.output.verdicts}
+    prompt, user = load_prompt(PROMPTS / "judge_support.md"), support_message(claims)
+    key = cache_key(prompt, user, SupportVerdicts)
+    output = cache.get(key, SupportVerdicts) if cache else None
+    if output is None:
+        try:
+            output = call(
+                ROLES["judge"],
+                prompt=prompt,
+                user=user,
+                schema=SupportVerdicts,
+                budgets=budgets,
+                providers=providers,
+            ).output
+        except LLMStop:
+            raise
+        except LLMError as e:
+            log.warning("judge_unscored", extra={"call": "support", "error": type(e).__name__})
+            return [_unscored(c) for c in claims]
+        if cache and {v.claim for v in output.verdicts} >= set(range(1, len(claims) + 1)):
+            cache.put(key, output)
+    by_claim = {v.claim: v for v in output.verdicts}
     scores = []
     for n, c in enumerate(claims, 1):
         v = by_claim.get(n)
@@ -197,6 +255,7 @@ def judge_correctness(
     *,
     providers: Mapping[str, Provider],
     budgets: Sequence[Budget],
+    cache: JudgeCache | None = None,
 ) -> Correctness | None:
     """The answer against the gold answer; None (unscored) on a model error."""
     user = "\n".join(
@@ -207,20 +266,22 @@ def judge_correctness(
             as_data("answer", answer),
         ]
     )
+    prompt = load_prompt(PROMPTS / "judge_answer.md")
+    key = cache_key(prompt, user, Correctness)
+    if cache and (held := cache.get(key, Correctness)) is not None:
+        return held
     try:
-        return call(
-            ROLES["judge"],
-            prompt=load_prompt(PROMPTS / "judge_answer.md"),
-            user=user,
-            schema=Correctness,
-            budgets=budgets,
-            providers=providers,
+        output = call(
+            ROLES["judge"], prompt=prompt, user=user, schema=Correctness, budgets=budgets, providers=providers
         ).output
     except LLMStop:
         raise
     except LLMError as e:
         log.warning("judge_unscored", extra={"call": "correctness", "error": type(e).__name__})
         return None
+    if cache:
+        cache.put(key, output)
+    return output
 
 
 # ---------------------------------------------------------------- agreement

@@ -27,6 +27,7 @@ Rules (ADR 0042; SPEC §10.3):
 - **The loop's calculations are its own working.** `calculate` runs on a ledger of the figures this
   loop's tools returned, so an invented id is refused; its `calc:N` ids never reach generate, which
   draws its own calculations from the same figures, so verify reruns everything an answer states.
+- **Searches use the agent's cutoffs** (`rerank.MODE_CUTOFFS["agent"]`, task 6b.7).
 - **Citations stay code's**: `evidence()` hands everything the tools returned to 6a's `gather`, so
   generate's repair of near-miss ids, its drop of unknown ones and their logged counts apply unchanged.
 """
@@ -63,7 +64,7 @@ from backend.llm.prompts import as_data
 from backend.llm.tools import Tool, ToolCall, ToolResult, ToolSet
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search
-from backend.search.rerank import Reranker
+from backend.search.rerank import Reranker, cutoff_for
 
 log = logging.getLogger("tools")
 
@@ -243,6 +244,24 @@ class ToolCounts:
     failed: int = 0
 
 
+@dataclass(frozen=True)
+class ResearchOutcome:
+    """What agent mode's research step hands the graph (task 6b.7): the evidence generate reads, and the
+    counts the eval records."""
+
+    retrieval: Retrieval
+    financials: FinancialsResult | None
+    loops: int  # research loops run
+    tool_calls: Mapping[str, ToolCounts]  # per tool, summed over the loops; a copy, never a live
+    # counter: a reported partial outcome must not change after it is reported
+    caps_hit: tuple[str, ...] = ()  # one entry per loop stopped by a cap in code: "turns", "time", ...
+    best_effort: bool = False  # the best-effort step wrote up a loop that hit a cap
+
+    @property
+    def calls(self) -> int:
+        return sum(c.calls for c in self.tool_calls.values())
+
+
 @dataclass
 class ResearchTools:
     """One research loop's tools and what they returned. Not shared between loops (threads)."""
@@ -327,6 +346,7 @@ class ResearchTools:
             target.filters(self.base),
             search=self.search,
             reranker=self.reranker,
+            cutoff=cutoff_for(self.question, "agent"),
             budgets=self.budgets,
         )
         result = replace(result, target=target)

@@ -5,6 +5,7 @@ only (no database, no network)."""
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -606,20 +607,28 @@ def test_filing_chunks_load_as_hits_grouped_by_filing():
     assert [(h.rcept_no, h.chunk_index, h.content) for h in out[R]] == [(R, 3, "본문")]
 
 
-def fake_deps(conn):
-    return SimpleNamespace(base=None, search=None, reranker=None)
+def fake_deps(conn, pool=None):
+    return SimpleNamespace(base=None, search=None, reranker=None, research=None, db=pool)
 
 
-def run_cli(tmp_path, monkeypatch, *extra, asked=None):
-    def answer_question(question, turns, *, deps):
+def run_cli(tmp_path, monkeypatch, *extra, asked=None, deps_for=fake_deps, modes=None):
+    def answer_question(question, turns, *, deps, mode="pipeline"):
         if asked is not None:
             asked.append((question, turns, deps))
-        return result()
+        if modes is not None:
+            modes.append(mode)
+        return result(mode=mode)
 
     monkeypatch.setattr("backend.agent.graph.answer_question", answer_question)
     monkeypatch.setattr(ae, "replace", lambda obj, **kw: SimpleNamespace(**(vars(obj) | kw)))
     argv = ["--set", "development", "--ids", "num-002", "fu-001", "--out", str(tmp_path), *extra]
-    return ae.main(argv, connect=FakeConn, deps_for=fake_deps, judge_factory=lambda spend, as_of: FakeJudge())
+    return ae.main(
+        argv,
+        connect=FakeConn,
+        deps_for=deps_for,
+        judge_factory=lambda spend, as_of: FakeJudge(),
+        open_pool=lambda: nullcontext("pool"),
+    )
 
 
 def test_a_run_saves_its_records_summary_and_run_record(tmp_path, monkeypatch, capsys):
@@ -1047,3 +1056,379 @@ def test_a_number_beside_people_that_is_not_a_headcount_does_not_match(text):
 def test_share_class_words_include_own_and_stock():
     q = en(Figure("처분예정주식", 28600, "주"))
     assert ae.number_check(q, "28,600 treasury stock shares")["ok"] is True
+
+
+# ---------- agent mode beside pipeline mode (task 6b.7) ----------
+
+
+def outcome_of_research(**changes):
+    from backend.agent.retrieve import Retrieval
+    from backend.agent.tools import ResearchOutcome, ToolCounts
+
+    base = ResearchOutcome(
+        retrieval=Retrieval((), ()),
+        financials=None,
+        loops=2,
+        tool_calls={
+            "search_filings": ToolCounts(calls=3, ok=2, empty=1),
+            "calculate": ToolCounts(calls=1, refused=1),
+        },
+        caps_hit=("turns",),
+        best_effort=True,
+    )
+    return replace(base, **changes)
+
+
+def test_a_pipeline_record_names_its_mode_and_carries_no_agent_fields():
+    rec = ae.score(q_with(), result(), judged=None, stored=lambda k: set(k))
+
+    assert rec["mode"] == "pipeline" and rec["agent"] is None
+
+
+def test_an_agent_record_carries_loops_tool_calls_caps_and_best_effort():
+    r = result(mode="agent", research=outcome_of_research())
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda k: set(k))
+
+    assert rec["mode"] == "agent"
+    assert rec["agent"] == {
+        "loops": 2,
+        "tool_calls": {"search_filings": 3, "calculate": 1},
+        "tool_outcomes": {"ok": 2, "empty": 1, "refused": 1, "invalid": 0, "failed": 0},
+        "caps_hit": ["turns"],
+        "best_effort": True,
+    }
+
+
+def test_an_agent_question_that_never_reached_research_has_empty_agent_fields():
+    rec = ae.score(
+        q_with(), result(outcome="refuse", ans=None, mode="agent"), judged=None, stored=lambda k: set()
+    )
+
+    assert rec["agent"] == {
+        "loops": 0,
+        "tool_calls": {},
+        "tool_outcomes": {},
+        "caps_hit": [],
+        "best_effort": False,
+    }
+
+
+def test_the_summary_adds_up_the_agent_fields():
+    recs = [
+        ae.score(q_with(), result(mode="agent", research=outcome_of_research()), judged=None, stored=set),
+        ae.score(
+            q_with(id="b"),
+            result(mode="agent", research=outcome_of_research(caps_hit=(), best_effort=False, loops=1)),
+            judged=None,
+            stored=set,
+        ),
+    ]
+
+    agent = ae.summarise_group(recs)["agent"]
+
+    assert agent["questions"] == 2
+    assert agent["loops"] == {"mean": 1.5, "max": 2}
+    assert agent["tool_calls"] == {"search_filings": 6, "calculate": 2}
+    assert agent["tool_outcomes"]["refused"] == 2
+    assert (agent["caps_hit_questions"], agent["best_effort_questions"]) == (1, 1)
+
+
+def test_a_run_saved_before_agent_mode_still_summarises_and_rescores(tmp_path):
+    old = ae.score(q_with(), result(), judged=None, stored=set)
+    for key in ("mode", "agent"):
+        old.pop(key)
+
+    s = ae.summarise_group([old])
+
+    assert s["agent"] is None and s["n"] == 1
+
+
+def test_an_agent_run_records_its_mode_cutoffs_and_tags_its_file(tmp_path, monkeypatch):
+    modes = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", "--no-judge", deps_for=agent_deps, modes=modes) == 0
+
+    saved = json.loads(next(tmp_path.glob("*_answer_agent_development.json")).read_text())
+    assert modes == ["agent", "agent"]
+    assert saved["mode"] == "agent" and saved["search"]["mode"] == "agent"
+    assert saved["record"]["reranker"]["cutoffs_by_mode"]["agent"]
+    assert saved["record"]["mode"] == "agent"
+    assert [r["mode"] for r in saved["questions"]] == ["agent", "agent"]
+
+
+def test_an_agent_run_borrows_connections_from_a_pool(tmp_path, monkeypatch):
+    asked = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    run_cli(tmp_path, monkeypatch, "--agent", "--no-judge", deps_for=agent_deps, asked=asked)
+
+    assert asked[0][2].db == "pool"
+
+
+def test_a_pipeline_run_records_its_mode(tmp_path, monkeypatch):
+    modes = []
+    assert run_cli(tmp_path, monkeypatch, "--no-judge", modes=modes) == 0
+    saved = json.loads(next(tmp_path.glob("*_answer_development.json")).read_text())
+    assert saved["mode"] == "pipeline" and modes == ["pipeline", "pipeline"]
+
+
+def test_agent_mode_without_a_research_loop_stops_before_any_question(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", asked=asked) == 2
+
+    assert asked == [] and "research loop" in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_agent_mode_with_notes_facts_is_refused_before_any_question(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", "--facts", asked=asked) == 2
+
+    assert asked == [] and "--facts is pipeline mode only" in capsys.readouterr().err
+
+
+def test_split_warns_when_the_runs_used_different_modes(tmp_path, capsys):
+    same = {"testset": {"sha256": "t"}, "snapshot": {"sha256": "s"}, "search": {}}
+    normal = same | {"oracle": False, "mode": "agent", "questions": [record(id="a")]}
+    oracle = same | {"oracle": True, "questions": [record(id="a")]}  # saved before modes: pipeline
+    (tmp_path / "n.json").write_text(json.dumps(normal))
+    (tmp_path / "o.json").write_text(json.dumps(oracle))
+
+    assert ae.main(["split", str(tmp_path / "n.json"), str(tmp_path / "o.json")]) == 0
+    assert "different modes (agent, pipeline)" in capsys.readouterr().err
+
+
+# ---------- several runs per arm (task 6b.7, ADR 0060 decisions 1, 3 and 4) ----------
+
+JUDGE_RECORD = {
+    "git": {"commit": "c1", "dirty": False},
+    "models": {"judge": {"primary": {"model": "claude-sonnet-5-5"}}},
+    "prompts": {
+        "files": {"evals/prompts/judge_answer.md": "j1", "evals/prompts/judge_support.md": "j2"},
+        "data_rule_sha256": "d1",
+    },
+}
+
+
+def arm_run(verdicts: dict[str, str | None], *, mode="pipeline", commit="c1", judge_prompt="j1", **extra):
+    """An answer run whose question `id` got correctness `verdict` (None: the judge left it unscored)."""
+    record_ = json.loads(json.dumps(JUDGE_RECORD))
+    record_["git"]["commit"] = commit
+    record_["prompts"]["files"]["evals/prompts/judge_answer.md"] = judge_prompt
+    questions = [
+        record(id=qid, judge={"support": [], "correctness": {"verdict": v} if v else None})
+        for qid, v in verdicts.items()
+    ]
+    return (
+        answer_run(*questions) | {"mode": mode, "judged": True, "complete": True, "record": record_} | extra
+    )
+
+
+def test_each_arm_scores_a_question_by_its_mean_over_the_runs():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "wrong", "y": "correct"}), arm_run({"x": "correct", "y": "correct"})]
+    b = [
+        arm_run({"x": "correct", "y": "partial"}, mode="agent"),
+        arm_run({"x": "correct", "y": "correct"}, mode="agent"),
+    ]
+
+    out, warnings = compare_arms(a, b, metric="correct")
+
+    # x: 0.5 → 1.0 (+0.5); y: 1.0 → 0.75 (−0.25)
+    assert out.paired.n == 2 and out.paired.mean_difference == pytest.approx(0.125)
+    assert (out.paired.better, out.paired.worse) == (["x"], ["y"])
+    assert out.run_means == ([0.5, 1.0], [0.75, 1.0])
+    assert out.modes == (["pipeline"], ["agent"]) and warnings == []
+
+
+def test_a_missing_verdict_scores_0_for_that_run():
+    # ADR 0060 decision 1: the eval re-judges once; still missing, it counts 0 for that run
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct"}), arm_run({"x": None})]
+    b = [arm_run({"x": "correct"}), arm_run({"x": "correct"})]
+
+    out, _ = compare_arms(a, b, metric="correct")
+
+    assert out.paired.mean_difference == pytest.approx(0.5)
+    assert out.unscored == (1, 0)
+
+
+def test_the_99_percent_interval_is_wider_than_the_95_percent_one():
+    from evals.compare import compare_arms
+
+    ids = [f"q{i}" for i in range(30)]
+    a = [arm_run({q: ("correct" if i % 3 else "wrong") for i, q in enumerate(ids)})]
+    b = [arm_run({q: ("correct" if i % 2 else "partial") for i, q in enumerate(ids)})]
+
+    p95, _ = compare_arms(a, b, metric="correct", confidence=0.95)
+    p99, _ = compare_arms(a, b, metric="correct", confidence=0.99)
+
+    assert p99.paired.ci_low < p95.paired.ci_low and p99.paired.ci_high > p95.paired.ci_high
+    assert p99.confidence == 0.99
+
+
+def test_arms_judged_with_different_judge_prompts_are_refused():
+    from evals.compare import compare_arms
+
+    with pytest.raises(ValueError, match="judge"):
+        compare_arms(
+            [arm_run({"x": "correct"})], [arm_run({"x": "correct"}, judge_prompt="j9")], metric="correct"
+        )
+
+
+def test_an_unjudged_run_cannot_be_read_on_correctness():
+    from evals.compare import compare_arms
+
+    with pytest.raises(ValueError, match="judged"):
+        compare_arms([arm_run({"x": "correct"}, judged=False)], [arm_run({"x": "correct"})], metric="correct")
+
+
+def test_arms_on_different_commits_or_a_dirty_tree_are_flagged():
+    from evals.compare import compare_arms
+
+    dirty = arm_run({"x": "correct"})
+    dirty["record"]["git"]["dirty"] = True
+    _, warnings = compare_arms(
+        [arm_run({"x": "correct"})], [arm_run({"x": "correct"}, commit="c2")], metric="correct"
+    )
+    assert any("commit" in w for w in warnings)
+    _, warnings = compare_arms([arm_run({"x": "correct"})], [dirty], metric="correct")
+    assert any("uncommitted" in w for w in warnings)
+
+
+def test_an_arm_mixing_modes_or_an_incomplete_run_is_flagged():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct"}), arm_run({"x": "correct"}, mode="agent")]
+    _, warnings = compare_arms(a, [arm_run({"x": "correct"}, complete=False)], metric="correct")
+    assert any("mixes modes" in w for w in warnings) and any("incomplete" in w for w in warnings)
+
+
+def test_an_arm_whose_questions_have_different_run_counts_is_flagged_and_uses_each_mean():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct", "y": "wrong"}), arm_run({"x": "wrong"})]  # y ran once
+    out, warnings = compare_arms(a, [arm_run({"x": "correct", "y": "correct"})], metric="correct")
+
+    assert any("different numbers of runs" in w for w in warnings)
+    # x: 0.5 → 1.0, y: 0.0 → 1.0
+    assert out.paired.n == 2 and out.paired.mean_difference == pytest.approx(0.75)
+
+
+def test_a_run_saved_before_modes_counts_as_pipeline():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"})
+    old.pop("mode")
+    out, _ = compare_arms([old], [arm_run({"x": "correct"}, mode="agent")], metric="outcome")
+    assert out.modes == (["pipeline"], ["agent"])
+
+
+def test_numbers_stay_unscored_where_no_figure_was_asked():
+    from evals.compare import compare_arms
+
+    a = [answer_run(record(id="x", numbers=None), record(id="y")) | {"judged": False}]
+    b = [answer_run(record(id="x", numbers=None), record(id="y", numbers={"ok": False})) | {"judged": False}]
+    out, _ = compare_arms(a, b, metric="number")
+    assert out.paired.n == 1 and out.paired.worse == ["y"]
+
+
+def test_the_compare_command_reads_several_runs_per_arm(tmp_path, capsys):
+    from evals.compare import main
+
+    paths = {}
+    for name, run in {
+        "a1": arm_run({"x": "wrong"}),
+        "a2": arm_run({"x": "correct"}),
+        "b1": arm_run({"x": "correct"}, mode="agent"),
+        "b2": arm_run({"x": "correct"}, mode="agent"),
+    }.items():
+        paths[name] = tmp_path / f"{name}.json"
+        paths[name].write_text(json.dumps(run))
+
+    code = main(
+        [
+            "--a",
+            str(paths["a1"]),
+            str(paths["a2"]),
+            "--b",
+            str(paths["b1"]),
+            str(paths["b2"]),
+            "--metric",
+            "correct",
+            "--confidence",
+            "0.99",
+        ]
+    )
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "2 runs (pipeline) vs 2 runs (agent)" in out and "99% CI" in out
+    assert "run means: A [0.000, 1.000] · B [1.000, 1.000]" in out
+
+
+def test_the_compare_command_refuses_runs_given_both_ways(tmp_path, capsys):
+    from evals.compare import main
+
+    p = tmp_path / "a.json"
+    p.write_text(json.dumps(arm_run({"x": "correct"})))
+    with pytest.raises(SystemExit):
+        main([str(p), str(p), "--a", str(p), "--b", str(p)])
+    with pytest.raises(SystemExit):
+        main([str(p)])
+
+
+# ---------- one re-judge of a missing verdict (task 6b.7, ADR 0060 decision 1) ----------
+
+
+def test_a_missing_verdict_is_judged_once_more(monkeypatch):
+    from evals import judge
+    from evals.judge import ClaimScore, Correctness
+
+    verdict = Correctness(verdict="correct", missing=[], wrong=[], reason="")
+    replies = iter([None, verdict])
+    monkeypatch.setattr(judge, "judge_support", lambda claims, **kw: [ClaimScore(True, {f"{R}#4": True})])
+    monkeypatch.setattr(judge, "judge_correctness", lambda *a, **kw: next(replies))
+
+    out = ae.ModelJudge({}, 1.0, "2026-11-30")(q_with(), result())
+
+    assert out["correctness"]["verdict"] == "correct" and out["rejudged"] == ["correctness"]
+
+
+def test_a_verdict_missing_twice_stays_missing(monkeypatch):
+    from evals import judge
+    from evals.judge import ClaimScore
+
+    calls = []
+    monkeypatch.setattr(
+        judge, "judge_support", lambda claims, **kw: calls.append("s") or [ClaimScore(None, {})]
+    )
+    monkeypatch.setattr(judge, "judge_correctness", lambda *a, **kw: calls.append("c"))
+
+    out = ae.ModelJudge({}, 1.0, "2026-11-30")(q_with(), result())
+
+    assert out["correctness"] is None and out["rejudged"] == ["support", "correctness"]
+    assert calls == ["s", "s", "c", "c"]
+
+
+def test_a_judged_run_records_its_cache_hits(tmp_path, monkeypatch):
+    class CachingJudge(FakeJudge):
+        cache = SimpleNamespace(hits=3, misses=1)
+
+    monkeypatch.setattr("backend.agent.graph.answer_question", lambda q, t, *, deps, mode: result())
+    monkeypatch.setattr(ae, "replace", lambda obj, **kw: SimpleNamespace(**(vars(obj) | kw)))
+    argv = ["--set", "development", "--ids", "num-002", "--out", str(tmp_path)]
+    ae.main(argv, connect=FakeConn, deps_for=fake_deps, judge_factory=lambda s, a: CachingJudge())
+
+    saved = json.loads(next(tmp_path.glob("*.json")).read_text())
+    assert saved["spend"]["judge_cache"] == {"hits": 3, "misses": 1}

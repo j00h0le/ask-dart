@@ -1,10 +1,20 @@
 """The 6a pipeline as a LangGraph `StateGraph` (task 6a.8, ADR 0014, 0035): understand → search (+
-financials) → generate → verify.
+financials) → generate → verify; agent mode (task 6b.7) runs `research` in place of `search`.
 
     from backend.agent.graph import Deps, answer_question
     result = answer_question(question, turns, deps=Deps(...), on_step=print)
     result.outcome     # answer | partial | refuse | clarify | error
     result.text        # what the visitor sees (markdown)
+    answer_question(question, deps=Deps(..., research=...), mode="agent")
+
+**Modes** (ADR 0060 decision 4: pipeline mode on the same commit is the agent's baseline, and stays in
+the code for step 7's and step 9's runs). Both share understand, generate, verify, the caps and the
+conversation; only the evidence step differs. Pipeline mode searches each company × period once
+(`search`). Agent mode calls `deps.research(understanding, deps=, budget=, guard=)`, the research loop
+(task 6b.8), which returns a `tools.ResearchOutcome`: its searches and figures feed generate exactly as
+the search node's do, and its counts (loops, tool calls, caps hit, best effort) ride on the result. Each
+mode searches with its own cutoffs (`rerank.MODE_CUTOFFS`). Agent mode with no research step is refused
+before anything runs.
 
 The graph is explicit, per ADR 0014 (no `create_agent`, no Deep Agents): `understand` decides in code
 whether to go on; on anything but "proceed" the graph ends and the result carries the refusal or the
@@ -84,6 +94,7 @@ from backend.agent.financials import get_financials as real_get_financials
 from backend.agent.generate import REFUSE, Answer, Drop, Evidence, gather, generate
 from backend.agent.resolve import Coverage, find_companies
 from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
+from backend.agent.tools import ResearchOutcome
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
@@ -113,6 +124,8 @@ RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
 }
 
 Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]
+Mode = Literal["pipeline", "agent"]
+MODES: tuple[str, ...] = ("pipeline", "agent")
 MESSAGES = {
     "time_cap": ("답변 시간 한도(60초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
                  "Stopped at the 60-second limit. Please try a narrower question."),
@@ -145,6 +158,10 @@ class Deps:
     # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
     # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
+    # agent mode's evidence step (task 6b.8's research loop): (understanding, *, deps, budget, guard,
+    # report) → `tools.ResearchOutcome`; it calls `report(outcome so far)` after each tool call, so a cap
+    # or failure mid-research still records its counts; None: agent mode is refused
+    research: Callable[..., ResearchOutcome] | None = None
 
 
 class Ask(TypedDict):
@@ -168,6 +185,7 @@ class State(TypedDict, total=False):
     retrieval: Annotated[Retrieval, _untracked(Retrieval)]
     financials: Annotated[FinancialsResult | None, _untracked(object)]
     facts: Annotated[FactsResult | None, _untracked(object)]
+    research: Annotated[ResearchOutcome, _untracked(ResearchOutcome)]
     evidence: Annotated[Evidence, _untracked(Evidence)]
     answer: Annotated[Answer, _untracked(Answer)]
     drafted: Annotated[Answer, _untracked(Answer)]  # generate's answer, before verify (for the judge)
@@ -190,6 +208,8 @@ class Result:
     steps: tuple[str, ...] = ()
     spend: dict[str, Any] = field(default_factory=dict)
     seconds: float = 0.0
+    mode: Mode = "pipeline"
+    research: ResearchOutcome | None = None  # agent mode: loops, tool calls, caps hit, best effort
 
 
 def financial_accounts(metric: str | None) -> tuple[str, ...]:
@@ -233,11 +253,26 @@ def _notes(u: Understanding, financials: FinancialsResult | None, english: bool)
     return notes
 
 
+def _ignore(_: Any) -> None:
+    pass
+
+
 def build_graph(
-    deps: Deps, budget: Budget, cancel: threading.Event, checkpointer: BaseCheckpointSaver | None = None
+    deps: Deps,
+    budget: Budget,
+    cancel: threading.Event,
+    checkpointer: BaseCheckpointSaver | None = None,
+    mode: Mode = "pipeline",
+    on_research: Callable[[ResearchOutcome], None] | None = None,
 ):
     """The compiled graph for one question (its budget and cancel flag are bound in); threads are
-    kept in `checkpointer`."""
+    kept in `checkpointer`. `mode` picks the evidence step: `search` or `research`. `on_research`
+    gets each partial outcome the research step reports, so a cap mid-research keeps its counts."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+    if mode == "agent" and deps.research is None:
+        raise ValueError("agent mode needs deps.research, the research loop (task 6b.8)")
+    evidence_node = "research" if mode == "agent" else "search"
 
     def guard() -> None:
         if cancel.is_set():
@@ -260,7 +295,7 @@ def build_graph(
 
     def route(state: State) -> str:
         decision = state["understanding"].decision
-        return {"proceed": "search", "ask_back": "ask"}.get(decision, "remember")
+        return {"proceed": evidence_node, "ask_back": "ask"}.get(decision, "remember")
 
     def ask_node(state: State) -> State:
         # Runs again from here on a resume, so nothing before `interrupt` may have an effect.
@@ -292,6 +327,16 @@ def build_graph(
             financials, facts = _financials(u), _facts(u)
             obs.update(output=_searched(retrieval, financials, facts))
         return {"retrieval": retrieval, "financials": financials, "facts": facts}
+
+    def research_node(state: State) -> State:
+        guard()
+        assert deps.research is not None, "answer_question refuses agent mode without a research step"
+        u = state["understanding"]
+        with tracing.observe("research", as_type="chain", input={"queries": list(u.queries)}) as obs:
+            out = deps.research(u, deps=deps, budget=budget, guard=guard, report=on_research or _ignore)
+            guard()
+            obs.update(output=_researched(out))
+        return {"research": out, "retrieval": out.retrieval, "financials": out.financials}
 
     def _facts(u: Understanding) -> FactsResult | None:
         """Notes facts for a figure question: one call per company × asked period (the search cap),
@@ -377,15 +422,18 @@ def build_graph(
 
     g = StateGraph(State)
     g.add_node("understand", understand_node)
-    g.add_node("search", search_node)
+    if mode == "agent":
+        g.add_node("research", research_node)
+    else:
+        g.add_node("search", search_node)
     g.add_node("generate", generate_node)
     g.add_node("verify", verify_node)
     g.add_node("ask", ask_node)
     g.add_node("remember", remember_node)
     g.add_edge(START, "understand")
-    g.add_conditional_edges("understand", route, ["search", "ask", "remember"])
+    g.add_conditional_edges("understand", route, [evidence_node, "ask", "remember"])
     g.add_edge("ask", "understand")
-    g.add_edge("search", "generate")
+    g.add_edge(evidence_node, "generate")
     g.add_edge("generate", "verify")
     g.add_edge("verify", "remember")
     g.add_edge("remember", END)
@@ -455,6 +503,18 @@ def _searched(
     }
 
 
+def _researched(out: ResearchOutcome) -> dict[str, Any]:
+    """The research node in a trace: its counts (each tool call has its own span, task 6b.8)."""
+    return {
+        "loops": out.loops,
+        "tool_calls": {name: vars(c) for name, c in out.tool_calls.items()},
+        "caps_hit": list(out.caps_hit),
+        "best_effort": out.best_effort,
+        "searches": len(out.retrieval.results),
+        "figures": len(out.financials.figures) if out.financials else None,
+    }
+
+
 def _answered(a: Answer) -> dict[str, Any]:
     """The generate and verify nodes in a trace: the outcome, the claims kept and every drop."""
     return {
@@ -482,6 +542,14 @@ def _step_summary(node: str, update: Mapping[str, Any]) -> str:
         if facts := update.get("facts"):
             figures += f" · {len(facts.facts)} notes facts"
         return f"searched {len(r.results)}× · {sum(len(x.passages) for x in r.results)} passages{figures}"
+    if node == "research":
+        out: ResearchOutcome = update["research"]
+        passages = sum(len(x.passages) for x in out.retrieval.results)
+        figures = len(out.financials.figures) if out.financials else 0
+        tail = f" · caps hit: {', '.join(out.caps_hit)}" if out.caps_hit else ""
+        tail += " · best effort" if out.best_effort else ""
+        counts = f"{out.loops} loops · {out.calls} tool calls · {passages} passages · {figures} figures"
+        return f"researched: {counts}{tail}"
     a: Answer = update["answer"]
     if node == "generate":
         return f"drafted: {len(a.claims)} claims · {len(a.drops)} dropped"
@@ -489,9 +557,11 @@ def _step_summary(node: str, update: Mapping[str, Any]) -> str:
     return f"verified: {a.outcome} · {len(a.claims)} claims · {checked} dropped"
 
 
-def _from_state(state: State, steps: list[str], budget: Budget, start: float) -> Result:
+def _from_state(state: State, steps: list[str], budget: Budget, start: float, mode: Mode) -> Result:
     u = state.get("understanding")
     common = {
+        "mode": mode,
+        "research": state.get("research"),
         "understanding": u,
         "steps": tuple(steps),
         "spend": budget.summary(),
@@ -529,19 +599,30 @@ def answer_question(
     max_usd: float = QUESTION_MAX_USD,
     on_step: Callable[[str, str], None] | None = None,
     thread_id: str | None = None,
+    mode: Mode = "pipeline",
 ) -> Result:
     """Run one question through the graph within its caps; every failure comes back as a result.
 
     With `thread_id` (and `deps.memory`), the question joins that conversation: a thread paused at an
     ask-back resumes with it as the visitor's reply, any other thread goes on from its earlier turns.
-    `turns` seed a thread that has none yet (the eval's follow-ups); a thread's own turns win."""
+    `turns` seed a thread that has none yet (the eval's follow-ups); a thread's own turns win.
+    `mode` is "pipeline" (6a's search) or "agent" (`deps.research`); see the module docstring."""
     if thread_id is not None and deps.memory is None:
         raise ValueError("a thread_id needs deps.memory, the checkpointer that keeps threads")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+    if mode == "agent" and deps.research is None:
+        raise ValueError("agent mode needs deps.research, the research loop (task 6b.8)")
     start = time.monotonic()
     budget = Budget("question", max_usd, max_seconds, max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS)
     cancel = threading.Event()
     memory = deps.memory if thread_id is not None else new_checkpointer()
-    app = build_graph(deps, budget, cancel, memory)
+    partial: list[ResearchOutcome | None] = [None]  # the research step's latest report
+
+    def keep(out: ResearchOutcome) -> None:
+        partial[0] = out
+
+    app = build_graph(deps, budget, cancel, memory, mode, on_research=keep)
     config = {
         "recursion_limit": RECURSION_LIMIT,
         "configurable": {"thread_id": thread_id or uuid.uuid4().hex},
@@ -583,6 +664,8 @@ def answer_question(
             "error",
             text,
             reason,
+            mode=mode,
+            research=state.get("research") or partial[0],
             understanding=state.get("understanding"),
             steps=tuple(steps),
             spend=budget.summary(),
@@ -610,7 +693,7 @@ def answer_question(
             return failed("internal_error", exc)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
-        return _from_state(state, steps, budget, start)
+        return _from_state(state, steps, budget, start, mode)
 
     with tracing.observe(
         "answer-question",
@@ -624,6 +707,7 @@ def answer_question(
             output=result.text,
             level="ERROR" if result.outcome == "error" else None,
             metadata={
+                "mode": mode,
                 "outcome": result.outcome,
                 "reason": result.reason,
                 "spend": result.spend,

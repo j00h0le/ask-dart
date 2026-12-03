@@ -559,3 +559,96 @@ def test_the_last_batch_decides_when_it_has_enough_of_each_class():
     assert judge.deciding([2], {"2": rich}) == "batch 2"
     assert judge.deciding([1, 2], {"1": poor, "2": rich}) == "batch 2"
     assert judge.deciding([1, 2], {"1": rich, "2": poor}) == "pooled"
+
+
+# ---------- the judge cache (task 6b.7, ADR 0061 decision 8) ----------
+
+
+def test_a_verdict_is_served_from_the_cache_for_the_same_inputs(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+    verdict = Correctness(verdict="correct", missing=[], wrong=[], reason="ok")
+    model = Judge(verdict)
+
+    first = judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache)
+    again = judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache)
+
+    assert first == again == verdict
+    assert len(model.calls) == 1 and (cache.hits, cache.misses) == (1, 1)
+
+
+def test_a_changed_answer_misses_the_cache(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+    model = Judge(Correctness(verdict="correct", missing=[], wrong=[], reason="ok"))
+
+    judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache)
+    judge_correctness("Q", "g", "a, changed", providers={"anthropic": model}, budgets=[B], cache=cache)
+
+    assert len(model.calls) == 2
+
+
+def test_the_cache_key_names_the_judge_model_its_system_text_and_schema(monkeypatch):
+    from backend.llm import prompts
+
+    prompt = judge.load_prompt(judge.PROMPTS / "judge_answer.md")
+    key = judge.cache_key(prompt, "user", Correctness)
+
+    assert judge.cache_key(judge.load_prompt(judge.PROMPTS / "judge_support.md"), "user", Correctness) != key
+    assert judge.cache_key(prompt, "user", SupportVerdicts) != key
+    monkeypatch.setattr(prompts, "DATA_RULE", prompts.DATA_RULE + " changed")
+    assert judge.cache_key(prompt, "user", Correctness) != key  # the data rule is in the text sent
+    monkeypatch.undo()
+    other = replace(ROLES["judge"], primary=replace(ROLES["judge"].primary, model="claude-other"))
+    monkeypatch.setitem(ROLES, "judge", other)
+    assert judge.cache_key(prompt, "user", Correctness) != key
+
+
+def test_a_model_error_is_never_cached(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+
+    broken = {"anthropic": Judge(error=SchemaError("x"))}
+    assert judge_correctness("Q", "g", "a", providers=broken, budgets=[B], cache=cache) is None
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_support_is_cached_only_when_every_claim_got_a_verdict(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+    one_skipped = Judge(
+        SupportVerdicts(verdicts=[SupportVerdict(claim=1, supported=True, unneeded=[], reason="")])
+    )
+    both = Judge(SupportVerdicts(verdicts=[
+        SupportVerdict(claim=1, supported=True, unneeded=[], reason=""),
+        SupportVerdict(claim=2, supported=True, unneeded=[], reason=""),
+    ]))  # fmt: skip
+
+    judge_support(CLAIMS, providers={"anthropic": one_skipped}, budgets=[B], cache=cache)
+    judge_support(CLAIMS, providers={"anthropic": both}, budgets=[B], cache=cache)
+    scores = judge_support(CLAIMS, providers={"anthropic": one_skipped}, budgets=[B], cache=cache)
+
+    assert len(both.calls) == 1 and len(one_skipped.calls) == 1  # the third came from the cache
+    assert all(s.supported for s in scores)
+
+
+def test_a_corrupt_cache_entry_is_a_miss(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+    model = Judge(Correctness(verdict="correct", missing=[], wrong=[], reason="ok"))
+    judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache)
+    for f in tmp_path.iterdir():
+        f.write_text("{not json")
+
+    assert (
+        judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache) is not None
+    )
+    assert len(model.calls) == 2
+
+
+def test_a_cache_entry_of_the_wrong_shape_is_a_miss_not_a_crash(tmp_path):
+    cache = judge.JudgeCache(tmp_path)
+    model = Judge(Correctness(verdict="correct", missing=[], wrong=[], reason="ok"))
+    judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache)
+    for f in tmp_path.iterdir():
+        f.write_text(json.dumps({"verdict": "maybe"}))  # parses, but no Correctness
+
+    assert (
+        judge_correctness("Q", "g", "a", providers={"anthropic": model}, budgets=[B], cache=cache) is not None
+    )
+    assert len(model.calls) == 2 and cache.hits == 0

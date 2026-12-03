@@ -6,7 +6,8 @@ Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` (and `OPENAI_API_
 and `VOYAGE_API_KEY` in `.env`. Searches the whole local corpus; relative periods resolve against the
 eval snapshot's "as of" date. The embedding model loads before the question starts, so its load time
 doesn't count against the 60 s cap. Steps go to stderr, the answer to stdout. With
-`LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse (task 6a.16).
+`LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse (task 6a.16). `--agent` runs agent
+mode (task 6b.7), which needs the research loop (task 6b.8).
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ def render(result: Result) -> str:
 def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = real_deps) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.agent", description="Ask one question.")
     parser.add_argument("question")
+    parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
     args = parser.parse_args(argv)
     load_dotenv(REPO / ".env")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
@@ -72,7 +74,12 @@ def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = rea
     from backend.ingest import store
 
     with store.open_pool() as pool:
-        result = answer_question(args.question, deps=deps(pool), on_step=step)
+        mode = "agent" if args.agent else "pipeline"
+        built = deps(pool)
+        if args.agent and built.research is None:
+            print("agent mode needs the research loop (task 6b.8); nothing was asked", file=sys.stderr)
+            return 2
+        result = answer_question(args.question, deps=built, on_step=step, mode=mode)
     tracing.flush()  # with LANGFUSE_TRACING_ENABLED=true: send the trace before the process exits
     print(render(result))
     return 1 if result.outcome == "error" else 0

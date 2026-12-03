@@ -2,7 +2,7 @@
 the probes, each answer scored in code and by the AI judge.
 
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
-        [--oracle] [--facts] [--no-judge] [--max-spend 8]
+        [--agent] [--oracle] [--facts] [--no-judge] [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
     uv run python -m evals.answer rescore <run>.json
 
@@ -36,7 +36,12 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   accuracy on partials also moves with drops.
 - **judge (A2, correctness):** on answers and partials only (a refusal has nothing to judge, task 6a.12's
   finding): support per published claim, correctness of the published answer against gold (a follow-up
-  with its earlier turns). Unscored items (a model error) are counted, never folded into a rate.
+  with its earlier turns). Unscored items (a model error) are re-judged once (ADR 0060 decision 1; the
+  record lists what was, `rejudged`), then counted, never folded into a rate. Verdicts are cached in
+  `data/cache/judge/` by what was sent (`judge.cache_key`); the run records hits and misses.
+- **agent fields** (`--agent`, task 6b.7): research loops, tool calls and their outcomes per tool, the
+  caps hit and whether the best-effort step ran; zeros for a question that never reached research.
+  Pipeline runs and runs saved before 6b.7 carry none and still load, summarise and compare.
 - **confidently wrong:** an answer or partial with a claim judged unsupported or an item judged wrong;
   its own headline number, never merged with refusals; unknown while any judge item is unscored.
 - cost, seconds, model fallbacks, reranker fallbacks and retries, and drops by stage and reason
@@ -45,6 +50,11 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   a fact cited by the notes section alone (`#xbrlN`, no cell) counted apart; the run records the
   `get_facts` module's hash (frozen before scoring). Off, the run says so. The notes set (`notes`) runs
   like the others.
+
+**Agent mode** (`--agent`): `answer_question(mode="agent")` with the research step (task 6b.8); refused
+until that step exists, and with `--facts` (the research step reads no notes facts). Its parallel loops
+borrow connections from a pool. The run, its record and its file name (`_agent`) name the mode, and its
+search settings carry agent mode's own cutoffs.
 
 **The run:** one question after another on one connection, each logged as an `answer_scored` JSON line;
 before each question the run stops if one more could pass `--max-spend` (a question's cap plus a judge
@@ -68,6 +78,7 @@ understand, unstable understand (the runs resolved it differently) or generation
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -114,6 +125,7 @@ FILES = {
 }
 RESULTS_DIR = EVALS / "results"
 ANSWERED = ("answer", "partial")
+TOOL_OUTCOMES = ("ok", "empty", "refused", "invalid", "failed")  # `tools.ToolCounts`, summed per question
 
 # ---------------------------------------------------------------- numbers (A5)
 
@@ -493,6 +505,51 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "voyage_tokens": spend.get("voyage_tokens", 0),
         "steps": list(result.steps),
         "resolved": _resolved(result),
+        "mode": result.mode,
+        "agent": agent_fields(result),
+    }
+
+
+def agent_fields(result: Result) -> dict[str, Any] | None:
+    """Agent mode's counts for one question (task 6b.7); None in pipeline mode. A question that never
+    reached the research step (an ask-back, a refusal by understand, an error before it) has zeros."""
+    if result.mode != "agent":
+        return None
+    out = result.research
+    if out is None:
+        return {"loops": 0, "tool_calls": {}, "tool_outcomes": {}, "caps_hit": [], "best_effort": False}
+    outcomes = Counter()
+    for c in out.tool_calls.values():
+        outcomes.update({k: getattr(c, k) for k in TOOL_OUTCOMES})
+    return {
+        "loops": out.loops,
+        "tool_calls": {name: c.calls for name, c in out.tool_calls.items()},
+        "tool_outcomes": {k: outcomes[k] for k in TOOL_OUTCOMES},
+        "caps_hit": list(out.caps_hit),
+        "best_effort": out.best_effort,
+    }
+
+
+def _agent_summary(records: Sequence[dict]) -> dict[str, Any] | None:
+    """Agent counts over a group; None when no record has them (pipeline mode, or a run saved before
+    task 6b.7)."""
+    agent = [a for r in records if (a := r.get("agent"))]
+    if not agent:
+        return None
+    calls: Counter[str] = Counter()
+    outcomes: Counter[str] = Counter()
+    for a in agent:
+        calls.update(a["tool_calls"])
+        outcomes.update(a["tool_outcomes"])
+    loops = [a["loops"] for a in agent]
+    return {
+        "questions": len(agent),
+        "loops": {"mean": round(statistics.fmean(loops), 3), "max": max(loops)},
+        "tool_calls": dict(calls),
+        "tool_outcomes": {k: outcomes[k] for k in TOOL_OUTCOMES},
+        "caps_hit_questions": sum(bool(a["caps_hit"]) for a in agent),
+        "caps_hit": dict(Counter(c for a in agent for c in a["caps_hit"])),
+        "best_effort_questions": sum(a["best_effort"] for a in agent),
     }
 
 
@@ -597,6 +654,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "rerank_cache_hits": sum(r.get("rerank_cache_hits", 0) for r in records),
         "vector_fallbacks": sum(r.get("vector_fallbacks", 0) for r in records),
         "voyage_tokens": sum(r.get("voyage_tokens", 0) for r in records),
+        "agent": _agent_summary(records),
     }
 
 
@@ -808,10 +866,10 @@ def judge_question(q: Question) -> str:
 class ModelJudge:
     """The AI judge (task 6a.12) on one published answer: support per claim, correctness against gold."""
 
-    def __init__(self, providers: Mapping[str, Any], max_spend: float, as_of: str):
+    def __init__(self, providers: Mapping[str, Any], max_spend: float, as_of: str, cache: Any = None):
         from backend.llm.call import Budget
 
-        self.providers, self.as_of = providers, as_of
+        self.providers, self.as_of, self.cache = providers, as_of, cache  # cache: `judge.JudgeCache`
         self.budget = Budget("judge", max_spend)
 
     @property
@@ -823,16 +881,23 @@ class ModelJudge:
 
         if result.outcome not in ANSWERED or result.answer is None or result.evidence is None:
             return None
-        budgets = [self.budget]
-        scores = judge_support(
-            claims_for_judge(result.answer, result.evidence), providers=self.providers, budgets=budgets
-        )
-        verdict = judge_correctness(
-            judge_question(q), q.answer, result.text, self.as_of, providers=self.providers, budgets=budgets
-        )
+        kw = {"providers": self.providers, "budgets": [self.budget], "cache": self.cache}
+        claims = claims_for_judge(result.answer, result.evidence)
+        rejudged = []
+        # an unscored item is judged once more, then left unscored (ADR 0060 decision 1)
+        scores = judge_support(claims, **kw)
+        if any(s.supported is None for s in scores):
+            rejudged.append("support")
+            scores = judge_support(claims, **kw)
+        args = (judge_question(q), q.answer, result.text, self.as_of)
+        verdict = judge_correctness(*args, **kw)
+        if verdict is None:
+            rejudged.append("correctness")
+            verdict = judge_correctness(*args, **kw)
         return {
             "support": [asdict(s) for s in scores],
             "correctness": verdict.model_dump() if verdict else None,
+            "rejudged": rejudged,
         }
 
 
@@ -879,17 +944,33 @@ def print_summary(result: Mapping[str, Any]) -> None:
             print(f"  {r['id']}: expected {r['expected']}, got {r['outcome']} {r['reason'] or ''}".rstrip())
 
 
-def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Callable[..., Any]) -> int:
+def run_main(
+    args: argparse.Namespace,
+    connect: Callable[[], Any],
+    deps_for: Callable[..., Any],
+    open_pool: Callable[[], Any] | None = None,
+) -> int:
     from backend.agent.graph import answer_question
     from backend.agent.retrieve import settings as search_settings
     from backend.llm.record import run_record
     from evals.snapshot import SNAPSHOT_PATH, load_snapshot
 
+    if args.agent and args.facts:  # the research step reads no notes facts: the flag would do nothing
+        print("--facts is pipeline mode only (ADR 0037 stage A); nothing was run", file=sys.stderr)
+        return 2
     questions = select(args.set, args.ids, args.limit)
     snapshot = load_snapshot()
-    record = run_record(run_max_usd=args.max_spend)  # before the run: what produced the answers
-    with connect() as conn:
-        deps = replace(deps_for(conn), base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+    mode = "agent" if args.agent else "pipeline"
+    record = run_record(run_max_usd=args.max_spend) | {"mode": mode}  # before the run
+    with connect() as conn, contextlib.ExitStack() as stack:
+        # agent mode's parallel loops each borrow a connection from a pool (ADR 0061 decision 3)
+        built = (
+            deps_for(conn, stack.enter_context((open_pool or _open_pool)())) if args.agent else deps_for(conn)
+        )
+        if args.agent and built.research is None:
+            print("agent mode needs the research loop (task 6b.8); nothing was run", file=sys.stderr)
+            return 2
+        deps = replace(built, base=SearchFilters(rcept_nos=snapshot.rcept_nos))
         if args.facts:
             from backend.agent.facts import get_facts
 
@@ -904,13 +985,14 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
             d = deps
             if args.oracle:
                 d = replace(deps, search=OracleSearch(gold_hits(q, filings)), reranker=OracleReranker())
-            return answer_question(q.question, turns, deps=d)
+            return answer_question(q.question, turns, deps=d, mode=mode)
 
         records, stopped = run(
             questions, ask, judge, stored=stored_chunks(conn, snapshot.rcept_nos), max_spend=args.max_spend
         )
     result = {
         "kind": "answer",
+        "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"),
         "sets": args.set,
         "ids": args.ids,
@@ -922,11 +1004,12 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
         "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
         "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])},
         "record": record,
-        "search": search_settings()
+        "search": search_settings(mode)
         | ({"oracle": True, "unlocated_gold_sources": unlocated} if args.oracle else {}),
         "spend": {
             "pipeline_usd": round(sum(r["cost_usd"] for r in records), 6),
             "judge": judge.budget.summary() if judge is not None else None,
+            "judge_cache": _cache_counts(judge),
         },
         "stopped": stopped,
         "complete": stopped is None and len(records) == len(questions),
@@ -935,13 +1018,22 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
     }
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-    tag = ("_oracle" if args.oracle else "") + ("_facts" if args.facts else "")
+    tag = (
+        ("_agent" if args.agent else "")
+        + ("_oracle" if args.oracle else "")
+        + ("_facts" if args.facts else "")
+    )
     name = f"{stamp}_answer{tag}_{'-'.join(args.set)}.json"
     path = args.out / name
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print_summary(result)
     print(f"saved {path}" + (f" (stopped: {stopped})" if stopped else ""))
     return 0 if result["complete"] else 1
+
+
+def _cache_counts(judge: Any) -> dict[str, int] | None:
+    cache = getattr(judge, "cache", None)
+    return {"hits": cache.hits, "misses": cache.misses} if cache is not None else None
 
 
 def _facts_record(on: bool) -> dict[str, Any]:
@@ -959,6 +1051,8 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
     for what in ("testset", "snapshot"):
         if normal[what]["sha256"] != oracle[what]["sha256"]:
             print(f"warning: the runs used different {what}s", file=sys.stderr)
+    if (a := normal.get("mode", "pipeline")) != (b := oracle.get("mode", "pipeline")):
+        print(f"warning: the runs used different modes ({a}, {b})", file=sys.stderr)
     if unlocated := oracle["search"].get("unlocated_gold_sources"):
         print(f"oracle had no chunk for some gold sources (read those misses with care): {sorted(unlocated)}")
     out = miss_split(normal["questions"], oracle["questions"])
@@ -1001,9 +1095,10 @@ def rescore_main(path: Path) -> int:
 def _real_judge(max_spend: float, as_of: str) -> ModelJudge:
     from backend.llm.call import providers_from_env, require_keys
     from backend.llm.settings import ROLES
+    from evals.judge import JudgeCache
 
     require_keys([ROLES["judge"]])
-    return ModelJudge(providers_from_env(), max_spend, as_of)
+    return ModelJudge(providers_from_env(), max_spend, as_of, cache=JudgeCache())
 
 
 def _connect() -> Any:  # the local stack
@@ -1012,13 +1107,19 @@ def _connect() -> Any:  # the local stack
     return store.connect()
 
 
-def _real_deps(conn: Any) -> Any:
-    # one question after another, so the run's own connection serves the graph too (agent mode's
-    # parallel loops will borrow from a pool, task 6b.7)
+def _real_deps(conn: Any, pool: Any = None) -> Any:
+    # pipeline mode: one question after another, so the run's own connection serves the graph too;
+    # agent mode: its parallel loops borrow from `pool` (task 6b.7)
     from backend.agent.__main__ import real_deps
     from backend.ingest.store import OneConnection
 
-    return real_deps(OneConnection(conn))
+    return real_deps(pool if pool is not None else OneConnection(conn))
+
+
+def _open_pool() -> Any:  # the local stack
+    from backend.ingest import store
+
+    return store.open_pool()
 
 
 def main(
@@ -1027,6 +1128,7 @@ def main(
     connect: Callable[[], Any] = _connect,
     deps_for: Callable[..., Any] = _real_deps,
     judge_factory: Callable[[float, str], Any] = _real_judge,
+    open_pool: Callable[[], Any] = _open_pool,
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["rescore"]:
@@ -1046,6 +1148,7 @@ def main(
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--facts", action="store_true", help="read XBRL notes facts (task 6a.15)")
+    parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
     parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
@@ -1055,7 +1158,7 @@ def main(
     from dotenv import load_dotenv
 
     load_dotenv(EVALS.parent / ".env")
-    return run_main(args, connect, deps_for)
+    return run_main(args, connect, deps_for, open_pool)
 
 
 if __name__ == "__main__":

@@ -71,6 +71,7 @@ def run_record(
         "git": git_state(root),
         "prompts": {
             "hash": prompts_hash(paths, root),
+            "data_rule_sha256": hashlib.sha256(DATA_RULE.encode()).hexdigest(),  # added to every prompt
             "files": {
                 Path(p).resolve().relative_to(resolved_root).as_posix(): load_prompt(p).sha256 for p in paths
             },
@@ -93,6 +94,7 @@ def run_record(
             "model": f"voyage/{rerank.MODEL}",
             # The cutoffs are tied to the instruction text (ADR 0055), so they are part of the system.
             "instruction_sha256": hashlib.sha256(rerank.INSTRUCTION.encode()).hexdigest(),
-            "cutoffs": dict(rerank.CUTOFFS),
+            "cutoffs": dict(rerank.CUTOFFS),  # pipeline mode's, as every run before task 6b.7 recorded
+            "cutoffs_by_mode": {mode: dict(c) for mode, c in rerank.MODE_CUTOFFS.items()},
         },
     }

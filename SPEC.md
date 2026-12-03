@@ -267,7 +267,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 
 ### 10.3 The agent pipeline
 
-Built in two steps (ADR 0035): **6a** is a plain pipeline (understand → search per sub-question → generate → verify) and the baseline the agent must beat; **6b** adds the router, planner, research loops and evidence check, each kept only if it beats 6a on the same questions.
+Built in two steps (ADR 0035): **6a** is a plain pipeline (understand → search per sub-question → generate → verify) and the baseline the agent must beat; **6b** adds the router, planner, research loops and evidence check, each kept only if it beats 6a on the same questions. Both run from one entry point, `answer_question(..., mode="pipeline" | "agent")`. Agent mode replaces the search step with the research step. Each mode keeps its own rerank cutoffs (ADR 0055), and every result and eval run records its mode.
 
 ```
 question (+ thread history)
@@ -393,7 +393,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - **Cost and latency** for every question, split by route (simple vs. complex)
 - **Judge model:** the AI judge is a different model from the one that writes answers, so the system never grades its own work
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
-- **Uncertainty:** layers and ablations are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores
+- **Uncertainty:** layers and ablations are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores. An answer comparison reads several runs per arm: each question scores its mean over the runs, with a 95% or 99% interval; on correctness, a verdict still missing after one re-judge scores 0; arms judged with a different judge model or prompts are refused (ADR 0060). Judge verdicts are cached on disk, keyed by what was sent (ADR 0061)
 
 **Tools:** pytest and our own judge prompt; Ragas / DeepEval only if they beat it (§3)
 

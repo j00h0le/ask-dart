@@ -182,13 +182,16 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Done 2026-12-03: `backend/agent/tools.py` (`TOOLS`, `Scope`, `ResearchTools`; ADR 0065, accepted): companies by exact name or code from the form, results as data within 6,000 chars with every id kept, refused/invalid/failed/empty counted and logged; `evidence()` feeds 6a's `gather`, so repair and drop are unchanged. 46 tests. No `retrieve.py` change was needed. Surprise: loop `calc:N` ids would collide with generate's, so the loop's calculations stay its own working.
 
 ### Task 6b.7: Agent mode beside pipeline mode, and the eval format
-- [ ] `answer_question(..., mode="agent" | "pipeline")`, the CLI flag and `evals.answer --agent`. The run record names the mode, and the cutoffs are kept per mode
-- [ ] The eval output gains the agent's fields (tool calls, loops, caps hit, best-effort used), and old runs still load and compare
+- [x] `answer_question(..., mode="agent" | "pipeline")`, the CLI flag and `evals.answer --agent`. The run record names the mode, and the cutoffs are kept per mode
+- [x] The eval output gains the agent's fields (tool calls, loops, caps hit, best-effort used), and old runs still load and compare
+- [x] `evals.compare` reads several runs per arm, a question scored by its mean over the runs, with a 95% or 99% interval; on correctness a verdict still missing after one re-judge scores 0, and the judge model and prompts must match (ADR 0060 decisions 1, 3, 7; Consequences)
+- [x] Judge verdicts cached on disk by judge model, prompt and content (ADR 0061 decision 8)
 - Verify: `uv run pytest tests/test_graph.py tests/test_answer_eval.py`
 - Files: `backend/agent/graph.py`, `backend/agent/__main__.py`, `evals/answer.py`, `evals/compare.py`, tests
 - Skills: `agent-skills:api-and-interface-design` (the eval format other runs depend on), `langchain-build-agent`
 - Tier: 1 (the multi-run comparison is scoring design (ADR 0060))
 - Depends on: 6b.6 · Size: S
+- Done 2026-12-03: `answer_question(mode=)` on `Deps.research` (6b.8 fills it), per-mode cutoffs, agent fields, multi-run `evals.compare` (ADR 0060), judge cache. Doubt review (1 cycle, cross-model skipped by the owner): partial counts kept on a cap, `--agent --facts` refused, bad cache entries miss. Trade-offs: wrong mode raises; detectable-gain output left for the checkpoint; cache keys on question text.
 
 ### Task 6b.8: The research loop, simple route, end to end
 - [ ] A research subgraph per sub-question: the model calls tools until it stops or a cap in code is hit. A cap leads to the best-effort step, which writes up only what was found and names what's missing. Its evidence goes through the existing generate and verify

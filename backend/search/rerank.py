@@ -14,7 +14,9 @@ The reranker reads each chunk as header + newline + content, the text both index
 scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
 `below_cutoff`; chunks past k are dropped by k, not by the cutoff. `CUTOFFS` holds the final values per
 language of the reranked text (ADR 0055, set at task 6a.14 by `evals.rerank_eval`; `cutoff_for` picks
-one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule.
+one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule. Cutoffs are kept per
+mode (task 6b.7, ADR 0060 decision 1): `MODE_CUTOFFS["pipeline"]` is `CUTOFFS`; the agent's starts as a
+copy and is replaced when ADR 0055 decision 8's rule is rerun on its own searches.
 
 A failure never raises (ADR 0029, ADR 0043 decision 4, ADR 0048): a 429 or 5xx is retried once after a
 short wait if the 2 s total deadline still has room; a timeout, any other HTTP error, a second failure
@@ -80,6 +82,7 @@ INSTRUCTION = (
 # ADR 0055's rule over the resolved development run and the probes' tuning half (task 6a.14,
 # evals/results/2026-12-01T155038_cutoff.json); tied to INSTRUCTION. English: the paired offset.
 CUTOFFS = {"ko": 0.6666, "en": 0.649}
+MODE_CUTOFFS = {"pipeline": CUTOFFS, "agent": dict(CUTOFFS)}  # the agent's: a copy until its own rerun
 CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache" / "rerank"  # git-ignored
 
 
@@ -177,9 +180,9 @@ def text_language(text: str) -> str:
     return "ko" if any("\uac00" <= ch <= "\ud7a3" for ch in text) else "en"
 
 
-def cutoff_for(text: str) -> float:
-    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2)."""
-    return CUTOFFS[text_language(text)]
+def cutoff_for(text: str, mode: str = "pipeline") -> float:
+    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2), in `mode`'s table."""
+    return MODE_CUTOFFS[mode][text_language(text)]
 
 
 def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:

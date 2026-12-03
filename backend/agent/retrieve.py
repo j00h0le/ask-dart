@@ -48,7 +48,7 @@ from backend.agent.understand import Understanding
 from backend.llm.call import Budget
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search, multi_query_search
-from backend.search.rerank import CUTOFFS, Reranker, cutoff_for, rerank
+from backend.search.rerank import MODE_CUTOFFS, Reranker, cutoff_for, rerank
 
 log = logging.getLogger("retrieve")
 
@@ -291,13 +291,14 @@ def retrieve(
     return Retrieval(results, tuple(skipped))
 
 
-def settings() -> dict:
-    """What a trace or eval result records about the search node."""
+def settings(mode: str = "pipeline") -> dict:
+    """What a trace or eval result records about searching in `mode` (its own cutoffs, task 6b.7)."""
     return {
         "top_k": TOP_K,
-        "cutoff": {"by": "language of the reranked text (ADR 0055)", **CUTOFFS},
+        "mode": mode,
+        "cutoff": {"by": "language of the reranked text (ADR 0055)", **MODE_CUTOFFS[mode]},
         "rerank_depth": RERANK_DEPTH,
         "with_question": True,
-        "max_searches": MAX_SEARCHES,
+        "max_searches": MAX_SEARCHES if mode == "pipeline" else None,  # agent caps: the research loop's
         "basis_filter": "written only",
     }

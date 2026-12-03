@@ -697,3 +697,14 @@ def test_a_cache_that_cannot_be_written_still_returns_the_scores_and_logs(tmp_pa
 
     assert out.scores == [0.2] and out.cached is False
     assert any(r.getMessage() == "rerank_cache_write_failed" for r in caplog.records)
+
+
+def test_cutoffs_are_kept_per_mode_and_the_agent_starts_from_the_pipelines(monkeypatch):
+    # task 6b.7 (ADR 0060 decision 1, ADR 0055 decision 8): the agent's own rerun replaces its copy
+    assert rerank.MODE_CUTOFFS["pipeline"] is rerank.CUTOFFS
+    assert rerank.MODE_CUTOFFS["agent"] == rerank.CUTOFFS
+    monkeypatch.setitem(rerank.MODE_CUTOFFS, "agent", {"ko": 0.5, "en": 0.4})
+    assert rerank.cutoff_for("영업이익", mode="agent") == 0.5
+    assert rerank.cutoff_for("영업이익") == rerank.CUTOFFS["ko"]
+    with pytest.raises(KeyError):
+        rerank.cutoff_for("x", mode="loop")

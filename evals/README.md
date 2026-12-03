@@ -38,6 +38,8 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --rera
                                               # default 3, eval only), then keeps the pool order, counted
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
+uv run python -m evals.compare --a A1.json A2.json --b B1.json B2.json --metric correct  # several answer
+                                              # runs per arm, ADR 0060 (options: CLAUDE.md §Commands)
 ```
 
 Every run first checks that each test-set quote is still in its stored filing and stops if one

@@ -333,6 +333,7 @@ def test_the_settings_record_the_search_shape():
 
     assert retrieve.settings() == {
         "top_k": 5,
+        "mode": "pipeline",
         "cutoff": {
             "by": "language of the reranked text (ADR 0055)",
             "ko": CUTOFFS["ko"],
@@ -406,3 +407,13 @@ def test_a_normal_search_has_no_vector_error():
     out = search_filings("q", [], SearchFilters(), search=Search(), reranker=Reranker())
 
     assert out.vector_error is None and out.cached is False
+
+
+def test_the_settings_record_the_cutoffs_of_their_mode(monkeypatch):
+    from backend.search import rerank
+
+    monkeypatch.setitem(rerank.MODE_CUTOFFS, "agent", {"ko": 0.5, "en": 0.4})
+    s = retrieve.settings("agent")
+    assert (s["mode"], s["cutoff"]["ko"], s["cutoff"]["en"]) == ("agent", 0.5, 0.4)
+    assert s["max_searches"] is None  # agent mode's caps are the research loop's
+    assert retrieve.settings()["max_searches"] == retrieve.MAX_SEARCHES

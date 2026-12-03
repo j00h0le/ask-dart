@@ -587,3 +587,14 @@ def test_citations_from_tool_ids_are_rendered_repaired_or_dropped_by_code():
     assert [d.reason for d in answer.drops] == ["unknown_id"]
     assert answer.citations[0].startswith("[1] 테스트 사업보고서 (2025.12) · II. 사업의 내용")
     assert "dart.fss.or.kr" in answer.citations[0]
+
+
+def test_searches_use_the_agents_cutoffs(monkeypatch):
+    from backend.search import rerank
+
+    monkeypatch.setitem(rerank.MODE_CUTOFFS, "agent", {"ko": 0.95, "en": 0.95})
+    r = research(reranker=Reranker())  # every chunk scores 0.9: under the agent's cutoff
+
+    result = r.run(search_call())
+
+    assert r.results[0].cutoff == 0.95 and "No passage" in result.content

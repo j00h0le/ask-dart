@@ -90,13 +90,16 @@ def question_ranks(question: Question, retrieved: Sequence[Retrieved]) -> list[i
     return [source_rank(s, retrieved) for s in question.sources]
 
 
-def bootstrap_ci(values: Sequence[float], resamples: int = BOOTSTRAP_RESAMPLES) -> tuple[float, float]:
-    """Percentile bootstrap interval for the mean of `values`."""
+def bootstrap_ci(
+    values: Sequence[float], resamples: int = BOOTSTRAP_RESAMPLES, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """Percentile bootstrap interval for the mean of `values` (95% unless `confidence` says otherwise;
+    ADR 0060 reads later rounds at 99%)."""
     if not values:
         raise ValueError("no values to bootstrap")
     rng = random.Random(SEED)
     means = sorted(fmean(rng.choices(values, k=len(values))) for _ in range(resamples))
-    tail = (1 - CONFIDENCE) / 2
+    tail = (1 - confidence) / 2
     return means[int(tail * resamples)], means[min(resamples - 1, int((1 - tail) * resamples))]
 
 
@@ -148,7 +151,9 @@ def sign_test(wins: int, losses: int) -> float:
     return min(1.0, 2 * tail)
 
 
-def paired(a: Mapping[str, float | None], b: Mapping[str, float | None]) -> Paired:
+def paired(
+    a: Mapping[str, float | None], b: Mapping[str, float | None], confidence: float = CONFIDENCE
+) -> Paired:
     """Compare two runs question by question: per-question differences, a bootstrap interval for
     the mean difference, and a sign test over the questions that changed."""
     scored_a = {q for q, v in a.items() if v is not None}
@@ -157,7 +162,7 @@ def paired(a: Mapping[str, float | None], b: Mapping[str, float | None]) -> Pair
     if not common:
         raise ValueError("the two runs share no scored questions")
     diffs = {q: b[q] - a[q] for q in common}
-    low, high = bootstrap_ci(list(diffs.values()))
+    low, high = bootstrap_ci(list(diffs.values()), confidence=confidence)
     better = [q for q, d in diffs.items() if d > 0]
     worse = [q for q, d in diffs.items() if d < 0]
     return Paired(
