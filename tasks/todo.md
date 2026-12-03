@@ -139,15 +139,16 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Depends on: 6b.3a, the owner's OK on ADR 0063 · Size: L
 
 ### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
-- [ ] Tool calling:
+- [x] Tool calling:
   - `backend/llm/` runs a tool-calling turn on Anthropic and on the OpenAI fallback from one tool definition (Pydantic inputs → each provider's schema);
   - the same deadlines, retries, fallback, budget and run record as structured calls;
   - tool definitions sit in the cached fixed part, in a fixed order
-- [ ] Every tool input the model sends is validated in code before it runs; an invalid one goes back to the model as a tool error and is counted
-- [ ] Concurrency, as 6b.2 decides (sync clients with a lock, or async):
+- [x] Every tool input the model sends is validated in code before it runs; an invalid one goes back to the model as a tool error and is counted
+- [x] Concurrency, as 6b.2 decides (sync clients with a lock, or async):
   - the budget reserves before a call starts and is charged safely from parallel branches;
   - a call in flight can be cut off when the question is cancelled;
   - tests on recorded responses from both providers (one tool call, parallel calls, a text ending, a refusal, an invalid input) and on concurrent charging
+- Done 2026-12-03: `backend/llm/tools.py` (one `Tool` → both strict schemas, inputs checked in code, whole-loop fallback) on `call`'s engine; every try reserves its worst case first (1,224 chars reserved vs 743 tokens billed live) and `Budget.cancel()` stops the next try (in flight runs to its deadline, ADR 0061). Live Haiku replies recorded; OpenAI's are documented shapes. Surprise: OpenAI has no credit, and its 429 `credit_balance_exhausted` was retried; now a stop.
 - Verify: `uv run pytest tests/test_llm_tools.py tests/test_llm.py`
 - Files: `backend/llm/call.py`, `backend/llm/tools.py` (new), `backend/llm/settings.py`, `tests/test_llm_tools.py` (new), `tests/test_llm.py`
 - Skills: `claude-api`, `agent-skills:source-driven-development` (both SDKs' tool use), `agent-skills:api-and-interface-design` (tool definitions), `agent-skills:security-and-hardening` (model-written tool inputs)

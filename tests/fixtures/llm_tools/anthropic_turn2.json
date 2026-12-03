@@ -1,0 +1,38 @@
+{
+ "model": "claude-haiku-5-5",
+ "id": "msg_011Chdzv72iSWCZKccfE5qKw",
+ "type": "message",
+ "role": "assistant",
+ "content": [
+  {
+   "type": "thinking",
+   "thinking": "",
+   "signature": "CAQS8AcKEAgUGAI4AUIIdGhpbmtpbmcSDF1p5JwwjB+i6/OX/hoMseJ5oSUiuEVA1uDPIjB8V4gwJkDe0tLaD26uGn72kjkCRTutqkqEhRtw+KoE81VHB7wEZJWziMYX5OdjvKMqjQdZOH508HdJn5hVKB6EKGC7MghiDwARRWGUE2ZSpvDetywotXgapkcldr7qDancVN8gixJYz74kNXNpVQCmQF/idIOfKyJqmfhWVEHttky0/ut/ZDEaVOtyxdjUrprUEYQPHiz3ng4TEzefGEUErb/x05StTYZgMRxAYWmidGfA/Dp8+Q1q/iKAoGO8OKv8LNI9iq271OXHb1MdH5lW/AUQOBLEtXhmP690PZE7JSa0gyxlc1DTsN/z0a7MNvvPMkg/Nd9g5rwG+uUm9h2VTafeE93YkfTyhO8Ex5xYsIE+weliU4iSQsxSHn9LpUOySNKGJUFptRANZl4NBcJYZwOtY0Tb03b8TQuxmZH0pbonopCp6/nEyxe8D63VwNntU/l2wGFyaNodjhfQmBHX/R/qX/oTLewn/ToFwmQh48DDxPk0Hms5FO3g0Yd+kse7UvcrRywb9R8UhV7fd/ltYRmD7dcGpBXnfgHbaHJSwuCQBKTlpEfV3uyS2ggoXQhs4UV1FUz3trZXFEfq8on0GUa2V1QGGM0Ctr/P9VhTi+ht1pKSHuEtblgYbdrbRxWzZrAF5dVQRe1K5ExHTti5+MS1RMWE1B6lB1YAyiKiwlGxl+srqzl+ymvVOBepmn4ndJGi3ppNXhtRCSitM+hhg6EkDBrBr6I6vsPV451oCXzklD1efOuiTt0ut4Idv/Gfxvdca6C+cGHkS/8ISk7q8TgJ7MvnwM0VD+ILz8Nd547qxlUTgHTzpE9JwKHIJDrVxMJm3UglsTxvln9IAw9H3ykYIFM4GkP7WbnI1rONE7Rxipfi8NbneVRz7l+g0qEQ+8PT3N1nruRsIzxi8YUNyRunrYXvbsutDe2H7+2hYW4lDGJQvpVoN2z7bYeNOand1yIO1KpWWOlnNvw+J4oFR1D31Gf+Kmb43LwzGPvC2EIOc6BG4gInXBQzGgkXW7MVlRtTsbChR98EUEhQ8fh2b3lhcFmSNDMbM8HW/MHVSlZ/zBvwtpDpR9EhzRpnpQd3c+Xq/P47LGKMDklJe9CB7XzdTDzHQnqz0dWXGvVcbKzIx8EP10jbHDhtr0z7rdErpGrSrukyx9nSME0rKHFvyEoupm6Pvb8GcSOOSniX+TdR7aVIKGuRHBHPQ/W/bzOjCxxA/HSHvAyw7CfqDiq16pLKUygHfzLfeAAe7mnXfMESzumO4htzCnpk1GDYLkIYAQ=="
+  },
+  {
+   "type": "text",
+   "text": "삼성전자의 연결 매출액은 2024년 약 300조원, 2025년 약 330조원이며, 배당은 분기 배당으로 연간 약 9.8조원 규모의 정규 배당을 유지하는 정책입니다."
+  }
+ ],
+ "container": null,
+ "stop_reason": "end_turn",
+ "stop_sequence": null,
+ "stop_details": null,
+ "usage": {
+  "input_tokens": 2,
+  "cache_creation_input_tokens": 338,
+  "cache_read_input_tokens": 739,
+  "cache_creation": {
+   "ephemeral_5m_input_tokens": 338,
+   "ephemeral_1h_input_tokens": 0
+  },
+  "output_tokens": 186,
+  "output_tokens_details": {
+   "thinking_tokens": 100
+  },
+  "service_tier": "standard",
+  "inference_geo": "global",
+  "speed": "standard"
+ },
+ "diagnostics": null
+}

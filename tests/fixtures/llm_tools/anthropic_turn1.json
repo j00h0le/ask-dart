@@ -1,0 +1,61 @@
+{
+ "model": "claude-haiku-5-5",
+ "id": "msg_011ChdzuixfAWsZMaJg8Ja3b",
+ "type": "message",
+ "role": "assistant",
+ "content": [
+  {
+   "type": "thinking",
+   "thinking": "",
+   "signature": "CAQSiQYKEAgUGAI4AUIIdGhpbmtpbmcSDFkCI4QWaT4x6oLEcBoMVve0gTDPb6rE//ezIjCT3ofiXiFksgi4dufvGlNV34PRplZN59JaUm35W0HkU+Fg3xWgkSngrgQ0ghGdMV4qpgU4jU7WJQAxmH7dbuo7a0gQogfRMvqN1+k4zLEQe+nV/dUB8nfCZubvHhFsxMWaCAj/bHhemyG7U1ZU/gEaci//5WAC33X4jtuI7DWCeqeH3UdNuXPCemdg/QAEyNwYdYcVTi1jha9e4UPO2g185QEuw0hjl6zvKGCiUnVMOUhFKMGdjTuw410cdhcTIyrwO54gfVPETV0Q2Ndf3e3sonRhb9sMOSHkYX5NZrbXvwL3/CSdV4+5ESQPKDLEbdfL5cw5iBt19a3v6JjadJOy0n/kXfXyIYtA/pmLx5+muUTjpWAkygZUbIxG7ZZYMUOjfaz3xOSH4S+fwdn0YmzlYAQrvwp1um47QiHNByh20VV+UwebIeSMXcOM5V3TUmQa2vqiWAtriqw3yZc3XUiQ3nqrxt1nxjLxNTNSmk4alCsBYaOvBdDqsu5oM26HxKi8TkkNovA/7tjqsBA+nawJHFyWGhg7sifCEHH77kegMo2l9oqoE2v4/Z9cdIbYN9Tj9rSOEW8/f82Lu4CLFhWLGc0Z0nHIvGVit6R4679J2+zdYSC9wrNjV8bOiswZw7L4BADDuJhr/7ITl/4qsEm9aQ0KhcNP8q1iwWo15uprE4tPqAeb1w/+iq/+n6oTapnsfqpvPse3JsAAGtttuTE7aFtiHsqbWdVX0t31HVG1kMqg3TWwwl4FPw5qXU1BKox85EjVRyZjIKmW+0JBbe/jlDy7gLUhgm8x96RmwfgZAuQqLPqmp449vpi+bBoKInvhSrzUF0UA81TduMksFw3jIB2gzr7C5xDjXfr/k6q0Ay1PdQaUoCSMPmH+NwrQqMDzZYLMetsBlNshnz2H9O33O89B8m0FiuxSX9K/sdrjz+r0EuIEwLXRNBRhaPIHHFQOK5Qby1SKTR0YAQ=="
+  },
+  {
+   "type": "tool_use",
+   "id": "toolu_01Jaih65N2P7DmkdJkgShEXj",
+   "name": "get_financials",
+   "input": {
+    "company": "005930",
+    "years": [
+     2024,
+     2025
+    ]
+   },
+   "caller": {
+    "type": "direct"
+   }
+  },
+  {
+   "type": "tool_use",
+   "id": "toolu_018MJK67eP2FmbDb4zuMdnKC",
+   "name": "search_filings",
+   "input": {
+    "query": "삼성전자 배당 정책",
+    "company": "005930"
+   },
+   "caller": {
+    "type": "direct"
+   }
+  }
+ ],
+ "container": null,
+ "stop_reason": "tool_use",
+ "stop_sequence": null,
+ "stop_details": null,
+ "usage": {
+  "input_tokens": 4,
+  "cache_creation_input_tokens": 739,
+  "cache_read_input_tokens": 0,
+  "cache_creation": {
+   "ephemeral_5m_input_tokens": 739,
+   "ephemeral_1h_input_tokens": 0
+  },
+  "output_tokens": 209,
+  "output_tokens_details": {
+   "thinking_tokens": 54
+  },
+  "service_tier": "standard",
+  "inference_geo": "global",
+  "speed": "standard"
+ },
+ "diagnostics": null
+}

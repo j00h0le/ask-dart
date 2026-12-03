@@ -1,4 +1,5 @@
-"""One model call per role, with a deadline, limited retries, a fallback and spend caps (task 6a.1).
+"""One model call per role, with a deadline, limited retries, a fallback and spend caps (task 6a.1);
+tool-calling turns run through the same engine (`backend.llm.tools.call_tools`, task 6b.4).
 
 Every LLM call in the pipeline goes through `call` (SPEC §10.3 "Model calls"; ADR 0029, 0044, 0046):
 
@@ -32,12 +33,18 @@ What happens on a call:
   `LLMStop`: the question or the run stops and is saved as partial. They never switch to the fallback.
   A 400 or 404 is our bug: `LLMRequestError`, neither retried nor sent to the fallback. Every error
   `call` raises carries the call's `cost_usd` and `attempts` so far.
-- **Spend.** At least one budget is required. Each try that returns tokens (a refusal and a schema
-  failure included) is charged to every budget passed in. A budget is checked before each try, so it
-  stops the next try, not one in flight: the overshoot is at most one try per call running at once,
-  so 6b's parallel calls need a reservation first. A try that times out may still be billed by the
-  provider and isn't counted (its usage never arrives). Every call, failed ones included, is counted
-  per role, with fallbacks and failures apart.
+- **Spend.** At least one budget is required. Before each try, every budget reserves the most the try
+  could cost on the model called (`reserve_usd`: the whole prompt at the cache-write price, at the
+  long-prompt rate past its threshold, plus `max_tokens` at the output price; ADR 0061 decision 5).
+  A try that doesn't fit waits for tries in flight to settle, and stops the call (`BudgetExceeded`)
+  only if it still doesn't fit with nothing in flight. After the try, its actual cost replaces the
+  reservation (a refusal and a schema failure are charged too), so parallel branches never jointly
+  pass a cap. A try that times out may still be billed by the provider and isn't counted (its usage
+  never arrives). Every call, failed ones included, is counted per role, with fallbacks and failures
+  apart; tool turns also count the invalid tool inputs they returned.
+- **Cancel.** `Budget.cancel()` (the question was abandoned) is checked before each try, retry and
+  fallback, and wakes a try waiting for room: the call raises `Cancelled`. A try already in flight
+  runs at most to its deadline (ADR 0061 decision 3: the sync clients stay).
 - **Logs.** `llm_retry` (info), `llm_fallback` (warning), `llm_stop` (error) and one `llm_call` per call
   (info; a failed one a warning with `failed`, the error and its message cut to 300 characters) as
   structured fields: role, provider, model, tries, cost, latency. Prompt text and replies are
@@ -54,7 +61,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import anthropic
 import openai
@@ -63,6 +70,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend import tracing
 from backend.llm.prompts import Prompt
 from backend.llm.settings import API_KEYS, ModelSpec, RoleSpec
+
+if TYPE_CHECKING:
+    from backend.llm.tools import ToolConversation, ToolSet, ToolTurn
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +97,7 @@ class Usage:
 
 
 @dataclass(frozen=True)
-class Reply[T: BaseModel]:
+class Reply[T]:
     """What a provider returns for one successful try."""
 
     parsed: T
@@ -96,7 +106,7 @@ class Reply[T: BaseModel]:
 
 
 @dataclass(frozen=True)
-class CallResult[T: BaseModel]:
+class CallResult[T]:
     output: T
     role: str
     provider: str
@@ -163,6 +173,10 @@ class BudgetExceeded(LLMStop):
     """A spend or time cap was reached."""
 
 
+class Cancelled(LLMStop):
+    """The question was cancelled (`Budget.cancel`): no further try starts."""
+
+
 class LLMRequestError(LLMError):
     """The request itself was rejected (a bug to fix, not an outage)."""
 
@@ -180,22 +194,32 @@ class LLMUnavailable(LLMError):
 # ---------------------------------------------------------------- budgets
 
 
+# One lock for every budget: a try reserves on all its budgets at once, so no thread ever holds one
+# budget's reservation while waiting on another's (no deadlock), and waiters wake on any settlement.
+_LEDGER = threading.Condition()
+WAIT_POLL_S = 0.5  # a try waiting for room re-checks time caps at least this often
+
+
 @dataclass
 class Budget:
     """A spend cap (and optionally a time cap) for one question or one eval run, plus its ledger.
-    Safe to share between threads (6b runs sub-questions in parallel)."""
+    Safe to share between threads (6b runs sub-questions in parallel): reservations, charges and
+    counters change under one lock (ADR 0061 decisions 3 and 5)."""
 
     label: str
     max_usd: float
     max_seconds: float | None = None
     clock: Callable[[], float] = time.monotonic
     spent_usd: float = 0.0
+    reserved_usd: float = 0.0  # held by tries in flight
+    in_flight: int = 0
+    cancelled: bool = False
     by_provider: dict[str, float] = field(default_factory=dict)
     calls: Counter[str] = field(default_factory=Counter)
     fallbacks: Counter[str] = field(default_factory=Counter)
     failures: Counter[str] = field(default_factory=Counter)
+    invalid_tool_inputs: Counter[str] = field(default_factory=Counter)
     started: float = field(init=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.started = self.clock()
@@ -206,27 +230,41 @@ class Budget:
         return self.max_seconds - (self.clock() - self.started)
 
     def check(self) -> None:
+        if self.cancelled:
+            raise Cancelled(f"{self.label} cancelled")
         if self.spent_usd >= self.max_usd:
             raise BudgetExceeded(f"{self.label} spend cap ${self.max_usd:g} reached (${self.spent_usd:.4f})")
         left = self.remaining_seconds()
         if left is not None and left <= 0:
             raise BudgetExceeded(f"{self.label} time cap {self.max_seconds:g} s reached")
 
+    def cancel(self) -> None:
+        """Stop every call on this budget before its next try; wakes tries waiting for room."""
+        with _LEDGER:
+            self.cancelled = True
+            _LEDGER.notify_all()
+
     def charge(self, provider: str, usd: float) -> None:
-        with self._lock:
+        with _LEDGER:
             self.spent_usd += usd
             self.by_provider[provider] = self.by_provider.get(provider, 0.0) + usd
 
     def count(self, role: str, *, fallback_used: bool, failed: bool) -> None:
-        with self._lock:
+        with _LEDGER:
             self.calls[role] += 1
             if fallback_used:
                 self.fallbacks[role] += 1
             if failed:
                 self.failures[role] += 1
 
+    def count_invalid(self, role: str, n: int) -> None:
+        if n:
+            with _LEDGER:
+                self.invalid_tool_inputs[role] += n
+
     def summary(self) -> dict[str, Any]:
-        """For the result file: spend per provider; calls, fallback calls and failed calls per role."""
+        """For the result file: spend per provider; calls, fallback calls, failed calls and invalid tool
+        inputs per role; whether the question was cancelled."""
         return {
             "label": self.label,
             "max_usd": self.max_usd,
@@ -236,7 +274,57 @@ class Budget:
             "calls": dict(sorted(self.calls.items())),
             "fallbacks": dict(sorted(self.fallbacks.items())),
             "failures": dict(sorted(self.failures.items())),
+            "invalid_tool_inputs": dict(sorted(self.invalid_tool_inputs.items())),
+            "cancelled": self.cancelled,
         }
+
+
+def reserve_usd(spec: ModelSpec, prompt_chars: int) -> float:
+    """The most one try could cost: the whole prompt at the cache-write price, at the long-prompt rate
+    past its threshold, plus `max_tokens` at the output price (ADR 0061 decision 5). The prompt is
+    counted in characters, which is at least its token count for Korean and English text with both
+    providers' tokenizers; the actual cost replaces the reservation when the try returns."""
+    price = spec.price
+    if price.long and price.long_threshold is not None and prompt_chars > price.long_threshold:
+        price = price.long
+    return (prompt_chars * price.cache_write + spec.max_tokens * price.output) / 1e6
+
+
+def _reserve(budgets: Sequence[Budget], usd: float) -> None:
+    """Hold `usd` on every budget, waiting while tries in flight could still free room. Raises at a cap,
+    on cancel, and when a budget can't fit the try with nothing of its own in flight."""
+    with _LEDGER:
+        while True:
+            for budget in budgets:
+                budget.check()
+            blocked = [b for b in budgets if b.spent_usd + b.reserved_usd + usd > b.max_usd]
+            if not blocked:
+                for budget in budgets:
+                    budget.reserved_usd += usd
+                    budget.in_flight += 1
+                return
+            idle = next((b for b in blocked if b.in_flight == 0), None)
+            if idle is not None:
+                raise BudgetExceeded(
+                    f"{idle.label} spend cap ${idle.max_usd:g}: a try may cost up to ${usd:.4f}, "
+                    f"${idle.max_usd - idle.spent_usd:.4f} left"
+                )
+            waits = [r for b in budgets if (r := b.remaining_seconds()) is not None]
+            _LEDGER.wait(timeout=min([WAIT_POLL_S, *waits]) if waits else WAIT_POLL_S)
+
+
+def _settle(budgets: Sequence[Budget], reserved: float, spec: ModelSpec, usage: Usage | None) -> float:
+    """Replace a try's reservation with what it cost (nothing when no usage came back); returns the cost."""
+    usd = cost_usd(spec, usage) if usage else 0.0
+    with _LEDGER:
+        for budget in budgets:
+            budget.in_flight -= 1
+            budget.reserved_usd = 0.0 if budget.in_flight == 0 else budget.reserved_usd - reserved
+            if usage:
+                budget.spent_usd += usd
+                budget.by_provider[spec.provider] = budget.by_provider.get(spec.provider, 0.0) + usd
+        _LEDGER.notify_all()
+    return usd
 
 
 # ---------------------------------------------------------------- cost and schema rules
@@ -317,6 +405,12 @@ class Provider(Protocol):
         """One try. Raises a ProviderError subclass on any failure."""
         ...
 
+    def complete_tools(
+        self, spec: ModelSpec, system: str, tools: ToolSet, conversation: ToolConversation, timeout: float
+    ) -> Reply[ToolTurn]:
+        """One tool-calling turn; the same failures as `complete`."""
+        ...
+
 
 def _retry_after(response: Any) -> float | None:
     """Seconds to wait, from `retry-after-ms` (OpenAI) or `retry-after`."""
@@ -367,24 +461,52 @@ class AnthropicProvider:
             )
         except anthropic.APIError as exc:
             raise _sort_anthropic(exc) from exc
-        u = msg.usage
-        usage = Usage(
-            input_tokens=u.input_tokens,
-            output_tokens=u.output_tokens,
-            cache_read_tokens=u.cache_read_input_tokens or 0,
-            cache_write_tokens=u.cache_creation_input_tokens or 0,
-        )
-        if msg.stop_reason == "refusal":
-            category = getattr(msg.stop_details, "category", None) if msg.stop_details else None
-            raise Refusal(f"refused (category {category})", usage=usage)
-        if msg.stop_reason == "max_tokens":
-            raise SchemaError(f"reply cut off at max_tokens={spec.max_tokens}", usage=usage)
+        usage = _anthropic_checked(msg, spec)
         text = "".join(block.text for block in msg.content if block.type == "text")
         try:
             parsed = schema.model_validate_json(text)
         except ValidationError as exc:
             raise SchemaError(_schema_problem(exc), usage=usage) from exc
         return Reply(parsed=parsed, usage=usage, served_model=msg.model)
+
+    def complete_tools(
+        self, spec: ModelSpec, system: str, tools: ToolSet, conversation: ToolConversation, timeout: float
+    ) -> Reply[ToolTurn]:
+        """One turn with tools: strict tool schemas in a fixed order, then the system block, both in the
+        cached prefix; the top-level breakpoint caches the turns so far for the next turn."""
+        try:
+            msg = self.client.messages.create(
+                model=spec.model,
+                max_tokens=spec.max_tokens,
+                tools=tools.anthropic(),
+                tool_choice={"type": "auto"},  # forced tool use is refused on current models
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                messages=conversation.anthropic_messages(),
+                output_config={"effort": spec.effort},
+                cache_control={"type": "ephemeral"},
+                timeout=timeout,
+            )
+        except anthropic.APIError as exc:
+            raise _sort_anthropic(exc) from exc
+        usage = _anthropic_checked(msg, spec)
+        return Reply(parsed=tools.read_anthropic(msg.content), usage=usage, served_model=msg.model)
+
+
+def _anthropic_checked(msg: Any, spec: ModelSpec) -> Usage:
+    """The try's usage, after refusing a refusal or a reply cut off at `max_tokens` (both billed)."""
+    u = msg.usage
+    usage = Usage(
+        input_tokens=u.input_tokens,
+        output_tokens=u.output_tokens,
+        cache_read_tokens=u.cache_read_input_tokens or 0,
+        cache_write_tokens=u.cache_creation_input_tokens or 0,
+    )
+    if msg.stop_reason == "refusal":
+        category = getattr(msg.stop_details, "category", None) if msg.stop_details else None
+        raise Refusal(f"refused (category {category})", usage=usage)
+    if msg.stop_reason == "max_tokens":
+        raise SchemaError(f"reply cut off at max_tokens={spec.max_tokens}", usage=usage)
+    return usage
 
 
 _ANTHROPIC_STOPS = (
@@ -456,17 +578,46 @@ class OpenAIProvider:
         except ValidationError as exc:
             usage = _openai_usage(raw.http_response.json().get("usage"))
             raise SchemaError(_schema_problem(exc), usage=usage) from exc
-        usage = _openai_usage(response.usage.model_dump() if response.usage else None)
-        if any(
-            part.type == "refusal"
-            for item in response.output
-            if item.type == "message"
-            for part in item.content
-        ):
-            raise Refusal("refused", usage=usage)
-        if response.status != "completed" or response.output_parsed is None:
+        usage = _openai_checked(response)
+        if response.output_parsed is None:
             raise SchemaError(f"no parsed output (status {response.status})", usage=usage)
         return Reply(parsed=response.output_parsed, usage=usage, served_model=response.model)
+
+    def complete_tools(
+        self, spec: ModelSpec, system: str, tools: ToolSet, conversation: ToolConversation, timeout: float
+    ) -> Reply[ToolTurn]:
+        """One turn with strict function tools. Nothing is stored on OpenAI's side, so the reasoning items
+        come back encrypted and go back with the tool outputs (ADR 0061 decision 2)."""
+        try:
+            response = self.client.responses.create(
+                model=spec.model,
+                instructions=system,
+                input=conversation.openai_input(),
+                tools=tools.openai(),
+                tool_choice="auto",
+                parallel_tool_calls=True,
+                reasoning={"effort": spec.effort},
+                max_output_tokens=spec.max_tokens,
+                store=False,
+                include=["reasoning.encrypted_content"],
+                timeout=timeout,
+            )
+        except openai.APIError as exc:
+            raise _sort_openai(exc) from exc
+        usage = _openai_checked(response)
+        return Reply(parsed=tools.read_openai(response.output), usage=usage, served_model=response.model)
+
+
+def _openai_checked(response: Any) -> Usage:
+    """The try's usage, after refusing a refusal or an incomplete reply (both billed)."""
+    usage = _openai_usage(response.usage.model_dump() if response.usage else None)
+    if any(
+        part.type == "refusal" for item in response.output if item.type == "message" for part in item.content
+    ):
+        raise Refusal("refused", usage=usage)
+    if response.status != "completed":
+        raise SchemaError(f"no complete reply (status {response.status})", usage=usage)
+    return usage
 
 
 def _openai_usage(raw: Mapping[str, Any] | None) -> Usage:
@@ -478,6 +629,9 @@ def _openai_usage(raw: Mapping[str, Any] | None) -> Usage:
     )
 
 
+_OPENAI_QUOTA_CODES = ("insufficient_quota", "credit_balance_exhausted")
+
+
 def _sort_openai(exc: openai.APIError) -> ProviderError:
     message = f"{type(exc).__name__}: {str(exc)[:300]}"
     if isinstance(exc, openai.APITimeoutError):
@@ -486,8 +640,12 @@ def _sort_openai(exc: openai.APIError) -> ProviderError:
         return Transient(message)
     if isinstance(exc, openai.AuthenticationError | openai.PermissionDeniedError):
         return BillingOrAuth(_stop_message(exc))
-    # OpenAI reports an exhausted quota as a 429 with this code: retrying can't fix it.
-    if isinstance(exc, openai.RateLimitError) and getattr(exc, "code", None) == "insufficient_quota":
+    # OpenAI reports exhausted credit as a 429 (seen 2026-12-03: code `credit_balance_exhausted`, type
+    # `insufficient_quota`; earlier the code itself was `insufficient_quota`): retrying can't fix it.
+    if isinstance(exc, openai.RateLimitError) and (
+        getattr(exc, "code", None) in _OPENAI_QUOTA_CODES
+        or getattr(exc, "type", None) == "insufficient_quota"
+    ):
         return BillingOrAuth(_stop_message(exc))
     if isinstance(exc, openai.APIStatusError) and _passing(exc.status_code):
         return Transient(message, retry_after=_retry_after(exc.response))
@@ -516,6 +674,14 @@ class _Tally:
     fallback: bool = False
 
 
+type Plan = list[tuple[ModelSpec, bool]]  # (model, is it the role's fallback), tried in order
+type Complete[T] = Callable[[Provider, ModelSpec, float], Reply[T]]  # one try, given the time it may use
+
+
+def role_plan(role: RoleSpec) -> Plan:
+    return [(role.primary, False)] + ([(role.fallback, True)] if role.fallback else [])
+
+
 def call[T: BaseModel](
     role: RoleSpec,
     *,
@@ -528,16 +694,48 @@ def call[T: BaseModel](
     sleep: Callable[[float], None] = time.sleep,
 ) -> CallResult[T]:
     """Ask the role's model for `schema`; see the module docstring for retries, fallback and stops."""
+    check_schema(schema)
+    return run_tries(
+        role,
+        plan=role_plan(role),
+        complete=lambda provider, spec, left: provider.complete(spec, prompt.system, user, schema, left),
+        prompt=prompt,
+        prompt_chars=len(prompt.system) + len(user),
+        trace_input=[{"role": "system", "content": prompt.system}, {"role": "user", "content": user}],
+        providers=providers,
+        budgets=budgets,
+        clock=clock,
+        sleep=sleep,
+    )
+
+
+def run_tries[T](
+    role: RoleSpec,
+    *,
+    plan: Plan,
+    complete: Complete[T],
+    prompt: Prompt,
+    prompt_chars: int,
+    trace_input: Any,
+    providers: Mapping[str, Provider],
+    budgets: Sequence[Budget],
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    trace_metadata: Mapping[str, Any] | None = None,
+) -> CallResult[T]:
+    """The engine under `call` and `call_tools`: each model in `plan` in turn, with retries, deadlines,
+    reservations, charging, counting, logs and the trace."""
     if not budgets:
         raise ValueError("call needs at least one Budget (the question's, the run's, or both)")
-    check_schema(schema)
     tally = _Tally()
-    messages = [{"role": "system", "content": prompt.system}, {"role": "user", "content": user}]
     meta = {"role": role.name, "prompt": prompt.name, "prompt_sha256": prompt.sha256}
+    meta |= trace_metadata or {}
     # a generation in the question's trace when tracing is on (task 6a.16); errors by type name only
-    with tracing.observe(f"call-{role.name}", as_type="generation", input=messages, metadata=meta) as obs:
+    with tracing.observe(f"call-{role.name}", as_type="generation", input=trace_input, metadata=meta) as obs:
         try:
-            result = _call(role, prompt, user, schema, providers, budgets, clock, sleep, tally)
+            result = _tries(
+                role, plan, complete, prompt, prompt_chars, providers, budgets, clock, sleep, tally
+            )
         except LLMError as exc:
             exc.cost_usd, exc.attempts = tally.spent, tally.tries
             if tally.tries:
@@ -556,11 +754,12 @@ def call[T: BaseModel](
     return result
 
 
-def _call[T: BaseModel](
+def _tries[T](
     role: RoleSpec,
+    plan: Plan,
+    complete: Complete[T],
     prompt: Prompt,
-    user: str,
-    schema: type[T],
+    prompt_chars: int,
     providers: Mapping[str, Provider],
     budgets: Sequence[Budget],
     clock: Callable[[], float],
@@ -569,25 +768,34 @@ def _call[T: BaseModel](
 ) -> CallResult[T]:
     start = clock()
     failures: list[tuple[str, ProviderError]] = []
-    plan = [(role.primary, False)] + ([(role.fallback, True)] if role.fallback else [])
 
     for spec, is_fallback in plan:
         if is_fallback:
             tally.fallback = True
-            log.warning("llm_fallback", extra={"fields": _fields(role, spec, failures[-1][1])})
+            if failures:
+                log.warning("llm_fallback", extra={"fields": _fields(role, spec, failures[-1][1])})
         provider = providers[spec.provider]
         deadline = clock() + role.deadline_s
         for attempt in range(1, MAX_TRIES + 1):
-            timeout = _time_left(deadline, budgets, clock)
+            if _time_left(deadline, budgets, clock) < MIN_TRY_S:
+                failures.append((spec.provider, TimedOut(f"role deadline {role.deadline_s:g} s reached")))
+                break
+            reserved = reserve_usd(spec, prompt_chars)
+            _reserve(budgets, reserved)  # may wait for tries in flight to settle
+            try:
+                timeout = _time_left(deadline, budgets, clock)
+            except LLMError:
+                _settle(budgets, reserved, spec, None)
+                raise
             if timeout < MIN_TRY_S:
+                _settle(budgets, reserved, spec, None)
                 failures.append((spec.provider, TimedOut(f"role deadline {role.deadline_s:g} s reached")))
                 break
             tally.tries += 1
             try:
-                reply = provider.complete(spec, prompt.system, user, schema, timeout)
+                reply = complete(provider, spec, timeout)
             except ProviderError as err:
-                if err.usage:
-                    tally.spent += _charge(budgets, spec, err.usage)
+                tally.spent += _settle(budgets, reserved, spec, err.usage)
                 if isinstance(err, BillingOrAuth):
                     log.error("llm_stop", extra={"fields": _fields(role, spec, err)})
                     raise LLMStop(f"{role.name}: {spec.provider} stopped the run: {err}") from err
@@ -604,7 +812,10 @@ def _call[T: BaseModel](
                         continue
                 failures.append((spec.provider, err))
                 break
-            tally.spent += _charge(budgets, spec, reply.usage)
+            except BaseException:
+                _settle(budgets, reserved, spec, None)
+                raise
+            tally.spent += _settle(budgets, reserved, spec, reply.usage)
             return CallResult(
                 output=reply.parsed,
                 role=role.name,
@@ -623,8 +834,8 @@ def _call[T: BaseModel](
 
 
 def _time_left(deadline: float, budgets: Sequence[Budget], clock: Callable[[], float]) -> float:
-    """Seconds this try may use: the role deadline, shortened by any time cap. Raises at a cap, and
-    when a time cap leaves less than a try needs (that is the cap stopping the question)."""
+    """Seconds this try may use: the role deadline, shortened by any time cap. Raises at a cap, on cancel,
+    and when a time cap leaves less than a try needs (that is the cap stopping the question)."""
     for budget in budgets:
         budget.check()
     left = deadline - clock()
@@ -635,13 +846,6 @@ def _time_left(deadline: float, budgets: Sequence[Budget], clock: Callable[[], f
         if remaining is not None:
             left = min(left, remaining)
     return left
-
-
-def _charge(budgets: Sequence[Budget], spec: ModelSpec, usage: Usage) -> float:
-    usd = cost_usd(spec, usage)
-    for budget in budgets:
-        budget.charge(spec.provider, usd)
-    return usd
 
 
 def _fields(role: RoleSpec, spec: ModelSpec, err: ProviderError) -> dict[str, Any]:
@@ -660,7 +864,11 @@ def _trace_fields(result: CallResult) -> dict[str, Any]:
     u = result.usage
     return {
         "model": result.served_model,
-        "output": result.output.model_dump(mode="json"),
+        "output": (
+            result.output.model_dump(mode="json")
+            if isinstance(result.output, BaseModel)
+            else result.output.trace()
+        ),
         "usage_details": {
             "input": u.input_tokens,
             "output": u.output_tokens,

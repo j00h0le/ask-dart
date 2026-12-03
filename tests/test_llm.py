@@ -471,8 +471,8 @@ def test_a_loose_schema_is_refused_before_any_call():
 
 def test_settings_follow_adr_0044():
     roles = settings.ROLES
-    assert set(roles) == {"understand", "generate", "verify", "judge"}
-    for name in ("understand", "generate", "verify"):
+    assert set(roles) == {"understand", "generate", "verify", "research", "judge"}
+    for name in ("understand", "generate", "verify", "research"):
         assert roles[name].primary.model == "claude-haiku-5-5"
         assert roles[name].fallback is not None and roles[name].fallback.provider == "openai"
         assert roles[name].fallback.model.startswith("gpt-5-mini-")  # a dated snapshot
@@ -483,6 +483,7 @@ def test_settings_follow_adr_0044():
         "understand": 10,
         "generate": 25,
         "verify": 20,
+        "research": 20,
         "judge": 90,
     }
     assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.04, 60, 3.0)
@@ -821,6 +822,20 @@ def test_openai_errors_are_sorted_into_retry_stop_or_bug(status, code, error):
     body = {"error": {"message": "m", "type": "x", "param": None, "code": code}}
     with pytest.raises(error):
         complete(openai_provider(status, body))
+
+
+def test_openai_exhausted_credit_stops_instead_of_retrying():
+    """The 429 OpenAI sent on 2026-12-03 when the account had no credit left."""
+    body = {
+        "error": {
+            "message": "You have no credits remaining. Add credits to continue using the API at ...",
+            "type": "insufficient_quota",
+            "param": None,
+            "code": "credit_balance_exhausted",
+        }
+    }
+    with pytest.raises(BillingOrAuth, match="credit_balance_exhausted"):
+        complete(openai_provider(429, body))
 
 
 @pytest.mark.parametrize(

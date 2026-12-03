@@ -70,6 +70,9 @@ ROLES: dict[str, RoleSpec] = {
     "understand": RoleSpec("understand", _haiku("low", 4000), _gpt5_mini("low", 4000), deadline_s=10),
     "generate": RoleSpec("generate", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
     "verify": RoleSpec("verify", _haiku("medium", 6000), _gpt5_mini("medium", 6000), deadline_s=20),
+    # The only role that calls tools (ADR 0061 decision 1): one turn of a research loop. Its fallback
+    # switches a whole loop, never one turn (decision 2; `backend.llm.tools.ToolConversation.restart_on`).
+    "research": RoleSpec("research", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=20),
     # Outside the per-question cap; never falls back, so two judges never mix in one comparison.
     "judge": RoleSpec(
         "judge", ModelSpec("anthropic", SONNET, "low", 8000, SONNET_PRICE), None, deadline_s=90
