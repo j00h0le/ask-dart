@@ -205,18 +205,19 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Done 2026-12-03: a per-loop `StateGraph` with its own budget, caps in code and a best-effort step whose gap lines code writes (ADR 0066, accepted). Paired on 30 tuning questions: outcome 0.767 both, correct −0.017 [−0.117, +0.083]; agent $0.0030 vs $0.0022 p50, 21 vs 14 s, 3.4 tool calls. Surprises: off-catalog financials gave a false partial (fixed); the 4-search cap bites multi-company questions. Doubt review 2 cycles, cross-model offered to the owner.
 
 ### Task 6b.9: Evidence check and retry
-- [ ] Per sub-question, rules first (ADR 0055 decision 8):
+- [x] Per sub-question, rules first (ADR 0055 decision 8):
   - pass on a passage at or above the cutoff, or on a figure from `get_financials`;
   - the LLM grades only between the floor and the cutoff, or on a reranker fallback, under the strict relevance rule;
   - a fail rewrites and retries ≤ 2 (counter in state) and stops early when a retry brings no new chunk ids;
   - after the last retry the sub-question is reported missing
-- [ ] ADR 0055 decision 8: the agent-mode cutoff and floor run on the agent's own sub-question searches (development set and probe tuning half), before 6b's eval. The values are recorded, and pipeline mode's are unchanged
-- [ ] Every drop logged with its stage (ADR 0051); a test for each branch
+- [x] ADR 0055 decision 8: the agent-mode cutoff and floor run on the agent's own sub-question searches (development set and probe tuning half), before 6b's eval. The values are recorded, and pipeline mode's are unchanged
+- [x] Every drop logged with its stage (ADR 0051); a test for each branch
 - Verify: `uv run pytest tests/test_evidence.py tests/test_research.py`
 - Files: `backend/agent/evidence.py` (new), `backend/agent/prompts/grade.md` (new), `backend/agent/research.py`, `evals/rerank_eval.py`, `tests/test_evidence.py` (new)
 - Skills: `agent-skills:doubt-driven-development` (evidence check, answer/partial/refuse logic), `langchain-build-agent`
 - Tier: 1 (answer/partial/refuse logic)
 - Depends on: 6b.8 · Size: M
+- Done 2026-12-03: a `check` node in each loop; retries are notes to the loop's model within its caps; grader verdicts move band and fallback passages (ADR 0067, proposed). Agent cutoffs ko 0.6669, en 0.5714, floors 0.6318 / 0.5363. One question per run retried. Surprise: English 0.078 under pipeline's. Doubt cycle 1: 11 findings, 10 taken; cross-model offered.
 
 ### Task 6b.10: Structured report facts (decision, alongside 6b.4–6b.9)
 - [ ] ADR:

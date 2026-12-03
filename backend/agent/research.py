@@ -11,10 +11,11 @@ has one sub-question, the standalone question; the router and planner (task 6b.1
 parallel. The loop's graph:
 
     START → turn ─┬─ calls ──→ tools ─┬─ under the caps → turn
-                  │                   └─ a cap → best_effort → END
-                  ├─ text ending → END
+                  │                   └─ a cap → best_effort → check → END
+                  ├─ text ending → check ─┬─ pass, or missing → END
+                  │                       └─ fail, a retry left → turn
                   ├─ restart on the fallback → turn
-                  └─ a cap → best_effort → END
+                  └─ a cap → best_effort → check → END
 
 - `turn`: one tool-calling turn of the research role (`call_tools`). The loop's conversation, tools and
   counters live on the `Loop` object; graph state is only a node counter, so no filing text is ever in a
@@ -23,6 +24,17 @@ parallel. The loop's graph:
 - `tools`: runs the turn's calls in order (`ResearchTools`), each traced as its own Langfuse span
   (`tool-<name>`), streamed as a step (`step`) and reported (`report`, so a stop mid-loop keeps its
   counts). Every call is answered, run or not.
+- `check`: the evidence check on the loop's sub-question (task 6b.9, `evidence.py`, ADR 0055 decision
+  8; on the simple route the sub-question is the whole question). Rules first: a passage at or above the
+  cutoff or a figure passes; the grader reads passages between the floor and the cutoff, or a fallback
+  search's, and the passages it accepts reach generate. A fail sends the loop back to its model with a
+  note written by code (`RETRY_NOTE`), at most `MAX_EVIDENCE_RETRIES` times, within the loop's turn and
+  search caps (ADR 0061 decision 4); a retry that brought no new chunk id stops early. A sub-question
+  still failing is reported missing in a line code writes (`_missing_gap`: the scope's companies and
+  periods). After best-effort (a cap was hit) the check runs once, with no retry, and leaves the gaps to
+  best-effort. If the grader is down, or the loop's own cap stops it, the evidence stays as the searches
+  left it ("ungraded"). A fallback restart starts from the opening message, so a retry's note is lost
+  with it; the retry count is not.
 - `best_effort`: one structured call (role `best_effort`) on the research log: what was found (the trace
   only) and the parts missing, each as company, period and a few words. Code writes each gap line from a
   part, the company and period checked against the scope (ADR 0064's rule: no free model text reaches
@@ -77,7 +89,8 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 
 from backend import tracing
-from backend.agent.generate import MARKUP
+from backend.agent import evidence
+from backend.agent.generate import MARKUP, Drop
 from backend.agent.resolve import _en_period, _ko_period
 from backend.agent.tools import EVENTS, TOOLS, Outcome, ResearchOutcome, ResearchTools, Scope, fit
 from backend.agent.understand import Understanding
@@ -93,20 +106,23 @@ from backend.llm.prompts import as_data, load_prompt
 from backend.llm.settings import (
     AGENT_RESERVE_SECONDS,
     AGENT_RESERVE_USD,
+    MAX_EVIDENCE_RETRIES,
     MAX_LOOP_SEARCHES,
     MAX_LOOP_TURNS,
     MAX_TURN_CALLS,
     ROLES,
 )
 from backend.llm.tools import ToolCall, ToolConversation, ToolResult, ToolTurn, call_tools
+from backend.search.rerank import floor_for
 
 log = logging.getLogger("research")
 
 PROMPTS = Path(__file__).parent / "prompts"
 # LangGraph steps at the caps' worst case: every turn has calls (turn + tools), one failed turn restarts
-# the loop (one more turn), then best-effort; plus LangGraph's own input step (N node runs need a
-# `recursion_limit` of N + 1, checked against 1.2.24)
-LOOP_WORST_CASE_STEPS = 2 * MAX_LOOP_TURNS + 2 + 1
+# the loop (one more turn), then best-effort and the evidence check; plus LangGraph's own input step (N
+# node runs need a `recursion_limit` of N + 1, checked against 1.2.24). A turn that ends in text goes to
+# the check instead of the tools, so an evidence retry adds no step the turn cap doesn't already count.
+LOOP_WORST_CASE_STEPS = 2 * MAX_LOOP_TURNS + 3 + 1
 RECURSION_MARGIN = 2
 
 
@@ -136,6 +152,13 @@ CAP_WORDS = {
     "size": "size limit",
 }
 REPEAT = "same call as earlier in this research; its result is above, unchanged"
+# the evidence check's note to the loop on a retry (task 6b.9): written by code, no filing text
+RETRY_NOTE = (
+    "Evidence check: no passage you found was accepted as evidence (none scored high enough, or was "
+    "judged to state what the question asks), and no figure came back. Search again with other terms "
+    "(a section's own words, a synonym the filings use) or use another tool. If the filings don't hold "
+    "it, reply that you couldn't find it."
+)
 
 
 class MissingPart(StrictOutput):
@@ -237,6 +260,13 @@ class Loop:
         self.sent: set[tuple[str, str]] = set()  # results already in this conversation (reset on restart)
         self.repeats = 0
         self.log: list[str] = []  # each call and its result, for the best-effort step
+        self.retries = 0  # evidence retries (≤ MAX_EVIDENCE_RETRIES)
+        self.chunk_ids: set[str] = set()  # every chunk id the loop's searches returned (top 5 each)
+        self.seen: set[str] | None = None  # `chunk_ids` when the latest retry was sent
+        self.graded: dict[str, bool] = {}  # the grader's verdicts so far, by source id (never asked twice)
+        self.verdicts: list[str] = []  # each evidence check, "verdict:reason"
+        self.drops: tuple[Drop, ...] = ()  # passages the evidence check took out
+        self.final_checked = False
 
     # ---- the graph
 
@@ -245,10 +275,12 @@ class Loop:
         g.add_node("turn", self._turn)
         g.add_node("tools", self._tools)
         g.add_node("best_effort", self._best_effort)
+        g.add_node("check", self._check)
         g.add_edge(START, "turn")
-        g.add_conditional_edges("turn", self._route, ["tools", "turn", "best_effort", END])
+        g.add_conditional_edges("turn", self._route, ["tools", "turn", "check", "best_effort"])
         g.add_conditional_edges("tools", self._route, ["turn", "best_effort"])
-        g.add_edge("best_effort", END)
+        g.add_edge("best_effort", "check")
+        g.add_conditional_edges("check", self._route, ["turn", "best_effort", END])
         app = g.compile(checkpointer=False)  # never the parent's: see the module docstring
         try:
             app.invoke({"nodes": 0}, config={"recursion_limit": LOOP_RECURSION_LIMIT})
@@ -257,6 +289,8 @@ class Loop:
             if not self.wrote_up:
                 self.cap = self.cap or "steps"
                 self._write_up()
+            if not self.final_checked:
+                self._evidence()
         return self.outcome()
 
     def _route(self, _: LoopState) -> str:
@@ -319,7 +353,7 @@ class Loop:
             self.last = result.output
             if result.output.ended:
                 self.ending = result.output.text[:500]
-                self.next = END
+                self.next = "check"
             else:
                 self.next = "tools"
         return {"nodes": state["nodes"] + 1}
@@ -433,6 +467,107 @@ class Loop:
         self.gaps = tuple(dict.fromkeys(line for line in lines if line))[:MAX_GAPS]
         self.report(self.outcome())
 
+    # ---- the evidence check
+
+    def _check(self, state: LoopState) -> LoopState:
+        self._evidence()
+        return {"nodes": state["nodes"] + 1}
+
+    def _evidence(self) -> None:
+        """The evidence check on the loop's sub-question (`evidence.check`), then a retry or the end.
+        After best-effort (a cap was hit) it runs once more, without a retry. A grade needs loop time
+        like a turn: without it a live loop stops at its time cap (best-effort, then this check again),
+        and a capped loop's check stays ungraded. The loop's own cap during the grade does the same."""
+        self.guard()
+        final = self.wrote_up
+        self.final_checked = final
+        self.chunk_ids |= self._ids()  # before the grades move anything
+        floor = floor_for(self.u.question, "agent")
+        figures = len(self.tools.figures)
+        ruled = evidence.rules(self.tools.results, figures=figures, floor=floor, graded=self.graded)
+        results = tuple(self.tools.results)
+        out: evidence.Checked | None = None
+        if ruled.candidates and not self._time_left():
+            out = evidence.Checked("ungraded", ruled.reason, results)
+            if not final:
+                return self._capped("time", out)
+        if out is None:
+            try:
+                out = evidence.check(
+                    self.u.question,
+                    _scope_text(self.u, self.scope),
+                    results,
+                    figures=figures,
+                    floor=floor,
+                    providers=self.deps.providers,
+                    budgets=[self.budget, self.question],  # the loop's first, as for a turn
+                    graded=self.graded,
+                )
+            except BudgetExceeded as exc:
+                if exc.label != self.budget.label:
+                    raise
+                out = evidence.Checked("ungraded", ruled.reason, results)
+                if not final:
+                    return self._capped("time" if exc.kind == "time" else "spend", out)
+        self._record(out)
+        self.next = END
+        if out.verdict == "fail":
+            self._failed(final)
+        self.report(self.outcome())
+
+    def _record(self, out: evidence.Checked) -> None:
+        self.tools.results[:] = out.results
+        self.graded |= out.grades
+        self.drops = tuple(dict.fromkeys((*self.drops, *out.drops)))
+        self.verdicts.append(f"{out.verdict}:{out.reason}")
+        log.info(
+            "evidence_check",
+            extra={"fields": {"verdict": self.verdicts[-1], "retries": self.retries, "final": self.wrote_up}},
+        )
+
+    def _capped(self, cap: str, out: evidence.Checked) -> None:
+        """A loop cap reached at the grade: best-effort, then the check once more (ADR 0066's path)."""
+        log.warning("evidence_grade_capped", extra={"fields": {"cap": cap}})
+        self._record(out)
+        self._stop(cap)
+
+    def _failed(self, final: bool) -> None:
+        """A failed check: retry through the loop's model (ADR 0061: within the loop's turns and
+        searches), or report the sub-question missing."""
+        why = (
+            "capped"
+            if final
+            else "no_new_ids"
+            if self.seen is not None and self.chunk_ids <= self.seen
+            else "retries"
+            if self.retries >= MAX_EVIDENCE_RETRIES
+            else "turns"
+            if self.turns >= MAX_LOOP_TURNS
+            else "searches"
+            if self.searches >= MAX_LOOP_SEARCHES
+            else "time"
+            if not self._time_left()
+            else "size"
+            if self.conversation.size_chars() > MAX_LOOP_PROMPT_CHARS
+            else ""
+        )
+        if not why:
+            self.seen = set(self.chunk_ids)
+            self.retries += 1
+            self.conversation.add_note(RETRY_NOTE)
+            self.step(f"evidence check: retry {self.retries}")
+            log.info("evidence_retry", extra={"fields": {"retry": self.retries}})
+            self.next = "turn"
+            return
+        log.warning("evidence_missing", extra={"fields": {"why": why, "retries": self.retries}})
+        if final:  # a capped loop: best-effort's lines (or code's, if it failed) name what's missing
+            return
+        line = _missing_gap(self.scope, _language(self.u) == "en")
+        self.gaps = tuple(dict.fromkeys((*self.gaps, line)))[:MAX_GAPS]
+
+    def _ids(self) -> set[str]:
+        return {p.source_id for r in self.tools.results for p in (*r.passages, *r.dropped)}
+
     # ---- the outcome
 
     def outcome(self) -> ResearchOutcome:
@@ -445,6 +580,9 @@ class Loop:
             caps_hit=(self.cap,) if self.cap else (),
             best_effort=self.best_effort,
             gaps=self.gaps,
+            evidence=tuple(self.verdicts),
+            retries=self.retries,
+            drops=self.drops,
         )
 
 
@@ -521,6 +659,25 @@ def _gap_line(scope: Scope, part: MissingPart, english: bool) -> str | None:
     if period:
         period = _en_period(period) if english else _ko_period(period)
     return f"{company} {period}: {item}" if period else f"{company}: {item}"
+
+
+def _target(scope: Scope, english: bool) -> str:
+    names = ", ".join(c.name for c in scope.companies)
+    show = _en_period if english else _ko_period
+    periods = ", ".join(show(p) for p in (scope.periods or scope.asked))
+    return " ".join(p for p in (names, periods) if p)
+
+
+def _missing_gap(scope: Scope, english: bool) -> str:
+    """The evidence check's line for a sub-question with no evidence after its retries (ADR 0064's
+    rule: code names the companies and periods, never model text)."""
+    line = (
+        "No passage in the filings answers this"
+        if english
+        else "공시에서 질문에 답하는 근거를 찾지 못했습니다"
+    )
+    target = _target(scope, english)
+    return f"{line}: {target}" if target else line
 
 
 def _code_gap(scope: Scope, english: bool) -> str:

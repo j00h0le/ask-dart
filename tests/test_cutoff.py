@@ -488,3 +488,118 @@ def test_a_resolved_search_records_its_target():
     )
 
     assert rec["rerank_scores"][0]["target"].endswith("|2025:FY|..|")
+
+
+# ---- the agent's own searches (task 6b.9, ADR 0055 decision 8) ------------------------------------
+
+
+def agent_search(target_company, period, kept=(), dropped=(), fallback=False, cutoff=0.6666):
+    """One agent search: (chunk index, score) pairs kept and dropped, ranks in that order."""
+    from backend.agent.retrieve import Passage, SearchResult, Target
+
+    pairs = [*kept, *dropped]
+    passages = [
+        Passage(f"{FILING}#{i}", _chunk(i, "총 계 | 3,336,059" if i == 3 else "x"), s, n, n, 0.0, (n,))
+        for n, (i, s) in enumerate(pairs, 1)
+    ]
+    return SearchResult(
+        queries=("q",),
+        passages=tuple(passages[: len(kept)]),
+        dropped=tuple(passages[len(kept) :]),
+        pool=10,
+        fallback=fallback,
+        error=None,
+        retried=False,
+        model="m",
+        total_tokens=1,
+        search_ms=1.0,
+        rerank_ms=1.0,
+        target=Target(target_company, period=period),
+        cutoff=None if fallback else cutoff,
+    )
+
+
+def test_an_agent_search_scores_its_top_5_and_the_gold_sources_its_target_covers():
+    from backend.agent.resolve import Company
+
+    samsung = Company("005930", "00126380", "삼성전자")
+    q = question([_src(FILING)])
+    s = agent_search(samsung, "2025FY", kept=[(1, 0.9)], dropped=[(3, 0.65), (4, 0.2)])
+
+    [rec] = rerank_eval.agent_scores(q, [s], SPLIT_SNAPSHOT)
+
+    assert rec["ranks"] == [2] and rec["expected"] == [0.65]
+    assert rec["top5"] == [0.9, 0.65, 0.2] and rec["fallback"] is False
+    assert rec["target"].endswith("|2025:FY|..|")
+
+
+def test_a_source_the_agent_searchs_target_does_not_cover_is_not_expected_there():
+    from backend.agent.resolve import Company
+
+    samsung = Company("005930", "00126380", "삼성전자")
+    q = question([_src(FILING)])
+    [rec] = rerank_eval.agent_scores(q, [agent_search(samsung, "2026Q3", kept=[(3, 0.9)])], SPLIT_SNAPSHOT)
+
+    assert rec["ranks"] == [] and rec["expected"] == []
+
+
+def test_a_fallback_agent_search_is_unscored():
+    from backend.agent.resolve import Company
+
+    samsung = Company("005930", "00126380", "삼성전자")
+    s = agent_search(samsung, "2025FY", kept=[(3, None), (1, None)], fallback=True)
+
+    [rec] = rerank_eval.agent_scores(question([_src(FILING)]), [s], SPLIT_SNAPSHOT)
+
+    assert rec["fallback"] is True and rec["ranks"] == [1] and rec["expected"] == [None]
+
+
+def answer_run(tmp_path, name, records, sets=("development",), mode="agent", half=None, **extra):
+    path = tmp_path / name
+    data = {
+        "kind": "answer",
+        "mode": mode,
+        "sets": list(sets),
+        "half": half,
+        "oracle": False,
+        "complete": True,
+        "snapshot": {"sha256": "s"},
+        "questions": [{"id": r["id"], "rerank": r} for r in records],
+    } | extra
+    path.write_text(json.dumps(data))
+    return path
+
+
+def test_main_applies_the_rule_to_two_agent_answer_runs(tmp_path, capsys):
+    dev = answer_run(tmp_path, "dev.json", korean_units(*[0.8] * 20))
+    probes = answer_run(
+        tmp_path, "pr.json", [answerable("pr-c1-t", 0.9, split="tuning")], ("probe",), half="tuning"
+    )
+
+    assert rerank_eval.main(["--agent", str(dev), str(probes), "--out", str(tmp_path / "out")]) == 0
+
+    [saved] = (tmp_path / "out").glob("*_cutoff_agent.json")
+    result = json.loads(saved.read_text())
+    assert result["mode"] == "agent" and result["ko"]["cutoff"] == 0.799 and "floor" in result["ko"]
+    assert "cutoff" in capsys.readouterr().out.lower()
+
+
+@pytest.mark.parametrize(
+    "dev_kw, probe_kw",
+    [
+        ({"mode": "pipeline"}, {}),
+        ({}, {"half": None}),  # the whole probe set, judging half included
+        ({}, {"half": "judging"}),
+        ({"oracle": True}, {}),
+        ({"complete": False}, {}),
+        ({"snapshot": {"sha256": "other"}}, {}),
+        ({"sets": ["development", "probe"]}, {}),
+    ],
+)
+def test_main_refuses_agent_runs_the_rule_does_not_read(tmp_path, capsys, dev_kw, probe_kw):
+    dev = answer_run(tmp_path, "dev.json", korean_units(*[0.8] * 20), **dev_kw)
+    probe = {"sets": ("probe",), "half": "tuning"} | probe_kw
+    probes = answer_run(tmp_path, "pr.json", [], **probe)
+
+    assert rerank_eval.main(["--agent", str(dev), str(probes), "--out", str(tmp_path)]) == 1
+    assert capsys.readouterr().err

@@ -471,8 +471,8 @@ def test_a_loose_schema_is_refused_before_any_call():
 
 def test_settings_follow_adr_0044():
     roles = settings.ROLES
-    assert set(roles) == {"understand", "generate", "verify", "research", "best_effort", "judge"}
-    for name in ("understand", "generate", "verify", "research", "best_effort"):
+    assert set(roles) == {"understand", "generate", "verify", "research", "best_effort", "grade", "judge"}
+    for name in ("understand", "generate", "verify", "research", "best_effort", "grade"):
         assert roles[name].primary.model == "claude-haiku-5-5"
         assert roles[name].fallback is not None and roles[name].fallback.provider == "openai"
         assert roles[name].fallback.model.startswith("gpt-5-mini-")  # a dated snapshot
@@ -485,8 +485,10 @@ def test_settings_follow_adr_0044():
         "verify": 20,
         "research": 20,
         "best_effort": 25,
+        "grade": 10,  # ADR 0061's evidence grader
         "judge": 90,
     }
+    assert (roles["grade"].primary.effort, roles["grade"].primary.max_tokens) == ("low", 1500)
     assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.04, 60, 3.0)
     assert all(r.deadline_s < settings.QUESTION_MAX_SECONDS for n, r in roles.items() if n != "judge")
 

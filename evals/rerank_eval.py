@@ -4,7 +4,15 @@
 first-try fallbacks counted as the request path would see them) and keeps each call's timing,
 fallback and scores; `expected_scores` turns one search's scores into what the result file saves;
 `cutoff_report` sets the provisional score cutoff from them (ADR 0041 decision 5) and `print_cutoff`
-prints it.
+prints it. `final_cutoff` is ADR 0055's rule; `main` applies it to two `evals.run` results (pipeline
+mode) or, with `--agent`, to two agent-mode answer runs, whose searches `agent_scores` records (task 6b.9,
+ADR 0055 decision 8).
+
+**Agent mode's searches** are the research loop's own: its model's queries, reranked against the loop's
+question, as many per target as the loop made (evidence retries included). Each is one unit, scored on
+its top 5 only (the passages kept and dropped by the cutoff; a search keeps nothing past rank 5), so a
+gold source past rank 5 counts as "not reranked" here. Gold sources are expected in a search when its
+target covers their filing (`evals.resolved.covers`), as in the pipeline's resolved runs.
 """
 
 from __future__ import annotations
@@ -20,9 +28,10 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from backend.search import rerank
-from evals.scoring import Retrieved
+from evals.scoring import Retrieved, source_rank
 
 RETRY_WAIT_S = 5.0  # eval only: first wait before retrying a failed rerank call, doubling each time
 EVAL_RERANK_RETRIES = (
@@ -404,6 +413,28 @@ def final_cutoff(
     }
 
 
+def agent_scores(question: Any, results: Sequence[Any], snapshot: Any) -> list[dict]:
+    """One record per agent search (`retrieve.SearchResult`), in `expected_scores`' form: the ranks and
+    scores of the gold sources its target covers, within its top 5, its top-5 scores and its target."""
+    from evals.resolved import covers
+    from evals.run import target_key
+
+    by_receipt = {f.rcept_no: f for f in snapshot.filings}
+    out = []
+    for r in results:
+        top = sorted((*r.passages, *r.dropped), key=lambda p: p.rank)[:CUTOFF_TOP_K]
+        hits = [p.hit for p in top]
+        covered = [
+            s
+            for s in question.sources
+            if s.rcept_no in by_receipt and covers(r.target, by_receipt[s.rcept_no])
+        ]
+        ranks = [source_rank(s, hits) for s in covered]
+        scores = [p.rerank_score for p in top]
+        out.append(expected_scores(scores, r.fallback, ranks) | {"target": target_key(r.target.filters())})
+    return out
+
+
 def print_cutoff(report: dict) -> None:
     for language in ("ko", "en"):
         if not (row := report[language]):
@@ -453,16 +484,62 @@ def _run_problem(name: str, data: dict, want_set: str, want_half: str | None) ->
     return None
 
 
+def _agent_run_problem(name: str, data: dict, want_set: str, want_half: str | None) -> str | None:
+    """Why a saved answer run can't feed ADR 0055's rule for agent mode (decision 8), or None."""
+    if data.get("kind") != "answer" or data.get("mode") != "agent":
+        return f"{name} must be an agent-mode answer run (evals.answer --agent)"
+    if data.get("sets") != [want_set] or data.get("half") != want_half:
+        return f"{name} must be a --set {want_set}{f' --half {want_half}' if want_half else ''} run"
+    if data.get("oracle") or not data.get("complete"):
+        return f"{name} must be a complete run on the system's own searches (no --oracle)"
+    return None
+
+
+def agent_main(args: argparse.Namespace) -> int:
+    """ADR 0055's rule on the agent's own searches: an agent development run and a tuning-half run."""
+    runs = [(path, json.loads(path.read_bytes())) for path in (args.development, args.probes)]
+    problems = [
+        _agent_run_problem("the first run", runs[0][1], "development", None),
+        _agent_run_problem("the second run", runs[1][1], "probe", "tuning"),
+    ]
+    if not any(problems) and runs[0][1].get("snapshot") != runs[1][1].get("snapshot"):
+        problems.append("the runs searched different corpus snapshots")
+    if problems := [p for p in problems if p]:
+        print("Can't apply the cutoff rule: " + "; ".join(problems), file=sys.stderr)
+        return 1
+    records = [q["rerank"] for _, d in runs for q in d["questions"] if q.get("rerank")]
+    try:
+        result = final_cutoff(records)
+    except ValueError as exc:
+        print(f"Can't apply the cutoff rule: {exc}", file=sys.stderr)
+        return 1
+    result |= {"mode": "agent", "understand_run": None}  # the agent's own understanding, not ADR 0055's pin
+    result["runs"] = [
+        {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for path, _ in runs
+    ]
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / f"{datetime.now().astimezone():%Y-%m-%dT%H%M%S}_cutoff_agent.json"
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print_final(result)
+    print(f"Saved {path}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m evals.rerank_eval",
         description="Apply ADR 0055's score cutoff rule to a resolved, reranked development run and a"
-        " probe tuning-half run (evals.run --layer hybrid --resolved --rerank [--set probe --half tuning]).",
+        " probe tuning-half run (evals.run --layer hybrid --resolved --rerank [--set probe --half tuning]);"
+        " with --agent, to two agent-mode answer runs (evals.answer --agent --no-judge --set development,"
+        " and --set probe --half tuning; task 6b.9).",
     )
     parser.add_argument("development", type=Path)
     parser.add_argument("probes", type=Path)
+    parser.add_argument("--agent", action="store_true", help="agent mode's own searches (answer runs)")
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
+    if args.agent:
+        return agent_main(args)
     runs = [(path, json.loads(path.read_bytes())) for path in (args.development, args.probes)]
     problems = [
         _run_problem("the first run", runs[0][1], "development", None),

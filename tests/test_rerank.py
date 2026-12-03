@@ -699,10 +699,17 @@ def test_a_cache_that_cannot_be_written_still_returns_the_scores_and_logs(tmp_pa
     assert any(r.getMessage() == "rerank_cache_write_failed" for r in caplog.records)
 
 
-def test_cutoffs_are_kept_per_mode_and_the_agent_starts_from_the_pipelines(monkeypatch):
-    # task 6b.7 (ADR 0060 decision 1, ADR 0055 decision 8): the agent's own rerun replaces its copy
+def test_cutoffs_are_kept_per_mode_and_the_agents_come_from_its_own_rerun(monkeypatch):
+    # task 6b.7 (ADR 0060 decision 1); task 6b.9 (ADR 0055 decision 8): the rule on the agent's searches
+    import json
+    from pathlib import Path
+
+    run = Path(__file__).parents[1] / "evals/results/2026-12-03T201552_cutoff_agent.json"
+    result = json.loads(run.read_text(encoding="utf-8"))
     assert rerank.MODE_CUTOFFS["pipeline"] is rerank.CUTOFFS
-    assert rerank.MODE_CUTOFFS["agent"] == rerank.CUTOFFS
+    assert rerank.MODE_CUTOFFS["agent"] == {lang: result[lang]["cutoff"] for lang in ("ko", "en")}
+    assert rerank.MODE_FLOORS["agent"] == {lang: result[lang]["floor"] for lang in ("ko", "en")}
+    assert rerank.MODE_FLOORS["pipeline"] is rerank.FLOORS
     monkeypatch.setitem(rerank.MODE_CUTOFFS, "agent", {"ko": 0.5, "en": 0.4})
     assert rerank.cutoff_for("영업이익", mode="agent") == 0.5
     assert rerank.cutoff_for("영업이익") == rerank.CUTOFFS["ko"]

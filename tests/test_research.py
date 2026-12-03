@@ -11,11 +11,12 @@ import pytest
 
 from backend import tracing
 from backend.agent import research as rs
+from backend.agent.evidence import Grade, Grades
 from backend.agent.financials import FinancialsResult
 from backend.agent.graph import Cancelled, Deps, answer_question
 from backend.agent.research import BestEffort, MissingPart, research
 from backend.agent.tools import TOOLS
-from backend.llm.call import Budget, Reply, TimedOut, Usage
+from backend.llm.call import Budget, BudgetExceeded, Reply, TimedOut, Usage
 from backend.llm.settings import (
     AGENT_MAX_USD,
     AGENT_RESERVE_SECONDS,
@@ -55,7 +56,7 @@ class Model:
     answers the best-effort call with `best` (or raises `best_error`). `tick` seconds pass on `clock` at
     each tool turn."""
 
-    def __init__(self, script, *, best=None, best_error=None, clock=None, tick=0.0):
+    def __init__(self, script, *, best=None, best_error=None, clock=None, tick=0.0, grades=()):
         self.script = list(script)
         self.best = best or BestEffort(
             found=["삼성전자 2025년 매출액"],
@@ -65,6 +66,9 @@ class Model:
         self.clock, self.tick = clock, tick
         self.turns: list[dict] = []
         self.best_calls: list[str] = []
+        self.grades = {str(g) for g in grades}  # chunk indexes whose passages the grader accepts
+        self.grade_calls: list[str] = []
+        self.conversations: list = []
 
     def complete_tools(self, spec, system, tools, conversation, timeout):
         self.turns.append(
@@ -72,6 +76,7 @@ class Model:
         )
         if self.clock is not None:
             self.clock.now += self.tick
+        self.conversations.append(list(conversation.history))
         item = self.script.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -86,6 +91,11 @@ class Model:
         return Reply(turn, Usage(input_tokens=1000, output_tokens=200), spec.model)
 
     def complete(self, spec, system, user, schema, timeout):
+        if schema is Grades:
+            self.grade_calls.append(user)
+            ids = [line[1:].split("]", 1)[0] for line in user.splitlines() if line.startswith("[")]
+            grades = Grades(grades=[Grade(source_id=i, answers=i.split("#")[-1] in self.grades) for i in ids])
+            return Reply(grades, Usage(input_tokens=500, output_tokens=50), spec.model)
         assert schema is BestEffort
         self.best_calls.append(user)
         if self.best_error:
@@ -107,7 +117,7 @@ class Db:
         yield object()
 
 
-def deps(primary, fallback=None, *, search_fake=None, fin=None) -> Deps:
+def deps(primary, fallback=None, *, search_fake=None, fin=None, reranker=None) -> Deps:
     providers = {"anthropic": primary}
     if fallback is not None:
         providers["openai"] = fallback
@@ -115,7 +125,7 @@ def deps(primary, fallback=None, *, search_fake=None, fin=None) -> Deps:
         coverage=COVER,
         providers=providers,
         search=search_fake or Search(),
-        reranker=Reranker(),
+        reranker=reranker or Reranker(),
         db=Db(),
         get_financials=fin or GraphFinancials(FinancialsResult((), ())),
     )
@@ -179,7 +189,7 @@ def test_each_tool_call_is_traced_as_its_own_span(monkeypatch):
 
 
 def test_the_loop_sees_the_scope_and_the_question_as_data_and_the_fixed_prompt_first():
-    model = Model([END])
+    model = Model([END, END])  # the second: the evidence check's retry (nothing was searched)
     run(model, u=understanding(periods=("2024FY", "2025FY")))
 
     user, system = model.turns[0]["user"], model.turns[0]["system"]
@@ -205,7 +215,7 @@ def test_the_turn_cap_stops_the_loop_and_runs_the_best_effort_step():
 
 def test_calls_past_the_per_turn_cap_are_answered_without_running():
     fin = GraphFinancials(FinancialsResult((), ()))
-    model = Model([[financials(f"계정{i}") for i in range(MAX_TURN_CALLS + 2)], END])
+    model = Model([[financials(f"계정{i}") for i in range(MAX_TURN_CALLS + 2)], END, END])
 
     out = run(model, fin=fin)
 
@@ -337,8 +347,9 @@ def test_one_step_fewer_than_the_worst_case_hits_the_recursion_limit_and_ends_as
 
     out = run(primary, fallback=fallback)
 
-    assert "research_recursion_limit" in caplog.text  # the limit fired before the best-effort node
+    assert "research_recursion_limit" in caplog.text  # the limit fired before the check node
     assert out.caps_hit == ("turns",) and out.best_effort is True  # the cap already hit is kept
+    assert out.evidence == ("fail:no_passage",)  # the check still ran, outside the graph
 
 
 def test_a_recursion_limit_hit_before_any_cap_is_recorded_as_steps(monkeypatch):
@@ -372,7 +383,7 @@ class AgentProvider(GraphProvider):
         return self.loop.complete_tools(*args)
 
     def complete(self, spec, system, user, schema, timeout):
-        if schema is BestEffort:
+        if schema in (BestEffort, Grades):
             return self.loop.complete(spec, system, user, schema, timeout)
         return super().complete(spec, system, user, schema, timeout)
 
@@ -537,3 +548,243 @@ def test_a_turn_that_fails_for_lack_of_time_is_a_time_cap_not_a_model_failure():
 
     # turns at 0 s and 40 s; the second fails at 80 s, with none of the loop's 80 s left
     assert out.caps_hit == ("time",) and fallback.turns == []
+
+
+# ---- the evidence check and its retry (task 6b.9, ADR 0055 decision 8) ------------------------------
+
+
+def texts(**queries):
+    """A search whose question finds nothing and each named query finds its chunk indexes."""
+    return Search({q.replace("_", " "): ids for q, ids in queries.items()}, default=())
+
+
+def scores(**by_chunk):
+    return Reranker({int(k[1:]): v for k, v in by_chunk.items()})
+
+
+def notes(model):
+    """The evidence check's notes in the model's last turn's history."""
+    return [
+        m["content"]
+        for m in model.conversations[-1]
+        if m.get("role") == "user" and isinstance(m["content"], str)
+    ]
+
+
+def test_a_passage_above_the_cutoff_passes_without_a_grade_call():
+    model = Model([[search()], END])
+
+    out = run(model)
+
+    assert out.evidence == ("pass:cutoff",) and out.retries == 0 and model.grade_calls == []
+
+
+def test_a_band_passage_the_grader_accepts_reaches_the_evidence_without_a_retry():
+    model = Model([[search()], END], grades={1})
+
+    out = run(model, search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+    assert out.evidence == ("pass:graded",) and out.retries == 0
+    assert [p.source_id.split("#")[1] for p in out.retrieval.results[0].passages] == ["1"]
+    assert len(model.grade_calls) == 1 and len(model.turns) == 2
+
+
+def test_a_failed_check_sends_the_loop_back_with_a_note_and_a_new_search_can_pass():
+    model = Model([[search()], END, [search("삼성전자", "2025FY", "연구개발 실적")], END])
+
+    out = run(model, search_fake=texts(연구개발비용=[1], 연구개발_실적=[2]), reranker=scores(c1=0.1))
+
+    assert out.retries == 1 and out.evidence == ("fail:under_floor", "pass:cutoff") and out.gaps == ()
+    assert len(model.turns) == 4
+    (note,) = notes(model)
+    assert note.startswith("Evidence check:")
+
+
+def test_after_the_last_retry_the_sub_question_is_reported_missing(caplog):
+    model = Model(
+        [[search(*q)] for q in (("삼성전자", "2025FY", "a"),)]
+        + [END]
+        + [[search("삼성전자", "2025FY", "b")], END, [search("삼성전자", "2025FY", "c")], END]
+    )
+
+    out = run(model, search_fake=texts(a=[1], b=[2], c=[3]), reranker=scores(c1=0.1, c2=0.1, c3=0.1))
+
+    assert out.retries == 2 and out.evidence == ("fail:under_floor",) * 3
+    assert out.gaps == ("공시에서 질문에 답하는 근거를 찾지 못했습니다: 삼성전자 2025년",)
+    assert "evidence_missing" in caplog.text and len(model.turns) == 6
+
+
+def test_a_retry_that_brings_no_new_chunk_ids_stops_early(caplog):
+    model = Model([[search()], END, [search("삼성전자", "2025FY", "연구개발 실적")], END, [search()], END])
+
+    out = run(model, search_fake=texts(연구개발비용=[1], 연구개발_실적=[1]), reranker=scores(c1=0.1))
+
+    assert out.retries == 1 and len(model.turns) == 4  # no second retry
+    assert len(out.gaps) == 1
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["no_new_ids"]
+
+
+def test_no_retry_without_a_turn_left():
+    model = Model([[search(*("삼성전자", "2025FY", f"q{i}"))] for i in range(MAX_LOOP_TURNS - 1)] + [END])
+
+    out = run(model, search_fake=texts(), reranker=scores())
+
+    assert out.retries == 0 and len(out.gaps) == 1 and out.evidence == ("fail:no_passage",)
+
+
+def test_an_english_question_gets_an_english_missing_line():
+    u = replace(understanding(question="Samsung R&D in 2025?"), form=form(language="en"))
+    model = Model([[search()], END] * 3)
+
+    out = run(model, u=u, search_fake=texts(), reranker=scores())
+
+    assert out.gaps == ("No passage in the filings answers this: 삼성전자 FY2025",)
+
+
+def test_a_capped_loop_is_checked_once_without_a_retry_and_adds_no_second_gap():
+    model = Model([[financials()]] * MAX_LOOP_TURNS)
+
+    out = run(model)
+
+    assert out.caps_hit == ("turns",) and out.retries == 0
+    assert out.evidence == ("fail:no_passage",) and len(out.gaps) == 1  # best-effort's gap only
+
+
+def test_a_capped_loop_leaves_the_gaps_to_best_effort():
+    model = Model([[financials()]] * MAX_LOOP_TURNS, best=BestEffort(found=[], missing=[]))
+
+    out = run(model)
+
+    assert out.evidence == ("fail:no_passage",) and out.gaps == ()
+
+
+def test_fallback_passages_the_grader_rejects_are_drops_at_the_evidence_stage():
+    model = Model([[search()], END] * 3)
+
+    out = run(model, reranker=Reranker(error=ValueError("down")))
+
+    assert out.evidence[0].startswith("fail") and out.drops
+    assert {d.stage for d in out.drops} == {"evidence"}
+    assert all(not r.passages for r in out.retrieval.results)
+
+
+def test_a_grader_that_fails_leaves_the_evidence_and_neither_retries_nor_reports_missing():
+    class Down(Model):
+        def complete(self, spec, system, user, schema, timeout):
+            if schema is Grades:
+                raise TimedOut("slow")
+            return super().complete(spec, system, user, schema, timeout)
+
+    model = Down([[search()], END])
+
+    out = run(model, fallback=Down([]), search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+    assert out.evidence == ("ungraded:band",) and out.retries == 0 and out.gaps == ()
+
+
+def test_the_loops_own_cap_during_the_grade_stops_the_loop_at_that_cap(monkeypatch):
+    def capped(*args, budgets, **kw):
+        raise BudgetExceeded("loop out", label=budgets[0].label, kind="spend")
+
+    monkeypatch.setattr(rs.evidence, "check", capped)
+    model = Model([[search()], END])
+
+    out = run(model, search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+    assert out.caps_hit == ("spend",) and out.best_effort is True  # ADR 0066's path for a loop cap
+    assert out.evidence == ("ungraded:band", "ungraded:band") and out.retries == 0
+
+
+def test_the_questions_own_cap_during_the_grade_stops_the_question(monkeypatch):
+    def capped(*args, budgets, **kw):
+        raise BudgetExceeded("question out", label=budgets[1].label, kind="spend")
+
+    monkeypatch.setattr(rs.evidence, "check", capped)
+
+    with pytest.raises(BudgetExceeded):
+        run(Model([[search()], END]), search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+
+def test_evidence_drops_reach_the_graphs_drops_with_their_stage():
+    provider = AgentProvider([[search()], END] * 3)
+    d = replace(deps(provider, reranker=Reranker(error=ValueError("down"))), research=research)
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert any(x.stage == "evidence" for x in r.drops)
+
+
+def test_a_grade_without_loop_time_left_stops_the_loop_at_its_time_cap():
+    clock = Clock()
+    b = budget(clock=clock)
+    left = b.remaining_seconds() - AGENT_RESERVE_SECONDS
+    # time for the search after the first turn, none left after the second
+    model = Model([[search()], END], clock=clock, tick=left / 2 - rs.LOOP_MIN_STEP_S / 2 + 1)
+
+    out = run(model, b=b, search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+    assert model.grade_calls == [] and out.caps_hit == ("time",) and out.best_effort is True
+    assert out.evidence == ("ungraded:band", "ungraded:band")
+
+
+def test_no_retry_once_the_searches_are_spent(caplog):
+    turn = [search("삼성전자", "2025FY", f"q{i}") for i in range(MAX_LOOP_SEARCHES)]
+    model = Model([turn, END])
+
+    out = run(model, search_fake=texts(), reranker=scores())
+
+    assert out.retries == 0 and len(out.gaps) == 1
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["searches"]
+
+
+def test_no_retry_once_the_conversation_is_past_its_size_cap(monkeypatch, caplog):
+    class Growing(Model):  # the conversation passes the cap during its one turn
+        def complete_tools(self, *args):
+            monkeypatch.setattr(rs, "MAX_LOOP_PROMPT_CHARS", 10)
+            return super().complete_tools(*args)
+
+    model = Growing([END])
+
+    out = run(model, search_fake=texts(), reranker=scores())
+
+    assert out.retries == 0 and len(out.gaps) == 1
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["size"]
+
+
+def test_no_retry_without_loop_time_left(caplog):
+    clock = Clock()
+    b = budget(clock=clock)
+    left = b.remaining_seconds() - AGENT_RESERVE_SECONDS
+    model = Model([[search()], END], clock=clock, tick=left / 2 - rs.LOOP_MIN_STEP_S / 2 + 1)
+
+    out = run(model, b=b, search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.1))
+
+    assert out.retries == 0 and len(out.gaps) == 1
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["time"]
+
+
+def test_with_the_reranker_down_a_rejected_chunk_found_again_is_not_new_and_not_graded_again(caplog):
+    model = Model([[search()], END, [search("삼성전자", "2025FY", "연구개발 실적")], END, END])
+
+    out = run(
+        model,
+        search_fake=texts(연구개발비용=[1], 연구개발_실적=[1]),
+        reranker=Reranker(error=ValueError("down")),
+    )
+
+    assert len(model.grade_calls) == 1 and out.retries == 1
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["no_new_ids"]
+    assert all(not r.passages for r in out.retrieval.results)
+
+
+def test_a_real_cancel_during_the_grade_stops_the_question():
+    from backend.llm.call import Cancelled as CallCancelled
+
+    class Cancelling(Model):
+        def complete(self, spec, system, user, schema, timeout):
+            if schema is Grades:
+                raise CallCancelled("cancelled")
+            return super().complete(spec, system, user, schema, timeout)
+
+    with pytest.raises(CallCancelled):
+        run(Cancelling([[search()], END]), search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))

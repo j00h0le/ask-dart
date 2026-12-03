@@ -75,6 +75,8 @@ ROLES: dict[str, RoleSpec] = {
     "research": RoleSpec("research", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=20),
     # A loop stopped by a cap writes up what it found and names what's missing (ADR 0061, ADR 0066).
     "best_effort": RoleSpec("best_effort", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
+    # The evidence check's grader, only for passages the rules can't settle (ADR 0061, ADR 0055 decision 8).
+    "grade": RoleSpec("grade", _haiku("low", 1500), _gpt5_mini("low", 1500), deadline_s=10),
     # Outside the per-question cap; never falls back, so two judges never mix in one comparison.
     "judge": RoleSpec(
         "judge", ModelSpec("anthropic", SONNET, "low", 8000, SONNET_PRICE), None, deadline_s=90
@@ -106,5 +108,6 @@ MAX_LOOPS = 6  # research loops per question (the simple route runs one)
 MAX_LOOP_TURNS = 6  # tool turns per loop, a fallback restart's included
 MAX_TURN_CALLS = 4  # tool calls run per turn; the rest are answered as refused
 MAX_LOOP_SEARCHES = 4  # search_filings calls per loop, evidence retries included (task 6b.9)
+MAX_EVIDENCE_RETRIES = 2  # evidence check retries per sub-question (ADR 0055 decision 8, task 6b.9)
 
 API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

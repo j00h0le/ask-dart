@@ -442,7 +442,11 @@ def build_graph(
         return {
             "answer": checked,
             "drafted": state["answer"],
-            "drops": [*_cutoff_drops(state.get("retrieval")), *checked.drops],
+            "drops": [
+                *_cutoff_drops(state.get("retrieval")),
+                *(research.drops if (research := state.get("research")) else ()),
+                *checked.drops,
+            ],
         }
 
     g = StateGraph(State)
@@ -535,6 +539,8 @@ def _researched(out: ResearchOutcome) -> dict[str, Any]:
         "tool_calls": {name: vars(c) for name, c in out.tool_calls.items()},
         "caps_hit": list(out.caps_hit),
         "best_effort": out.best_effort,
+        "evidence": list(out.evidence),
+        "evidence_retries": out.retries,
         "searches": len(out.retrieval.results),
         "figures": len(out.financials.figures) if out.financials else None,
     }

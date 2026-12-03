@@ -1106,6 +1106,8 @@ def test_an_agent_record_carries_loops_tool_calls_caps_and_best_effort():
         "tool_outcomes": {"ok": 2, "empty": 1, "refused": 1, "invalid": 0, "failed": 0},
         "caps_hit": ["turns"],
         "best_effort": True,
+        "evidence": [],
+        "evidence_retries": 0,
     }
 
 
@@ -1120,6 +1122,8 @@ def test_an_agent_question_that_never_reached_research_has_empty_agent_fields():
         "tool_outcomes": {},
         "caps_hit": [],
         "best_effort": False,
+        "evidence": [],
+        "evidence_retries": 0,
     }
 
 
@@ -1441,3 +1445,46 @@ def test_a_judged_run_records_its_cache_hits(tmp_path, monkeypatch):
 
     saved = json.loads(next(tmp_path.glob("*.json")).read_text())
     assert saved["spend"]["judge_cache"] == {"hits": 3, "misses": 1}
+
+
+# ---- the agent's own searches for the cutoff rule (task 6b.9) ----------------------------------------
+
+
+def test_half_keeps_only_that_half_of_the_probes():
+    qs = ae.select(["development", "probe"], half="tuning")
+
+    assert {q.split for q in qs if q.set == "probe"} == {"tuning"}
+    assert any(q.set == "development" for q in qs)
+
+
+def test_an_agent_record_carries_its_searches_for_the_cutoff_rule():
+    from backend.agent.tools import ResearchOutcome
+    from evals.snapshot import load_snapshot
+    from tests.test_cutoff import agent_search
+
+    q = QUESTIONS["num-002"]
+    company = __import__("backend.agent.resolve", fromlist=["Company"]).Company(
+        "005930", "00126380", "삼성전자"
+    )
+    s = agent_search(company, "2025FY", kept=[(1, 0.9)])
+    research = ResearchOutcome(ae_retrieval((s,)), None, 1, {})
+    r = result(mode="agent", research=research, retrieval=research.retrieval)
+
+    rec = ae.score(q, r, judged=None, stored=lambda keys: set(keys), snapshot=load_snapshot())
+
+    cut = rec["rerank"]
+    assert (cut["id"], cut["outcome"], cut["sources"]) == (q.id, q.outcome, len(q.sources))
+    assert cut["rerank_language"] == "ko" and len(cut["rerank_scores"]) == 1
+    assert cut["rerank_scores"][0]["top5"] == [0.9]
+
+
+def test_a_pipeline_record_carries_no_cutoff_record():
+    rec = ae.score(q_with(), result(), judged=None, stored=lambda keys: set(keys))
+
+    assert rec["rerank"] is None
+
+
+def ae_retrieval(results):
+    from backend.agent.retrieve import Retrieval
+
+    return Retrieval(tuple(results), ())

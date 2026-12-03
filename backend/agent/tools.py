@@ -55,7 +55,7 @@ from backend.agent.financials import (
     Missing,
 )
 from backend.agent.financials import get_financials as real_get_financials
-from backend.agent.generate import KIND_WORDS, MAX_PASSAGE_CHARS, Evidence, gather, show_amount
+from backend.agent.generate import KIND_WORDS, MAX_PASSAGE_CHARS, Drop, Evidence, gather, show_amount
 from backend.agent.resolve import Company
 from backend.agent.retrieve import Retrieval, SearchResult, Target, search_filings
 from backend.agent.understand import Understanding
@@ -257,6 +257,9 @@ class ResearchOutcome:
     caps_hit: tuple[str, ...] = ()  # one entry per loop stopped by a cap in code: "turns", "time", ...
     best_effort: bool = False  # the best-effort step wrote up a loop that hit a cap
     gaps: tuple[str, ...] = ()  # what a capped loop didn't find (task 6b.8): generate states it as missing
+    evidence: tuple[str, ...] = ()  # every evidence check, in order, "verdict:reason" (task 6b.9)
+    retries: int = 0  # evidence retries, summed over the loops
+    drops: tuple[Drop, ...] = ()  # passages the evidence check took out (stage "evidence")
 
     @property
     def calls(self) -> int:

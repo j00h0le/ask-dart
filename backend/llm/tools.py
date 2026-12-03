@@ -214,6 +214,9 @@ class ToolSet:
         return ToolTurn(calls, text, not calls, items)
 
 
+NO_REPLY = "(no reply)"  # what an ended turn with no text says when a note follows it
+
+
 class ToolConversation:
     """One loop's history on one provider. Not shared between threads: each loop has its own."""
 
@@ -263,6 +266,25 @@ class ToolConversation:
                 for r in results
             )
         self._open = []
+
+    def add_note(self, text: str) -> None:
+        """A message of code's own after a turn that ended in text (the evidence check's retry, task 6b.9):
+        the next turn reads it as the user's. Never filing text."""
+        if not self.turns or self._open:
+            raise ValueError("a note follows a turn that ended, with no call waiting for its result")
+        last = self.history[-1] if self.history else {}
+        if self.provider == "anthropic":
+            # an ended turn may hold no text (an empty or thinking-only reply), which the API refuses as a
+            # past assistant message: give it a placeholder text block, its other blocks unchanged
+            blocks = last.get("content") if last.get("role") == "assistant" else None
+            if isinstance(blocks, list) and not any(
+                b.get("type") == "text" and b.get("text", "").strip() for b in blocks
+            ):
+                last["content"] = [*blocks, {"type": "text", "text": NO_REPLY}]
+        elif last.get("type") == "reasoning" or not self.history:
+            # a reasoning item must be followed by the item it produced
+            self.history.append({"role": "assistant", "content": NO_REPLY})
+        self.history.append({"role": "user", "content": text})
 
     def restart_on(self, provider: str) -> ToolConversation:
         """The same opening message, pinned to `provider`, with no turns (a whole-loop fallback)."""

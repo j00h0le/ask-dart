@@ -462,7 +462,38 @@ def confidently_wrong(outcome: str, judged: Mapping[str, Any] | None) -> bool | 
 # ---------------------------------------------------------------- one question
 
 
-def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stored: Stored) -> dict[str, Any]:
+def cutoff_record(q: Question, result: Result, snapshot: Any) -> dict[str, Any] | None:
+    """An agent-mode question's searches in the form ADR 0055's rule reads (`evals.rerank_eval --agent`,
+    task 6b.9): each search's top-5 scores and the gold sources its target covers. None in pipeline mode
+    or without a snapshot."""
+    if result.mode != "agent" or snapshot is None:
+        return None
+    from backend.search.rerank import text_language
+    from evals.rerank_eval import agent_scores
+
+    searches = result.research.retrieval.results if result.research else ()
+    text = result.understanding.question if result.understanding else q.question
+    return {
+        "id": q.id,
+        "set": q.set,
+        "split": q.split,
+        "language": q.language,
+        "rerank_language": text_language(text),  # the loop's question: what its searches are reranked against
+        "outcome": q.outcome,
+        "duplicate_of": q.duplicate_of,
+        "sources": len(q.sources),
+        "rerank_scores": agent_scores(q, searches, snapshot),
+    }
+
+
+def score(
+    q: Question,
+    result: Result,
+    *,
+    judged: Mapping[str, Any] | None,
+    stored: Stored,
+    snapshot: Any = None,
+) -> dict[str, Any]:
     error = result.reason if result.outcome == "error" else None
     u = result.understanding
     candidates = {c.stock_code for m in u.ambiguous for c in m.companies} if u else set()
@@ -507,6 +538,7 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "resolved": _resolved(result),
         "mode": result.mode,
         "agent": agent_fields(result),
+        "rerank": cutoff_record(q, result, snapshot),
     }
 
 
@@ -517,7 +549,15 @@ def agent_fields(result: Result) -> dict[str, Any] | None:
         return None
     out = result.research
     if out is None:
-        return {"loops": 0, "tool_calls": {}, "tool_outcomes": {}, "caps_hit": [], "best_effort": False}
+        return {
+            "loops": 0,
+            "tool_calls": {},
+            "tool_outcomes": {},
+            "caps_hit": [],
+            "best_effort": False,
+            "evidence": [],
+            "evidence_retries": 0,
+        }
     outcomes = Counter()
     for c in out.tool_calls.values():
         outcomes.update({k: getattr(c, k) for k in TOOL_OUTCOMES})
@@ -527,6 +567,8 @@ def agent_fields(result: Result) -> dict[str, Any] | None:
         "tool_outcomes": {k: outcomes[k] for k in TOOL_OUTCOMES},
         "caps_hit": list(out.caps_hit),
         "best_effort": out.best_effort,
+        "evidence": list(out.evidence),  # every evidence check, "verdict:reason" (task 6b.9)
+        "evidence_retries": out.retries,
     }
 
 
@@ -550,6 +592,8 @@ def _agent_summary(records: Sequence[dict]) -> dict[str, Any] | None:
         "caps_hit_questions": sum(bool(a["caps_hit"]) for a in agent),
         "caps_hit": dict(Counter(c for a in agent for c in a["caps_hit"])),
         "best_effort_questions": sum(a["best_effort"] for a in agent),
+        "evidence": dict(Counter(e for a in agent for e in a.get("evidence", []))),
+        "evidence_retry_questions": sum(bool(a.get("evidence_retries")) for a in agent),
     }
 
 
@@ -808,6 +852,7 @@ def run(
     stored: Stored,
     max_spend: float,
     question_usd: float = QUESTION_MAX_USD,
+    snapshot: Any = None,
 ) -> tuple[list[dict], str | None]:
     """Answer, judge and score each question in turn; stop before one more could pass `max_spend`, and
     on a provider stop (billing, auth) in the pipeline or the judge, keeping the question in hand."""
@@ -830,7 +875,7 @@ def run(
             judged = judge(q, result) if judge is not None and result.outcome != "error" else None
         except LLMStop as exc:
             judge_stop = f"judge stopped: {exc}"
-        rec = score(q, result, judged=judged, stored=stored)
+        rec = score(q, result, judged=judged, stored=stored, snapshot=snapshot)
         records.append(rec)
         spent = pipeline_usd + (judge.spent_usd if judge is not None else 0.0)
         log.info(
@@ -902,11 +947,16 @@ class ModelJudge:
         }
 
 
-def select(sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None) -> list[Question]:
-    """The questions to run, in file order; the held-out set is refused."""
+def select(
+    sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None, half: str | None = None
+) -> list[Question]:
+    """The questions to run, in file order; the held-out set is refused. `half` keeps one half of the
+    probes (the other sets are kept whole)."""
     if unknown := [s for s in sets if s not in FILES]:
         raise ValueError(f"not a set this eval runs: {unknown} (the held-out set is for steps 7 and 9)")
     questions = [q for name in sets for q in load_testset(FILES[name]) if q.set == name]
+    if half:
+        questions = [q for q in questions if q.set != "probe" or q.split == half]
     if ids:
         if unknown_ids := sorted(set(ids) - {q.id for q in questions}):
             raise ValueError(f"no such question in {list(sets)}: {unknown_ids}")
@@ -959,7 +1009,7 @@ def run_main(
     if args.agent and args.facts:  # the research step reads no notes facts: the flag would do nothing
         print("--facts is pipeline mode only (ADR 0037 stage A); nothing was run", file=sys.stderr)
         return 2
-    questions = select(args.set, args.ids, args.limit)
+    questions = select(args.set, args.ids, args.limit, args.half)
     snapshot = load_snapshot()
     mode = "agent" if args.agent else "pipeline"
     record = run_record(run_max_usd=args.max_spend) | {"mode": mode}  # before the run
@@ -995,12 +1045,14 @@ def run_main(
             stored=stored_chunks(conn, snapshot.rcept_nos),
             max_spend=args.max_spend,
             question_usd=MODE_CAPS[mode][0],  # a question's own cap, kept free under the run's
+            snapshot=snapshot,
         )
     result = {
         "kind": "answer",
         "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"),
         "sets": args.set,
+        "half": args.half,
         "ids": args.ids,
         "limit": args.limit,
         "oracle": args.oracle,
@@ -1029,7 +1081,7 @@ def run_main(
         + ("_oracle" if args.oracle else "")
         + ("_facts" if args.facts else "")
     )
-    name = f"{stamp}_answer{tag}_{'-'.join(args.set)}.json"
+    name = f"{stamp}_answer{tag}_{'-'.join(args.set)}{f'-{args.half}' if args.half else ''}.json"
     path = args.out / name
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print_summary(result)
@@ -1150,6 +1202,7 @@ def main(
     parser = argparse.ArgumentParser(prog="python -m evals.answer", description=__doc__.splitlines()[0])
     parser.add_argument("--set", nargs="+", default=["development", "probe"])
     parser.add_argument("--ids", nargs="+")
+    parser.add_argument("--half", choices=["tuning", "judging"], help="one half of the probe set")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")

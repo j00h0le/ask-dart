@@ -133,7 +133,7 @@ class Drop:
     what: str  # the claim text, the calculation name, or the id
     reason: str  # generate: empty | unknown_id | no_citation | calculation | bad_name | markup
     detail: str = ""
-    stage: str = "generate"  # cutoff | generate | verify (ADR 0051)
+    stage: str = "generate"  # cutoff | evidence | generate | verify (ADR 0051; evidence: task 6b.9)
     target: str = "claim"  # claim | calculation | citation | passage | note: what was dropped
     source_ids: tuple[str, ...] = ()  # verify: the ids the dropped claim cited, or the dropped citation
 

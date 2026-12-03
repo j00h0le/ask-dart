@@ -898,3 +898,49 @@ def test_a_recorded_gpt5_mini_loop_replays_parallel_calls_then_a_text_ending():
     assert resent[1]["encrypted_content"] == bodies[0]["output"][0]["encrypted_content"]
     assert [i["call_id"] for i in resent if i.get("type") == "function_call_output"] == [c.id for c in calls]
     assert second.parsed.ended is True and second.parsed.text.startswith("삼성전자")
+
+
+# ---- a note from code after an ended turn (task 6b.9's evidence retry) -------------------------------
+
+
+def _ended(conversation, provider, history):
+    from backend.llm.tools import ToolTurn
+
+    conversation.record(ToolTurn([], "", True, history), provider=provider)
+
+
+def test_a_note_follows_an_ended_turn_as_the_users_message():
+    c = ToolConversation("q")
+    _ended(c, "anthropic", [{"role": "assistant", "content": [{"type": "text", "text": "다 찾았습니다"}]}])
+
+    c.add_note("check again")
+
+    assert c.anthropic_messages()[-1] == {"role": "user", "content": "check again"}
+    assert c.anthropic_messages()[-2]["content"] == [{"type": "text", "text": "다 찾았습니다"}]
+
+
+def test_an_anthropic_ended_turn_without_text_gets_a_placeholder_before_the_note():
+    c = ToolConversation("q")
+    thinking = {"type": "thinking", "thinking": "…", "signature": "s"}
+    _ended(c, "anthropic", [{"role": "assistant", "content": [thinking]}])
+
+    c.add_note("check again")
+
+    assert c.anthropic_messages()[-2]["content"] == [thinking, {"type": "text", "text": "(no reply)"}]
+
+
+def test_an_openai_turn_ending_on_a_reasoning_item_gets_an_assistant_message_before_the_note():
+    c = ToolConversation("q")
+    _ended(c, "openai", [{"type": "reasoning", "id": "r1", "encrypted_content": "x"}])
+
+    c.add_note("check again")
+
+    assert c.openai_input()[-2:] == [
+        {"role": "assistant", "content": "(no reply)"},
+        {"role": "user", "content": "check again"},
+    ]
+
+
+def test_a_note_needs_an_ended_turn():
+    with pytest.raises(ValueError):
+        ToolConversation("q").add_note("x")

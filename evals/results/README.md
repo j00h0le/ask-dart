@@ -257,6 +257,20 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - Lost under it: cmp-009 0.6100, pr-b3-t 0.6337, cmp-013 0.6601, my-004 0.6664; text-003-en 0.5735. **text-001 is kept** (6a.8's hand run lost it 0.0013 under 0.6678).
 - No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): both tuning searches, pr-d3-t 0.7430 and pr-f2-t 0.7398, clear the cutoff, as ADR 0055 expected (scores measure topic, not answerability).
 
+### Agent mode's own cutoff and floor (task 6b.9, ADR 0055 decision 8, ADR 0067)
+
+`uv run python -m evals.rerank_eval --agent` on `2026-12-03T201125_answer_agent_development.json` and `2026-12-03T201533_answer_agent_probe-tuning.json` (agent mode, `--no-judge`, with the evidence check; $0.28 and 4.55M Voyage tokens for both) → `2026-12-03T201552_cutoff_agent.json`, now `rerank.MODE_CUTOFFS["agent"]` and `MODE_FLOORS["agent"]`. Each research search is one unit, scored on its top 5 only:
+
+| Language of the reranked text | Cutoff | Set by | Searches kept (expected source in the top 5) | Answerable questions the cutoff alone empties | Floor |
+|---|---|---|---|---|---|
+| Korean | **0.6669** | 95% keep less 0.001 (not lowered for refusals) | 98 / 101 (33 more with it past rank 5) | 3 / 74 | 0.6318 |
+| English | **0.5714** | its own value; the Korean value kept under 95% of English units (16 pairs) | 18 / 18 | 0 / 13 (under 20, reported only) | 0.5363 |
+
+- Lost under it: pr-b3-t 0.6329, my-004 0.6664, text-001 0.6665. All three sit above the floor, so the grader reads them.
+- No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): every search of pr-d3-t (0.7424) and pr-f2-t (0.7398) clears it, as for pipeline mode.
+- English is 0.078 under pipeline mode's 0.649: with 18 units the nearest-rank value is close to the lowest English unit.
+- Indicative, unjudged (not a 6b-vs-6a read): development outcome 0.777, A4 false refusal 9/97; tuning half outcome 0.60, A3 5/7. One question in each run retried. The grader prompt's scope wording was edited mid-run (ADR 0067's review); scores the rule reads don't depend on it.
+
 ### XBRL notes facts, stage A (task 6a.15, ADR 0037)
 
 `uv run --group embed python -m evals.answer --set notes development --ids <the 15 notes questions + num-007 cmp-005 un-006 text-008 cmp-010> [--facts]`, run twice each way with `backend/agent/facts.py` frozen (sha256 recorded in each run's `facts` field). Without facts (A): `2026-12-01T220032_answer_notes-development.json`, `2026-12-01T221103_answer_notes-development.json`. With facts (B): `2026-12-01T220533_answer_facts_notes-development.json`, `2026-12-01T221600_answer_facts_notes-development.json`.
