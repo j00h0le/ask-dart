@@ -127,7 +127,7 @@ Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from readi
 - Depends on: checkpoint 6b-A, 6b.3's drop log · Size: M
 
 ### Task 6b.3b: Figures read by code from three standard DART tables (ADR 0063) (deferred)
-Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculation from a text table, against 35 misses with other causes (`tasks/plan.md`). Not on the path to 6b.8.
+Readers superseded by ADR 0068 (6b.10d–e); decision 9 is kept there. Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculation from a text table, against 35 misses with other causes (`tasks/plan.md`). Not on the path to 6b.8.
 - [ ] Readers under ADR 0063: 직원 등 현황 (the company total only; skipped unless rows are 남/여, unique and add up), 주식의 총수 현황 (Ⅳ, Ⅴ, Ⅵ from 합계; skipped unless Ⅳ − Ⅴ = Ⅵ), 주요배당지표 (현금배당금총액; skipped unless the 기수 or year columns count down); `정정 전` copies and continuation chunks skipped; period from a period-end 기준일 or the dividend columns; the later filing wins when two disagree
 - [ ] gather adds each read cell as a figure (id `<passage id>:<cell key>`, label, period, kind, unit, basis built in code) listed in `<figures>` and citing its passage; `명` as a dimension in display, `calculate` and the number check (a 명 or 주 amount in a claim citing a read passage must match its figures, never passed to the model)
 - [ ] Tests on the reviewed chunks (ADR 0063 Consequences) and my-002; a findings note counting the form tables each reader takes and skips across the corpus
@@ -221,23 +221,24 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Done 2026-12-03: a `check` node in each loop; retries are notes to the loop's model within its caps; grader verdicts move band and fallback passages (ADR 0067, accepted). Agent cutoffs ko 0.6669, en 0.5714, floors 0.6318 / 0.5363. One question per run retried. Surprise: English 0.078 under pipeline's. Doubt cycle 1: 11 findings, 10 taken; cross-model offered.
 
 ### Task 6b.10: Structured report facts (decision, alongside 6b.4–6b.9)
-- [ ] ADR:
+- [x] ADR:
   - which DS002 / DS005 items (dividends, share counts, buybacks, shareholders, pay, event terms);
   - how a fact is cited: the filing section plus a link, marked as DART data;
   - whether it shares a design with the XBRL facts (ADR 0037);
   - how many of 6b.3's misses it would address, counted from the saved runs;
   - its cost against 6b.2's spending plan;
   - the owner decides by checkpoint 6b-B
-- [ ] If adopted: its tasks (migration + fetch, then the tool and its keep-rule run) are written here and run before checkpoint 6b-C. If deferred or rejected: the ADR says why (step 9 is the fallback slot)
+- [x] If adopted: its tasks (migration + fetch, then the tool and its keep-rule run) are written here and run before checkpoint 6b-C. If deferred or rejected: the ADR says why (step 9 is the fallback slot)
 - Verify: docs lint
 - Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `research/findings/dart-api.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (structured-facts ADR), `agent-skills:source-driven-development` (DART DS002 / DS005)
 - Tier: 1 (schema and data if adopted)
 - Depends on: checkpoint 6b-A · Size: S
+- Done 2026-12-03: ADR 0068 accepted, option A (owner): build in 6b as 6b.10d–e. Of 6b.3's 61 misses, 13 rest on DS002/DS005 items; about 7 likely gains after the 6b-B agent run (my-006, my-004 on A10). Three doubt cycles; the first two drafts recommended deferring, and the third's evidence (my-004, ev-001, ev-004) turned it.
 
 ### Checkpoint 6b-B: the simple-route agent (go/no-go)
 - [x] An agent run read with the owner on the tuning questions (outcomes, tool traces in Langfuse, cost and latency per question, spend so far against 6b.2's plan)
-- [ ] Go/no-go for the complex route under 6b.1's rules; 6b.10 decided
+- [x] Go/no-go for the complex route under 6b.1's rules; 6b.10 decided (go; 6b.10 adopted, ADR 0068)
 - Read 2026-12-03 (`evals/results/README.md`, checkpoint 6b-B): outcome +0.081 [+0.024, +0.138] over pipeline on the 123 tuning questions, false refusals 11 → 7, confidently wrong 11 → 14 (one run each, indicative). **The owner gave go for the complex route.** 6b.10 still open: its ADR isn't written, so the second box waits on it.
 - `/review` 2026-12-03 (four fresh-context reviewers over 6b.3a–6b.9): 7 required fixes made, each test checked against a mutation: tests pin the evidence-retry cap and the budget release at a time cap; the judge check survives a run with no judge record; the probe set defaults to its tuning half; the agent cutoff refuses `--ids`/`--limit` runs and mixed commits; a hybrid `evals.run` that fell back to keyword only exits 1. No stored score changed (the saved cutoff runs pass the new guards). Left as Consider: Voyage pacing ignores caps and cancel, agent runs record pipeline's caps, Korean chars-vs-tokens unmeasured.
 
@@ -322,6 +323,27 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (interrupts in subgraphs and `Send`), `agent-skills:doubt-driven-development` (the ask-back cap)
 - Tier: 2 (uses 6b.14's saver; outcome rules unchanged)
 - Depends on: 6b.14 · Size: S
+
+### Task 6b.10d: Report facts: migration and DART fetch (ADR 0068)
+- [ ] Migration for `report_facts` (`rcept_no`, item, base or filing date, key, value, unit, raw row): RLS on, no policies or grants (ADR 0016), a pgTAP test; the owner's OK before it is applied
+- [ ] Fetch for the stored filings: DS002 items (직원 현황, 최대주주 현황, 배당, 주식의 총수, 자기주식 취득 및 처분, 회계감사인) per regular filing; DS005 (자기주식 취득 결정, 신탁계약 체결 결정, 유상증자 결정; 처분·해지·회사합병 결정 once their detail pages are read and recorded in `research/findings/dart-api.md`) per company and date range. Cached in `data/raw/`, never re-downloaded; only rows whose `rcept_no` is a stored filing kept, mismatches logged; a findings note with counts per item and what was skipped
+- [ ] Company headcount summed under ADR 0068's rules (no repeated 사업부문 × 성별 pair, rows 남/여), skipped otherwise; tests on the cases ADR 0063 lists (NC's duplicate rows, 셀트리온 H1)
+- Verify: `supabase test db`; `uv run pytest tests/test_report_facts.py` (new); the fetch run's log
+- Files: `supabase/migrations/*` (new), `supabase/tests/*`, `backend/ingest/report_facts.py` (new), `research/findings/dart-api.md`, tests
+- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (DART DS002 / DS005), `agent-skills:observability-and-instrumentation` (unattended fetch), `agent-skills:doubt-driven-development` (schema)
+- Tier: 1 (schema and stored data)
+- Depends on: 6b.11; local DB backup first · Size: M
+
+### Task 6b.10e: `get_report_facts`, citations and number checks (ADR 0068)
+- [ ] `get_report_facts(company, period, item)` under ADR 0065's scope rules, one source id per fact, DS005 items listed by date; registered in the research loop
+- [ ] Citation as `dart_data` with its own label (section path + DART link, "DART data"), not "구조화 재무데이터"; the answer eval counts report facts apart from `get_financials`
+- [ ] Number checks: a 명, 주 or % amount in a claim citing a fact must match it in code (ADR 0063 decision 9, triggered by the fact's source id; % new); tests
+- [ ] Indicative read under ADR 0060 decision 8 (at most two, 1 run per arm) on the 8 Korean `ds002` development questions; result in the done note. The binding read is checkpoint 6b's
+- Verify: `uv run pytest tests/test_tools.py tests/test_verify.py tests/test_citations.py tests/test_answer_eval.py`
+- Files: `backend/agent/tools.py`, `backend/agent/citations.py`, `backend/agent/verify.py`, `backend/agent/prompts/research.md`, `evals/answer.py`, tests
+- Skills: `agent-skills:api-and-interface-design` (an agent tool), `agent-skills:doubt-driven-development` (number-check logic), `langchain-build-agent`
+- Tier: 1 (number checks)
+- Depends on: 6b.10d · Size: M
 
 ### Checkpoint 6b-C: the whole agent on the development set
 - [ ] A full development run of the agent and the same-commit pipeline, normal and oracle, with the probe tuning half only. Each component is read against its keep rule. The owner decides which components stay before the serving work

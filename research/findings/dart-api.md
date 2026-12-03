@@ -59,4 +59,18 @@ Source: DART's developer guide, https://opendart.fss.or.kr/guide/main.do?apiGrpC
 - **DS002 정기보고서 주요정보: 30 structured endpoints** taken from regular reports, for example 주식의 총수, 자기주식 취득 및 처분, 배당, 증자(감자), 최대주주 and its changes, 소액주주, 임원, 직원, 감사용역, 타법인 출자, and individual pay. The individual-pay endpoints come in two versions, for reports filed up to 2026-04 and from 2026-05. Not used yet.
 - **DS003 정기보고서 재무정보: 7 endpoints.** 단일회사 전체 재무제표 feeds the `financials` table (task 2.7). The group also has key accounts and key ratios (single and multi-company), the XBRL taxonomy, and **재무제표 원본파일(XBRL)** (detail page `apiId=2019019`). It serves all 180 of our regular filings; 159 include the notes (checked 2026-11-26, `xbrl-coverage.md`).
 - **DS005 주요사항보고서 주요정보: 36 structured endpoints**, one per event type, for example 유상증자·무상증자·감자 결정, 회사합병·분할 결정, 주식교환·이전 결정, 자기주식 취득 결정, 전환사채권 발행결정, 소송 등의 제기, 부도발생, 회생절차 개시신청. They give each event's terms as fields, which the XML (task 2.9) only has in form-style tables.
+- **Detail pages read (2026-12-03, task 6b.10, ADR 0068):** https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS002&apiId=<id> and the DS005 equivalent.
+  - **DS002** (`GET https://opendart.fss.or.kr/api/<name>.json`) takes `crtfc_key`, `corp_code`, `bsns_year` (data from 2015) and `reprt_code` (11013 Q1, 11012 H1, 11014 Q3, 11011 FY). Responses carry `rcept_no` and `stlm_dt` (결산기준일).
+    - 직원 현황 `empSttus` (2019011): per 사업부문 and 성별, regular and contract counts, `sm` total, `avrg_cnwk_sdytrn`, `fyer_salary_totamt`, `jan_salary_am`.
+    - 최대주주 현황 `hyslrSttus` (2019007): name, relation, stock kind, opening and closing shares and stake.
+    - 배당에 관한 사항 `alotMatter` (2019005): `se`, `stock_knd`, `thstrm`/`frmtrm`/`lwfr`. The page's example for `se` describes another item.
+    - 주식의 총수 현황 `stockTotqySttus` (2020002): issued, treasury (`tesstk_co`) and outstanding (`distb_stock_co`) shares, among others.
+    - 자기주식 취득 및 처분 현황 `tesstkAcqsDspsSttus` (2019006): method, opening, acquired, disposed, retired, closing.
+    - 회계감사인의 명칭 및 감사의견 `accnutAdtorNmNdAdtOpinion` (2020009): auditor, opinion, `emphs_matter`, `core_adt_matter` (from 2019-12-09).
+    - 증자(감자) 현황 `irdsSttus` (2019004): the response lists only decrease fields.
+  - **DS005** takes `corp_code` and `bgn_de`/`end_de` (first receipt date, from 2015). Responses carry `rcept_no` and no base date.
+    - 자기주식 취득 결정 `tsstkAqDecsn` (2020038): planned shares and amount, period, purpose, method, holdings before.
+    - 자기주식취득 신탁계약 체결 결정 `tsstkAqTrctrCnsDecsn` (2020040): contract amount, period, purpose, counterparty, board date.
+    - 유상증자 결정 `piicDecsn` (2020023): new shares, par value, shares before, funds by purpose, method.
+  - **Limits stated:** error 020 above about 20,000 requests (no per-day quota is stated on the pages); error 021 above 100 companies per call.
 - **Possible use (not decided):** agent tools beside `get_financials` (step 6) for the most-asked DS002 and DS005 items, so exact figures don't depend on parsing tables. An ablation can then compare a structured lookup with search over the text. Adopting any of this needs an ADR and the owner's OK.

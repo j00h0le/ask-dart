@@ -1,6 +1,6 @@
 # ADR 0063: Figures read by code from three standard DART tables
 
-Date: 2026-12-03 · Status: accepted (owner, 2026-12-03); build deferred (owner, 2026-12-03, `tasks/plan.md`) · Tasks 6b.3a (decision), 6b.3b (build) · Amends ADR 0050 (its first consequence), ADR 0042, ADR 0051 (amounts in 명 and 주); builds on ADR 0058
+Date: 2026-12-03 · Status: accepted (owner, 2026-12-03); build deferred (owner, 2026-12-03, `tasks/plan.md`); readers superseded by 0068 (decision 9 kept) · Tasks 6b.3a (decision), 6b.3b (build) · Amends ADR 0050 (its first consequence), ADR 0042, ADR 0051 (amounts in 명 and 주); builds on ADR 0058
 
 ## Context
 - Under ADR 0050 a calculation input may only be a `get_financials` figure. A number in a filing's text table can be cited but not computed with. In my-002 the answer had all three headcounts and couldn't state the increase.
