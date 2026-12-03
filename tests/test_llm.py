@@ -187,6 +187,27 @@ def test_a_refusal_goes_straight_to_the_fallback_and_its_tokens_are_charged():
     assert budget.by_provider == {"anthropic": pytest.approx(refused), "openai": pytest.approx(answered)}
 
 
+def test_a_time_cap_reached_while_waiting_for_room_releases_the_reservation(monkeypatch):
+    clock = FakeClock()
+    question = Budget("question", max_usd=1.0, max_seconds=10.0, clock=clock)
+    shared = Budget("run", max_usd=5.0)  # no time cap: a leaked hold here would block later tries for good
+    real_reserve = llm._reserve
+
+    def slow_reserve(budgets, usd):
+        real_reserve(budgets, usd)
+        clock.now += 9.5  # the wait for room used up the question's time: 0.5 s left, under MIN_TRY_S
+
+    monkeypatch.setattr(llm, "_reserve", slow_reserve)
+    primary = FakeProvider("anthropic", [reply()])
+
+    with pytest.raises(BudgetExceeded) as caught:
+        run(ROLE, primary, clock=clock, budgets=[question, shared])
+
+    assert caught.value.kind == "time" and primary.calls == []
+    for budget in (question, shared):
+        assert budget.reserved_usd == 0 and budget.in_flight == 0
+
+
 def test_a_schema_failure_is_an_error_that_is_not_retried_but_falls_back():
     primary = FakeProvider("anthropic", [SchemaError("text: Field required", usage=Usage(10, 5))])
     fallback = FakeProvider("openai", [reply()])

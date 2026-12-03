@@ -492,6 +492,8 @@ def _agent_run_problem(name: str, data: dict, want_set: str, want_half: str | No
         return f"{name} must be a --set {want_set}{f' --half {want_half}' if want_half else ''} run"
     if data.get("oracle") or not data.get("complete"):
         return f"{name} must be a complete run on the system's own searches (no --oracle)"
+    if data.get("ids") or data.get("limit") is not None:
+        return f"{name} must cover the whole set (no --ids, --limit)"
     return None
 
 
@@ -504,6 +506,9 @@ def agent_main(args: argparse.Namespace) -> int:
     ]
     if not any(problems) and runs[0][1].get("snapshot") != runs[1][1].get("snapshot"):
         problems.append("the runs searched different corpus snapshots")
+    commits = {((d.get("record") or {}).get("git") or {}).get("commit") for _, d in runs}
+    if not any(problems) and (len(commits) > 1 or None in commits):
+        problems.append("the runs must come from the same recorded commit")
     if problems := [p for p in problems if p]:
         print("Can't apply the cutoff rule: " + "; ".join(problems), file=sys.stderr)
         return 1

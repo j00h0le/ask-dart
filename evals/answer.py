@@ -1202,7 +1202,11 @@ def main(
     parser = argparse.ArgumentParser(prog="python -m evals.answer", description=__doc__.splitlines()[0])
     parser.add_argument("--set", nargs="+", default=["development", "probe"])
     parser.add_argument("--ids", nargs="+")
-    parser.add_argument("--half", choices=["tuning", "judging"], help="one half of the probe set")
+    parser.add_argument(
+        "--half",
+        choices=["tuning", "judging"],
+        help="one half of the probe set (default tuning: the judging half is read only at checkpoints)",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")
@@ -1211,6 +1215,8 @@ def main(
     parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
+    if "probe" in args.set and args.half is None:  # ADR 0060 decision 11: never the judging half by default
+        args.half = "tuning"
     args.judge_factory = judge_factory
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
     log.setLevel(logging.INFO)

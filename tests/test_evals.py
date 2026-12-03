@@ -1105,6 +1105,21 @@ def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
     assert result["latency"]["embed_median_ms"] is None  # one question: its embedding loads the model
 
 
+def test_a_hybrid_run_whose_vector_search_fell_back_is_not_saved(tmp_path, monkeypatch, capsys):
+    # task 6b.5's keyword-only fallback must not be scored as a hybrid row
+    def fell_back(conn, query, filters, k, *, embedder, scan, spec):
+        hits = run.hybrid.HybridHits([Retrieved(FILING, 0, "총 계 | 3,336,059")])
+        hits.vector_error = "QueryCanceled: statement timeout"
+        return hits
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fell_back)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid"])
+
+    assert code == 1
+    assert not list((tmp_path / "results").glob("*.json"))
+    assert "keyword only" in capsys.readouterr().err
+
+
 def test_an_exact_scan_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(run.vector, "search_vector", lambda conn, q, f, k, *, embedder, scan, spec: [])
     code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "vector", "--scan", "exact"])

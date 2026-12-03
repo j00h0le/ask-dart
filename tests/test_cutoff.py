@@ -564,6 +564,9 @@ def answer_run(tmp_path, name, records, sets=("development",), mode="agent", hal
         "oracle": False,
         "complete": True,
         "snapshot": {"sha256": "s"},
+        "ids": None,
+        "limit": None,
+        "record": {"git": {"commit": "c1"}},
         "questions": [{"id": r["id"], "rerank": r} for r in records],
     } | extra
     path.write_text(json.dumps(data))
@@ -594,6 +597,10 @@ def test_main_applies_the_rule_to_two_agent_answer_runs(tmp_path, capsys):
         ({"complete": False}, {}),
         ({"snapshot": {"sha256": "other"}}, {}),
         ({"sets": ["development", "probe"]}, {}),
+        ({"ids": ["num-001"]}, {}),  # a subset is "complete" over what it selected
+        ({"limit": 10}, {}),
+        ({}, {"ids": ["pr-c1-t"]}),
+        ({"record": {"git": {"commit": "c2"}}}, {}),  # different code searched each half
     ],
 )
 def test_main_refuses_agent_runs_the_rule_does_not_read(tmp_path, capsys, dev_kw, probe_kw):

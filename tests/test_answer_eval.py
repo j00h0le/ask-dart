@@ -1290,6 +1290,25 @@ def test_the_99_percent_interval_is_wider_than_the_95_percent_one():
     assert p99.confidence == 0.99
 
 
+def test_a_run_with_no_judge_record_does_not_skip_the_check_on_the_others():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"}) | {"record": {"git": {"commit": "c1", "dirty": False}}}
+    with pytest.raises(ValueError, match="different judge"):
+        compare_arms(
+            [old, arm_run({"x": "correct"})], [arm_run({"x": "correct"}, judge_prompt="j9")], metric="correct"
+        )
+
+
+def test_a_run_with_no_judge_record_is_warned_about():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"}) | {"record": {"git": {"commit": "c1", "dirty": False}}}
+    _, warnings = compare_arms([old], [arm_run({"x": "correct"})], metric="correct")
+
+    assert any("records no judge" in w for w in warnings)
+
+
 def test_arms_judged_with_different_judge_prompts_are_refused():
     from evals.compare import compare_arms
 
@@ -1455,6 +1474,30 @@ def test_half_keeps_only_that_half_of_the_probes():
 
     assert {q.split for q in qs if q.set == "probe"} == {"tuning"}
     assert any(q.set == "development" for q in qs)
+
+
+@pytest.mark.parametrize(
+    ("argv", "half"),
+    [
+        ([], "tuning"),
+        (["--set", "probe"], "tuning"),
+        (["--set", "probe", "--half", "judging"], "judging"),
+        (["--set", "development"], None),
+    ],
+)
+def test_the_probe_set_runs_its_tuning_half_unless_judging_is_asked_for(monkeypatch, argv, half):
+    # ADR 0060 decision 11: a run with the default sets must not read the judging half
+    seen = {}
+
+    def fake_run_main(args, *rest):
+        seen["half"] = args.half
+        return 0
+
+    monkeypatch.setattr(ae, "run_main", fake_run_main)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
+
+    assert ae.main(argv) == 0
+    assert seen["half"] == half
 
 
 def test_an_agent_record_carries_its_searches_for_the_cutoff_rule():

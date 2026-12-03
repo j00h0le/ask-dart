@@ -614,6 +614,20 @@ def test_after_the_last_retry_the_sub_question_is_reported_missing(caplog):
     assert "evidence_missing" in caplog.text and len(model.turns) == 6
 
 
+def test_the_retry_cap_stops_the_loop_while_turns_are_left(caplog):
+    # a first turn with no calls costs one turn, so a third retry would still fit in the turn cap
+    model = Model(
+        [END]
+        + [[search("삼성전자", "2025FY", "a")], END, [search("삼성전자", "2025FY", "b")], END]
+        + [[search("삼성전자", "2025FY", "c")], END]
+    )
+
+    out = run(model, search_fake=texts(a=[1], b=[2], c=[3]), reranker=scores(c1=0.1, c2=0.1, c3=0.1))
+
+    assert out.retries == 2 and len(model.turns) == 5
+    assert [r.fields["why"] for r in caplog.records if r.msg == "evidence_missing"] == ["retries"]
+
+
 def test_a_retry_that_brings_no_new_chunk_ids_stops_early(caplog):
     model = Model([[search()], END, [search("삼성전자", "2025FY", "연구개발 실적")], END, [search()], END])
 

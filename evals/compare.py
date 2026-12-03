@@ -188,10 +188,13 @@ def _judge(run: dict) -> dict[str, Any] | None:
 def _judge_problem(runs: Sequence[dict]) -> tuple[str | None, str | None]:
     """(a reason to refuse, a warning): fields two records both hold must match; a field one lacks
     (a run saved before it was recorded) is warned about, not refused."""
-    judges = [_judge(r) for r in runs]
-    if any(j is None for j in judges):
-        return None, "a run records no judge model or prompts: the judge can't be checked for it"
-    warning = None
+    recorded = [_judge(r) for r in runs]
+    judges = [j for j in recorded if j is not None]
+    warning = (
+        "a run records no judge model or prompts: the judge can't be checked for it"
+        if len(judges) < len(recorded)
+        else None
+    )
     for field in ("model", "prompts", "data_rule"):
         values = [
             json.dumps(j[field], sort_keys=True) for j in judges if j[field] not in (None, [None, None])
@@ -199,7 +202,7 @@ def _judge_problem(runs: Sequence[dict]) -> tuple[str | None, str | None]:
         if len(set(values)) > 1:
             return f"the runs were judged with different judge {field} (ADR 0060 decision 1)", None
         if len(values) < len(judges):
-            warning = f"a run records no judge {field}: checked on the runs that do"
+            warning = warning or f"a run records no judge {field}: checked on the runs that do"
     return None, warning
 
 

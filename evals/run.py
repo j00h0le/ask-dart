@@ -706,6 +706,7 @@ def main(argv: list[str]) -> int:
                 embed_ms.append((time.perf_counter() - start) * 1000)
 
         spec = spec_for(args.variant)
+        fallbacks: list[str] = []  # hybrid searches that fell back to keyword only (task 6b.5)
 
         def search(query: str, filters: SearchFilters, k: int) -> list[keyword.Hit]:
             if args.layer == "vector":
@@ -713,9 +714,12 @@ def main(argv: list[str]) -> int:
                     conn, query, filters, k, embedder=embedder, scan=args.scan, spec=spec
                 )
             if args.layer == "hybrid":
-                return hybrid.search_hybrid(
+                hits = hybrid.search_hybrid(
                     conn, query, filters, k, embedder=embedder, scan=args.scan, spec=spec
                 )
+                if error := getattr(hits, "vector_error", None):
+                    fallbacks.append(error)
+                return hits
             return keyword.search_keyword(conn, query, filters, k)
 
         if resolved_run:
@@ -736,6 +740,13 @@ def main(argv: list[str]) -> int:
         )
         corpus = corpus_size(conn, snapshot)
 
+    if fallbacks:  # a keyword-only score saved as hybrid would understate the layer
+        print(
+            f"{len(fallbacks)} hybrid searches ran keyword only because vector search failed"
+            f" (first: {fallbacks[0]}); nothing was saved",
+            file=sys.stderr,
+        )
+        return 1
     created = datetime.now().astimezone()
     with_sources = [r for r in records if r["sources"]]
     result = {
