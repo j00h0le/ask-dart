@@ -148,7 +148,7 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
   - the budget reserves before a call starts and is charged safely from parallel branches;
   - a call in flight can be cut off when the question is cancelled;
   - tests on recorded responses from both providers (one tool call, parallel calls, a text ending, a refusal, an invalid input) and on concurrent charging
-- Done 2026-12-03: `backend/llm/tools.py` (one `Tool` → both strict schemas, inputs checked in code, whole-loop fallback) on `call`'s engine; every try reserves its worst case first (1,224 chars reserved vs 743 tokens billed live) and `Budget.cancel()` stops the next try (in flight runs to its deadline, ADR 0061). Live Haiku replies recorded; OpenAI's are documented shapes. Surprise: OpenAI has no credit, and its 429 `credit_balance_exhausted` was retried; now a stop.
+- Done 2026-12-03: `backend/llm/tools.py` (one `Tool` → both strict schemas, inputs checked in code, whole-loop fallback) on `call`'s engine; every try reserves its worst case first (1,224 chars reserved vs 743 tokens billed live) and `Budget.cancel()` stops the next try (in flight runs to its deadline, ADR 0061). Live Haiku and gpt-5-mini replies recorded (gpt-5-mini added at 6b.5). Surprise: OpenAI has no credit, and its 429 `credit_balance_exhausted` was retried; now a stop.
 - Verify: `uv run pytest tests/test_llm_tools.py tests/test_llm.py`
 - Files: `backend/llm/call.py`, `backend/llm/tools.py` (new), `backend/llm/settings.py`, `tests/test_llm_tools.py` (new), `tests/test_llm.py`
 - Skills: `claude-api`, `agent-skills:source-driven-development` (both SDKs' tool use), `agent-skills:api-and-interface-design` (tool definitions), `agent-skills:security-and-hardening` (model-written tool inputs)
@@ -156,11 +156,12 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Depends on: checkpoint 6b-A · Size: M
 
 ### Task 6b.5: Search ready for parallel loops
-- [ ] Rerank results cached on disk per (query, pool), and Voyage calls paced in process across parallel loops (6b.2's ADR); Voyage tokens charged to the shared budget
-- [ ] Hybrid search falls back to keyword only when vector search fails, flagged and logged (left for 6b at task 6a.4)
-- [ ] Tests: cache hit and miss, pacing under concurrent calls, the fallback
+- [x] Rerank results cached on disk per (query, pool), and Voyage calls paced in process across parallel loops (6b.2's ADR); Voyage tokens charged to the shared budget
+- [x] Hybrid search falls back to keyword only when vector search fails, flagged and logged (left for 6b at task 6a.4)
+- [x] Tests: cache hit and miss, pacing under concurrent calls, the fallback
+- Done 2026-12-03: `CachedReranker` (disk, content-keyed, `data/cache/rerank/`) and one `Pacer` token bucket at 80% of Voyage's limits; tokens settle on Voyage's count (live: 126 billed, the repeat 0 from disk) and go to `Budget` (1M-token question cap, list-price dollars in the summary). Also from ADR 0061: BGE-M3 `encode` under one lock. Not built: the psycopg connection pool (needs `psycopg-pool`, owner's OK). Prep: real gpt-5-mini tool replies recorded and replayed.
 - Verify: `uv run pytest tests/test_rerank.py tests/test_hybrid.py`
-- Files: `backend/search/rerank.py`, `backend/search/hybrid.py`, `backend/agent/retrieve.py`, tests
+- Files: `backend/search/rerank.py`, `backend/search/hybrid.py`, `backend/agent/retrieve.py`, `backend/search/embed.py`, `backend/llm/call.py`, `backend/agent/graph.py`, `evals/answer.py`, tests
 - Skills: `agent-skills:performance-optimization` (pacing, cache), `agent-skills:observability-and-instrumentation` (fallback flags), `agent-skills:source-driven-development` (Voyage limits)
 - Tier: 2 (caching and pacing; tests pin them)
 - Depends on: 6b.4 · Size: S

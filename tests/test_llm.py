@@ -979,3 +979,29 @@ def test_auth_stops_keep_only_the_error_type_status_and_code():
     with pytest.raises(BillingOrAuth) as anthropic_err:
         complete(anthropic_provider(401, anthropic_error(401, "authentication_error", leak)))
     assert "sk-proj" not in str(anthropic_err.value) and "401" in str(anthropic_err.value)
+
+
+# ---- Voyage tokens in the shared budget (task 6b.5, ADR 0061 decisions 4 and 6) -----------------
+
+
+def test_voyage_tokens_are_counted_beside_list_price_dollars_not_in_the_model_spend():
+    budget = Budget("question", max_usd=0.08, max_voyage_tokens=1_000_000)
+
+    budget.charge_voyage(35_000)
+    budget.charge_voyage(0)
+
+    summary = budget.summary()
+    assert summary["voyage_tokens"] == 35_000 and summary["voyage_usd"] == pytest.approx(0.00175)
+    assert summary["max_voyage_tokens"] == 1_000_000 and summary["spent_usd"] == 0.0
+
+
+def test_a_budget_at_its_voyage_cap_stops():
+    budget = Budget("question", max_usd=1.0, max_voyage_tokens=100)
+    budget.charge_voyage(100)
+
+    with pytest.raises(BudgetExceeded, match="Voyage"):
+        budget.check()
+
+
+def test_a_question_is_capped_at_a_million_voyage_tokens():
+    assert settings.QUESTION_MAX_VOYAGE_TOKENS == 1_000_000 and settings.VOYAGE_USD_PER_M == 0.05

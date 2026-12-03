@@ -488,6 +488,9 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "llm_fallbacks": sum(spend.get("fallbacks", {}).values()),
         "reranker_fallbacks": retrieval.fallbacks if retrieval else 0,
         "reranker_retries": retrieval.retries if retrieval else 0,
+        "rerank_cache_hits": retrieval.cache_hits if retrieval else 0,
+        "vector_fallbacks": retrieval.vector_fallbacks if retrieval else 0,
+        "voyage_tokens": spend.get("voyage_tokens", 0),
         "steps": list(result.steps),
         "resolved": _resolved(result),
     }
@@ -590,6 +593,10 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "llm_fallbacks": sum(r["llm_fallbacks"] for r in records),
         "reranker_fallbacks": sum(r["reranker_fallbacks"] for r in records),
         "reranker_retries": sum(r["reranker_retries"] for r in records),
+        # task 6b.5: absent from earlier runs' records, so read with a default (a rescore keeps working)
+        "rerank_cache_hits": sum(r.get("rerank_cache_hits", 0) for r in records),
+        "vector_fallbacks": sum(r.get("vector_fallbacks", 0) for r in records),
+        "voyage_tokens": sum(r.get("voyage_tokens", 0) for r in records),
     }
 
 

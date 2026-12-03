@@ -862,3 +862,39 @@ def test_a_recorded_haiku_loop_replays_parallel_calls_then_a_text_ending():
     assert resent[0]["type"] == "thinking" and resent[0]["signature"] == bodies[0]["content"][0]["signature"]
     assert second.parsed.ended is True and second.parsed.text.startswith("삼성전자")
     assert second.usage.cache_read_tokens == 739
+
+
+def test_a_recorded_gpt5_mini_loop_replays_parallel_calls_then_a_text_ending():
+    """Two real gpt-5-mini turns (2026-12-03, `call_tools` on the research role pinned to OpenAI): two
+    parallel calls, then the answer; the encrypted reasoning item goes back with the tool outputs."""
+    bodies = [json.loads((RECORDED / f"openai_turn{n}.json").read_text()) for n in (1, 2)]
+    seen: list = []
+
+    def handle(request):
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=bodies[len(seen) - 1])
+
+    provider = OpenAIProvider(
+        openai.OpenAI(
+            api_key="test",
+            max_retries=0,
+            http_client=openai.DefaultHttpxClient(transport=httpx2.MockTransport(handle)),
+        )
+    )
+    conversation = ToolConversation("question", provider="openai")
+
+    first = turn_on(provider, conversation, FALLBACK_SPEC)
+    conversation.record(first.parsed, provider="openai")
+    conversation.add_results([ToolResult(c.id, "result") for c in first.parsed.calls])
+    second = turn_on(provider, conversation, FALLBACK_SPEC)
+
+    calls = first.parsed.calls
+    assert [(c.name, c.valid) for c in calls] == [("get_financials", True), ("search_filings", True)]
+    assert calls[0].input == FinancialsInput(company="005930", years=[2024, 2025])
+    assert first.usage == Usage(input_tokens=222, output_tokens=336)
+    assert first.served_model.startswith("gpt-5-mini")
+    resent = seen[1]["input"]
+    assert resent[1]["type"] == "reasoning"
+    assert resent[1]["encrypted_content"] == bodies[0]["output"][0]["encrypted_content"]
+    assert [i["call_id"] for i in resent if i.get("type") == "function_call_output"] == [c.id for c in calls]
+    assert second.parsed.ended is True and second.parsed.text.startswith("삼성전자")

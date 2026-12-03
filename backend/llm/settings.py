@@ -86,5 +86,9 @@ ROLES: dict[str, RoleSpec] = {
 QUESTION_MAX_USD = 0.04
 QUESTION_MAX_SECONDS = 60
 RUN_MAX_USD = 3.0  # default for an eval run; `--max-spend` overrides it
+# Voyage reranking, counted apart from the model spend (ADR 0061 decisions 4 and 6): a question's token
+# cap, and rerank-3's list price for the run record (https://docs.voyageai.com/docs/pricing).
+QUESTION_MAX_VOYAGE_TOKENS = 1_000_000
+VOYAGE_USD_PER_M = 0.05
 
 API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

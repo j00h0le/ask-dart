@@ -15,3 +15,4 @@ data/processed/
 .coverage
 .coverage.xml
 data/backups/
+data/cache/

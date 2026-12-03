@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -123,8 +124,13 @@ def halfvec_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(f"{x:.6g}" for x in vector) + "]"
 
 
+# One encode at a time in the process (ADR 0061 decision 3): 6b's parallel loops share one model.
+_ENCODE_LOCK = threading.Lock()
+
+
 class SentenceTransformerEmbedder:
-    """Wraps a loaded sentence-transformers model. `truncated` counts texts cut at max_seq_length."""
+    """Wraps a loaded sentence-transformers model. `truncated` counts texts cut at max_seq_length.
+    Safe to call from parallel threads: tokenizing and encoding run under one process-wide lock."""
 
     def __init__(self, model: Any, batch_size: int = 8):
         self.model = model
@@ -132,11 +138,12 @@ class SentenceTransformerEmbedder:
         self.truncated = 0
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        ids = self.model.tokenizer(list(texts), add_special_tokens=True, truncation=False)["input_ids"]
-        self.truncated += sum(1 for t in ids if len(t) > self.model.max_seq_length)
-        vectors = self.model.encode(
-            list(texts), batch_size=self.batch_size, normalize_embeddings=True, convert_to_numpy=True
-        )
+        with _ENCODE_LOCK:
+            ids = self.model.tokenizer(list(texts), add_special_tokens=True, truncation=False)["input_ids"]
+            self.truncated += sum(1 for t in ids if len(t) > self.model.max_seq_length)
+            vectors = self.model.encode(
+                list(texts), batch_size=self.batch_size, normalize_embeddings=True, convert_to_numpy=True
+            )
         return vectors.tolist()
 
 

@@ -87,7 +87,7 @@ from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
-from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD
+from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD, QUESTION_MAX_VOYAGE_TOKENS
 from backend.memory.checkpointer import new_checkpointer
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search
@@ -285,7 +285,9 @@ def build_graph(
         with tracing.observe(
             "search-filings", as_type="retriever", input={"queries": list(u.queries)}
         ) as obs:
-            retrieval = retrieve(u, search=deps.search, reranker=deps.reranker, base=deps.base)
+            retrieval = retrieve(
+                u, search=deps.search, reranker=deps.reranker, base=deps.base, budgets=[budget]
+            )
             guard()
             financials, facts = _financials(u), _facts(u)
             obs.update(output=_searched(retrieval, financials, facts))
@@ -440,6 +442,8 @@ def _searched(
                 "passages": [[p.source_id, p.rerank_score] for p in r.passages],
                 "dropped": [[p.source_id, p.rerank_score] for p in r.dropped],
                 "reranker_fallback": r.fallback,
+                "rerank_cached": r.cached,
+                "vector_error": r.vector_error,
             }
             for r in retrieval.results
         ],
@@ -532,7 +536,7 @@ def answer_question(
     if thread_id is not None and deps.memory is None:
         raise ValueError("a thread_id needs deps.memory, the checkpointer that keeps threads")
     start = time.monotonic()
-    budget = Budget("question", max_usd, max_seconds)
+    budget = Budget("question", max_usd, max_seconds, max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS)
     cancel = threading.Event()
     memory = deps.memory if thread_id is not None else new_checkpointer()
     app = build_graph(deps, budget, cancel, memory)

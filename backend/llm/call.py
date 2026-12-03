@@ -69,7 +69,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend import tracing
 from backend.llm.prompts import Prompt
-from backend.llm.settings import API_KEYS, ModelSpec, RoleSpec
+from backend.llm.settings import API_KEYS, VOYAGE_USD_PER_M, ModelSpec, RoleSpec
 
 if TYPE_CHECKING:
     from backend.llm.tools import ToolConversation, ToolSet, ToolTurn
@@ -210,6 +210,8 @@ class Budget:
     max_usd: float
     max_seconds: float | None = None
     clock: Callable[[], float] = time.monotonic
+    max_voyage_tokens: int | None = None  # reranking tokens, capped apart from the model spend
+    voyage_tokens: int = 0
     spent_usd: float = 0.0
     reserved_usd: float = 0.0  # held by tries in flight
     in_flight: int = 0
@@ -237,6 +239,8 @@ class Budget:
         left = self.remaining_seconds()
         if left is not None and left <= 0:
             raise BudgetExceeded(f"{self.label} time cap {self.max_seconds:g} s reached")
+        if self.max_voyage_tokens is not None and self.voyage_tokens >= self.max_voyage_tokens:
+            raise BudgetExceeded(f"{self.label} Voyage cap of {self.max_voyage_tokens:,} tokens reached")
 
     def cancel(self) -> None:
         """Stop every call on this budget before its next try; wakes tries waiting for room."""
@@ -248,6 +252,11 @@ class Budget:
         with _LEDGER:
             self.spent_usd += usd
             self.by_provider[provider] = self.by_provider.get(provider, 0.0) + usd
+
+    def charge_voyage(self, tokens: int) -> None:
+        """Count the tokens a rerank was billed (0 for a cache hit or a fallback)."""
+        with _LEDGER:
+            self.voyage_tokens += tokens
 
     def count(self, role: str, *, fallback_used: bool, failed: bool) -> None:
         with _LEDGER:
@@ -264,7 +273,7 @@ class Budget:
 
     def summary(self) -> dict[str, Any]:
         """For the result file: spend per provider; calls, fallback calls, failed calls and invalid tool
-        inputs per role; whether the question was cancelled."""
+        inputs per role; Voyage tokens and their list-price dollars; whether the question was cancelled."""
         return {
             "label": self.label,
             "max_usd": self.max_usd,
@@ -275,6 +284,9 @@ class Budget:
             "fallbacks": dict(sorted(self.fallbacks.items())),
             "failures": dict(sorted(self.failures.items())),
             "invalid_tool_inputs": dict(sorted(self.invalid_tool_inputs.items())),
+            "max_voyage_tokens": self.max_voyage_tokens,
+            "voyage_tokens": self.voyage_tokens,
+            "voyage_usd": round(self.voyage_tokens * VOYAGE_USD_PER_M / 1e6, 6),  # list price
             "cancelled": self.cancelled,
         }
 

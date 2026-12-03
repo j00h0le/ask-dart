@@ -27,13 +27,14 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def real_deps(conn: Any) -> Deps:
-    """The app's dependencies: hybrid search on `conn` with BGE-M3, Voyage reranking, the model roles."""
+    """The app's dependencies: hybrid search on `conn` with BGE-M3, Voyage reranking (cached on disk),
+    the model roles."""
     from backend.agent.resolve import Coverage
     from backend.ingest.corpus import EVAL_SNAPSHOT
     from backend.llm.call import providers_from_env, require_keys
     from backend.llm.settings import ROLES
     from backend.search import hybrid, vector
-    from backend.search.rerank import VoyageReranker
+    from backend.search.rerank import CachedReranker, VoyageReranker
 
     require_keys([ROLES["understand"], ROLES["generate"]])
     embedder = vector.default_embedder()
@@ -46,7 +47,7 @@ def real_deps(conn: Any) -> Deps:
         coverage=Coverage.from_snapshot(EVAL_SNAPSHOT),
         providers=providers_from_env(),
         search=search,
-        reranker=VoyageReranker.from_env(),
+        reranker=CachedReranker(VoyageReranker.from_env()),  # data/cache/rerank (ADR 0061 decision 8)
         conn=conn,
     )
 

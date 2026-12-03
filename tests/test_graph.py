@@ -285,6 +285,14 @@ def test_the_result_carries_the_searches_for_the_eval_to_count_reranker_fallback
     assert r.retrieval.results[0].cutoff is not None
 
 
+def test_the_questions_budget_counts_the_voyage_tokens_of_its_searches_under_a_cap():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+
+    searches = len(r.retrieval.results)
+    assert searches and r.spend["voyage_tokens"] == sum(x.total_tokens for x in r.retrieval.results)
+    assert r.spend["max_voyage_tokens"] == 1_000_000
+
+
 def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
     r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
     cutoff = [d for d in r.drops if d.stage == "cutoff"]

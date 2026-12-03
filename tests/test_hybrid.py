@@ -136,3 +136,65 @@ def test_fuse_weights_the_vector_list_twice_at_k_40():
     fused = fuse([hit(1)], [hit(2)], k=10)
 
     assert [(h.chunk_id, h.score) for h in fused] == [(2, 2 / 41), (1, 1 / 41)]
+
+
+# --- vector search down: keyword only, flagged (task 6b.5) -----------------------------------
+
+
+def _layers(monkeypatch, vector):
+    import backend.search.hybrid as hybrid
+
+    monkeypatch.setattr(hybrid, "search_vector", vector)
+    monkeypatch.setattr(hybrid, "search_keyword", lambda conn, q, f, k: [hit(1, 3.0), hit(2, 2.0)])
+
+
+@pytest.mark.parametrize(
+    "error", [RuntimeError("MPS out of memory"), ValueError("bad vector"), OSError("weights missing")]
+)
+def test_a_failed_vector_search_falls_back_to_keyword_only_flagged_and_logged(monkeypatch, caplog, error):
+    import logging
+
+    def broken(*args, **kwargs):
+        raise error
+
+    _layers(monkeypatch, broken)
+
+    with caplog.at_level(logging.WARNING, logger="hybrid"):
+        hits = search_hybrid(None, "매출액", k=2)
+
+    assert [h.chunk_id for h in hits] == [1, 2] and all(h.vector_rank is None for h in hits)
+    assert hits.vector_error == f"{type(error).__name__}: {error}"
+    (record,) = [r for r in caplog.records if r.getMessage() == "vector_fallback"]
+    assert record.fields["error_type"] == type(error).__name__
+
+
+def test_a_database_error_in_vector_search_falls_back_too(monkeypatch):
+    import psycopg
+
+    def broken(*args, **kwargs):
+        raise psycopg.OperationalError("statement timeout")
+
+    _layers(monkeypatch, broken)
+
+    assert search_hybrid(None, "매출액", k=2).vector_error.startswith("OperationalError")
+
+
+def test_a_working_vector_search_carries_no_flag(monkeypatch):
+    _layers(monkeypatch, lambda *a, **kw: [hit(2, 0.9)])
+
+    hits = search_hybrid(None, "매출액", k=2)
+
+    assert hits.vector_error is None and hits[0].chunk_id == 2
+
+
+def test_a_failed_keyword_search_still_raises(monkeypatch):
+    import backend.search.hybrid as hybrid
+
+    monkeypatch.setattr(hybrid, "search_vector", lambda *a, **kw: [hit(2, 0.9)])
+
+    def broken(*args):
+        raise RuntimeError("keyword down")
+
+    monkeypatch.setattr(hybrid, "search_keyword", broken)
+    with pytest.raises(RuntimeError, match="keyword down"):
+        search_hybrid(None, "매출액", k=2)

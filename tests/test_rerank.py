@@ -491,3 +491,209 @@ def test_the_cutoff_is_chosen_by_the_language_of_the_reranked_text():
 def test_the_english_cutoff_is_never_above_the_korean_one():
     assert set(rerank.CUTOFFS) == {"ko", "en"}
     assert 0 < rerank.CUTOFFS["en"] <= rerank.CUTOFFS["ko"] < 1
+
+
+# ---- the rerank cache on disk (task 6b.5, ADR 0061 decision 8) ---------------------------------
+
+
+def test_a_cache_miss_scores_and_saves_and_the_same_call_then_hits_without_the_reranker(tmp_path):
+    inner = FakeReranker({"a": 0.2, "b": 0.9})
+    cached = rerank.CachedReranker(inner, tmp_path)
+    docs = ["[h0]\na", "[h1]\nb"]
+
+    first = cached.score("질문", docs)
+    second = rerank.CachedReranker(FakeReranker(error=AssertionError("not called")), tmp_path).score(
+        "질문", docs
+    )
+
+    assert first.cached is False and first.total_tokens == 42 and len(inner.calls) == 1
+    assert second.scores == [0.2, 0.9] and second.model == "fake-1"
+    assert second.cached is True and second.total_tokens == 0  # nothing billed on a hit
+    assert cached.id == inner.id
+    assert len(list(tmp_path.rglob("*.json"))) == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "docs"),
+    [
+        ("다른 질문", ["[h0]\na", "[h1]\nb"]),  # another query
+        ("질문", ["[h0]\na", "[h1]\nb changed"]),  # a chunk's text changed
+        ("질문", ["[h1]\nb", "[h0]\na"]),  # the same candidates in another order
+    ],
+)
+def test_a_changed_query_text_or_candidate_order_misses(tmp_path, query, docs):
+    inner = FakeReranker({"a": 0.2, "b": 0.9, "b changed": 0.5})
+    cached = rerank.CachedReranker(inner, tmp_path)
+    cached.score("질문", ["[h0]\na", "[h1]\nb"])
+
+    out = cached.score(query, docs)
+
+    assert out.cached is False and len(inner.calls) == 2
+
+
+def test_another_reranker_model_misses(tmp_path):
+    rerank.CachedReranker(FakeReranker({"a": 0.2}), tmp_path).score("q", ["[h]\na"])
+    other = FakeReranker({"a": 0.3})
+    other.id = "fake/other"
+
+    assert rerank.CachedReranker(other, tmp_path).score("q", ["[h]\na"]).scores == [0.3]
+
+
+def test_the_key_holds_the_frozen_instruction(tmp_path, monkeypatch):
+    cached = rerank.CachedReranker(FakeReranker({"a": 0.2}), tmp_path)
+    cached.score("q", ["[h]\na"])
+    monkeypatch.setattr(rerank, "INSTRUCTION", "another instruction")
+
+    assert cached.score("q", ["[h]\na"]).cached is False
+
+
+def test_a_failed_call_is_not_cached(tmp_path):
+    failing = rerank.CachedReranker(FakeReranker(error=httpx.ConnectError("down")), tmp_path)
+    with pytest.raises(httpx.ConnectError):
+        failing.score("q", ["[h]\na"])
+
+    assert list(tmp_path.rglob("*.json")) == []
+
+
+def test_an_unreadable_cache_entry_is_scored_again_and_replaced(tmp_path):
+    inner = FakeReranker({"a": 0.2})
+    cached = rerank.CachedReranker(inner, tmp_path)
+    cached.score("q", ["[h]\na"])
+    (entry,) = tmp_path.rglob("*.json")
+    entry.write_text('{"scores": [0.2, 0.5]}')  # wrong length: never trusted
+
+    out = cached.score("q", ["[h]\na"])
+
+    assert out.cached is False and out.scores == [0.2] and len(inner.calls) == 2
+
+
+def test_rerank_reports_a_cache_hit_so_callers_can_count_it(tmp_path):
+    cached = rerank.CachedReranker(FakeReranker({"a": 0.2, "b": 0.9}), tmp_path)
+    rerank.rerank("q", pool("a", "b"), k=2, reranker=cached)
+
+    out = rerank.rerank("q", pool("a", "b"), k=2, reranker=cached)
+
+    assert out.cached is True and out.total_tokens == 0 and [r.score for r in out.hits] == [0.9, 0.2]
+
+
+# ---- pacing across threads (task 6b.5, ADR 0061 decision 7) -------------------------------------
+
+
+def test_the_default_pace_is_80_percent_of_voyages_limit():
+    assert (rerank.PACER.tokens_per_window, rerank.PACER.requests_per_window) == (1_600_000, 1_600)
+    assert rerank.PACER.window_s == 60.0
+
+
+def test_a_call_with_room_does_not_wait():
+    clock = Clock()
+    pacer = rerank.Pacer(1000, 10, clock=clock, sleep=clock.sleep)
+
+    assert pacer.acquire(600) == 0.0 and clock.slept == []
+
+
+def test_a_call_past_the_token_room_waits_for_the_bucket_to_refill():
+    clock = Clock()
+    pacer = rerank.Pacer(1000, 10, clock=clock, sleep=clock.sleep)  # 1000 tokens a minute
+    pacer.acquire(800)
+
+    waited = pacer.acquire(500)  # 200 left, 300 more come back in 18 s
+
+    assert waited == pytest.approx(18.0) and sum(clock.slept) == pytest.approx(18.0)
+
+
+def test_a_call_past_the_request_room_waits_too():
+    clock = Clock()
+    pacer = rerank.Pacer(1_000_000, 2, clock=clock, sleep=clock.sleep)  # 2 requests a minute
+    pacer.acquire(1)
+    pacer.acquire(1)
+
+    assert pacer.acquire(1) == pytest.approx(30.0)
+
+
+def test_a_call_larger_than_the_whole_window_waits_for_a_full_bucket_not_forever():
+    clock = Clock()
+    pacer = rerank.Pacer(1000, 10, clock=clock, sleep=clock.sleep)
+    pacer.acquire(500)
+
+    assert pacer.acquire(5000) == pytest.approx(30.0)  # waits until the bucket is full again
+
+
+def test_settling_charges_the_tokens_voyage_counted_instead_of_the_estimate():
+    clock = Clock()
+    pacer = rerank.Pacer(1000, 10, clock=clock, sleep=clock.sleep)
+    pacer.acquire(900)
+    pacer.settle(estimated=900, actual=300)  # 600 back
+
+    assert pacer.acquire(700) == 0.0
+
+
+def test_parallel_calls_never_take_more_than_the_window_allows():
+    import threading
+    import time as real_time
+
+    pacer = rerank.Pacer(100, 1000, window_s=0.2)  # 100 tokens per 0.2 s, real clock
+    granted: list[float] = []
+    lock = threading.Lock()
+    start = real_time.monotonic()
+
+    def worker():
+        pacer.acquire(50)
+        with lock:
+            granted.append(real_time.monotonic() - start)
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+
+    granted.sort()
+    assert len(granted) == 8
+    for n, at in enumerate(granted, start=1):  # n × 50 tokens by `at`: at most the bucket plus refill
+        assert n * 50 <= 100 + 500 * at + 25  # 25: timing slack
+    assert granted[-1] >= 0.5
+
+
+def test_voyage_waits_for_room_with_an_upper_estimate_then_settles_on_the_tokens_it_counted():
+    class Recorder:
+        def __init__(self):
+            self.acquired, self.settled = [], []
+
+        def acquire(self, tokens):
+            self.acquired.append(tokens)
+            return 0.0
+
+        def settle(self, estimated, actual):
+            self.settled.append((estimated, actual))
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"index": 0, "relevance_score": 0.7}, {"index": 1, "relevance_score": 0.1}],
+                "model": "rerank-3",
+                "usage": {"total_tokens": 30},
+            },
+        )
+
+    pacer = Recorder()
+    voyage = VoyageReranker(
+        "test-key", client=httpx.Client(transport=httpx.MockTransport(handler)), pacer=pacer
+    )
+    voyage.score("질문", ["문서 하나", "문서 둘"])
+
+    query = f"{rerank.INSTRUCTION}\n질문"
+    estimate = len(query) * 2 + len("문서 하나") + len("문서 둘")  # Voyage: query × documents + documents
+    assert pacer.acquired == [estimate] and pacer.settled == [(estimate, 30)]
+
+
+def test_a_cache_that_cannot_be_written_still_returns_the_scores_and_logs(tmp_path, caplog):
+    blocked = tmp_path / "cache"
+    blocked.write_text("a file where the directory should be")
+    cached = rerank.CachedReranker(FakeReranker({"a": 0.2}), blocked)
+
+    with caplog.at_level(logging.WARNING, logger="rerank"):
+        out = cached.score("q", ["[h]\na"])
+
+    assert out.scores == [0.2] and out.cached is False
+    assert any(r.getMessage() == "rerank_cache_write_failed" for r in caplog.records)
