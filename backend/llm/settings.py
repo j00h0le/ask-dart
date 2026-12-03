@@ -73,6 +73,8 @@ ROLES: dict[str, RoleSpec] = {
     # The only role that calls tools (ADR 0061 decision 1): one turn of a research loop. Its fallback
     # switches a whole loop, never one turn (decision 2; `backend.llm.tools.ToolConversation.restart_on`).
     "research": RoleSpec("research", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=20),
+    # A loop stopped by a cap writes up what it found and names what's missing (ADR 0061, ADR 0066).
+    "best_effort": RoleSpec("best_effort", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
     # Outside the per-question cap; never falls back, so two judges never mix in one comparison.
     "judge": RoleSpec(
         "judge", ModelSpec("anthropic", SONNET, "low", 8000, SONNET_PRICE), None, deadline_s=90
@@ -90,5 +92,19 @@ RUN_MAX_USD = 3.0  # default for an eval run; `--max-spend` overrides it
 # cap, and rerank-3's list price for the run record (https://docs.voyageai.com/docs/pricing).
 QUESTION_MAX_VOYAGE_TOKENS = 1_000_000
 VOYAGE_USD_PER_M = 0.05
+
+# Agent mode's caps (ADR 0061 decision 4; built at task 6b.8, ADR 0066). Each stops a research loop and
+# goes to the best-effort step, so the question ends as partial, never as an error.
+AGENT_MAX_USD = 0.08  # per question, model calls
+AGENT_SIMPLE_MAX_SECONDS = 150  # per question on the simple route (the complex route's 180 s: task 6b.11)
+# kept back from the loops for best-effort, generate and verify at their primary deadlines (25 + 25 + 20 s)
+AGENT_RESERVE_SECONDS = 70
+# and their spend: the three primaries' reservations (`call.reserve_usd`) with prompts up to 50,000
+# characters each (ADR 0066); a loop gets the question's spend less this
+AGENT_RESERVE_USD = 0.03
+MAX_LOOPS = 6  # research loops per question (the simple route runs one)
+MAX_LOOP_TURNS = 6  # tool turns per loop, a fallback restart's included
+MAX_TURN_CALLS = 4  # tool calls run per turn; the rest are answered as refused
+MAX_LOOP_SEARCHES = 4  # search_filings calls per loop, evidence retries included (task 6b.9)
 
 API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

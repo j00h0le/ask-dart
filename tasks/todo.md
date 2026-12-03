@@ -194,14 +194,15 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Done 2026-12-03: `answer_question(mode=)` on `Deps.research` (6b.8 fills it), per-mode cutoffs, agent fields, multi-run `evals.compare` (ADR 0060), judge cache. Doubt review (1 cycle, cross-model skipped by the owner): partial counts kept on a cap, `--agent --facts` refused, bad cache entries miss. Trade-offs: wrong mode raises; detectable-gain output left for the checkpoint; cache keys on question text.
 
 ### Task 6b.8: The research loop, simple route, end to end
-- [ ] A research subgraph per sub-question: the model calls tools until it stops or a cap in code is hit. A cap leads to the best-effort step, which writes up only what was found and names what's missing. Its evidence goes through the existing generate and verify
-- [ ] Each tool call streamed as a step and traced as a Langfuse span
-- [ ] A small paired run against a pipeline-mode run on the same commit, on the questions 6b.1 allows for tuning; cost, latency and calls per question recorded
+- [x] A research subgraph per sub-question: the model calls tools until it stops or a cap in code is hit. A cap leads to the best-effort step, which writes up only what was found and names what's missing. Its evidence goes through the existing generate and verify
+- [x] Each tool call streamed as a step and traced as a Langfuse span
+- [x] A small paired run against a pipeline-mode run on the same commit, on the questions 6b.1 allows for tuning; cost, latency and calls per question recorded
 - Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; the run in `evals/results/`
 - Files: `backend/agent/research.py` (new), `backend/agent/prompts/research.md` (new), `backend/agent/graph.py`, `tests/test_research.py` (new)
 - Skills: `langchain-build-agent` (explicit `StateGraph`, no `create_agent`, ADR 0014), `agent-skills:source-driven-development` (LangGraph subgraphs), `agent-skills:observability-and-instrumentation`, `langfuse`, `agent-skills:doubt-driven-development` (agent caps)
 - Tier: 1 (agent caps)
 - Depends on: 6b.7, 6b.3a (or its recorded deferral) · Size: M
+- Done 2026-12-03: a per-loop `StateGraph` with its own budget, caps in code and a best-effort step whose gap lines code writes (ADR 0066, proposed). Paired on 30 tuning questions: outcome 0.767 both, correct −0.017 [−0.117, +0.083]; agent $0.0030 vs $0.0022 p50, 21 vs 14 s, 3.4 tool calls. Surprises: off-catalog financials gave a false partial (fixed); the 4-search cap bites multi-company questions. Doubt review 2 cycles, cross-model offered to the owner.
 
 ### Task 6b.9: Evidence check and retry
 - [ ] Per sub-question, rules first (ADR 0055 decision 8):

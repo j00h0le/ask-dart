@@ -392,7 +392,7 @@ class Research:
         self.outcome = outcome or research_outcome()
         self.asked = []
 
-    def __call__(self, u, *, deps, budget, guard, report):
+    def __call__(self, u, *, deps, budget, guard, report, step):
         guard()
         self.asked.append(u)
         return self.outcome
@@ -452,7 +452,7 @@ def test_agent_mode_asks_back_without_research():
 
 def test_a_research_failure_is_an_internal_error_result(caplog):
     class Broken(Research):
-        def __call__(self, u, *, deps, budget, guard, report):
+        def __call__(self, u, *, deps, budget, guard, report, step):
             raise RuntimeError("loop broke")
 
     d = replace(deps(Provider(form(), DRAFT)), research=Broken())
@@ -482,7 +482,7 @@ def test_a_failure_mid_research_keeps_the_counts_it_reported():
     partial = research_outcome(loops=1, caps_hit=(), best_effort=False)
 
     class StopsHalfway(Research):
-        def __call__(self, u, *, deps, budget, guard, report):
+        def __call__(self, u, *, deps, budget, guard, report, step):
             report(partial)
             raise RuntimeError("cap hit mid-loop")
 

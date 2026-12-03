@@ -11,9 +11,9 @@ Date: 2026-12-02 · Task 6b.2 (ADR 0061) · Prices every planned 6b run against 
 | Item | Value | Source |
 |---|---|---|
 | Pipeline, per question | $0.0013, 1.6 searches | measured, `2026-12-02T181330` (~250 searches for 158 questions) |
-| Agent, simple route | $0.009, 3 searches | **assumed**: each turn writes new tool results to the cache and thinks at medium |
+| Agent, simple route | $0.003, 2.4 searches | measured at 6b.8, `2026-12-03T162001` (30 Korean comparison and multi-year questions; was assumed $0.009, 3 searches) |
 | Agent, complex route | $0.02, 8 searches | **assumed** |
-| Agent on a mixed set | $0.0123, 4.5 searches | 70% simple, 30% complex |
+| Agent on a mixed set | $0.0081, 4.1 searches | 70% simple, 30% complex (was $0.0123, 4.5 before re-price 1) |
 | Judge, per judged answer | $0.0067 | measured, same run |
 | Voyage, per search | 35,000 tokens | ADR 0048 |
 
@@ -51,6 +51,7 @@ Guard runs are judged, because confidently wrong needs the judge's verdicts (`ev
 
 ## Rules
 - **Re-priced** after 6b.8, after the complex-route probe, and after 6b.11, from the runs' recorded spend and searches.
+- **Re-price 1, after 6b.8 (2026-12-03):** the simple route measured a third of its assumed cost, and its Voyage tokens per question matched pipeline mode's (2.16M vs 2.14M for 30 questions). The paired run cost $0.15 at the pipeline and $0.44 at the judge, far under the row's $4.6. The complex route stays assumed until its probe; the January rows that lean on the simple route (6b.9, checkpoint 6b-B) now look generous, not tight, so no row is cut and the stop rule doesn't fire.
 - **Stop rule:** the work stops for the owner as soon as the re-priced rows left for a month pass what's left of that month's limit. The same applies to Voyage's rows left against what's left of the step's $30. The cut order is fixed now:
   1. the indicative reads (unjudged, then dropped);
   2. the binding reads' extra target runs, from 2 to 1;

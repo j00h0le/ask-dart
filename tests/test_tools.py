@@ -367,6 +367,27 @@ def test_financials_names_what_is_missing_and_counts_an_all_missing_result_as_em
     assert r.counts["get_financials"].empty == 1
 
 
+def test_a_missing_account_outside_the_catalog_is_told_to_the_model_but_is_no_gap():
+    """As in pipeline mode, a metric the catalog doesn't hold comes from the passages, not a 'not found'
+    gap: the model asked for it, the answer may still give it from a passage (task 6b.8's live smoke)."""
+    off = Missing(HYNIX.corp_code, "2025FY", "연구개발비", "no_account", "'연구개발비' 계정이 없습니다")
+    on = Missing(HYNIX.corp_code, "2025FY", "revenue", "no_account", "매출액 계정이 없습니다")
+    r = research(financials=Financials(FinancialsResult((), (off, on))))
+
+    result = r.run(
+        call(
+            "get_financials",
+            companies=["SK하이닉스"],
+            periods=["2025FY"],
+            accounts=["연구개발비", "매출액"],
+            basis=None,
+        )
+    )
+
+    assert "'연구개발비' 계정이 없습니다" in result.content
+    assert r.collected()[1].missing == (on,)
+
+
 def test_financials_refuses_a_company_or_period_outside_the_form():
     fin = Financials()
     r = research(financials=fin)

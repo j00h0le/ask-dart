@@ -559,6 +559,15 @@ def test_the_run_stops_before_a_question_could_pass_the_spend_cap():
     assert len(records) == 1 and "spend cap" in stopped
 
 
+def test_an_agent_run_keeps_agent_modes_larger_question_cap_free():
+    qs = [q_with(id=f"q{i}") for i in range(5)]
+    records, stopped = ae.run(
+        qs, lambda q: result(), None, stored=lambda k: set(), max_spend=0.07, question_usd=0.08
+    )
+    # agent mode's $0.08 question cap doesn't fit under $0.07, so nothing runs
+    assert records == [] and "spend cap" in stopped
+
+
 def test_a_judge_stop_ends_the_run_with_what_was_scored():
     qs = [q_with(id=f"q{i}") for i in range(3)]
     records, stopped = ae.run(

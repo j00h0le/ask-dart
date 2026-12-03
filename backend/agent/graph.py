@@ -45,14 +45,18 @@ ask-back and its reply stay in the thread (`ask` had already run), so the visito
 history. Without a `thread_id` a question stands alone in a throwaway store.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
-- **Spend and time:** each question gets its own `Budget` (`QUESTION_MAX_USD`, 60 s); every model call
+- **Spend and time:** each question gets its own `Budget` (its mode's caps, `MODE_CAPS`: pipeline
+  `QUESTION_MAX_USD` and 60 s, agent `AGENT_MAX_USD` and 150 s, ADR 0061); every model call
   checks it and every node checks it on entry, so a question past either cap stops as `spend_cap` /
   `time_cap`. A billing or auth stop ends it as `provider_stop` (the eval stops its run on it).
 - **The hard stop:** a model call's timeout is per HTTP phase, not a total (ADR 0046), so the graph
   runs in a worker thread and the caller stops waiting at the time cap. The worker is told to stop
   (a cancel flag every node checks, and the budget refuses further calls); whatever it is doing
   finishes in the background and its result is discarded.
-- **Steps:** `recursion_limit` on every run, a backstop for the loops 6b adds.
+- **Steps:** `recursion_limit` on every run. Agent mode's loop is its own graph with its own limit,
+  derived from its caps (`research.LOOP_RECURSION_LIMIT`), so this graph's node count is unchanged.
+- **Research steps:** each tool call reaches `on_step` as a "tool" step, through LangGraph's custom
+  stream (`get_stream_writer`, https://docs.langchain.com/oss/python/langgraph/streaming).
 
 Errors are results, never raised to the caller, and their text names no internals: the detail goes to
 the log only.
@@ -84,6 +88,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.channels import UntrackedValue
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -98,7 +103,13 @@ from backend.agent.tools import ResearchOutcome
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
-from backend.llm.settings import QUESTION_MAX_SECONDS, QUESTION_MAX_USD, QUESTION_MAX_VOYAGE_TOKENS
+from backend.llm.settings import (
+    AGENT_MAX_USD,
+    AGENT_SIMPLE_MAX_SECONDS,
+    QUESTION_MAX_SECONDS,
+    QUESTION_MAX_USD,
+    QUESTION_MAX_VOYAGE_TOKENS,
+)
 from backend.memory.checkpointer import new_checkpointer
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search
@@ -126,9 +137,14 @@ RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
 Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]
 Mode = Literal["pipeline", "agent"]
 MODES: tuple[str, ...] = ("pipeline", "agent")
+# a question's (spend, time) caps per mode (agent mode: ADR 0061 decision 4, the simple route)
+MODE_CAPS: dict[str, tuple[float, float]] = {
+    "pipeline": (QUESTION_MAX_USD, QUESTION_MAX_SECONDS),
+    "agent": (AGENT_MAX_USD, AGENT_SIMPLE_MAX_SECONDS),
+}
 MESSAGES = {
-    "time_cap": ("답변 시간 한도(60초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
-                 "Stopped at the 60-second limit. Please try a narrower question."),
+    "time_cap": ("답변 시간 한도({seconds}초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
+                 "Stopped at the {seconds}-second limit. Please try a narrower question."),
     "spend_cap": ("질문당 비용 한도에 도달해 중단했습니다.", "Stopped at the per-question cost limit."),
     "internal_error": ("답변을 만드는 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.",
                        "Something went wrong on our side. Please try again shortly."),
@@ -158,9 +174,10 @@ class Deps:
     # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
     # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
-    # agent mode's evidence step (task 6b.8's research loop): (understanding, *, deps, budget, guard,
-    # report) → `tools.ResearchOutcome`; it calls `report(outcome so far)` after each tool call, so a cap
-    # or failure mid-research still records its counts; None: agent mode is refused
+    # agent mode's evidence step (`backend.agent.research.research`, task 6b.8): (understanding, *, deps,
+    # budget, guard, report, step) → `tools.ResearchOutcome`; it calls `report(outcome so far)` and
+    # `step(summary)` after each tool call, so a cap or failure mid-research still records its counts and
+    # each call streams as a step; None: agent mode is refused
     research: Callable[..., ResearchOutcome] | None = None
 
 
@@ -332,8 +349,15 @@ def build_graph(
         guard()
         assert deps.research is not None, "answer_question refuses agent mode without a research step"
         u = state["understanding"]
+        writer = get_stream_writer()  # each tool call streams as a "tool" step (stream mode "custom")
+
+        def step(summary: str) -> None:
+            writer({"tool": summary})
+
         with tracing.observe("research", as_type="chain", input={"queries": list(u.queries)}) as obs:
-            out = deps.research(u, deps=deps, budget=budget, guard=guard, report=on_research or _ignore)
+            out = deps.research(
+                u, deps=deps, budget=budget, guard=guard, report=on_research or _ignore, step=step
+            )
             guard()
             obs.update(output=_researched(out))
         return {"research": out, "retrieval": out.retrieval, "financials": out.financials}
@@ -388,12 +412,13 @@ def build_graph(
         english = _language(u) == "en"
         financials = state.get("financials")
         names = {c.corp_code: c.name for c in u.companies}
+        research = state.get("research")
         evidence = gather(
             state.get("retrieval"),
             financials,
             names,
             english=english,
-            gaps=_gaps(u, english),
+            gaps=[*_gaps(u, english), *(research.gaps if research else ())],
             facts=state.get("facts"),
         )
         with tracing.observe("generate-answer") as obs:
@@ -595,8 +620,8 @@ def answer_question(
     turns: Sequence[Turn] = (),
     *,
     deps: Deps,
-    max_seconds: float = QUESTION_MAX_SECONDS,
-    max_usd: float = QUESTION_MAX_USD,
+    max_seconds: float | None = None,
+    max_usd: float | None = None,
     on_step: Callable[[str, str], None] | None = None,
     thread_id: str | None = None,
     mode: Mode = "pipeline",
@@ -606,7 +631,8 @@ def answer_question(
     With `thread_id` (and `deps.memory`), the question joins that conversation: a thread paused at an
     ask-back resumes with it as the visitor's reply, any other thread goes on from its earlier turns.
     `turns` seed a thread that has none yet (the eval's follow-ups); a thread's own turns win.
-    `mode` is "pipeline" (6a's search) or "agent" (`deps.research`); see the module docstring."""
+    `mode` is "pipeline" (6a's search) or "agent" (`deps.research`); see the module docstring. The caps
+    default to the mode's (`MODE_CAPS`)."""
     if thread_id is not None and deps.memory is None:
         raise ValueError("a thread_id needs deps.memory, the checkpointer that keeps threads")
     if mode not in MODES:
@@ -614,6 +640,9 @@ def answer_question(
     if mode == "agent" and deps.research is None:
         raise ValueError("agent mode needs deps.research, the research loop (task 6b.8)")
     start = time.monotonic()
+    usd_cap, seconds_cap = MODE_CAPS[mode]
+    max_usd = usd_cap if max_usd is None else max_usd
+    max_seconds = seconds_cap if max_seconds is None else max_seconds
     budget = Budget("question", max_usd, max_seconds, max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS)
     cancel = threading.Event()
     memory = deps.memory if thread_id is not None else new_checkpointer()
@@ -640,7 +669,13 @@ def answer_question(
             inputs = {"question": question}
             if turns and not saved.values.get("turns"):
                 inputs["turns"] = list(turns)
-        for update in app.stream(inputs, config=config, stream_mode="updates", durability="exit"):
+        modes = ["updates", "custom"]
+        for kind, update in app.stream(inputs, config=config, stream_mode=modes, durability="exit"):
+            if kind == "custom":  # a research tool call (agent mode)
+                steps.append(str(update["tool"]))
+                if on_step:
+                    on_step("tool", steps[-1])
+                continue
             for node, out in update.items():
                 if node == "__interrupt__" or node == "remember":
                     continue
@@ -659,7 +694,7 @@ def answer_question(
                 exc_info=exc if reason == "internal_error" else None,
                 extra={"fields": fields},
             )
-        text = MESSAGES[reason][1 if english[0] else 0]
+        text = MESSAGES[reason][1 if english[0] else 0].format(seconds=f"{max_seconds:g}")
         return Result(
             "error",
             text,

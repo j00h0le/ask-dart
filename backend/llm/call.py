@@ -170,7 +170,12 @@ class LLMStop(LLMError):
 
 
 class BudgetExceeded(LLMStop):
-    """A spend or time cap was reached."""
+    """A spend or time cap was reached: `label` names the budget, `kind` the cap ("spend", "time" or
+    "voyage"), so a research loop's own cap can be told from the question's (task 6b.8)."""
+
+    def __init__(self, message: str, *, label: str = "", kind: str = "") -> None:
+        super().__init__(message)
+        self.label, self.kind = label, kind
 
 
 class Cancelled(LLMStop):
@@ -235,12 +240,22 @@ class Budget:
         if self.cancelled:
             raise Cancelled(f"{self.label} cancelled")
         if self.spent_usd >= self.max_usd:
-            raise BudgetExceeded(f"{self.label} spend cap ${self.max_usd:g} reached (${self.spent_usd:.4f})")
+            raise BudgetExceeded(
+                f"{self.label} spend cap ${self.max_usd:g} reached (${self.spent_usd:.4f})",
+                label=self.label,
+                kind="spend",
+            )
         left = self.remaining_seconds()
         if left is not None and left <= 0:
-            raise BudgetExceeded(f"{self.label} time cap {self.max_seconds:g} s reached")
+            raise BudgetExceeded(
+                f"{self.label} time cap {self.max_seconds:g} s reached", label=self.label, kind="time"
+            )
         if self.max_voyage_tokens is not None and self.voyage_tokens >= self.max_voyage_tokens:
-            raise BudgetExceeded(f"{self.label} Voyage cap of {self.max_voyage_tokens:,} tokens reached")
+            raise BudgetExceeded(
+                f"{self.label} Voyage cap of {self.max_voyage_tokens:,} tokens reached",
+                label=self.label,
+                kind="voyage",
+            )
 
     def cancel(self) -> None:
         """Stop every call on this budget before its next try; wakes tries waiting for room."""
@@ -319,7 +334,9 @@ def _reserve(budgets: Sequence[Budget], usd: float) -> None:
             if idle is not None:
                 raise BudgetExceeded(
                     f"{idle.label} spend cap ${idle.max_usd:g}: a try may cost up to ${usd:.4f}, "
-                    f"${idle.max_usd - idle.spent_usd:.4f} left"
+                    f"${idle.max_usd - idle.spent_usd:.4f} left",
+                    label=idle.label,
+                    kind="spend",
                 )
             waits = [r for b in budgets if (r := b.remaining_seconds()) is not None]
             _LEDGER.wait(timeout=min([WAIT_POLL_S, *waits]) if waits else WAIT_POLL_S)
@@ -854,7 +871,9 @@ def _time_left(deadline: float, budgets: Sequence[Budget], clock: Callable[[], f
     for budget in budgets:
         remaining = budget.remaining_seconds()
         if remaining is not None and remaining < MIN_TRY_S:
-            raise BudgetExceeded(f"{budget.label} time cap {budget.max_seconds:g} s reached")
+            raise BudgetExceeded(
+                f"{budget.label} time cap {budget.max_seconds:g} s reached", label=budget.label, kind="time"
+            )
         if remaining is not None:
             left = min(left, remaining)
     return left

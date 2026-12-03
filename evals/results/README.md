@@ -232,6 +232,19 @@ The generate prompt's three new rules (a comparing claim cites every side, answe
 - **What verify did with the new comparison claims** (normal run, 21 drops: unsupported 14, was 18): it dropped my-001-en's 3-year headcount claim for citing only 2 of its sides, cmp-009's "largest of the three" (the verify model asked for "all companies"), and cmp-001's comparison, which had the order backwards. A new pattern: 3 claims dropped for adding a `제N기` label no cited source gives (cmp-012 twice, qu-003). And verify's model misread 백만원 → 억원 in par-003 and dropped two correct amounts.
 - **The named drop line** appears 21 times in the normal run's answers and is kept out of the gap-statement score (`is_drop_line`).
 
+### 6b.8: the research loop, simple route, paired with pipeline mode (tuning read)
+
+Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean comparison and multi-year development questions (cmp-001…017, my-001…013; tuning questions under ADR 0060), one judged run per arm, both from the same uncommitted tree just before the 6b.8 commit: `2026-12-03T162001_answer_agent_development.json` (`--agent --max-spend 1.5`) and `2026-12-03T162931_answer_development.json` (`--max-spend 1.0`), both `uv run --group embed python -m evals.answer --set development --ids <the 30>`. 0 errors, 0 fallbacks. In-sample, one run per arm: an indicative read, not a keep read.
+
+| Run | Outcome | A4 false refusal | A5 numbers | A2 support | Confidently wrong | $ p50 / p95 | s p50 / p95 | Voyage tokens |
+|---|---|---|---|---|---|---|---|---|
+| pipeline (162931) | 0.767 | 0.10 (3/30) | 0.727 (16/22) | 1.00 | 0.148 (4/27) | 0.0022 / 0.0032 | 14.3 / 23.6 | 2.14M |
+| agent (162001) | 0.767 | 0.10 (3/30) | 0.682 (15/22) | 1.00 | 0.148 (4/27) | 0.0030 / 0.0057 | 21.1 / 32.5 | 2.16M |
+
+- **Paired** (`evals.compare`, A pipeline, B agent): correct −0.017 [−0.117, +0.083] (4 better, 5 worse), outcome +0.000 [−0.167, +0.167], numbers −0.045 [−0.273, +0.182]. All inside noise.
+- **Agent calls:** 3.43 tool calls per question (max 8): `search_filings` 73, `get_financials` 18, `calculate` 12; results ok 76, empty 13, refused 14. No loop hit a cap and best-effort never ran. Spend: pipeline $0.061 vs agent $0.089 (judge $0.22 each).
+- **The 4-searches-per-loop cap bites** multi-company and multi-year questions: in cmp-010, cmp-011 and my-011 the searches came back empty under the agent cutoff and the cap refused the rest. Input for 6b.9's evidence check and 6b.11's planner.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

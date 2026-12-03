@@ -5,9 +5,10 @@
 Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for the fallback)
 and `VOYAGE_API_KEY` in `.env`. Searches the whole local corpus; relative periods resolve against the
 eval snapshot's "as of" date. The embedding model loads before the question starts, so its load time
-doesn't count against the 60 s cap. Steps go to stderr, the answer to stdout. With
+doesn't count against the question's time cap. Steps go to stderr, the answer to stdout. With
 `LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse (task 6a.16). `--agent` runs agent
-mode (task 6b.7), which needs the research loop (task 6b.8).
+mode (task 6b.7): the research loop (task 6b.8), each tool call printed as a step, within agent mode's
+own caps ($0.08, 150 s).
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ REPO = Path(__file__).resolve().parents[2]
 def real_deps(db: Any) -> Deps:
     """The app's dependencies: hybrid search with BGE-M3 on a connection borrowed from `db` per search
     (a pool, so parallel branches each get their own; ADR 0061), Voyage reranking (cached on disk), the
-    model roles."""
+    model roles, the research loop."""
+    from backend.agent.research import research
     from backend.agent.resolve import Coverage
     from backend.ingest.corpus import EVAL_SNAPSHOT
     from backend.llm.call import providers_from_env, require_keys
@@ -38,7 +40,7 @@ def real_deps(db: Any) -> Deps:
     from backend.search import hybrid, vector
     from backend.search.rerank import CachedReranker, VoyageReranker
 
-    require_keys([ROLES["understand"], ROLES["generate"]])
+    require_keys([ROLES[r] for r in ("understand", "research", "best_effort", "generate", "verify")])
     embedder = vector.default_embedder()
     embedder.embed(["warm-up"])  # load the model now, outside the question's time cap
 
@@ -52,6 +54,7 @@ def real_deps(db: Any) -> Deps:
         search=search,
         reranker=CachedReranker(VoyageReranker.from_env()),  # data/cache/rerank (ADR 0061 decision 8)
         db=db,
+        research=research,  # agent mode's research loop (task 6b.8)
     )
 
 

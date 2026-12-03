@@ -256,6 +256,7 @@ class ResearchOutcome:
     # counter: a reported partial outcome must not change after it is reported
     caps_hit: tuple[str, ...] = ()  # one entry per loop stopped by a cap in code: "turns", "time", ...
     best_effort: bool = False  # the best-effort step wrote up a loop that hit a cap
+    gaps: tuple[str, ...] = ()  # what a capped loop didn't find (task 6b.8): generate states it as missing
 
     @property
     def calls(self) -> int:
@@ -286,6 +287,15 @@ class ResearchTools:
         return [self.run(c) for c in calls]
 
     def run(self, call: ToolCall) -> ToolResult:
+        return self.run_one(call)[0]
+
+    def refuse(self, call: ToolCall, why: str) -> ToolResult:
+        """A call a cap in code won't run (task 6b.8): answered as refused, counted and logged."""
+        self.count(call.name, "refused", 0.0, why)
+        return ToolResult(call.id, f"{call.name}: {why}", is_error=True)
+
+    def run_one(self, call: ToolCall) -> tuple[ToolResult, Outcome]:
+        """One call answered, with its outcome (the research loop streams and traces it)."""
         start = time.perf_counter()
         outcome: Outcome
         if not call.valid:
@@ -305,21 +315,18 @@ class ResearchTools:
                 )
                 text = f"{call.name} failed ({type(exc).__name__}); go on without it or try once more"
                 outcome, result = "failed", ToolResult(call.id, text, is_error=True)
-        counts = self.counts[call.name]
+        self.count(call.name, outcome, (time.perf_counter() - start) * 1000, result.content)
+        return result, outcome
+
+    def count(self, name: str, outcome: Outcome, ms: float, content: str) -> None:
+        """Count one answered call under its tool and log it."""
+        counts = self.counts[name]
         counts.calls += 1
         setattr(counts, outcome, getattr(counts, outcome) + 1)
         log.info(
             "tool_call",
-            extra={
-                "fields": {
-                    "tool": call.name,
-                    "outcome": outcome,
-                    "ms": round((time.perf_counter() - start) * 1000, 1),
-                    "chars": len(result.content),
-                }
-            },
+            extra={"fields": {"tool": name, "outcome": outcome, "ms": round(ms, 1), "chars": len(content)}},
         )
-        return result
 
     def _dispatch(self, call: ToolCall) -> tuple[str, bool]:
         x = call.input
@@ -446,11 +453,13 @@ class ResearchTools:
     # ---- what the loop found
 
     def collected(self) -> tuple[Retrieval, FinancialsResult]:
-        """Every search result, and every figure and missing line once, in the order found."""
+        """Every search result, and every figure and missing line once, in the order found. A missing
+        line for an account outside the catalog is left out: as in pipeline mode (`graph.financial_accounts`),
+        such a figure comes from the passages, not a 'not found' gap (the model still saw the line)."""
         figures = list(
             {(f.corp_code, f.period, f.account, f.basis, f.kind): f for f in self.figures}.values()
         )
-        missing = list(dict.fromkeys(self.missing))
+        missing = list(dict.fromkeys(m for m in self.missing if m.account in ACCOUNTS))
         return Retrieval(tuple(self.results), ()), FinancialsResult(tuple(figures), tuple(missing))
 
     def evidence(

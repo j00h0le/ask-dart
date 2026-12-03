@@ -51,7 +51,7 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   `get_facts` module's hash (frozen before scoring). Off, the run says so. The notes set (`notes`) runs
   like the others.
 
-**Agent mode** (`--agent`): `answer_question(mode="agent")` with the research step (task 6b.8); refused
+**Agent mode** (`--agent`): `answer_question(mode="agent")` with the research loop (task 6b.8); refused
 until that step exists, and with `--facts` (the research step reads no notes facts). Its parallel loops
 borrow connections from a pool. The run, its record and its file name (`_agent`) name the mode, and its
 search settings carry agent mode's own cutoffs.
@@ -807,6 +807,7 @@ def run(
     *,
     stored: Stored,
     max_spend: float,
+    question_usd: float = QUESTION_MAX_USD,
 ) -> tuple[list[dict], str | None]:
     """Answer, judge and score each question in turn; stop before one more could pass `max_spend`, and
     on a provider stop (billing, auth) in the pipeline or the judge, keeping the question in hand."""
@@ -819,7 +820,7 @@ def run(
 
     for i, q in enumerate(questions, 1):
         judge_usd = judge.spent_usd if judge is not None else 0.0
-        reserve = QUESTION_MAX_USD + (JUDGE_RESERVE_USD if judge is not None else 0.0)
+        reserve = question_usd + (JUDGE_RESERVE_USD if judge is not None else 0.0)
         if pipeline_usd + judge_usd + reserve > max_spend:
             return stop(f"run spend cap ${max_spend} reached before {q.id}")
         result = ask(q)
@@ -950,7 +951,7 @@ def run_main(
     deps_for: Callable[..., Any],
     open_pool: Callable[[], Any] | None = None,
 ) -> int:
-    from backend.agent.graph import answer_question
+    from backend.agent.graph import MODE_CAPS, answer_question
     from backend.agent.retrieve import settings as search_settings
     from backend.llm.record import run_record
     from evals.snapshot import SNAPSHOT_PATH, load_snapshot
@@ -988,7 +989,12 @@ def run_main(
             return answer_question(q.question, turns, deps=d, mode=mode)
 
         records, stopped = run(
-            questions, ask, judge, stored=stored_chunks(conn, snapshot.rcept_nos), max_spend=args.max_spend
+            questions,
+            ask,
+            judge,
+            stored=stored_chunks(conn, snapshot.rcept_nos),
+            max_spend=args.max_spend,
+            question_usd=MODE_CAPS[mode][0],  # a question's own cap, kept free under the run's
         )
     result = {
         "kind": "answer",
