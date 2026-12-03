@@ -1,6 +1,6 @@
 # ADR 0067: The evidence check runs inside the research loop, retries through the loop's own model, and moves only what the grader decides
 
-Date: 2026-12-03 · Status: proposed · Task 6b.9 · Tier 1 (answer/partial/refuse logic) · Builds ADR 0055 decision 8, ADR 0061 decision 4, ADR 0066
+Date: 2026-12-03 · Status: accepted (owner, 2026-12-03) · Task 6b.9 · Tier 1 (answer/partial/refuse logic) · Builds ADR 0055 decision 8, ADR 0061 decision 4, ADR 0066
 
 ## Context
 - ADR 0055 decision 8 fixed the evidence check's rule: per sub-question, pass on a passage at or above the cutoff or on a figure; the LLM grades the band between the floor and the cutoff, and reranker fallbacks; fail under the floor or with nothing, then rewrite and retry (≤ 2), stopping early when a retry brings no new chunk ids; after the last retry the sub-question is reported missing. It also said agent mode reruns the cutoff rule on its own searches.

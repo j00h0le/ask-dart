@@ -217,7 +217,7 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Skills: `agent-skills:doubt-driven-development` (evidence check, answer/partial/refuse logic), `langchain-build-agent`
 - Tier: 1 (answer/partial/refuse logic)
 - Depends on: 6b.8 · Size: M
-- Done 2026-12-03: a `check` node in each loop; retries are notes to the loop's model within its caps; grader verdicts move band and fallback passages (ADR 0067, proposed). Agent cutoffs ko 0.6669, en 0.5714, floors 0.6318 / 0.5363. One question per run retried. Surprise: English 0.078 under pipeline's. Doubt cycle 1: 11 findings, 10 taken; cross-model offered.
+- Done 2026-12-03: a `check` node in each loop; retries are notes to the loop's model within its caps; grader verdicts move band and fallback passages (ADR 0067, accepted). Agent cutoffs ko 0.6669, en 0.5714, floors 0.6318 / 0.5363. One question per run retried. Surprise: English 0.078 under pipeline's. Doubt cycle 1: 11 findings, 10 taken; cross-model offered.
 
 ### Task 6b.10: Structured report facts (decision, alongside 6b.4–6b.9)
 - [ ] ADR:
