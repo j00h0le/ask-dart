@@ -807,6 +807,15 @@ def test_verifys_generic_dropped_line_is_not_a_gap_statement():
     assert out["stated"] is False
 
 
+@pytest.mark.parametrize("refused", [False, True])
+def test_verifys_named_dropped_line_is_not_a_gap_statement_either(refused):
+    from backend.agent.verify import DROPPED_ABOUT
+
+    line = DROPPED_ABOUT["ko"][int(refused)].format(about="삼성전자 2024년")
+    out = ae.gap_check(QUESTIONS["par-001"], answer("partial", missing=[line]))
+    assert out["stated"] is False and out["terms_found"] in (0, None)
+
+
 def test_an_unknown_cited_id_counts_as_not_stored_instead_of_crashing():
     out = ae.citation_check(answer(claims=(("a", ("nope#1",)),)), registry(), lambda keys: set())
     assert out["not_stored"] == ["nope#1"]

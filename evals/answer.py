@@ -88,10 +88,10 @@ from backend.agent.generate import Answer, Drop
 from backend.agent.graph import PROVIDER_STOP, Result
 from backend.agent.understand import Turn
 from backend.agent.verify import (
-    DROPPED_LINE,
     EN_NUM,
     Amount,
     date_like,
+    is_drop_line,
     matches,
     read_amounts,
     read_english_won,
@@ -390,8 +390,8 @@ def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
     (a gap the model filed as a caveat, task 6a.18)."""
     if q.outcome != "partial" or answer is None or answer.outcome not in ANSWERED:
         return None
-    # verify adds a generic line whenever it drops a claim: that names no gap
-    lines = [m for m in answer.missing if m not in DROPPED_LINE.values()]
+    # verify adds a line whenever it drops a claim (generic or naming what it was about): no gap
+    lines = [m for m in answer.missing if not is_drop_line(m)]
     stated = " ".join(lines)
     terms = [t for m in q.missing for t in _terms(m)]
     found = sum(t in stated for t in terms)

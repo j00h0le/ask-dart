@@ -1,6 +1,6 @@
 # ADR 0042: Agent tools gain `calculate`, `get_table`, ask-back from the loop, and citations built in code
 
-Date: 2026-11-28 · Status: accepted (owner, 2026-11-28) · Amends ADR 0035 (the 6b tool set) and SPEC §2 (ablation list), §7, §10.3, §15 item 4
+Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); amended by ADR 0063 · Amends ADR 0035 (the 6b tool set) and SPEC §2 (ablation list), §7, §10.3, §15 item 4
 
 ## Context
 - ADR 0035 kept the 6b tool set small: `search_filings`, `get_financials`, `list_filings`, `list_sections`, `read_section` (plus `get_facts` / `get_report_facts` if their ADRs adopt them). Deterministic work went into fixed code steps rather than model-chosen tools: companies and periods are resolved in code inside query understanding, and ask-back happens only there.

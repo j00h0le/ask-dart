@@ -10,7 +10,7 @@ import pytest
 
 from backend.agent.financials import FinancialsResult
 from backend.agent.generate import REFUSE, CalcRequest, Draft, DraftClaim, assemble, gather
-from backend.agent.resolve import Company
+from backend.agent.resolve import Company, english_name
 from backend.agent.verify import (
     DROPPED_LINE,
     NOT_COVERED_LINE,
@@ -239,6 +239,102 @@ def test_some_claims_unsupported_is_a_partial_that_says_so():
     assert DROPPED_LINE["ko"] in a.missing
     assert [(d.stage, d.reason) for d in a.drops] == [("verify", "unsupported")]
     assert "[2]" not in a.text  # citations renumbered after the drop
+
+
+# ---------- the dropped-claim line names what the claim was about (ADR 0064) ----------
+
+
+def test_a_dropped_claim_line_names_the_companies_and_periods_its_text_was_about():
+    a, _ = run(
+        [
+            ("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("삼성전자와 SK하이닉스의 2024년 반도체 점유율은 1위입니다.", [P1]),
+        ],
+        [yes(1), no(2)],
+        passages=(passage(1, "모바일"),),
+    )
+    assert a.outcome == "partial"
+    assert a.missing == ("삼성전자·SK하이닉스 2024년 관련 일부 내용은 확인되지 않아 제외했습니다.",)
+    assert DROPPED_LINE["ko"] not in a.missing
+
+
+def test_the_line_names_the_company_in_the_claim_not_the_wrongly_cited_one():
+    # the claim is about SK하이닉스 but cites 삼성전자's figure: the line follows the text
+    a, _ = run(
+        [
+            ("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("SK하이닉스의 2025년 3분기 실적은 좋았습니다.", [OI_ID]),
+        ],
+        [yes(1), no(2)],
+    )
+    assert a.missing == ("SK하이닉스 2025년 3분기 관련 일부 내용은 확인되지 않아 제외했습니다.",)
+
+
+def test_drops_about_the_same_companies_and_periods_make_one_line():
+    a, _ = run(
+        [
+            ("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("SK하이닉스의 2024년 매출은 늘었습니다.", [P1]),
+            ("SK하이닉스는 2024년에 공장을 지었습니다.", [P1]),
+        ],
+        [yes(1), no(2), no(3)],
+        passages=(passage(1, "모바일"),),
+    )
+    assert a.missing == ("SK하이닉스 2024년 관련 일부 내용은 확인되지 않아 제외했습니다.",)
+
+
+def test_past_three_named_lines_the_rest_share_the_generic_line():
+    years = (2021, 2022, 2023, 2024)
+    a, _ = run(
+        [("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID])]
+        + [(f"SK하이닉스의 {y}년 실적은 좋았습니다.", [P1]) for y in years],
+        [yes(1), *(no(n) for n in range(2, 6))],
+        passages=(passage(1, "모바일"),),
+    )
+    named = [m for m in a.missing if "관련 일부 내용" in m]
+    assert len(named) == 3 and DROPPED_LINE["ko"] in a.missing
+
+
+def test_a_dropped_claim_that_names_no_company_keeps_the_generic_line():
+    a, _ = run(
+        [("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]), ("반도체가 주력입니다.", [P1])],
+        [yes(1), no(2)],
+        passages=(passage(1, "모바일"),),
+    )
+    assert a.missing == (DROPPED_LINE["ko"],)
+
+
+def test_in_a_refusal_the_line_drops_일부():
+    a, _ = run([("SK하이닉스의 2024년 실적은 좋았습니다.", [P1])], [no(1)], passages=(passage(1, "모바일"),))
+    assert a.outcome == "refuse"
+    assert "SK하이닉스 2024년 관련 내용은 확인되지 않아 제외했습니다." in a.missing
+
+
+def test_an_english_line_uses_english_names_and_periods():
+    a, _ = run(
+        [("Samsung Electronics' 2025 revenue was KRW 300 trillion.", [REV_ID]),
+         ("SK hynix ranked first in Q3 2025.", [P1])],
+        [yes(1), no(2)],
+        passages=(passage(1, "모바일"),),
+        language="en",
+    )  # fmt: skip
+    (line,) = [m for m in a.missing if m.startswith("Some content on")]
+    assert line == f"Some content on {english_name(HYNIX)} Q3 2025 could not be confirmed and was left out."
+
+
+def test_a_named_drop_line_never_hides_the_not_covered_line():
+    u = understanding(companies=(SAMSUNG, HYNIX), question="삼성전자와 SK하이닉스의 2024년 실적은?")
+    a, _ = run(
+        [
+            ("삼성전자의 2025년 매출액은 300조원입니다.", [REV_ID]),
+            ("SK하이닉스의 2024년 실적은 좋았습니다.", [P1]),
+        ],
+        [yes(1), no(2)],
+        passages=(passage(1, "모바일"),),
+        u=u,
+    )
+    assert "SK하이닉스 2024년 관련 일부 내용은 확인되지 않아 제외했습니다." in a.missing
+    assert NOT_COVERED_LINE["ko"].format(name="SK하이닉스") in a.missing
 
 
 def test_nothing_supported_is_a_refusal():

@@ -27,7 +27,7 @@ Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs 
 
 ```
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
-   ─ 6b.3a passage inputs to calculate + generate fixes (shared node) ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
+   ─ 6b.3a passage-number ADR + generate fixes + drop topics ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
    ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
@@ -104,30 +104,39 @@ alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tas
 - Cutoff rule rerun: ko 0.6666 → 0.6669, en 0.649 → 0.6489, same kept counts, under the 0.001 margin; The owner recorded it as noise, so `CUTOFFS` is unchanged and there is no new ADR. Surprise: a test called `main --rechunk` unstubbed and rewrote part of the real DB before it was stopped (the full run redid it); the test now patches `store.connect` and `--no-embed` is refused. One doubt cycle (drop ids recorded as written, not folded; `stored_filings` filter removed).
 
 ### Checkpoint 6b-A: rules before code
-- [ ] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets
+- [x] The owner approves the 6b.1 and 6b.2 ADRs and reads 6b.3's results on the new chunks; no agent code has run on the eval sets
+- Passed 2026-12-03: the owner approved, after 6b.3's results (cutoff move recorded as noise).
 
-### Task 6b.3a: Calculations take numbers from cited passages; generate claims no gap the evidence covers (shared node)
-Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from reading 6a's runs and `backend/agent/prompts/generate.md`: a calculation's inputs may only be figure ids from `get_financials` ("Never a passage id"). So a number printed in a text table (headcount, shares, dividends per share, business-section figures) can be cited but never used in a difference or growth rate. my-002 had all three headcounts and could only say it couldn't compute; the model followed the rules.
-- [ ] ADR amending ADR 0050 (and 0058 where it applies): a calculation input may be a number from a cited passage.
-  - The model supplies the input's period, unit and basis, and code checks the number appears in that passage, as verify already checks amounts.
-  - ADR 0050's like-for-like, unit, basis and sign checks run on what the model supplied.
-  - Doubt review of how a wrong period or unit for a passage number gets caught, findings in the ADR; the owner's OK before code
-- [ ] `calculate` and generate take passage inputs under the ADR. Generate:
+### Task 6b.3a: Passage-number ADR; generate claims no gap the evidence covers; the dropped-claim line names its topic (shared node)
+Shared by both modes, so A10 stays fair (ADR 0060 decision 4). Cause, from reading 6a's runs and `backend/agent/prompts/generate.md`: a calculation's inputs may only be figure ids from `get_financials` ("Never a passage id"). So a number printed in a text table (headcount, shares, dividends per share, business-section figures) can be cited but never used in a difference or growth rate. my-002 had all three headcounts and could only say it couldn't compute; the model followed the rules. The owner split the build into 6b.3b (2026-12-03): code reads three standard DART tables into figures.
+- [x] ADR 0063 amending ADR 0050: code reads three standard DART form tables (직원 등 현황, 주식의 총수 현황, 주요배당지표) into figures with code-built period, kind, unit and basis; nothing else from passages enters a calculation. Doubt review (3 cycles max), findings in the ADR; the owner's OK before 6b.3b's code
+- [x] Generate:
   - doesn't state "not in the evidence" for a fact its passages hold (text-004, nt-np1);
-  - answers every side of a comparison it has evidence for (my-008, cmp-009)
-- [ ] Verify's dropped-claim line names what was dropped, from 6b.3's drop log, instead of the generic "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다" (cmp-009, my-008, my-010, num-001)
-- [ ] Tests:
-  - a passage input that is there, one that isn't, and a wrong unit or period;
-  - each named case, on recorded evidence
-- [ ] One paired answer run against 6b.3's runs, in pipeline mode (agent mode comes at 6b.7): normal and oracle, development set plus probe tuning half.
+  - answers every side of a comparison it has evidence for, and a comparing claim cites every side (my-008, cmp-009, my-010)
+- [x] Verify's dropped-claim line names the companies and periods each dropped claim was about (ADR 0064, read from its text by code, no model text), instead of only the generic "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다" (cmp-009, my-008, my-010, num-001)
+- [x] Tests: the dropped-claim line (ADR 0064's list: companies and periods from the claim text, a wrong citation, merging, over 3, no company, a refusal, the not-covered line kept)
+- [x] One paired answer run against 6b.3's runs, in pipeline mode (agent mode comes at 6b.7): normal and oracle, development set plus probe tuning half.
   - A3, A4 and confidently wrong mustn't worsen (ADR 0060 decision 9's bounds).
-  - The drop log shows whether verify removes the new claims
-- [ ] Done before any agent tuning or keep read (6b.8 on), so none is done on the old generate behaviour. If the owner defers it, `tasks/plan.md` records the deferral. Cutoff drops before generate (text-004 answered only with the gold passages) are left to 6b.8's research loop and 6b.12's `read_section`
-- Verify: `uv run pytest tests/test_calculate.py tests/test_generate.py tests/test_verify.py`; docs lint; the runs in `evals/results/`
-- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `SPEC.md`, `backend/agent/calculate.py`, `backend/agent/generate.py`, `backend/agent/prompts/generate.md`, `backend/agent/verify.py`, tests, `evals/results/README.md`
+  - The drop log shows whether verify removes the new comparison claims
+- Done 2026-12-03: ADR 0063 (code reads three DART forms) accepted after three doubt cycles, build deferred as 6b.3b; generate comparison rules and ADR 0064's drop line landed. Runs inside noise; guards pass (oracle wrong 9 → 12 once, pooled 9.0). Surprise: verify drops unsourced `제N기` labels and misread 백만원 in par-003. The oracle rerun ran the judging half by mistake; stripped (owner).
+- Verify: `uv run pytest tests/test_generate.py tests/test_verify.py`; docs lint; the runs in `evals/results/`
+- Files: `docs/adr/0063-*`, `docs/adr/0064-*`, `docs/DECISIONS.md`, `SPEC.md`, `backend/agent/prompts/generate.md`, `backend/agent/prompts/verify.md`, `backend/agent/verify.py`, tests, `evals/results/README.md`
 - Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (number-check logic, answer/partial/refuse), `claude-api` (prompt changes)
 - Tier: 1 (answer/partial/refuse logic, number claims)
 - Depends on: checkpoint 6b-A, 6b.3's drop log · Size: M
+
+### Task 6b.3b: Figures read by code from three standard DART tables (ADR 0063) (deferred)
+Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculation from a text table, against 35 misses with other causes (`tasks/plan.md`). Not on the path to 6b.8.
+- [ ] Readers under ADR 0063: 직원 등 현황 (the company total only; skipped unless rows are 남/여, unique and add up), 주식의 총수 현황 (Ⅳ, Ⅴ, Ⅵ from 합계; skipped unless Ⅳ − Ⅴ = Ⅵ), 주요배당지표 (현금배당금총액; skipped unless the 기수 or year columns count down); `정정 전` copies and continuation chunks skipped; period from a period-end 기준일 or the dividend columns; the later filing wins when two disagree
+- [ ] gather adds each read cell as a figure (id `<passage id>:<cell key>`, label, period, kind, unit, basis built in code) listed in `<figures>` and citing its passage; `명` as a dimension in display, `calculate` and the number check (a 명 or 주 amount in a claim citing a read passage must match its figures, never passed to the model)
+- [ ] Tests on the reviewed chunks (ADR 0063 Consequences) and my-002; a findings note counting the form tables each reader takes and skips across the corpus
+- [ ] One paired answer run against 6b.3a's runs (normal and oracle, development plus probe tuning): A3, A4 and confidently wrong mustn't worsen; the drop log counts claims on the new figures that verify removed
+- [x] Done before any agent tuning or keep read (6b.8 on), or deferred with the deferral in `tasks/plan.md` (deferred, 2026-12-03). Cutoff drops before generate (text-004 answered only with the gold passages) are left to 6b.8's research loop and 6b.12's `read_section`
+- Verify: `uv run pytest tests/test_forms.py tests/test_calculate.py tests/test_generate.py tests/test_verify.py`; docs lint; the runs in `evals/results/`
+- Files: `backend/agent/forms.py` (new), `backend/agent/calculate.py`, `backend/agent/generate.py`, `backend/agent/verify.py`, `backend/agent/prompts/*`, tests, `SPEC.md`, `evals/results/README.md`
+- Skills: `agent-skills:doubt-driven-development` (number-check logic), `agent-skills:api-and-interface-design` (the figure ids and fields calculate and verify depend on)
+- Tier: 1 (number claims)
+- Depends on: 6b.3a, the owner's OK on ADR 0063 · Size: L
 
 ### Task 6b.4: Tool use in the model-call layer, safe under parallel calls
 - [ ] Tool calling:

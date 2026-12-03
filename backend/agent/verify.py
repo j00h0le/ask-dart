@@ -19,7 +19,8 @@ Code first, then one model call, then code again (ADR 0051):
    sources, all wrapped as data: supported (the sources together state it) and unneeded ids (ALCE).
 4. **Code acts:** unsupported or unanswered claims are dropped; unneeded ids go, never the last one or
    the value a number matched, and the numbers are checked again; more than 3 ids left drops the claim.
-   A company the question named that no kept claim cites is stated as missing.
+   A company the question named that no kept claim cites is stated as missing; a dropped claim is
+   stated by the companies and periods its text names, read in code (ADR 0064), never its wording.
 5. **Outcome:** refuse (nothing left), partial (something missing or dropped), answer. Generate's notes
    (caveats the question didn't ask about) never change it (task 6a.18); being cited by nothing, a note
    stands only beside kept claims and states no amount they don't. Model errors and
@@ -51,6 +52,7 @@ from backend.agent.calculate import (
 )
 from backend.agent.calculate import calculate as run_calculation
 from backend.agent.generate import DIRECTION, REFUSE, Answer, Claim, Drop, Evidence, render, show_amount
+from backend.agent.resolve import _en_period, _ko_period, english_name, find_companies
 from backend.agent.understand import Understanding
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
 from backend.llm.prompts import as_data, load_prompt
@@ -64,6 +66,19 @@ DROPPED_LINE = {
     "ko": "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다.",
     "en": "Some statements could not be confirmed in the filings and were left out.",
 }
+# ADR 0064: what a dropped claim was about, from code-read tokens of its text, never its wording
+DROPPED_ABOUT = {
+    "ko": (
+        "{about} 관련 일부 내용은 확인되지 않아 제외했습니다.",
+        "{about} 관련 내용은 확인되지 않아 제외했습니다.",
+    ),
+    "en": (
+        "Some content on {about} could not be confirmed and was left out.",
+        "Content on {about} could not be confirmed and was left out.",
+    ),
+}
+MAX_NAMED_DROPS = 3  # named lines; further drops share the generic line
+MAX_NAMED_COMPANIES = 3
 NOT_COVERED_LINE = {
     "ko": "{name}: 공시에서 확인된 답을 찾지 못했습니다.",
     "en": "{name}: no confirmed answer found in the filings.",
@@ -599,9 +614,8 @@ def verify(
     kept = [w.claim for w in work]
     caveats = _caveats(answer.caveats, kept, drops, english)
     missing = list(answer.missing)
-    if any(d.target == "claim" and d.what for d in drops):
-        missing.append(DROPPED_LINE[answer.language])
     missing += _not_covered(kept, evidence, u, answer.language, missing)
+    missing += _dropped_lines(drops, answer.language, refused=not kept)
     text, numbers, lines = render(kept, evidence.registry, english=english)
     outcome = "refuse" if not kept else ("partial" if missing else "answer")
     verified = replace(
@@ -705,6 +719,63 @@ def _companies(claim: Claim, evidence: Evidence) -> set[str]:
     return out
 
 
+def is_drop_line(line: str) -> bool:
+    """Whether a missing line is one verify adds for dropped claims (generic or named, ADR 0064): it
+    says a claim was left out, not a gap the answer found."""
+    if line in DROPPED_LINE.values():
+        return True
+    for template in (t for pair in DROPPED_ABOUT.values() for t in pair):
+        head, tail = template.split("{about}")
+        if line.startswith(head) and line.endswith(tail) and len(line) > len(head) + len(tail):
+            return True
+    return False
+
+
+def _about(text: str, english: bool) -> str:
+    """The corpus companies and periods a claim names, in house form ('' when it names no company)."""
+    names = [
+        english_name(m.companies[0]) if english else m.companies[0].name
+        for m in find_companies(text)
+        if m.status == "covered"
+    ]
+    if not names:
+        return ""
+    joined = "·".join(names[:MAX_NAMED_COMPANIES])
+    if len(names) > MAX_NAMED_COMPANIES:
+        joined += " and others" if english else " 외"
+    periods = []
+    for n in _named_periods(text):
+        if n.part == "?":
+            continue
+        label = f"{n.year}{n.part}" if n.part else None
+        shown = (
+            (_en_period(label) if english else _ko_period(label))
+            if label
+            else (str(n.year) if english else f"{n.year}년")
+        )
+        periods.append(shown)
+    periods = list(dict.fromkeys(periods))
+    return " ".join([joined, *(["·".join(periods)] if periods else [])])
+
+
+def _dropped_lines(drops: Sequence[Drop], language: str, *, refused: bool) -> list[str]:
+    """One line per distinct set of companies and periods verify's dropped claims were about, at most
+    MAX_NAMED_DROPS; generate's drops, claims naming no company and any past the cap share the generic
+    line (ADR 0064)."""
+    english = language == "en"
+    claims = [d for d in drops if d.target == "claim" and d.what]
+    named: list[str] = []
+    generic = False
+    for d in claims:
+        about = _about(d.what, english) if d.stage == "verify" else ""
+        if not about or (about not in named and len(named) >= MAX_NAMED_DROPS):
+            generic = True
+        elif about not in named:
+            named.append(about)
+    template = DROPPED_ABOUT[language][1 if refused else 0]
+    return [template.format(about=a) for a in named] + ([DROPPED_LINE[language]] if generic else [])
+
+
 def _not_covered(
     kept: Sequence[Claim], evidence: Evidence, u: Understanding, language: str, missing
 ) -> list[str]:
@@ -716,4 +787,13 @@ def _not_covered(
     ]
 
 
-__all__ = ["REFUSE", "Verdicts", "check_numbers", "matches", "read_amounts", "read_english_won", "verify"]
+__all__ = [
+    "REFUSE",
+    "Verdicts",
+    "check_numbers",
+    "is_drop_line",
+    "matches",
+    "read_amounts",
+    "read_english_won",
+    "verify",
+]

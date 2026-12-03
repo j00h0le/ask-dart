@@ -218,6 +218,20 @@ The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_devel
 - **Misses by cause** (`evals.answer split`): 47 generation or verification, 16 search and 1 unstable understand (before: 49 and 20).
 - **Every verify drop is now logged in full** (`verify_drops` on each record). The normal run has 35: unsupported 21, unneeded citation 4, note amount 4, number period 3, and 3 others. These are 6b.3a's input.
 
+### 6b.3a: generate comparison rules and named drop lines (ADR 0064)
+
+The generate prompt's three new rules (a comparing claim cites every side, answer every side, check a `missing` line against every passage) and verify's code-built drop line, measured in pipeline mode on the same 138 questions as 6b.3: `2026-12-03T100647_answer_development-probe-notes.json` and `2026-12-03T103557_answer_oracle_development-probe-notes.json`, 0 errors, 0 fallbacks.
+
+| Run | Outcome | A3 refuse | A4 false refusal | A5 asked | A2 support | Confidently wrong | $ p50 / p95 |
+|---|---|---|---|---|---|---|---|
+| normal (100647) | 0.70 | 11/12 | 0.098 (12/122) | 0.667 | 0.95 | 0.145 (16/110) | 0.0014 / 0.0031 |
+| oracle (103557) | 0.72 | 11/12 | 0.049 (6/122) | 0.698 | 0.91 | 0.162 (19/117) | 0.0010 / 0.0023 |
+
+- **Paired against 6b.3's runs** (`evals.compare`, 138): normal outcome −0.014 [−0.072, +0.043], correct −0.004, numbers +0.010; oracle outcome −0.014 [−0.087, +0.058], correct +0.018, numbers +0.021. All inside noise.
+- **ADR 0060 decision 9's guards** (Korean development plus probe tuning, 107 questions; counts before → after). Normal: A3 misses 2 → 1, A4 9 → 8, confidently wrong 15 → 10 (4 new, 9 gone): passes. Oracle: A3 1 → 1, A4 7 → 3, confidently wrong 9 → 12 (8 new, 5 gone): over the +1 bound, so it was rerun once (`2026-12-03T110900_answer_oracle_development-probe-notes.json`: A3 1, A4 5, wrong 6). Pooled, A3 1.0, A4 4.0 and confidently wrong 9.0 against 9 before: the guard passes. **The rerun was started without the id list, so it also answered the 20 probe judging-half questions** (ADR 0060 decision 11 keeps them unread before checkpoint 6b). Their records were removed and the file's summary recomputed on the 138 (the owner's call, 2026-12-03; its `stripped` field says so, and its spend still includes them); only the overall summary line, with the 20 mixed into 158, was seen, and nothing was tuned on it. In 4 of the 8 new ones (text-004, num-005, num-007, par-003) the judge's own reason says the claim is supported, and my-013 is the judge recomputing from rounded inputs; my-010 and my-011 are real comparison overreaches ("the only new project", "no project named").
+- **What verify did with the new comparison claims** (normal run, 21 drops: unsupported 14, was 18): it dropped my-001-en's 3-year headcount claim for citing only 2 of its sides, cmp-009's "largest of the three" (the verify model asked for "all companies"), and cmp-001's comparison, which had the order backwards. A new pattern: 3 claims dropped for adding a `제N기` label no cited source gives (cmp-012 twice, qu-003). And verify's model misread 백만원 → 억원 in par-003 and dropped two correct amounts.
+- **The named drop line** appears 21 times in the normal run's answers and is kept out of the gap-statement score (`is_drop_line`).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
