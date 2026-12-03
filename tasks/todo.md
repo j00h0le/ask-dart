@@ -32,6 +32,7 @@ Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs 
    ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
 alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tasks before CP C only if adopted)
+after CP B: 6b.10a lead-following set ADR + scan ─ 6b.10b set written and locked (owner) ─ 6b.10c eval code; read at checkpoint 6b and step 7
 ```
 
 ### Task 6b.0: Tables keep their notes and bracketed titles (chunker)
@@ -240,6 +241,37 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Read 2026-12-03 (`evals/results/README.md`, checkpoint 6b-B): outcome +0.081 [+0.024, +0.138] over pipeline on the 123 tuning questions, false refusals 11 → 7, confidently wrong 11 → 14 (one run each, indicative). **The owner gave go for the complex route.** 6b.10 still open: its ADR isn't written, so the second box waits on it.
 - `/review` 2026-12-03 (four fresh-context reviewers over 6b.3a–6b.9): 7 required fixes made, each test checked against a mutation: tests pin the evidence-retry cap and the budget release at a time cap; the judge check survives a run with no judge record; the probe set defaults to its tuning half; the agent cutoff refuses `--ids`/`--limit` runs and mixed commits; a hybrid `evals.run` that fell back to keyword only exits 1. No stored score changed (the saved cutoff runs pass the new guards). Left as Consider: Voyage pacing ignores caps and cancel, agent runs record pipeline's caps, Korean chars-vs-tokens unmeasured.
 
+### Task 6b.10a: Lead-following set: ADR and feasibility scan
+A small locked set measuring pipeline vs agent where the answer sits in a source named only in another source (draft v4 after three doubt cycles, `research/findings/leads-set-proposal.md`; the owner approved adding it, 2026-12-03). A reported row, description not a verdict; A10, ADR 0060 and the spending plan's cut order unchanged.
+- [ ] ADR fixing the draft's decisions 1–13 before any question is written: the one-sided claim with its scope limits, the one type, the gold rule and the behavioural split (k named), size 10 + 10 Korean, who writes what, reads (development half first at checkpoint 6b, held-out half at step 7 under decision 12's rule, no tuning on either), headline metric (outcome + numbers; judge correctness as a side measure under ADR 0054 as written), power stated in advance (net under 4 of 10 = no clear difference), hand-reasoned traces, the eval-code guard, cost. One doubt cycle first on v4's round-3 fixes, which no reviewer has seen; findings in the ADR
+- [ ] Feasibility scan, blind: the owner or a fresh drafter scans the frozen corpus with plain text search (no system tools) for A→B candidates and checks overlap with the held-out set; the building agent sees counts only. Gate: at least 30 candidates across at least 10 companies, else the set shrinks to what exists or is dropped, and the ADR says which
+- [ ] The draft note deleted once the ADR holds its content
+- Verify: docs lint
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `research/findings/leads-set-proposal.md` (deleted)
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (test set design), `agent-skills:api-and-interface-design` (test set format)
+- Tier: 1 (eval and scoring design, a locked set)
+- Depends on: checkpoint 6b-B · Size: S
+
+### Task 6b.10b: Lead-following set: write, check and lock (owner)
+- [ ] The owner writes and freezes the templates; a fresh drafter (only the templates, format and slot sheet; never the code, the development questions or the build conversation) drafts the 10 held-out questions; the owner writes the 10 development questions from the same templates
+- [ ] A fresh reviewer checks every question against the gold rule and that its wording is as specific as the development test set's; the owner checks every answer, source and quote
+- [ ] `evals/leads.jsonl` locked, with its row in `evals/README.md`'s change log; no system run on any question before the lock
+- Verify: the quote check (`uv run pytest tests/test_testset_quotes.py`, extended to the new file by 6b.10c)
+- Files: `evals/leads.jsonl` (new), `evals/README.md`, the drafter's sheets
+- Skills: `agent-skills:doubt-driven-development` (the gold-rule review)
+- Tier: 1 (a locked set)
+- Depends on: 6b.10a; before checkpoint 6b · Size: M (owner's time)
+
+### Task 6b.10c: Lead-following set in the eval code
+- [ ] `evals/testset.py`: the set and its type; `evals/answer.py`: a `FILES` entry with ids unique across files (tested) and `--half` on this set; held-out answer and understand paths in `evals.answer` and `evals.understand`
+- [ ] A guard keyed on (step 7 or 9, mode, complete run at one commit): each mode once per step, a crashed partial run replaceable, `--oracle` and `--facts` refused on the held-out half; a test for each refusal
+- [ ] The retrieval-only split (the ADR's behavioural split) runnable at a read's commit with the named k
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_evals.py tests/test_testset.py`
+- Files: `evals/testset.py`, `evals/answer.py`, `evals/understand.py`, `evals/run.py`, tests
+- Skills: `agent-skills:api-and-interface-design` (test set format)
+- Tier: 1 (eval code, held-out guard)
+- Depends on: 6b.10a; before checkpoint 6b · Size: S
+
 ### Task 6b.11: Router, planner and parallel research loops
 - [ ] Router: rules first from the query form (one company, one period, a lookup → simple), with the LLM only for unclear cases. Planner: splits only what tools can't batch (text per company × period, figures in one `get_financials` call), sub-questions in report terms
 - [ ] Loops run in parallel (`Send`) under the shared budget and Voyage pacing; each sub-question's evidence reaches generate under its own label; latency and cost reported by route
@@ -324,7 +356,7 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 
 ### Checkpoint 6b
 - [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
-- [ ] Full eval on the development set, agent and same-commit pipeline on the same chunks, normal and oracle. The probe judging half is read here, once. The A10 verdict follows 6b.1's rule, marked in-sample. One row per component. A1–A9 are reported (A8 by route, with the first streamed step). The held-out set is not run
+- [ ] Full eval on the development set, agent and same-commit pipeline on the same chunks, normal and oracle. The probe judging half is read here, once. The lead-following set's development half is read here first, after the binding keep reads, on the final agent (6b.10a's ADR). The A10 verdict follows 6b.1's rule, marked in-sample. One row per component. A1–A9 are reported (A8 by route, with the first streamed step). The held-out set is not run
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step6b/agent` merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

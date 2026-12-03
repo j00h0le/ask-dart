@@ -36,12 +36,13 @@ Guard runs are judged, because confidently wrong needs the judge's verdicts (`ev
 | Jan | Checkpoint 6b, binding keep reads: six judged guard runs, 2 extra target runs per arm | $23.2 | 230M |
 | Jan | Checkpoint 6b, A10: 5 runs × 30 per arm, plus a guard run each | $7.8 | 74M |
 | Jan | Checkpoint 6b, oracle runs in both modes + the probe judging half | $3.8 | 3M |
+| Jan | Checkpoint 6b: lead-following set, development half, both modes + pipeline oracle (6b.10a, added 2026-12-03) | $0.4 | 5M |
 | Jan | If 6b.10 is adopted: report facts' binding read | $2.2 | 20M |
-| | **January** | **$60.3** | **532M** |
+| | **January** | **$60.7** | **537M** |
 
 - **December:** $9.0 against about $13 left, which leaves room for the runs that record no spend. 6b.9 and checkpoint 6b-B run in January for that reason.
-- **January:** $60.3 against $65.
-- **Voyage:** about 637M tokens over the step. With all 200M free tokens left, about 437M are paid ($21.85); with none left, $31.85. Step 6b's Voyage limit is $30, so with fewer than about 40M free tokens left the stop rule below fires before the last checkpoint runs.
+- **January:** $60.7 against $65.
+- **Voyage:** about 642M tokens over the step. With all 200M free tokens left, about 442M are paid ($22.10); with none left, $32.10. Step 6b's Voyage limit is $30, so with fewer than about 45M free tokens left the stop rule below fires before the last checkpoint runs.
 - **Not in the table:**
   - ADR 0060's conditional runs: guard reruns, re-reads after drops, decision 4's extra baseline runs and decision 7's rounds;
   - 6b.16–6b.18 and step 7.
