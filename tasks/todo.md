@@ -235,8 +235,9 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Depends on: checkpoint 6b-A · Size: S
 
 ### Checkpoint 6b-B: the simple-route agent (go/no-go)
-- [ ] An agent run read with the owner on the tuning questions (outcomes, tool traces in Langfuse, cost and latency per question, spend so far against 6b.2's plan)
+- [x] An agent run read with the owner on the tuning questions (outcomes, tool traces in Langfuse, cost and latency per question, spend so far against 6b.2's plan)
 - [ ] Go/no-go for the complex route under 6b.1's rules; 6b.10 decided
+- Read 2026-12-03 (`evals/results/README.md`, checkpoint 6b-B): outcome +0.081 [+0.024, +0.138] over pipeline on the 123 tuning questions, false refusals 11 → 7, confidently wrong 11 → 14 (one run each, indicative). **The owner gave go for the complex route.** 6b.10 still open: its ADR isn't written, so the second box waits on it.
 - `/review` 2026-12-03 (four fresh-context reviewers over 6b.3a–6b.9): 7 required fixes made, each test checked against a mutation: tests pin the evidence-retry cap and the budget release at a time cap; the judge check survives a run with no judge record; the probe set defaults to its tuning half; the agent cutoff refuses `--ids`/`--limit` runs and mixed commits; a hybrid `evals.run` that fell back to keyword only exits 1. No stored score changed (the saved cutoff runs pass the new guards). Left as Consider: Voyage pacing ignores caps and cancel, agent runs record pipeline's caps, Korean chars-vs-tokens unmeasured.
 
 ### Task 6b.11: Router, planner and parallel research loops

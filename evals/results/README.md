@@ -245,6 +245,21 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **Agent calls:** 3.43 tool calls per question (max 8): `search_filings` 73, `get_financials` 18, `calculate` 12; results ok 76, empty 13, refused 14. No loop hit a cap and best-effort never ran. Spend: pipeline $0.061 vs agent $0.089 (judge $0.22 each).
 - **The 4-searches-per-loop cap bites** multi-company and multi-year questions: in cmp-010, cmp-011 and my-011 the searches came back empty under the agent cutoff and the cap refused the rest. Input for 6b.9's evidence check and 6b.11's planner.
 
+### Checkpoint 6b-B: the simple-route agent on the tuning questions
+
+`uv run --group embed python -m evals.answer --agent --set development probe --half tuning --max-spend 2.4` at `b9dd792`, judged, traced to Langfuse (123 traces) → `2026-12-03T211645_answer_agent_development-probe-tuning.json`. 0 errors, 0 cap stops in code, 0 model, reranker or vector fallbacks. Paired with pipeline run `2026-12-03T100647_answer_development-probe-notes.json` (6b.3a, `29ba800`) on the 123 shared questions: one run per arm on different commits, so an indicative read, not ADR 0060's binding read.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Confidently wrong | Cost median / p95 | Seconds median / max | Voyage |
+|---|---|---|---|---|---|---|---|
+| pipeline (100647) | 0.707 (87/123) | 11/12 | 11/111 | 11/100 | – | 11.2 / – | – |
+| agent (211645) | 0.789 (97/123) | 11/12 | 7/111 | 14/105 | $0.0020 / $0.0047 | 14.8 / 37.2 | 3.42M |
+
+- **Paired** (`evals.compare`, A pipeline, B agent): outcome +0.081 [+0.024, +0.138] (12 better, 2 worse); correct +0.049 [+0.004, +0.098] (15 better, 7 worse); numbers +0.012 [−0.070, +0.093]. ADR 0060's 30 Korean comparison and multi-year questions: 22.5 → 24.0 (5 changed).
+- **Agent calls:** median 2 tool calls per question (max 6): `search_filings` 185, `get_financials` 70, `calculate` 16; results ok 222, empty 29, refused 20. Evidence retries on 2 questions; the turn cap once (best-effort ran).
+- **Confidently wrong rose by 3,** over ADR 0060 decision 9's +1 bound were this a binding read. The two sets differ by 9 in and 6 out, and some flags rest on a judge `wrong` item the judge marks unverifiable (my-010: both new projects right, flagged on a stage label). Read again at checkpoint 6b with repeats.
+- **The evidence check passes on one strong passage,** so a question asking for several things often ends after one search (ev-001: purpose found, scale not; cmp-003: ratios without the amounts). Input for 6b.11's planner.
+- Spend: agent $0.28, judge $0.70 (plan row: $1.6, 11M Voyage). The owner gave go for the complex route (2026-12-03).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
