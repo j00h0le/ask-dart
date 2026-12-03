@@ -179,7 +179,7 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `agent-skills:security-and-hardening` (untrusted text), `langchain-build-agent` (with the ADR 0014 override)
 - Tier: 2 (interface over existing search; untrusted-text marking follows existing rules)
 - Depends on: 6b.5 · Size: M
-- Done 2026-12-03: `backend/agent/tools.py` (`TOOLS`, `Scope`, `ResearchTools`; ADR 0065, proposed): companies by exact name or code from the form, results as data within 6,000 chars with every id kept, refused/invalid/failed/empty counted and logged; `evidence()` feeds 6a's `gather`, so repair and drop are unchanged. 46 tests. No `retrieve.py` change was needed. Surprise: loop `calc:N` ids would collide with generate's, so the loop's calculations stay its own working.
+- Done 2026-12-03: `backend/agent/tools.py` (`TOOLS`, `Scope`, `ResearchTools`; ADR 0065, accepted): companies by exact name or code from the form, results as data within 6,000 chars with every id kept, refused/invalid/failed/empty counted and logged; `evidence()` feeds 6a's `gather`, so repair and drop are unchanged. 46 tests. No `retrieve.py` change was needed. Surprise: loop `calc:N` ids would collide with generate's, so the loop's calculations stay its own working.
 
 ### Task 6b.7: Agent mode beside pipeline mode, and the eval format
 - [ ] `answer_question(..., mode="agent" | "pipeline")`, the CLI flag and `evals.answer --agent`. The run record names the mode, and the cutoffs are kept per mode

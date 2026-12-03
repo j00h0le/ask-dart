@@ -1,6 +1,6 @@
 # ADR 0065: Research tools take their scope from the query form; the loop's calculations stay its own
 
-Date: 2026-12-03 · Status: proposed · Task 6b.6 · Tier 2
+Date: 2026-12-03 · Status: accepted (owner, 2026-12-03) · Task 6b.6 · Tier 2
 
 ## Context
 - 6b's research loop calls `search_filings`, `get_financials` and `calculate` (SPEC §10.3 step 3, ADR 0042). The model writes their inputs, so they are untrusted (ADR 0061).
