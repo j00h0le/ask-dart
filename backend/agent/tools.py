@@ -1,0 +1,446 @@
+"""Research tools (task 6b.6, SPEC §10.3 step 3): `search_filings`, `get_financials` and `calculate` for
+the research loop, over what 6a built (`retrieve.search_filings`, `financials.get_financials`, the
+`calculate` ledger).
+
+    from backend.agent.tools import TOOLS, ResearchTools, Scope
+    research = ResearchTools(Scope.from_understanding(u), question=sub_question, search=..., reranker=...,
+                             db=deps.db, base=deps.base, budgets=[budget])
+    turn = call_tools(..., tools=TOOLS, ...).output
+    conversation.add_results(research.run_all(turn.calls))   # one result per call, in order
+    evidence = research.evidence(english=False)               # → generate, as 6a's gather builds it
+
+Rules (ADR 0042; SPEC §10.3):
+- **Scope from the resolved query form only.** A tool names companies and periods; code accepts only
+  the ones the understand node resolved (`Scope`): a company by its exact DART name, corp code or stock
+  code (no alias or nickname is resolved here), a search period from the form's periods or `events`
+  for its event date range, a financials period from the asked periods. A basis the question wrote
+  holds. Anything else is refused with the choices named, and nothing runs.
+- **Every result carries source ids**: a passage's `rcept_no#chunk_index`, a figure's cell or DART-data
+  id, a calculation's `calc:N` with its inputs' ids.
+- **Filing text is data**: each result is wrapped with `as_data` (`<passages>`, `<figures>`,
+  `<calculation>`), so stored text can't close its tag.
+- **A size cap that keeps ids**: a result over `MAX_RESULT_CHARS` trims passage text first, sharing the
+  room between passages; every id stays listed.
+- **Refused, invalid, failed and empty calls** are answered as such (a failure without its internals,
+  which go to the log), counted per tool in `counts` and logged (`tool_call`). A budget stop or a
+  cancel (`LLMStop`) is not a tool result: it propagates and ends the loop.
+- **The loop's calculations are its own working.** `calculate` runs on a ledger of the figures this
+  loop's tools returned, so an invented id is refused; its `calc:N` ids never reach generate, which
+  draws its own calculations from the same figures, so verify reruns everything an answer states.
+- **Citations stay code's**: `evidence()` hands everything the tools returned to 6a's `gather`, so
+  generate's repair of near-miss ids, its drop of unknown ones and their logged counts apply unchanged.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+import unicodedata
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import date
+from typing import Any, Literal
+
+from backend.agent.calculate import MAX_INPUTS, Calculation, CalculationError, Ledger, Op
+from backend.agent.calculate import figure as calc_figure
+from backend.agent.financials import (
+    ACCOUNTS,
+    MAX_ACCOUNTS,
+    MAX_COMPANIES,
+    MAX_PERIODS,
+    Figure,
+    FinancialsResult,
+    Missing,
+)
+from backend.agent.financials import get_financials as real_get_financials
+from backend.agent.generate import KIND_WORDS, MAX_PASSAGE_CHARS, Evidence, gather, show_amount
+from backend.agent.resolve import Company
+from backend.agent.retrieve import Retrieval, SearchResult, Target, search_filings
+from backend.agent.understand import Understanding
+from backend.llm.call import Budget, LLMStop, StrictOutput
+from backend.llm.prompts import as_data
+from backend.llm.tools import Tool, ToolCall, ToolResult, ToolSet
+from backend.search.keyword import SearchFilters
+from backend.search.multi_query import Search
+from backend.search.rerank import Reranker
+
+log = logging.getLogger("tools")
+
+MAX_RESULT_CHARS = 6000  # of one tool result, before the data tags
+MAX_QUERIES = 3  # report-term queries per search (the understand node writes 1-3 too)
+MAX_QUERY_CHARS = 200
+MAX_ACCOUNT_CHARS = 80
+EVENTS = "events"  # the search period for the form's event date range
+TRIMMED = "…(trimmed)"
+Outcome = Literal["ok", "empty", "refused", "invalid", "failed"]
+
+
+class ToolRefused(ValueError):
+    """A call code won't run: out of scope or out of bounds. Its message goes back to the model."""
+
+
+# ---------------------------------------------------------------- the tools the model sees
+
+
+class SearchFilingsInput(StrictOutput):
+    queries: list[str]
+    company: str
+    period: str | None
+
+
+class GetFinancialsInput(StrictOutput):
+    companies: list[str]
+    periods: list[str]
+    accounts: list[str]
+    basis: Literal["연결", "별도"] | None
+
+
+class CalculateInput(StrictOutput):
+    op: Op
+    inputs: list[str]
+    years: int | None
+
+
+TOOLS = ToolSet(
+    (
+        Tool(
+            "search_filings",
+            "Search one company's filings for passages that answer the question. Give 1-3 short queries "
+            "in the filings' own Korean terms (e.g. 연구개발비용, 자기주식 취득 결정), the company "
+            "exactly as listed in the scope, and one scope period (e.g. 2025FY), 'events' for the "
+            "scope's event filings, or null only when the scope lists no period. Passages are "
+            "reranked against the question; each comes with its source id, which is what you cite.",
+            SearchFilingsInput,
+        ),
+        Tool(
+            "get_financials",
+            "DART's structured statement figures (매출액, 영업이익, 당기순이익, 자산총계, ...) for several "
+            "scope companies, asked periods and accounts in one call. basis: null for the scope's basis "
+            "(연결 when the question named none). Each figure comes with its source id; a figure that "
+            "isn't there comes back as missing with the reason. Prefer it to passages for these figures.",
+            GetFinancialsInput,
+        ),
+        Tool(
+            "calculate",
+            "A sum, difference (first − second), ratio (first / second × 100), percent_change (base, "
+            "then new), cagr (start, then end; years = whole years between) or q4 (FY, then Q3) over "
+            "figure ids get_financials returned (or calc ids from earlier calculations). Never do "
+            "arithmetic yourself.",
+            CalculateInput,
+        ),
+    )
+)
+
+
+# ---------------------------------------------------------------- scope
+
+
+@dataclass(frozen=True)
+class Scope:
+    """What the tools may touch, from the understand node (or a planner's sub-question, narrower)."""
+
+    companies: tuple[Company, ...]
+    periods: tuple[str, ...]  # search periods: the form's, in the corpus
+    asked: tuple[str, ...]  # financials periods: as asked, before any stand-in report
+    date_range: tuple[date, date] | None = None  # event filings
+    basis: str | None = None  # only a basis the question wrote
+
+    @classmethod
+    def from_understanding(cls, u: Understanding) -> Scope:
+        return cls(
+            companies=u.companies,
+            periods=u.periods.periods,
+            asked=u.periods.asked or u.periods.periods,
+            date_range=u.periods.date_range,
+            basis=u.form.basis if u.form else None,
+        )
+
+    @property
+    def names(self) -> dict[str, str]:
+        return {c.corp_code: c.name for c in self.companies}
+
+    def company(self, text: str) -> Company:
+        key = _key(text)
+        for c in self.companies:
+            if key in (_key(c.name), c.corp_code, c.stock_code):
+                return c
+        raise ToolRefused(
+            f"{_echo(text)} is not in this question's scope; use one of: "
+            + ", ".join(c.name for c in self.companies)
+        )
+
+    def search_periods(self) -> tuple[str, ...]:
+        return self.periods + ((EVENTS,) if self.date_range else ())
+
+    def target(self, company: Company, period: str | None) -> Target:
+        choices = self.search_periods()
+        if period is None:
+            if choices:
+                raise ToolRefused(f"name a period; use one of: {', '.join(choices)}")
+            return Target(company, basis=self.basis)
+        period = period.strip()
+        if period not in choices:
+            allowed = ", ".join(choices) if choices else "null (this question names no period)"
+            raise ToolRefused(
+                f"period {_echo(period)} is not in this question's scope; use one of: {allowed}"
+            )
+        if period == EVENTS:
+            return Target(company, date_range=self.date_range, basis=self.basis)
+        return Target(company, period=period, basis=self.basis)
+
+
+def _key(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).strip().casefold()
+
+
+def _echo(text: str) -> str:
+    """A model-written value repeated in an error, short and quoted."""
+    return repr(text[:40])
+
+
+# ---------------------------------------------------------------- results within the cap
+
+
+def fit(blocks: Sequence[tuple[str, str]], cap: int = MAX_RESULT_CHARS, sep: str = "\n\n") -> str:
+    """Blocks of (head, body) joined within `cap`: every head kept (it holds the id), bodies trimmed
+    first, the room left shared between the bodies still to come."""
+    room = cap - sum(len(h) + 1 + len(sep) for h, _ in blocks)
+    out = []
+    for i, (head, body) in enumerate(blocks):
+        share = max(room // (len(blocks) - i), 0)
+        if len(body) > share:
+            body = body[: max(share - len(TRIMMED), 0)] + TRIMMED
+        room -= len(body)
+        out.append(f"{head}\n{body}" if body else head)
+    return sep.join(out)
+
+
+def fit_lines(lines: Sequence[str], ids: Sequence[str], cap: int = MAX_RESULT_CHARS) -> str:
+    """One line per item within `cap`; past it, the remaining items by id only."""
+    kept: list[str] = []
+    used = 0
+    for n, line in enumerate(lines):
+        rest = ids[n:]
+        tail = f"{TRIMMED} {len(rest)} more, ids only: {', '.join(rest)}"
+        if used + len(line) + 1 + len(tail) > cap and n < len(lines) - 1:
+            return "\n".join([*kept, tail])
+        kept.append(line)
+        used += len(line) + 1
+    return "\n".join(kept)
+
+
+# ---------------------------------------------------------------- the runner
+
+
+@dataclass
+class ToolCounts:
+    calls: int = 0
+    ok: int = 0
+    empty: int = 0
+    refused: int = 0
+    invalid: int = 0
+    failed: int = 0
+
+
+@dataclass
+class ResearchTools:
+    """One research loop's tools and what they returned. Not shared between loops (threads)."""
+
+    scope: Scope
+    question: str  # the loop's (sub-)question: what passages are reranked against
+    search: Search
+    reranker: Reranker
+    db: Any  # lends connections: `store.open_pool()` or `store.OneConnection`
+    base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
+    budgets: Sequence[Budget] = ()
+    get_financials: Callable[..., FinancialsResult] = real_get_financials
+    counts: defaultdict[str, ToolCounts] = field(default_factory=lambda: defaultdict(ToolCounts))
+    results: list[SearchResult] = field(default_factory=list)
+    figures: list[Figure] = field(default_factory=list)
+    missing: list[Missing] = field(default_factory=list)
+    ledger: Ledger = field(default_factory=Ledger)  # the loop's own working (see the module docstring)
+    _derived: dict[tuple, str] = field(default_factory=dict)
+
+    def run_all(self, calls: Sequence[ToolCall]) -> list[ToolResult]:
+        """Every call of one turn answered, in order, valid or not."""
+        return [self.run(c) for c in calls]
+
+    def run(self, call: ToolCall) -> ToolResult:
+        start = time.perf_counter()
+        outcome: Outcome
+        if not call.valid:
+            outcome, result = "invalid", ToolResult(call.id, call.error or "invalid input", is_error=True)
+        else:
+            try:
+                content, empty = self._dispatch(call)
+                outcome, result = ("empty" if empty else "ok"), ToolResult(call.id, content)
+            except LLMStop:
+                raise
+            except (ToolRefused, CalculationError) as exc:
+                outcome, result = "refused", ToolResult(call.id, f"{call.name}: {exc}", is_error=True)
+            except Exception as exc:  # the loop goes on; the log keeps why
+                log.warning(
+                    "tool_failed",
+                    extra={"fields": {"tool": call.name, "error": f"{type(exc).__name__}: {exc}"[:500]}},
+                )
+                text = f"{call.name} failed ({type(exc).__name__}); go on without it or try once more"
+                outcome, result = "failed", ToolResult(call.id, text, is_error=True)
+        counts = self.counts[call.name]
+        counts.calls += 1
+        setattr(counts, outcome, getattr(counts, outcome) + 1)
+        log.info(
+            "tool_call",
+            extra={
+                "fields": {
+                    "tool": call.name,
+                    "outcome": outcome,
+                    "ms": round((time.perf_counter() - start) * 1000, 1),
+                    "chars": len(result.content),
+                }
+            },
+        )
+        return result
+
+    def _dispatch(self, call: ToolCall) -> tuple[str, bool]:
+        x = call.input
+        if isinstance(x, SearchFilingsInput):
+            return self._search(x)
+        if isinstance(x, GetFinancialsInput):
+            return self._financials(x)
+        if isinstance(x, CalculateInput):
+            return self._calculate(x)
+        raise ToolRefused(f"no runner for {call.name!r}")  # a tool in TOOLS without one: a bug
+
+    # ---- search_filings
+
+    def _search(self, x: SearchFilingsInput) -> tuple[str, bool]:
+        queries = [q.strip() for q in x.queries]
+        if not 1 <= len(queries) <= MAX_QUERIES or not all(queries):
+            raise ToolRefused(f"give 1-{MAX_QUERIES} non-empty queries")
+        if any(len(q) > MAX_QUERY_CHARS for q in queries):
+            raise ToolRefused(f"a query is at most {MAX_QUERY_CHARS} characters")
+        target = self.scope.target(self.scope.company(x.company), x.period)
+        result = search_filings(
+            self.question,
+            queries,
+            target.filters(self.base),
+            search=self.search,
+            reranker=self.reranker,
+            budgets=self.budgets,
+        )
+        result = replace(result, target=target)
+        self.results.append(result)
+        return as_data("passages", self._passages_text(result)), not result.passages
+
+    @staticmethod
+    def _passages_text(r: SearchResult) -> str:
+        assert r.target is not None
+        notes = []
+        if r.fallback:
+            notes.append("reranker unavailable: in search order, unscored")
+        if r.vector_error:
+            notes.append("keyword search only")
+        head = f"{r.target.label()}: {len(r.passages)} passages" + (f" ({'; '.join(notes)})" if notes else "")
+        if not r.passages:
+            under = f"; {len(r.dropped)} under the score cutoff not shown" if r.dropped else ""
+            return f"{head}\nNo passage cleared the score cutoff{under}. Try other terms or another tool."
+        blocks = [(f"[{p.source_id}] {p.hit.header}", p.hit.content[:MAX_PASSAGE_CHARS]) for p in r.passages]
+        return f"{head}\n\n{fit(blocks, MAX_RESULT_CHARS - len(head) - 2)}"
+
+    # ---- get_financials
+
+    def _financials(self, x: GetFinancialsInput) -> tuple[str, bool]:
+        _bounded(x.companies, "companies", MAX_COMPANIES)
+        _bounded(x.periods, "periods", MAX_PERIODS)
+        _bounded(x.accounts, "accounts", MAX_ACCOUNTS)
+        if any(not a.strip() or len(a) > MAX_ACCOUNT_CHARS for a in x.accounts):
+            raise ToolRefused(f"an account is a non-empty name of at most {MAX_ACCOUNT_CHARS} characters")
+        companies = [self.scope.company(c) for c in x.companies]
+        periods = [p.strip() for p in x.periods]
+        if outside := [p for p in periods if p not in self.scope.asked]:
+            allowed = ", ".join(self.scope.asked) or "none (this question names no period)"
+            raise ToolRefused(f"period {_echo(outside[0])} is not in this question's scope; use: {allowed}")
+        if self.scope.basis and x.basis not in (None, self.scope.basis):
+            raise ToolRefused(
+                f"the question asks for {self.scope.basis}; use basis null or {self.scope.basis}"
+            )
+        basis = x.basis or self.scope.basis
+        with self.db.connection() as conn:
+            result = self.get_financials(
+                conn, [c.corp_code for c in companies], periods, [a.strip() for a in x.accounts], basis
+            )
+        self.figures += result.figures
+        self.missing += result.missing
+        names = self.scope.names
+        lines, ids = [], []
+        for f in result.figures:
+            figure_id, line = self._figure_line(f, names.get(f.corp_code, f.corp_code))
+            lines.append(line)
+            ids.append(figure_id)
+        for m in result.missing:
+            account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
+            lines.append(f"missing: {names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")
+            ids.append(f"missing {m.period}")
+        return as_data("figures", fit_lines(lines, ids) or "(none)"), not result.figures
+
+    def _ledger_figure(self, f: Figure, company: str) -> str:
+        assert f.source_id is not None
+        unit = "원/주" if f.per_share else "원"
+        label = f"{company} {f.period} {f.account_name}"
+        self.ledger.add(calc_figure(f.source_id, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
+        return f.source_id
+
+    def _figure_line(self, f: Figure, company: str) -> tuple[str, str]:
+        unit = "원/주" if f.per_share else "원"
+        tail = ""
+        if f.citation is not None:
+            figure_id = self._ledger_figure(f, company)
+        else:  # derived (Q4, Q2, H2): worked out on the loop's ledger, its inputs cited
+            end, prev = (self._ledger_figure(i, company) for i in f.inputs)
+            key = (f.corp_code, f.period, f.account, f.basis)
+            if key not in self._derived:
+                calc = self.ledger.derive(f.period, end, prev)
+                self._derived[key] = calc.id or ""
+            figure_id = self._derived[key]
+            tail = f" | {f.formula}: {end} − {prev}"
+        line = (
+            f"{figure_id} | {company} | {f.period} | {f.account_name} ({f.basis}) | "
+            f"{KIND_WORDS[f.kind]} | {show_amount(f.value, unit)}{tail}"
+        )
+        return figure_id, line
+
+    # ---- calculate
+
+    def _calculate(self, x: CalculateInput) -> tuple[str, bool]:
+        ids = [i.strip() for i in x.inputs]
+        if not 1 <= len(ids) <= MAX_INPUTS:
+            raise ToolRefused(f"give 1-{MAX_INPUTS} input ids")
+        calc: Calculation = self.ledger.calculate(x.op, ids, years=x.years)
+        text = (
+            f"{calc.id} | {calc.op}: {calc.expression} = {show_amount(calc.value, calc.unit)}\n"
+            f"inputs: {', '.join(calc.input_ids)}"
+        )
+        return as_data("calculation", text[:MAX_RESULT_CHARS]), False
+
+    # ---- what the loop found
+
+    def collected(self) -> tuple[Retrieval, FinancialsResult]:
+        """Every search result, and every figure and missing line once, in the order found."""
+        figures = list(
+            {(f.corp_code, f.period, f.account, f.basis, f.kind): f for f in self.figures}.values()
+        )
+        missing = list(dict.fromkeys(self.missing))
+        return Retrieval(tuple(self.results), ()), FinancialsResult(tuple(figures), tuple(missing))
+
+    def evidence(
+        self, *, english: bool, gaps: Sequence[str] = (), names: Mapping[str, str] | None = None
+    ) -> Evidence:
+        """What the tools returned, numbered by source id for generate (6a's `gather`)."""
+        retrieval, financials = self.collected()
+        return gather(retrieval, financials, names or self.scope.names, english=english, gaps=gaps)
+
+
+def _bounded(items: Sequence[str], what: str, cap: int) -> None:
+    if not 1 <= len(items) <= cap:
+        raise ToolRefused(f"give 1-{cap} {what}")

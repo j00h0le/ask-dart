@@ -167,18 +167,19 @@ Deferred by the owner (2026-12-03): 3 of 158 questions are missed for a calculat
 - Depends on: 6b.4 · Size: S
 
 ### Task 6b.6: Research tools over what 6a built
-- [ ] `search_filings`, `get_financials` and `calculate` as agent tools:
+- [x] `search_filings`, `get_financials` and `calculate` as agent tools:
   - companies and periods only from the resolved query form, no free company names;
   - every result carries source ids;
   - filing text is marked as data;
   - each result is trimmed to a size cap with its ids kept
-- [ ] Citations still rendered in code from those ids (ADR 0042), near-miss ids repaired, unknown ids dropping their claim; counts logged
-- [ ] Tests per tool: valid input, each invalid input, empty result
+- [x] Citations still rendered in code from those ids (ADR 0042), near-miss ids repaired, unknown ids dropping their claim; counts logged
+- [x] Tests per tool: valid input, each invalid input, empty result
 - Verify: `uv run pytest tests/test_tools.py`
 - Files: `backend/agent/tools.py` (new), `backend/agent/retrieve.py`, `tests/test_tools.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `agent-skills:security-and-hardening` (untrusted text), `langchain-build-agent` (with the ADR 0014 override)
 - Tier: 2 (interface over existing search; untrusted-text marking follows existing rules)
 - Depends on: 6b.5 · Size: M
+- Done 2026-12-03: `backend/agent/tools.py` (`TOOLS`, `Scope`, `ResearchTools`; ADR 0065, proposed): companies by exact name or code from the form, results as data within 6,000 chars with every id kept, refused/invalid/failed/empty counted and logged; `evidence()` feeds 6a's `gather`, so repair and drop are unchanged. 46 tests. No `retrieve.py` change was needed. Surprise: loop `calc:N` ids would collide with generate's, so the loop's calculations stay its own working.
 
 ### Task 6b.7: Agent mode beside pipeline mode, and the eval format
 - [ ] `answer_question(..., mode="agent" | "pipeline")`, the CLI flag and `evals.answer --agent`. The run record names the mode, and the cutoffs are kept per mode
