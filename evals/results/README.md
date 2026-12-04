@@ -288,6 +288,15 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **What the rule drops (as written):** ev-002 adds common and preferred shares in its text (7,617,914주, 4,665,868주) instead of calling `calculate`; num-006 gives a 50.9% stake from a passage in a claim citing a share-count fact (ADR 0073's open question).
 - Spend: agent $0.03, judge $0.06 per read.
 
+### Task 6b.12: the browsing tools (ADR 0075)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids text-001 … ev-007` (the 23 Korean text, partial and event development questions, ADR 0060 decision 8's target for the section tools), judged, one run per arm: without the tools on commit 916f898 (`2026-12-04T181933_answer_agent_development.json`), with them on the uncommitted 6b.12 tree (`2026-12-04T182942_answer_agent_development.json`). The first of the two indicative reads ADR 0060 decision 8 allows; the binding read is checkpoint 6b's.
+
+- **Paired (B with − A without):** correct +0.109 [+0.000, +0.217] (6 better: ev-001, ev-006, my-011, text-001, text-002, text-006; 1 worse: ev-003; p = 0.125). Outcome −0.043 [−0.217, +0.087] (1 better, 2 worse: ev-003, text-008). Numbers +0.000 on 14 (1 and 1). Inside the keep rule's bounds (gain ≥ 0.02, lower bound ≥ −0.03): indicative pass.
+- **Use:** 17 browsing calls on 7 questions (`read_section` 7, `list_filings` 3, `list_sections` 3; my-011 6). Four of the six better questions used them; ev-001, ev-006 and the worse ev-003 didn't, so part of the gain is run noise.
+- **Evidence verdicts unchanged** (18 figure, 9 cutoff, 2 no-passage passes and fails in both arms): no loop rested on a read alone.
+- Cost $0.081 → $0.097 for the 23 (p95 $0.0059 → $0.0069, max $0.0146); 0 errors. Spend: agent $0.18, judge $0.40 for both arms (plus about $0.04 on a stopped first start of the without arm).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

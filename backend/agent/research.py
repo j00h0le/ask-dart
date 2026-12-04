@@ -572,6 +572,7 @@ class Loop:
             budgets=[budget],  # Voyage tokens and the question's caps; the loop's own caps hold at each turn
             get_financials=deps.get_financials,
             get_report_facts=deps.get_report_facts,
+            browse=deps.browse,
         )
         self.conversation = ToolConversation(_opening(u, self.scope, self.fetched))
         left = budget.remaining_seconds()
@@ -991,6 +992,12 @@ def _describe(c: ToolCall) -> str:
         return f"{short(x.companies)} {short(x.periods)}: {short(x.accounts)}"
     if c.name == "calculate":
         return f"{x.op}({short(x.inputs)})"
+    if c.name == "list_filings":
+        return short(x.company)
+    if c.name == "list_sections":
+        return short(x.filing)
+    if c.name == "read_section":
+        return f"{short(x.filing)}: {' › '.join(str(t)[:MAX_DESCRIBE_CHARS] for t in x.section[:4])}"
     return ""
 
 

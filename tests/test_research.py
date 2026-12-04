@@ -837,3 +837,14 @@ def test_a_real_cancel_during_the_grade_stops_the_question():
 
     with pytest.raises(CallCancelled):
         run(Cancelling([[search()], END]), search_fake=texts(연구개발비용=[1]), reranker=scores(c1=0.65))
+
+
+def test_a_browsing_call_is_described_in_a_few_words():
+    """The step stream's line for the browsing tools (task 6b.12): the company, the filing, the path."""
+    filings = TOOLS.validate("c1", "list_filings", {"company": "삼성전자"})
+    read = TOOLS.validate(
+        "c2", "read_section", {"filing": "20260310000001", "section": ["II. 사업의 내용", "6. 연구"]}
+    )
+
+    assert rs._describe(filings) == "삼성전자"
+    assert rs._describe(read) == "20260310000001: II. 사업의 내용 › 6. 연구"

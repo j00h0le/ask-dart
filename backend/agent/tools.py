@@ -1,6 +1,7 @@
 """Research tools (task 6b.6, SPEC §10.3 step 3): `search_filings`, `get_financials` and `calculate` for
 the research loop, over what 6a built (`retrieve.search_filings`, `financials.get_financials`, the
-`calculate` ledger).
+`calculate` ledger); `get_report_facts` (task 6b.10e); and the browsing tools `list_filings`,
+`list_sections` and `read_section` (task 6b.12, over `sections`).
 
     from backend.agent.tools import TOOLS, ResearchTools, Scope
     research = ResearchTools(Scope.from_understanding(u), question=sub_question, search=..., reranker=...,
@@ -27,6 +28,13 @@ Rules (ADR 0042; SPEC §10.3):
 - **The loop's calculations are its own working.** `calculate` runs on a ledger of the figures this
   loop's tools returned, so an invented id is refused; its `calc:N` ids never reach generate, which
   draws its own calculations from the same figures, so verify reruns everything an answer states.
+- **Browsing stays in scope** (task 6b.12): `list_filings` names a scope company's filings on file (the
+  eval's snapshot only) and marks those in scope; `list_sections` and `read_section` open only a filing
+  of a scope company in a scope period, or an event filing in the scope's event dates (any of the
+  company's filings when the scope names neither, unless every asked period is off file). A read keeps a
+  basis the question wrote. A section read is a search result with `read` set and unscored passages, one
+  source id per chunk, at most `MAX_READ_CHUNKS`, the rest named as unread; only what was read is
+  evidence, and the evidence check grades it like fallback passages (`evidence.rules`, ADR 0075).
 - **Searches use the agent's cutoffs** (`rerank.MODE_CUTOFFS["agent"]`, task 6b.7).
 - **Citations stay code's**: `evidence()` hands everything the tools returned to 6a's `gather`, so
   generate's repair of near-miss ids, its drop of unknown ones and their logged counts apply unchanged.
@@ -43,6 +51,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Literal
 
+from backend.agent import sections
 from backend.agent.calculate import MAX_INPUTS, Calculation, CalculationError, Ledger, Op
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.financials import (
@@ -61,7 +70,8 @@ from backend.agent.report_facts import fetch as real_get_report_facts
 from backend.agent.report_facts import line as fact_line
 from backend.agent.report_facts import operand as fact_operand
 from backend.agent.resolve import Company, _en_period, _ko_period, english_name
-from backend.agent.retrieve import Retrieval, SearchResult, Target, search_filings
+from backend.agent.retrieve import Passage, Retrieval, SearchResult, Target, search_filings
+from backend.agent.sections import Filing
 from backend.agent.understand import Understanding
 from backend.ingest.dart_client import DS005_ENDPOINTS
 from backend.llm.call import Budget, LLMStop, StrictOutput
@@ -79,6 +89,9 @@ MAX_QUERY_CHARS = 200
 MAX_ACCOUNT_CHARS = 80
 EVENTS = "events"  # the search period for the form's event date range
 TRIMMED = "…(trimmed)"
+MAX_READ_CHUNKS = 10  # chunks one read_section call reads (task 6b.12); the rest are named as unread
+UNREAD = "read a subsection (list_sections) or search_filings"
+MAX_SECTION_DEPTH = 4  # titles in a section path (the stored paths go 3 deep)
 FACTS_TRIMMED = TRIMMED + " {n} more facts not shown (the end of this list); search_filings for them"
 Outcome = Literal["ok", "empty", "refused", "invalid", "failed"]
 
@@ -107,6 +120,19 @@ class GetReportFactsInput(StrictOutput):
     item: ItemName
     company: str
     period: str | None
+
+
+class ListFilingsInput(StrictOutput):
+    company: str
+
+
+class ListSectionsInput(StrictOutput):
+    filing: str  # a receipt number list_filings showed
+
+
+class ReadSectionInput(StrictOutput):
+    filing: str
+    section: list[str]  # the section's titles from the top, as list_sections shows them
 
 
 class CalculateInput(StrictOutput):
@@ -147,6 +173,31 @@ TOOLS = ToolSet(
             GetReportFactsInput,
         ),
         Tool(
+            "list_filings",
+            "The filings on file for one scope company, newest first: each with its receipt number, date, "
+            "report name and period (e.g. 2025FY) or event type, those in this question's scope marked, "
+            "and the asked periods with no filing on file. Use it to say what isn't covered, or to find "
+            "an event filing by date and type.",
+            ListFilingsInput,
+        ),
+        Tool(
+            "list_sections",
+            "One filing's contents (by the receipt number list_filings showed): the report's standard "
+            "sections (I. 회사의 개요 ... XII. 상세표) and their subsections, each with its chunk count. "
+            "The filing must be in this question's scope.",
+            ListSectionsInput,
+        ),
+        Tool(
+            "read_section",
+            "Read one section of a filing in order, with its subsections: give the receipt number and "
+            "the section's titles "
+            'from the top exactly as list_sections shows them (e.g. ["II. 사업의 내용", "6. 주요계약 및 '
+            f'연구개발활동"]). Up to {MAX_READ_CHUNKS} chunks, each with its source id, which is what you '
+            "cite; a longer section names how many were left unread: read a subsection then. Use it when "
+            "a search found the right section but not the whole answer.",
+            ReadSectionInput,
+        ),
+        Tool(
             "calculate",
             "A sum, difference (first − second), ratio (first / second × 100), percent_change (base, "
             "then new), cagr (start, then end; years = whole years between) or q4 (FY, then Q3) over "
@@ -170,6 +221,7 @@ class Scope:
     asked: tuple[str, ...]  # financials periods: as asked, before any stand-in report
     date_range: tuple[date, date] | None = None  # event filings
     basis: str | None = None  # only a basis the question wrote
+    missing: tuple[str, ...] = ()  # asked for, not in the corpus (`PeriodResolution.missing`)
 
     @classmethod
     def from_understanding(cls, u: Understanding) -> Scope:
@@ -179,6 +231,7 @@ class Scope:
             asked=u.periods.asked or u.periods.periods,
             date_range=u.periods.date_range,
             basis=u.form.basis if u.form else None,
+            missing=u.periods.missing,
         )
 
     @property
@@ -252,6 +305,40 @@ class Scope:
                 f"period {_echo(period)} is not in this question's scope; use one of: {allowed}"
             )
         return (period,), None
+
+    def filing(self, f: Filing | None, rcept_no: str) -> tuple[Company, Target]:
+        """A filing a browsing tool may open (task 6b.12): a scope company's, in a search period of this
+        scope or, for an event filing, in its event date range (any of the company's filings when the
+        scope lists neither); its search target, for citations and the sub-question's label."""
+        if f is None:
+            raise ToolRefused(
+                f"no filing {_echo(rcept_no)} is on file; use a receipt number list_filings showed"
+            )
+        company = next((c for c in self.companies if c.corp_code == f.corp_code), None)
+        if company is None:
+            raise ToolRefused(
+                f"filing {_echo(rcept_no)} is not in this question's scope: it is not a filing of "
+                + ", ".join(c.name for c in self.companies)
+            )
+        if not self.periods and self.date_range is None:
+            if self.missing:  # every period asked is off file: no filing answers it
+                raise ToolRefused(
+                    "the periods this question asks about are not on file: " + ", ".join(self.missing)
+                )
+            return company, Target(company, basis=self.basis)  # as this scope's searches are labelled
+        if f.period_key is not None:
+            if f.period_key not in self.periods:
+                allowed = ", ".join(self.periods) or "none (this question asks about events)"
+                raise ToolRefused(
+                    f"filing {_echo(rcept_no)} is the {f.period_key} report, outside this question's "
+                    f"periods: {allowed}"
+                )
+            return company, Target(company, period=f.period_key, basis=self.basis)
+        if self.date_range is None or not self.date_range[0] <= f.filing_date <= self.date_range[1]:
+            raise ToolRefused(
+                f"filing {_echo(rcept_no)} is an event filing outside this question's event dates"
+            )
+        return company, Target(company, date_range=self.date_range, basis=self.basis)
 
     def target(self, company: Company, period: str | None) -> Target:
         choices = self.search_periods()
@@ -364,6 +451,7 @@ class ResearchTools:
     budgets: Sequence[Budget] = ()
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
+    browse: Any = sections  # the browsing reads (`backend.agent.sections`), faked in tests
     counts: defaultdict[str, ToolCounts] = field(default_factory=lambda: defaultdict(ToolCounts))
     results: list[SearchResult] = field(default_factory=list)
     figures: list[Figure] = field(default_factory=list)
@@ -426,6 +514,12 @@ class ResearchTools:
             return self._financials(x)
         if isinstance(x, GetReportFactsInput):
             return self._report_facts(x)
+        if isinstance(x, ListFilingsInput):
+            return self._list_filings(x)
+        if isinstance(x, ListSectionsInput):
+            return self._list_sections(x)
+        if isinstance(x, ReadSectionInput):
+            return self._read_section(x)
         if isinstance(x, CalculateInput):
             return self._calculate(x)
         raise ToolRefused(f"no runner for {call.name!r}")  # a tool in TOOLS without one: a bug
@@ -466,6 +560,95 @@ class ResearchTools:
             return f"{head}\nNo passage cleared the score cutoff{under}. Try other terms or another tool."
         blocks = [(f"[{p.source_id}] {p.hit.header}", p.hit.content[:MAX_PASSAGE_CHARS]) for p in r.passages]
         return f"{head}\n\n{fit(blocks, MAX_RESULT_CHARS - len(head) - 2)}"
+
+    # ---- the browsing tools (task 6b.12)
+
+    def _list_filings(self, x: ListFilingsInput) -> tuple[str, bool]:
+        company = self.scope.company(x.company)
+        with self.db.connection() as conn:
+            on_file = self.browse.filings(conn, company.corp_code, self._snapshot())
+        if not on_file:
+            return as_data("filings", f"{company.name}: No filing on file."), True
+        lines = [f"{company.name}: {len(on_file)} filings on file (newest first)"]
+        for f in on_file:
+            try:
+                self.scope.filing(f, f.rcept_no)
+                mark = " | in scope"
+            except ToolRefused:
+                mark = ""
+            lines.append(sections.filing_line(f) + mark)
+        if self.scope.missing:
+            lines.append("Asked for, not on file: " + ", ".join(self.scope.missing))
+        return as_data("filings", fit_lines(lines, [line.split(" | ")[0] for line in lines])), False
+
+    def _open(self, rcept_no: str) -> tuple[Any, Target]:
+        """The filing a browsing call names, checked against the scope and the eval's snapshot."""
+        rcept_no = rcept_no.strip()
+        snapshot = self._snapshot()
+        with self.db.connection() as conn:
+            f = self.browse.filing(conn, rcept_no) if not snapshot or rcept_no in snapshot else None
+        _, target = self.scope.filing(f, rcept_no)
+        return f, target
+
+    def _snapshot(self) -> tuple[str, ...]:
+        return self.base.rcept_nos if self.base else ()
+
+    def _list_sections(self, x: ListSectionsInput) -> tuple[str, bool]:
+        f, _ = self._open(x.filing)
+        with self.db.connection() as conn:
+            rows = self.browse.sections(conn, f.rcept_no)
+        lines = sections.contents_lines(rows)
+        head = f"{f.report_name} ({f.rcept_no}): contents"
+        if not lines:
+            return as_data("sections", f"{head}\nNo section stored."), True
+        return as_data(
+            "sections", f"{head}\n" + fit_lines(lines, lines, MAX_RESULT_CHARS - len(head) - 1)
+        ), False
+
+    def _read_section(self, x: ReadSectionInput) -> tuple[str, bool]:
+        path = tuple(t.strip() for t in x.section)
+        if not 1 <= len(path) <= MAX_SECTION_DEPTH or not all(path):
+            raise ToolRefused(
+                f"give the section's 1-{MAX_SECTION_DEPTH} titles from the top, as list_sections shows"
+            )
+        if any(len(t) > MAX_QUERY_CHARS for t in path):
+            raise ToolRefused(f"a section title is at most {MAX_QUERY_CHARS} characters")
+        f, target = self._open(x.filing)
+        start = time.perf_counter()
+        with self.db.connection() as conn:
+            got = self.browse.read(conn, f.rcept_no, path, MAX_READ_CHUNKS, self.scope.basis)
+        head = f"{f.report_name} · {' › '.join(path)}: {len(got.hits)} of {got.total} chunks"
+        if not got.hits:
+            return as_data(
+                "section", f"{head}\nNo chunk under this section; check its titles with list_sections."
+            ), True
+        passages = tuple(
+            Passage(f"{h.rcept_no}#{h.chunk_index}", h, None, n, n, 0.0, ())
+            for n, h in enumerate(got.hits, start=1)
+        )
+        self.results.append(
+            SearchResult(
+                queries=(),
+                passages=passages,
+                dropped=(),
+                pool=got.total,
+                fallback=False,
+                error=None,
+                retried=False,
+                model=None,
+                total_tokens=None,
+                search_ms=(time.perf_counter() - start) * 1000,
+                rerank_ms=0.0,
+                target=target,
+                read=path,
+            )
+        )
+        tail = ""
+        if (rest := got.total - len(got.hits)) > 0:
+            tail = f"\n{TRIMMED} {rest} more chunks not read: {UNREAD}"
+        blocks = [(f"[{p.source_id}] {p.hit.header}", p.hit.content[:MAX_PASSAGE_CHARS]) for p in passages]
+        body = fit(blocks, MAX_RESULT_CHARS - len(head) - len(tail) - 2)
+        return as_data("section", f"{head}\n\n{body}{tail}"), False
 
     # ---- get_financials
 

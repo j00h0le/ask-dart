@@ -793,6 +793,42 @@ class OracleSearch:
         ][:k]
 
 
+class OracleBrowse:
+    """The browsing reads limited to the question's gold filings (ADR 0060 decision 6): other filings are
+    neither listed nor opened (each read refuses them itself, not only through the tools' filing check),
+    and every read is logged with what it touched. A read of a gold filing still brings that filing's
+    other chunks under the section (ADR 0075's known limits)."""
+
+    def __init__(self, real: Any, gold: set[str]):
+        self.real, self.gold = real, gold
+
+    def _log(self, call: str, rcept_no: str) -> bool:
+        gold = rcept_no in self.gold
+        log.info("oracle_browse", extra={"fields": {"call": call, "rcept_no": rcept_no, "gold": gold}})
+        return gold
+
+    def filings(self, conn: Any, corp_code: str, rcept_nos: Sequence[str] = ()) -> list[Any]:
+        found = [f for f in self.real.filings(conn, corp_code, rcept_nos) if f.rcept_no in self.gold]
+        fields = {"call": "filings", "corp_code": corp_code, "returned": [f.rcept_no for f in found]}
+        log.info("oracle_browse", extra={"fields": fields})
+        return found
+
+    def filing(self, conn: Any, rcept_no: str) -> Any:
+        return self.real.filing(conn, rcept_no) if self._log("filing", rcept_no) else None
+
+    def sections(self, conn: Any, rcept_no: str) -> Any:
+        return self.real.sections(conn, rcept_no) if self._log("sections", rcept_no) else []
+
+    def read(
+        self, conn: Any, rcept_no: str, path: Sequence[str], limit: int, basis: str | None = None
+    ) -> Any:
+        if not self._log("read", rcept_no):
+            from backend.agent.sections import Read
+
+            return Read((), 0)
+        return self.real.read(conn, rcept_no, path, limit, basis)
+
+
 class OracleReranker:
     """Scores every gold chunk 1.0, so the cutoff keeps them all."""
 
@@ -1060,7 +1096,13 @@ def run_main(
             turns = tuple(Turn(t.role, t.text) for t in q.turns)
             d = deps
             if args.oracle:
-                d = replace(deps, search=OracleSearch(gold_hits(q, filings)), reranker=OracleReranker())
+                golds = {loc.rcept_no for s in q.sources for loc in (s, *s.also)}
+                d = replace(
+                    deps,
+                    search=OracleSearch(gold_hits(q, filings)),
+                    reranker=OracleReranker(),
+                    browse=OracleBrowse(deps.browse, golds),
+                )
             return answer_question(q.question, turns, deps=d, mode=mode)
 
         records, stopped = run(

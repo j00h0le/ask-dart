@@ -92,6 +92,53 @@ def test_a_figure_from_get_financials_passes_without_a_call():
     assert (r.verdict, r.reason) == ("pass", "figure")
 
 
+def read_result(*ns) -> SearchResult:
+    """A `read_section` result (task 6b.12): unscored chunks the model chose to read."""
+    return replace(
+        result(kept=[passage(n, None, rank=i) for i, n in enumerate(ns, 1)]),
+        read=("II. 사업의 내용",),
+        cutoff=None,
+        model=None,
+        queries=(),
+    )
+
+
+def test_a_section_the_loop_read_goes_to_the_grader_not_straight_through():
+    r = rules([read_result(1, 2)], figures=0, floor=FLOOR)
+
+    assert (r.verdict, r.reason) == ("grade", "read")
+    assert [p.source_id for p in r.candidates] == [
+        read_result(1, 2).passages[0].source_id,
+        read_result(1, 2).passages[1].source_id,
+    ]
+
+
+def test_a_read_never_hides_band_passages_from_the_grader():
+    band = result(dropped=[passage(3, 0.63)])
+
+    r = rules([read_result(1), band], figures=0, floor=FLOOR)
+
+    assert (r.verdict, r.reason) == ("grade", "band")
+    assert [p.hit.chunk_index for p in r.candidates] == [3, 1]  # the band passage first
+
+
+def test_an_empty_read_passes_nothing():
+    read = replace(result(), read=("II. 사업의 내용",), cutoff=None)
+
+    assert rules([read], figures=0, floor=FLOOR).verdict == "fail"
+
+
+def test_read_chunks_graded_out_leave_the_evidence_and_are_logged():
+    read = read_result(1, 2)
+    keep = read.passages[0].source_id
+
+    out = run_check([read], grader=Grader(yes=[keep]))
+
+    assert out.verdict == "pass"
+    assert [p.source_id for p in out.results[0].passages] == [keep]
+    assert [(d.reason, d.detail, d.stage) for d in out.drops] == [("graded_out", "section read", "evidence")]
+
+
 def test_a_best_passage_between_the_floor_and_the_cutoff_goes_to_the_grader():
     band, low = passage(1, FLOOR, rank=2), passage(2, FLOOR - 0.0001, rank=3)
     r = rules([result(dropped=[band, low])], figures=0, floor=FLOOR)

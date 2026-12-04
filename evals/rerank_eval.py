@@ -414,14 +414,17 @@ def final_cutoff(
 
 
 def agent_scores(question: Any, results: Sequence[Any], snapshot: Any) -> list[dict]:
-    """One record per agent search (`retrieve.SearchResult`), in `expected_scores`' form: the ranks and
-    scores of the gold sources its target covers, within its top 5, its top-5 scores and its target."""
+    """One record per agent search (`retrieve.SearchResult`; section reads skipped), in `expected_scores`'
+    form: the ranks and scores of the gold sources its target covers, within its top 5, its top-5 scores
+    and its target."""
     from evals.resolved import covers
     from evals.run import target_key
 
     by_receipt = {f.rcept_no: f for f in snapshot.filings}
     out = []
     for r in results:
+        if r.read:  # a section read whole (task 6b.12): no search, no scores to set a cutoff on
+            continue
         top = sorted((*r.passages, *r.dropped), key=lambda p: p.rank)[:CUTOFF_TOP_K]
         hits = [p.hit for p in top]
         covered = [

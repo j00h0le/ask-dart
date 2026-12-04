@@ -13,7 +13,8 @@ sub-question have evidence? Rules first; the LLM grades only what the rules can'
   any figure `get_financials` returned;
 - **grade** when no rule passes but a top-5 passage sits between the floor and its search's cutoff (the
   band), or a search fell back to the merge order (unscored: ADR 0055 replaces ADR 0043's hybrid-rank
-  rule with the grader);
+  rule with the grader), or the loop read a section (`read_section`, task 6b.12, ADR 0075: unscored chunks,
+  graded like fallback passages, so a read of the wrong or a partial section passes nothing by itself);
 - **fail** when every top-5 passage is under the floor ("under_floor") or there is none ("no_passage").
 
 **The grader** (`check`, role `grade`, `prompts/grade.md`): one structured call on the candidates, each
@@ -53,7 +54,7 @@ PROMPTS = Path(__file__).parent / "prompts"
 MAX_GRADED = 12  # passages per grade call, best first; a fallback passage past it leaves the evidence
 GRADE_PASSAGE_CHARS = 1200  # of each passage the grader reads
 
-Reason = Literal["figure", "cutoff", "band", "fallback", "under_floor", "no_passage"]
+Reason = Literal["figure", "cutoff", "read", "band", "fallback", "under_floor", "no_passage"]
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,9 @@ def _gradable(results: Sequence[SearchResult], floor: float) -> list[Passage]:
         ),
         key=lambda p: -(p.rerank_score or 0.0),
     )
+    # unscored: a fallback search's passages, then a read section's chunks (task 6b.12), in rank order
     fallback = [p for r in results if r.fallback for p in r.passages]
+    fallback += [p for r in results if r.read and not r.fallback for p in r.passages]
     first: dict[str, Passage] = {}
     for p in (*band, *fallback):
         first.setdefault(p.source_id, p)
@@ -110,13 +113,14 @@ def rules(
     graded = graded or {}
     if figures:
         return RuleCheck("pass", "figure")
-    if any(r.passages for r in results if not r.fallback):
+    if any(r.passages for r in results if not r.fallback and not r.read):
         return RuleCheck("pass", "cutoff")
     pool = _gradable(results, floor)
     if pool:
-        band = any(p.rerank_score is not None for p in pool)  # fallback passages are unscored
+        band = any(p.rerank_score is not None for p in pool)  # fallback and read passages are unscored
         fresh = tuple(p for p in pool if p.source_id not in graded)[:MAX_GRADED]
-        return RuleCheck("grade", "band" if band else "fallback", fresh)
+        unscored = "fallback" if any(r.fallback and r.passages for r in results) else "read"
+        return RuleCheck("grade", "band" if band else unscored, fresh)
     if any(r.dropped for r in results):
         return RuleCheck("fail", "under_floor")
     return RuleCheck("fail", "no_passage")
@@ -182,18 +186,18 @@ def _apply(
     results: tuple[SearchResult, ...], verdicts: Mapping[str, bool]
 ) -> tuple[tuple[SearchResult, ...], tuple[Drop, ...]]:
     """Band passages graded as evidence join their search's kept passages (in rank order); a band passage
-    graded out stays a cutoff drop and is logged here too. A fallback search keeps only the passages
-    graded as evidence: one graded out, or past the grader's cap, leaves the evidence. Each is a drop at
-    stage "evidence"."""
+    graded out stays a cutoff drop and is logged here too. A fallback search or a section read keeps only
+    the passages graded as evidence: one graded out, or past the grader's cap, leaves the evidence. Each
+    is a drop at stage "evidence"."""
     out, drops = [], []
     for r in results:
-        if r.fallback:
+        if r.fallback or r.read:
             gone = [p for p in r.passages if not verdicts.get(p.source_id, False)]
             drops += [
                 Drop(
                     p.source_id,
                     "graded_out" if p.source_id in verdicts else "not_graded",
-                    "reranker fallback",
+                    "reranker fallback" if r.fallback else "section read",
                     stage="evidence",
                     target="passage",
                 )

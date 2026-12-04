@@ -123,6 +123,9 @@ class SearchResult:
     cutoff: float | None = None  # the value applied (None: no cutoff)
     cached: bool = False  # reranker scores from the disk cache (no Voyage tokens billed)
     vector_error: str | None = None  # some query was searched by keyword only (the first error)
+    # a `read_section` result (task 6b.12): the section path read whole; no search or rerank ran, so its
+    # passages are unscored and `queries` is empty
+    read: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

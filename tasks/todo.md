@@ -287,13 +287,15 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Surprise: verify's 3-citation cap drops comparison sentences, and `calculate` fell to 1 call (code-fetched figures aren't its input).
 
 ### Task 6b.12: Browsing tools: `list_filings`, `list_sections`, `read_section`
-- [ ] `list_filings(company)`: the covered periods and events with dates and types, and what isn't covered. `list_sections(filing)`: the standard I–XII contents from stored section paths. `read_section(filing, section_path)`: the whole section, capped in length, one source id per chunk
-- [ ] Compared under 6b.1's keep rule; the result in the done note
+- [x] `list_filings(company)`: the covered periods and events with dates and types, and what isn't covered. `list_sections(filing)`: the standard I–XII contents from stored section paths. `read_section(filing, section_path)`: the whole section, capped in length, one source id per chunk
+- [x] Compared under 6b.1's keep rule; the result in the done note
 - Verify: `uv run pytest tests/test_tools.py tests/test_sections.py`
 - Files: `backend/agent/tools.py`, `backend/agent/sections.py` (new), `backend/agent/prompts/research.md`, `tests/test_sections.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `supabase-postgres-best-practices` (the queries), `agent-skills:security-and-hardening` (untrusted text)
-- Tier: 2 (read-only tools; kept by ADR 0060's rule)
+- Tier: 2 (read-only tools; kept by ADR 0060's rule); raised to 1 for the evidence rule a read needed (answer/partial/refuse logic)
 - Depends on: 6b.11 · Size: S
+- Done 2026-12-04: three scoped tools over `backend/agent/sections.py`; a read is ≤ 10 chunks, carried as a search result whose chunks the evidence check grades like fallback passages; oracle runs see only gold filings (ADR 0075, proposed). Indicative read on the 23 target questions: correct +0.109 [+0.000, +0.217], 6 better, 1 worse; outcome −0.043.
+- Surprise: the first draft passed any read ungraded; doubt cycle 1 found it would hide gaps and let oracle runs read non-gold filings (both blockers, fixed); cycle 2 found no blocker. Cross-model not yet offered.
 
 ### Task 6b.13: `get_table` and its labelled render
 - [ ] `get_table(filing, table_no)`: the split pieces rejoined in order, header rows, unit and section path, one source id per piece (ADR 0042)

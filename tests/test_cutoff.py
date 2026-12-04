@@ -533,6 +533,17 @@ def test_an_agent_search_scores_its_top_5_and_the_gold_sources_its_target_covers
     assert rec["target"].endswith("|2025:FY|..|")
 
 
+def test_a_section_the_agent_read_whole_is_no_search_to_set_a_cutoff_on():
+    from dataclasses import replace
+
+    from backend.agent.resolve import Company
+
+    samsung = Company("005930", "00126380", "삼성전자")
+    read = replace(agent_search(samsung, "2025FY", kept=[(1, 0.9)]), read=("II. 사업의 내용",))
+
+    assert rerank_eval.agent_scores(question([_src(FILING)]), [read], SPLIT_SNAPSHOT) == []
+
+
 def test_a_source_the_agent_searchs_target_does_not_cover_is_not_expected_there():
     from backend.agent.resolve import Company
 

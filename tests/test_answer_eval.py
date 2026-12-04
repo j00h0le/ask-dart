@@ -5,8 +5,10 @@ only (no database, no network)."""
 from __future__ import annotations
 
 import json
+import logging
 from contextlib import nullcontext
 from dataclasses import replace
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -515,6 +517,38 @@ def test_the_oracle_search_returns_the_gold_chunks_of_each_search_company():
     assert got == []  # the snapshot still is
 
 
+def test_the_oracle_browsing_opens_only_gold_filings_and_logs_each_read(caplog):
+    """ADR 0060 decision 6: in an oracle run the browsing tools see only the gold sources' filings."""
+    from backend.agent.sections import Filing
+
+    gold = Filing("G", "00126380", "r", "사업보고서", date(2026, 3, 1), 2025, "FY", None)
+    other = Filing("X", "00126380", "r", "사업보고서", date(2025, 3, 1), 2024, "FY", None)
+
+    class Real:
+        def filings(self, conn, corp_code, rcept_nos=()):
+            return [gold, other]
+
+        def filing(self, conn, rcept_no):
+            return {"G": gold, "X": other}[rcept_no]
+
+        def sections(self, conn, rcept_no):
+            return ["s"]
+
+        def read(self, conn, rcept_no, path, limit, basis=None):
+            return "read"
+
+    browse = ae.OracleBrowse(Real(), {"G"})
+    with caplog.at_level(logging.INFO, logger="answer"):
+        assert browse.filings(None, "00126380") == [gold]
+        assert browse.filing(None, "X") is None and browse.filing(None, "G") == gold
+        assert browse.read(None, "G", ("II",), 10) == "read"
+        assert browse.read(None, "X", ("II",), 10).total == 0 and browse.sections(None, "X") == []
+    logged = [r.fields for r in caplog.records if r.msg == "oracle_browse"]
+    assert [f["call"] for f in logged] == ["filings", "filing", "filing", "read", "read", "sections"]
+    assert logged[0]["corp_code"] == "00126380" and logged[0]["returned"] == ["G"]
+    assert [f["gold"] for f in logged[1:]] == [False, True, True, False, False]
+
+
 def test_the_oracle_reranker_keeps_every_gold_chunk():
     scored = ae.OracleReranker().score("q", ["a", "b"])
     assert scored.scores == [1.0, 1.0] and scored.model == "oracle"
@@ -631,7 +665,7 @@ def test_filing_chunks_load_as_hits_grouped_by_filing():
 
 
 def fake_deps(conn, pool=None):
-    return SimpleNamespace(base=None, search=None, reranker=None, research=None, db=pool)
+    return SimpleNamespace(base=None, search=None, reranker=None, research=None, db=pool, browse=None)
 
 
 def run_cli(tmp_path, monkeypatch, *extra, asked=None, deps_for=fake_deps, modes=None):
@@ -674,6 +708,7 @@ def test_an_oracle_run_answers_from_gold_chunks(tmp_path, monkeypatch):
     assert saved["oracle"] and not saved["judged"]
     deps = asked[0][2]
     assert isinstance(deps.search, ae.OracleSearch) and isinstance(deps.reranker, ae.OracleReranker)
+    assert isinstance(deps.browse, ae.OracleBrowse)
 
 
 def test_split_reads_a_normal_and_an_oracle_run(tmp_path, capsys):

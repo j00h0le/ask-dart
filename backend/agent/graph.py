@@ -94,6 +94,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from backend import tracing
+from backend.agent import sections
 from backend.agent.facts import FactsResult
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
@@ -181,6 +182,8 @@ class Deps:
     get_facts: Callable[..., FactsResult] | None = None
     # agent mode's `get_report_facts` tool (task 6b.10e): `backend.agent.report_facts.fetch`
     get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
+    # agent mode's browsing reads (task 6b.12): `backend.agent.sections`; the oracle run limits them
+    browse: Any = sections
     # agent mode's evidence step (`backend.agent.research.research`, task 6b.8): (understanding, *, deps,
     # budget, guard, report, step) → `tools.ResearchOutcome`; it calls `report(outcome so far)` and
     # `step(summary)` after each tool call, so a cap or failure mid-research still records its counts and
@@ -554,7 +557,8 @@ def _researched(out: ResearchOutcome) -> dict[str, Any]:
         "best_effort": out.best_effort,
         "evidence": list(out.evidence),
         "evidence_retries": out.retries,
-        "searches": len(out.retrieval.results),
+        "searches": sum(not r.read for r in out.retrieval.results),
+        "sections_read": sum(bool(r.read) for r in out.retrieval.results),
         "figures": len(out.financials.figures) if out.financials else None,
     }
 
