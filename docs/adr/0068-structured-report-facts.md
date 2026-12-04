@@ -1,6 +1,6 @@
 # ADR 0068: Structured report facts (DART DS002 / DS005) are built in step 6b
 
-Date: 2026-12-03 · Status: accepted, option A (owner, 2026-12-03) · Task 6b.10 · Tier 1 · Relates to ADR 0021, 0037, 0049, 0060, 0063, 0065
+Date: 2026-12-03 · Status: accepted, option A (owner, 2026-12-03); amended by 0072 · Task 6b.10 · Tier 1 · Relates to ADR 0021, 0037, 0049, 0060, 0063, 0065
 
 ## Context
 - **What DART serves as data:** DS002 (30 endpoints from regular reports) and DS005 (36 event types).

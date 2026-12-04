@@ -328,14 +328,16 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Depends on: 6b.14 · Size: S
 
 ### Task 6b.10d: Report facts: migration and DART fetch (ADR 0068)
-- [ ] Migration for `report_facts` (`rcept_no`, item, base or filing date, key, value, unit, raw row): RLS on, no policies or grants (ADR 0016), a pgTAP test; the owner's OK before it is applied
-- [ ] Fetch for the stored filings: DS002 items (직원 현황, 최대주주 현황, 배당, 주식의 총수, 자기주식 취득 및 처분, 회계감사인) per regular filing; DS005 (자기주식 취득 결정, 신탁계약 체결 결정, 유상증자 결정; 처분·해지·회사합병 결정 once their detail pages are read and recorded in `research/findings/dart-api.md`) per company and date range. Cached in `data/raw/`, never re-downloaded; only rows whose `rcept_no` is a stored filing kept, mismatches logged; a findings note with counts per item and what was skipped
-- [ ] Company headcount summed under ADR 0068's rules (no repeated 사업부문 × 성별 pair, rows 남/여), skipped otherwise; tests on the cases ADR 0063 lists (NC's duplicate rows, 셀트리온 H1)
+- [x] Migration for `report_facts` (`rcept_no`, item, base or filing date, key, value, unit, raw row): RLS on, no policies or grants (ADR 0016), a pgTAP test; the owner's OK before it is applied
+- [x] Fetch for the stored filings: DS002 items (직원 현황, 최대주주 현황, 배당, 주식의 총수, 자기주식 취득 및 처분, 회계감사인) per regular filing; DS005 (자기주식 취득 결정, 신탁계약 체결 결정, 유상증자 결정; 처분·해지·회사합병 결정 once their detail pages are read and recorded in `research/findings/dart-api.md`) per company and date range. Cached in `data/raw/`, never re-downloaded; only rows whose `rcept_no` is a stored filing kept, mismatches logged; a findings note with counts per item and what was skipped
+- [x] Company headcount summed under ADR 0068's rules (no repeated 사업부문 × 성별 pair, rows 남/여), skipped otherwise; tests on the cases ADR 0063 lists (NC's duplicate rows, 셀트리온 H1)
 - Verify: `supabase test db`; `uv run pytest tests/test_report_facts.py` (new); the fetch run's log
 - Files: `supabase/migrations/*` (new), `supabase/tests/*`, `backend/ingest/report_facts.py` (new), `research/findings/dart-api.md`, tests
 - Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (DART DS002 / DS005), `agent-skills:observability-and-instrumentation` (unattended fetch), `agent-skills:doubt-driven-development` (schema)
 - Tier: 1 (schema and stored data)
 - Depends on: 6b.11; local DB backup first · Size: M
+- Done 2026-12-04: ADR 0072 (one row per fact under a natural key, values as printed; headcount reads a printed 성별합계 total only when the parts add up). 1,404 DART calls; 27,290 facts on 422 filings, 138 headcounts (NC 2024 refused). Two doubt cycles.
+- Surprise: ADR 0068's headcount rule would double count 셀트리온's and NC's tables; half-year dividend and pay figures are year to date.
 
 ### Task 6b.10e: `get_report_facts`, citations and number checks (ADR 0068)
 - [ ] `get_report_facts(company, period, item)` under ADR 0065's scope rules, one source id per fact, DS005 items listed by date; registered in the research loop

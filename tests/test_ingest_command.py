@@ -468,6 +468,9 @@ def _wire_embed_main(monkeypatch, embed_result, failed=()):
 
     monkeypatch.setattr(ingest, "run", fake_run)
     monkeypatch.setattr("backend.ingest.embed.embed_companies", fake_embed)
+    monkeypatch.setattr(
+        "backend.ingest.report_facts.load", lambda conn, client, corps: ({}, [])
+    )  # task 6b.10d
     return seen
 
 
@@ -660,6 +663,9 @@ def _wire_rechunk_main(monkeypatch, before, after, embed_result=True):
     monkeypatch.setattr(ingest.store, "financial_line_count", financial_line_count)
     monkeypatch.setattr(ingest, "rechunk", fake_rechunk)
     monkeypatch.setattr("backend.ingest.embed.embed_companies", fake_embed)
+    monkeypatch.setattr(
+        "backend.ingest.report_facts.load", lambda conn, client, corps: ({}, [])
+    )  # task 6b.10d
     return seen
 
 
@@ -717,3 +723,35 @@ def test_main_rechunk_takes_no_stock_codes_and_always_embeds(argv, capsys, monke
     with pytest.raises(SystemExit):
         ingest.main(argv)
     assert "--rechunk" in capsys.readouterr().err
+
+
+def test_report_facts_load_after_ingest_and_a_failure_is_reported(monkeypatch, caplog):
+    from backend.ingest import __main__ as ingest
+    from backend.ingest import report_facts
+
+    calls = []
+    monkeypatch.setattr(
+        report_facts, "load", lambda conn, client, corps: calls.append(corps) or ({"empSttus": 3}, [])
+    )
+    assert ingest._load_report_facts(None, None, ["00126380"]) is True
+    assert calls == [["00126380"]]
+    assert ingest._load_report_facts(None, None, []) is True and len(calls) == 1
+
+    def boom(conn, client, corps):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(report_facts, "load", boom)
+    assert ingest._load_report_facts(None, None, ["00126380"]) is False
+
+    monkeypatch.setattr(report_facts, "load", lambda conn, client, corps: ({"empSttus": 3}, ["00126380"]))
+    assert ingest._load_report_facts(None, None, ["00126380"]) is False  # a company that failed
+
+
+def test_main_exits_1_when_report_facts_fail_to_load(monkeypatch):
+    _wire_embed_main(monkeypatch, embed_result=True)
+
+    def boom(conn, client, corps):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr("backend.ingest.report_facts.load", boom)
+    assert ingest.main(["005930"]) == 1

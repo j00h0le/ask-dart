@@ -17,6 +17,7 @@ Logs one JSON line per event on stderr; questions they answer:
   - Did a rerun spend DART calls on documents? (`downloaded`, `downloads`)
   - Which filings rolled out of the corpus? (`filings_pruned`)
   - Is keyword search ranking against the stored corpus? (`search_stats_refreshed` / `search_stats_failed`)
+  - Were the companies' DART report facts refilled? (`report_facts_loaded` / `report_facts_failed`)
   - Does every stored chunk of these companies have a vector? (`embed_finished`, `vectors_checked`,
     `embed_unavailable`, `embed_skipped`)
 After loading, the companies' new and changed chunks are embedded (backend/ingest/embed.py), which
@@ -356,8 +357,31 @@ def main(argv: list[str]) -> int:
     client = DartClient()
     with store.connect() as conn:
         result = run(codes, client, DbSink(conn), protected=snapshot_receipts())
+        facts = _load_report_facts(conn, client, result.corp_codes)
         embedded = _embed_new_chunks(conn, result.corp_codes, args)
-    return 1 if result.failed or not embedded else 0
+    return 1 if result.failed or not facts or not embedded else 0
+
+
+def _load_report_facts(conn: psycopg.Connection, client: DartClient, corp_codes: Sequence[str]) -> bool:
+    """Refill the loaded companies' report facts (task 6b.10d, ADR 0072): re-ingesting a filing deletes
+    its facts with it. True when they loaded or there was nothing to load."""
+    if not corp_codes:
+        return True
+    from backend.ingest import report_facts
+
+    try:
+        written, failed = report_facts.load(conn, client, corp_codes)
+    except Exception as exc:
+        _event(logging.ERROR, "report_facts_failed", **_error_fields(exc))
+        return False
+    _event(
+        logging.ERROR if failed else logging.INFO,
+        "report_facts_loaded",
+        facts=sum(written.values()),
+        by_item=written,
+        failed=failed,
+    )
+    return not failed
 
 
 def _rechunk_main(args: argparse.Namespace) -> int:

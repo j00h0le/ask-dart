@@ -307,3 +307,51 @@ def refresh_keyword_stats(conn: psycopg.Connection) -> None:
     """Recount the BM25 statistics (document frequency per word, chunk count, average length)
     after an ingest, so keyword search ranks against what is stored now (ADR 0027)."""
     conn.execute("select public.refresh_keyword_stats()")
+
+
+COPY_REPORT_FACTS = (
+    "copy public.report_facts (rcept_no, corp_code, fiscal_year, period, item, row_no, derived, row_label,"
+    " key, value_num, value_text, unit, printed, base_date, filing_date) from stdin"
+)
+
+
+def report_fact_rows(row: Any) -> list[tuple]:
+    """A `report_facts.FactRow` as table rows, one per fact, in COPY_REPORT_FACTS order."""
+    out = []
+    for fact in row.fact_dicts():
+        number = fact["unit"] is not None
+        out.append(
+            (
+                row.rcept_no,
+                row.corp_code,
+                row.fiscal_year,
+                row.period,
+                row.item,
+                row.row_no,
+                row.derived,
+                row.label,
+                fact["key"],
+                fact["value"] if number else None,
+                None if number else fact["value"],
+                fact["unit"],
+                fact["printed"],
+                row.base_date,
+                row.filing_date,
+            )
+        )
+    return out
+
+
+def replace_report_facts(conn: psycopg.Connection, receipts: Sequence[str], rows: Sequence[Any]) -> None:
+    """Replace the report facts of these stored filings with `rows` (`report_facts.FactRow`s), all or
+    nothing (task 6b.10d, ADR 0072). A row of a filing outside `receipts` is refused."""
+    wanted = set(receipts)
+    stray = {r.rcept_no for r in rows} - wanted
+    if stray:
+        raise ValueError(f"report facts for filings outside this load: {sorted(stray)}")
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("delete from public.report_facts where rcept_no = any(%s)", (list(wanted),))
+        with cur.copy(COPY_REPORT_FACTS) as copy:
+            for r in rows:
+                for values in report_fact_rows(r):
+                    copy.write_row(values)

@@ -456,3 +456,80 @@ def test_a_failed_query_leaves_a_pooled_connection_usable():
             c.execute("select * from public.no_such_table")
         with pool.connection() as c:
             assert c.execute("select 1").fetchone()[0] == 1
+
+
+def test_a_report_fact_row_becomes_one_table_row_per_fact():
+    from decimal import Decimal
+
+    from backend.ingest.report_facts import FactRow, _fact
+    from backend.ingest.store import report_fact_rows
+
+    row = FactRow(
+        "20260310000001", "00126380", 2025, "FY", "hyslrSttus", 3, "2025-12-31", None, "삼성생명 · 보통주",
+        (_fact("기말 지분율", Decimal("25.10"), "%", "25.10"),
+         _fact("비고", "특수관계인", None, "특수관계인")),
+    )  # fmt: skip
+
+    assert report_fact_rows(row) == [
+        ("20260310000001", "00126380", 2025, "FY", "hyslrSttus", 3, False, "삼성생명 · 보통주", "기말 지분율",
+         Decimal("25.10"), None, "%", "25.10", "2025-12-31", None),
+        ("20260310000001", "00126380", 2025, "FY", "hyslrSttus", 3, False, "삼성생명 · 보통주", "비고",
+         None, "특수관계인", None, "특수관계인", "2025-12-31", None),
+    ]  # fmt: skip
+
+
+def test_replace_report_facts_refuses_a_row_of_another_filing():
+    from backend.ingest.report_facts import FactRow, _fact
+    from backend.ingest.store import replace_report_facts
+
+    row = FactRow(
+        "x1",
+        "c",
+        None,
+        None,
+        "piicDecsn",
+        0,
+        None,
+        "2026-01-01",
+        "유상증자 결정",
+        (_fact("k", "v", None, "v"),),
+    )
+    with pytest.raises(ValueError, match="outside"):
+        replace_report_facts(None, ["x2"], [row])
+
+
+@pytest.mark.integration
+def test_replace_report_facts_writes_every_fact_as_printed_and_a_reload_keeps_the_keys(conn):
+    from backend.ingest.report_facts import company_headcount, fact_rows
+
+    store.replace_filing(conn, FILING, [], [])
+    emp = [
+        {"rcept_no": FILING.rcept_no, "fo_bbm": "DX", "sexdstn": s, "sm": n, "jan_salary_am": "1,000",
+         "stlm_dt": "2025-12-31"}
+        for s, n in (("남", "10"), ("여", "5"))
+    ]  # fmt: skip
+    share = [
+        {"rcept_no": FILING.rcept_no, "nm": "가", "relate": "최대주주", "stock_knd": "보통주",
+         "trmend_posesn_stock_qota_rt": "25.10", "stlm_dt": "2025-12-31"}
+    ]  # fmt: skip
+    rows = [
+        *fact_rows(FILING, "empSttus", emp),
+        company_headcount(FILING, emp),
+        *fact_rows(FILING, "hyslrSttus", share),
+    ]
+    query = (
+        "select item, derived, row_no, key, value_num::text, unit, printed from public.report_facts"
+        " where rcept_no = %s order by item, derived, row_no, key"
+    )
+
+    store.replace_report_facts(conn, [FILING.rcept_no], rows)
+    first = conn.execute(query, (FILING.rcept_no,)).fetchall()
+    store.replace_report_facts(conn, [FILING.rcept_no], rows)
+
+    assert conn.execute(query, (FILING.rcept_no,)).fetchall() == first
+    assert ("hyslrSttus", False, 0, "기말 지분율", "25.10", "%", "25.10") in first
+    assert ("empSttus", True, 0, "합계", "15", "명", None) in first
+    assert len(first) == 2 * 2 + 1 + 1
+
+    store.replace_filing(conn, FILING, [], [])  # a re-ingest deletes the filing's facts
+    assert conn.execute(query, (FILING.rcept_no,)).fetchall() == []
