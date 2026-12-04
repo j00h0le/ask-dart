@@ -56,9 +56,14 @@ from backend.agent.financials import (
 )
 from backend.agent.financials import get_financials as real_get_financials
 from backend.agent.generate import KIND_WORDS, MAX_PASSAGE_CHARS, Drop, Evidence, gather, show_amount
+from backend.agent.report_facts import ITEMS, LABELS, ItemName, ReportFact, latest_filings, ordered
+from backend.agent.report_facts import fetch as real_get_report_facts
+from backend.agent.report_facts import line as fact_line
+from backend.agent.report_facts import operand as fact_operand
 from backend.agent.resolve import Company, _en_period, _ko_period, english_name
 from backend.agent.retrieve import Retrieval, SearchResult, Target, search_filings
 from backend.agent.understand import Understanding
+from backend.ingest.dart_client import DS005_ENDPOINTS
 from backend.llm.call import Budget, LLMStop, StrictOutput
 from backend.llm.prompts import as_data
 from backend.llm.tools import Tool, ToolCall, ToolResult, ToolSet
@@ -74,6 +79,7 @@ MAX_QUERY_CHARS = 200
 MAX_ACCOUNT_CHARS = 80
 EVENTS = "events"  # the search period for the form's event date range
 TRIMMED = "…(trimmed)"
+FACTS_TRIMMED = TRIMMED + " {n} more facts not shown (the end of this list); search_filings for them"
 Outcome = Literal["ok", "empty", "refused", "invalid", "failed"]
 
 
@@ -95,6 +101,12 @@ class GetFinancialsInput(StrictOutput):
     periods: list[str]
     accounts: list[str]
     basis: Literal["연결", "별도"] | None
+
+
+class GetReportFactsInput(StrictOutput):
+    item: ItemName
+    company: str
+    period: str | None
 
 
 class CalculateInput(StrictOutput):
@@ -121,6 +133,18 @@ TOOLS = ToolSet(
             "(연결 when the question named none). Each figure comes with its source id; a figure that "
             "isn't there comes back as missing with the reason. Prefer it to passages for these figures.",
             GetFinancialsInput,
+        ),
+        Tool(
+            "get_report_facts",
+            "DART's own data from the filings, one fact per source id: 직원 현황 (headcount by division "
+            "and sex, the company total when code could add it, tenure, pay), 최대주주 현황 (stakes in "
+            "주 and %), 배당 (per share, totals, payout and yield, this year and the two before), 주식의 "
+            "총수, 자기주식 취득 및 처분, 회계감사인 (auditor, opinion, key audit matters) for one scope "
+            "period (null only when the scope lists none: the latest report); and the event decisions "
+            "(자기주식 취득 결정, 자기주식취득 신탁계약 체결 결정, 자기주식취득 신탁계약 해지 결정, "
+            "자기주식 처분 결정, 유상증자 결정, 회사합병 결정) with period 'events', newest decision first, "
+            "the latest marked. Prefer it to passages for these items.",
+            GetReportFactsInput,
         ),
         Tool(
             "calculate",
@@ -198,6 +222,36 @@ class Scope:
             parts.append("event filings" if english else "주요사항보고서")
         names = ", ".join(english_name(c) if english else c.name for c in self.companies)
         return " ".join(p for p in (names, ", ".join(parts)) if p)
+
+    def facts_target(self, item: str, period: str | None) -> tuple[tuple[str, ...], tuple[date, date] | None]:
+        """A report-facts read's periods and event date range (ADR 0065's rules): a regular-report item
+        takes one search period of this scope (none named only when the scope lists none: the latest
+        report), an event item `events` for the scope's event range (none named only when the scope
+        lists neither periods nor a range: every event filing)."""
+        period = period.strip() if period else None
+        if item in DS005_ENDPOINTS:
+            if self.date_range is None:
+                if not self.periods:
+                    if period is None:
+                        return (), None
+                    raise ToolRefused("this question names no period or event dates: use period null")
+                raise ToolRefused(
+                    f"this question's scope has no event filings; {LABELS[item]} is read with period "
+                    f"'{EVENTS}' only when it asks about events"
+                )
+            if period != EVENTS:
+                raise ToolRefused(f"{LABELS[item]} is an event filing: use period '{EVENTS}'")
+            return (), self.date_range
+        if period is None:
+            if self.periods:
+                raise ToolRefused(f"name a period; use one of: {', '.join(self.periods)}")
+            return (), None
+        if period not in self.periods:
+            allowed = ", ".join(self.periods) if self.periods else "null (this question names no period)"
+            raise ToolRefused(
+                f"period {_echo(period)} is not in this question's scope; use one of: {allowed}"
+            )
+        return (period,), None
 
     def target(self, company: Company, period: str | None) -> Target:
         choices = self.search_periods()
@@ -290,6 +344,7 @@ class ResearchOutcome:
     # the complex route: each search result's sub-question label, aligned with `retrieval.results`
     # (generate reads each passage under its label); empty on the simple route
     labels: tuple[str, ...] = ()
+    report_facts: tuple[ReportFact, ...] = ()  # what `get_report_facts` showed the loops (task 6b.10e)
 
     @property
     def calls(self) -> int:
@@ -308,10 +363,12 @@ class ResearchTools:
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     budgets: Sequence[Budget] = ()
     get_financials: Callable[..., FinancialsResult] = real_get_financials
+    get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
     counts: defaultdict[str, ToolCounts] = field(default_factory=lambda: defaultdict(ToolCounts))
     results: list[SearchResult] = field(default_factory=list)
     figures: list[Figure] = field(default_factory=list)
     missing: list[Missing] = field(default_factory=list)
+    report_facts: list[ReportFact] = field(default_factory=list)  # the facts the model was shown
     ledger: Ledger = field(default_factory=Ledger)  # the loop's own working (see the module docstring)
     _derived: dict[tuple, str] = field(default_factory=dict)
 
@@ -367,6 +424,8 @@ class ResearchTools:
             return self._search(x)
         if isinstance(x, GetFinancialsInput):
             return self._financials(x)
+        if isinstance(x, GetReportFactsInput):
+            return self._report_facts(x)
         if isinstance(x, CalculateInput):
             return self._calculate(x)
         raise ToolRefused(f"no runner for {call.name!r}")  # a tool in TOOLS without one: a bug
@@ -470,6 +529,44 @@ class ResearchTools:
         )
         return figure_id, line
 
+    # ---- get_report_facts
+
+    def _report_facts(self, x: GetReportFactsInput) -> tuple[str, bool]:
+        item = ITEMS[x.item]
+        company = self.scope.company(x.company)
+        periods, date_range = self.scope.facts_target(item, x.period)
+        rcept_nos = self.base.rcept_nos if self.base else ()
+        with self.db.connection() as conn:
+            found = self.get_report_facts(
+                conn, company.corp_code, item, periods=periods, date_range=date_range, rcept_nos=rcept_nos
+            )
+        when = x.period or ("every event filing" if item in DS005_ENDPOINTS else "latest report")
+        head = f"{company.name} {x.item} ({when}): {len(found)} facts"
+        if not found:
+            return as_data("facts", f"{head}\nno stored facts for this item; try search_filings."), True
+        found = ordered(found)
+        room, kept = (
+            MAX_RESULT_CHARS - len(head) - 1 - len(FACTS_TRIMMED.format(n=len(found))),
+            0,
+        )
+        for f in found:  # a line is never longer than with the latest mark, so the room holds
+            ln = fact_line(f, company.name, latest=True)
+            if len(ln) + 1 > room:
+                break
+            room -= len(ln) + 1
+            kept += 1
+        shown = found[:kept]
+        latest = latest_filings(shown)  # among the facts shown: what generate sees too
+        lines = [fact_line(f, company.name, latest=f.rcept_no in latest) for f in shown]
+        for f in shown:  # the loop may calculate on them, as on get_financials figures
+            if (op := fact_operand(f, company.name)) is not None and op.id not in self.ledger:
+                self.ledger.add(op)
+        self.report_facts += shown
+        body = [head, *lines]
+        if kept < len(found):
+            body.append(FACTS_TRIMMED.format(n=len(found) - kept))
+        return as_data("facts", "\n".join(body)), False
+
     # ---- calculate
 
     def _calculate(self, x: CalculateInput) -> tuple[str, bool]:
@@ -500,7 +597,18 @@ class ResearchTools:
     ) -> Evidence:
         """What the tools returned, numbered by source id for generate (6a's `gather`)."""
         retrieval, financials = self.collected()
-        return gather(retrieval, financials, names or self.scope.names, english=english, gaps=gaps)
+        return gather(
+            retrieval,
+            financials,
+            names or self.scope.names,
+            english=english,
+            gaps=gaps,
+            report_facts=self.unique_report_facts(),
+        )
+
+    def unique_report_facts(self) -> tuple[ReportFact, ...]:
+        """Every fact the model was shown, each once, in the order found."""
+        return tuple({f.source_id: f for f in self.report_facts}.values())
 
 
 def _bounded(items: Sequence[str], what: str, cap: int) -> None:

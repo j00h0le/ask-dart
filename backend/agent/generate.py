@@ -37,7 +37,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from backend.agent.calculate import Calculation, CalculationError, Ledger, Op
 from backend.agent.calculate import figure as calc_figure
@@ -49,6 +49,9 @@ from backend.agent.understand import Understanding
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
 from backend.llm.prompts import as_data, load_prompt
 from backend.llm.settings import ROLES
+
+if TYPE_CHECKING:
+    from backend.agent.report_facts import ReportFact
 
 log = logging.getLogger("generate")
 
@@ -209,13 +212,15 @@ def show_amount(value: Decimal | int, unit: str, *, english: bool = False) -> st
             return f"KRW {_decimal_text(v, 0)}"
         if big >= 10**12:
             return f"{_decimal_text(v / 10**12, 2)}조원"
-        if big >= 10**8:
-            return f"{_decimal_text(v / 10**8, 1)}억원"
+        if big >= 10**8:  # two places under 10억, so rounding stays within verify's 0.5 %
+            return f"{_decimal_text(v / 10**8, 2 if big < 10**9 else 1)}억원"
         return f"{_decimal_text(v, 0)}원"
     if unit == "원/주":
         return f"KRW {_decimal_text(v, 0)} per share" if english else f"{_decimal_text(v, 0)}원/주"
     if unit == "주":
         return f"{_decimal_text(v, 0)} shares" if english else f"{_decimal_text(v, 0)}주"
+    if unit == "명":
+        return f"{_decimal_text(v, 0)} people" if english else f"{_decimal_text(v, 0)}명"
     raise ValueError(f"no display rule for unit {unit!r}")
 
 
@@ -289,12 +294,16 @@ def gather(
     gaps: Sequence[str] = (),
     facts: FactsResult | None = None,
     labels: Sequence[str] = (),
+    report_facts: Sequence[ReportFact] = (),
 ) -> Evidence:
     """Number every passage and figure by its source id; work out derived figures through `calculate`.
     `names` maps corp codes to company names; `facts` are notes facts (`get_facts`), after the
     statement figures. `labels` (agent mode's complex route, task 6b.11) name each search result's
     sub-question, aligned with `retrieval.results`: its passages are read under that label (a passage two
-    sub-questions found keeps the first)."""
+    sub-questions found keeps the first). `report_facts` (agent mode's `get_report_facts`, task 6b.10e)
+    follow as figure lines, cited as DART data; those with a unit enter the ledger."""
+    from backend.agent import report_facts as rfacts  # it imports this module: here, not at the top
+
     registry, ledger = Registry(), Ledger()
     figure_lines: list[str] = []
     texts: dict[str, str] = {}
@@ -319,6 +328,16 @@ def gather(
         if line := _add_fact(nf, names.get(nf.corp_code, nf.corp_code), registry, ledger, english):
             figure_lines.append(line)
             texts[line.split(" | ", 1)[0]] = line
+    latest = rfacts.latest_filings(report_facts)
+    for rf in report_facts:
+        if rf.source_id in registry:
+            continue
+        company = names.get(rf.corp_code, rf.corp_code)
+        registry.add(rfacts.source(rf, company))
+        if (op := rfacts.operand(rf, company)) is not None:
+            ledger.add(op)
+        figure_lines.append(rfacts.line(rf, company, latest=rf.rcept_no in latest, english=english))
+        texts[rf.source_id] = figure_lines[-1]
     for m in financials.missing if financials else ():
         account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
         known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")

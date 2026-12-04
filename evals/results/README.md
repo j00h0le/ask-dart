@@ -278,6 +278,16 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - A9 per route (ADR 0061 decision 9): simple p95 $0.0052 (≤ $0.02), complex $0.0146 (≤ $0.05). Tool calls: `search_filings` 228, `get_financials` 60, `calculate` 1; the turn cap twice.
 - Spend: agent $0.36, judge $0.80 (plan row: $7.2, 80M Voyage).
 
+### Task 6b.10e: `get_report_facts` (ADR 0073)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids num-004 num-005 num-006 num-007 cmp-007 my-001 fu-003 ev-002` (the 8 Korean `ds002` questions) on the uncommitted 6b.10e tree, judged → `2026-12-04T173350_answer_agent_development.json`, the second of the two reads ADR 0060 decision 8 allows. The first read (before the report-name fix below; not kept) scored the same outcome and 6/8 numbers. Paired with 6b.11's run (124345) on these 8, one run per arm: indicative only, the binding read is checkpoint 6b's.
+
+- **Scores:** outcome 0.75 (6/8), A5 numbers 7/8, A2 20/20, confidently wrong 1/8, 0 errors. Paired: correct 1 better (num-006), 0 worse; outcome 0 better, 1 worse (ev-002, answer → partial); numbers the same 8. Short of the counts rule (2 better, none worse).
+- **Report facts used:** cited in 6 of the 8 answers (17 citations, counted apart from statement data).
+- **What the first read found:** a year before a report's name ("2024년 사업보고서의 기초 수량") was read as the amount's period, so an opening value (the year before) failed the period check. Fixed before the second read (ADR 0073 decision 6).
+- **What the rule drops (as written):** ev-002 adds common and preferred shares in its text (7,617,914주, 4,665,868주) instead of calling `calculate`; num-006 gives a 50.9% stake from a passage in a claim citing a share-count fact (ADR 0073's open question).
+- Spend: agent $0.03, judge $0.06 per read.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

@@ -460,6 +460,26 @@ def test_the_gap_cap_keeps_every_not_searched_line_and_each_loop_s_first_line():
     assert len(out.gaps) == rs.MAX_COMBINED_GAPS
 
 
+def test_the_complex_route_keeps_every_loops_report_facts_once():
+    from backend.agent.plan import Planned, Sub
+    from backend.agent.retrieve import Retrieval
+    from backend.agent.route import route
+    from backend.agent.tools import ResearchOutcome
+    from tests.test_tools import rfact
+
+    r = route(understanding(companies=(SAMSUNG, HYNIX)))
+    subs = tuple(Sub(t, "q", ("q",), t.label(english=False), True) for t in r.targets)
+    shared, own = rfact(derived=True), rfact("평균 근속연수", 12, "년", row=1, label="DX · 남")
+    outs = [
+        ResearchOutcome(Retrieval((), ()), None, loops=1, tool_calls={}, report_facts=(shared,)),
+        ResearchOutcome(Retrieval((), ()), None, loops=1, tool_calls={}, report_facts=(shared, own)),
+    ]
+
+    out = rs.combine(r, Planned(subs, "planner"), outs, None, english=False)
+
+    assert out.report_facts == (shared, own)
+
+
 def test_the_evidence_check_judges_code_s_words_not_the_planner_s():
     plan = Plan(
         sub_questions=[

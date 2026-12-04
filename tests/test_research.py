@@ -32,6 +32,7 @@ from tests.test_graph import DRAFT, QUESTION
 from tests.test_graph import Financials as GraphFinancials
 from tests.test_graph import Provider as GraphProvider
 from tests.test_retrieve import Reranker, Search, understanding
+from tests.test_tools import ReportFacts, rfact
 from tests.test_understand import COVER, form
 
 END = "end"
@@ -117,7 +118,7 @@ class Db:
         yield object()
 
 
-def deps(primary, fallback=None, *, search_fake=None, fin=None, reranker=None) -> Deps:
+def deps(primary, fallback=None, *, search_fake=None, fin=None, reranker=None, facts=None) -> Deps:
     providers = {"anthropic": primary}
     if fallback is not None:
         providers["openai"] = fallback
@@ -128,6 +129,7 @@ def deps(primary, fallback=None, *, search_fake=None, fin=None, reranker=None) -
         reranker=reranker or Reranker(),
         db=Db(),
         get_financials=fin or GraphFinancials(FinancialsResult((), ())),
+        get_report_facts=facts or ReportFacts(),
     )
 
 
@@ -410,6 +412,30 @@ def test_agent_mode_answers_end_to_end_with_the_research_loop():
     assert r.research is not None and r.research.calls == 2
     assert r.spend["max_usd"] == AGENT_MAX_USD and r.spend["max_seconds"] == AGENT_SIMPLE_MAX_SECONDS
     assert any(s.startswith("search_filings") for n, s in seen if n == "tool")
+
+
+def report_facts_call(item="직원 현황"):
+    return ("get_report_facts", {"item": item, "company": "삼성전자", "period": "2025FY"})
+
+
+def test_the_facts_a_loop_read_are_in_its_outcome_and_count_as_evidence_found():
+    fact = rfact(derived=True)
+    out = run(Model([[report_facts_call()], END]), facts=ReportFacts([fact]))
+
+    assert out.report_facts == (fact,)
+    assert out.tool_calls["get_report_facts"].ok == 1
+    assert out.evidence and not out.evidence[-1].startswith("insufficient")
+
+
+def test_agent_mode_hands_the_loops_report_facts_to_generate():
+    fact = rfact(derived=True)
+    provider = AgentProvider([[report_facts_call()], END])
+    d = replace(deps(provider, facts=ReportFacts([fact])), research=research)
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert r.evidence is not None and fact.source_id in r.evidence.registry
+    assert r.evidence.registry[fact.source_id].dataset == "report_facts"
 
 
 def test_best_effort_gaps_reach_the_answer_as_missing():

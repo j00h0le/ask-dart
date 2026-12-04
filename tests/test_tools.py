@@ -9,6 +9,7 @@ import logging
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -16,6 +17,7 @@ from backend.agent import tools
 from backend.agent.figure_map import FigureCitation
 from backend.agent.financials import Figure, FinancialsResult, Missing
 from backend.agent.generate import Draft, DraftClaim, assemble
+from backend.agent.report_facts import ReportFact
 from backend.agent.resolve import Company, PeriodResolution
 from backend.agent.tools import TOOLS, ResearchTools, Scope
 from backend.agent.understand import Understanding
@@ -77,8 +79,66 @@ class Financials:
         return self.result
 
 
+class ReportFacts:
+    """Returns `facts`; records each call's arguments."""
+
+    def __init__(self, facts=(), error: Exception | None = None):
+        self.facts = list(facts)
+        self.error = error
+        self.calls: list[dict] = []
+
+    def __call__(self, conn, corp_code, item, *, periods=(), date_range=None, rcept_nos=()):
+        self.calls.append(
+            {
+                "corp": corp_code,
+                "item": item,
+                "periods": tuple(periods),
+                "range": date_range,
+                "rcept_nos": tuple(rcept_nos),
+            }
+        )
+        if self.error:
+            raise self.error
+        return self.facts
+
+
+def rfact(
+    key="합계",
+    value=1_234,
+    unit="명",
+    *,
+    item="empSttus",
+    row=0,
+    derived=False,
+    rcept=RCEPT,
+    label="회사 전체 (코드 계산)",
+    year=2025,
+    period="FY",
+    text=None,
+    filed=None,
+) -> ReportFact:
+    event = filed is not None
+    return ReportFact(
+        rcept,
+        SAMSUNG.corp_code,
+        "사업보고서 (2025.12)",
+        item,
+        row,
+        derived,
+        label,
+        key,
+        None if value is None else Decimal(value),
+        text,
+        unit,
+        None if event else year,
+        None if event else period,
+        None if event else date(year, 12, 31),
+        filed,
+    )
+
+
 def research(
-    sc: Scope | None = None, *, search=None, reranker=None, financials=None, base=None
+    sc: Scope | None = None, *, search=None, reranker=None, financials=None, base=None, report_facts=None
 ) -> ResearchTools:
     return ResearchTools(
         sc or scope(),
@@ -88,6 +148,7 @@ def research(
         db=Db(),
         base=base,
         get_financials=financials or Financials(),
+        get_report_facts=report_facts or ReportFacts(),
     )
 
 
@@ -103,8 +164,13 @@ def search_call(queries=("연구개발비용",), company="삼성전자", period=
 # ---- the tool set --------------------------------------------------------------------------------
 
 
-def test_the_tool_set_holds_the_three_tools_in_a_fixed_order():
-    assert [t.name for t in TOOLS.tools] == ["search_filings", "get_financials", "calculate"]
+def test_the_tool_set_holds_the_four_tools_in_a_fixed_order():
+    assert [t.name for t in TOOLS.tools] == [
+        "search_filings",
+        "get_financials",
+        "get_report_facts",
+        "calculate",
+    ]
 
 
 def test_scope_comes_from_the_resolved_query_form():
@@ -619,3 +685,357 @@ def test_searches_use_the_agents_cutoffs(monkeypatch):
     result = r.run(search_call())
 
     assert r.results[0].cutoff == 0.95 and "No passage" in result.content
+
+
+# ---- get_report_facts (task 6b.10e, ADR 0068) -------------------------------------------------------
+
+
+def facts_call(item="직원 현황", company="삼성전자", period="2025FY") -> ToolCall:
+    return call("get_report_facts", item=item, company=company, period=period)
+
+
+def test_report_facts_reads_one_company_item_and_scope_period_with_an_id_per_fact():
+    fake = ReportFacts([rfact(derived=True), rfact("평균 근속연수", 12, "년", row=1, label="DX · 남")])
+    r = research(report_facts=fake)
+
+    result = r.run(facts_call())
+
+    assert fake.calls == [
+        {
+            "corp": SAMSUNG.corp_code,
+            "item": "empSttus",
+            "periods": ("2025FY",),
+            "range": None,
+            "rcept_nos": (),
+        }
+    ]
+    assert not result.is_error and result.content.startswith("<facts>")
+    assert (
+        f"{RCEPT}#empt:sm | 삼성전자 | 2025FY | 직원 현황 · 회사 전체 (코드 계산) · 합계 (DART 데이터)"
+        in result.content
+    )
+    assert "1,234명" in result.content and f"{RCEPT}#emp1:avrg_cnwk_sdytrn" in result.content
+    assert r.counts["get_report_facts"].ok == 1
+
+
+def test_report_facts_reads_the_eval_snapshot_only():
+    fake = ReportFacts([rfact(derived=True)])
+    r = research(report_facts=fake, base=SearchFilters(rcept_nos=(RCEPT,)))
+
+    r.run(facts_call())
+
+    assert fake.calls[0]["rcept_nos"] == (RCEPT,)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "words"),
+    [
+        ({"company": "애플"}, "not in this question's scope"),
+        ({"period": "2023FY"}, "2024FY, 2025FY"),
+        ({"period": "events"}, "2024FY, 2025FY"),  # a regular-report item and no event range
+        ({"period": None}, "name a period"),
+        ({"item": "자기주식 취득 결정", "period": "2025FY"}, "no event filings"),
+    ],
+)
+def test_report_facts_refuses_what_the_scope_does_not_hold_and_runs_nothing(kwargs, words):
+    fake = ReportFacts([rfact()])
+    r = research(report_facts=fake)
+
+    result = r.run(facts_call(**kwargs))
+
+    assert result.is_error and words in result.content
+    assert fake.calls == [] and r.counts["get_report_facts"].refused == 1
+
+
+def test_an_unknown_item_is_an_invalid_call():
+    result = research().run(call("get_report_facts", item="임원 보수", company="삼성전자", period="2025FY"))
+    assert result.is_error
+
+
+def test_report_facts_with_no_scope_period_reads_the_latest_report():
+    fake = ReportFacts([rfact(derived=True)])
+    r = research(scope(periods=(), asked=()), report_facts=fake)
+
+    r.run(facts_call(period=None))
+
+    assert fake.calls[0]["periods"] == ()
+
+
+def test_event_facts_take_the_scopes_date_range_and_name_the_latest_filing():
+    window = (date(2024, 1, 1), date(2024, 12, 31))
+    older = rfact(
+        "취득예정주식(보통주식)",
+        1_000,
+        "주",
+        item="tsstkAqDecsn",
+        rcept="20240924000001",
+        label="자기주식 취득 결정",
+        filed=date(2024, 9, 24),
+    )
+    newer = replace(older, rcept_no="20241112000001", value=Decimal(2_000), filing_date=date(2024, 11, 12))
+    fake = ReportFacts([older, newer])
+    r = research(scope(date_range=window), report_facts=fake)
+
+    result = r.run(facts_call(item="자기주식 취득 결정", period="events"))
+
+    assert fake.calls[0]["range"] == window and fake.calls[0]["periods"] == ()
+    first, second = (ln for ln in result.content.splitlines() if "#buyback" in ln)
+    assert "공시일 2024-11-12" in first and "읽은 결정 중 최신" in first and "2,000주" in first
+    assert second.startswith("20240924000001#buyback0:aqpln_stk_ostk") and "이전 결정" in second
+    assert "자기주식 취득 결정 · 자기주식 취득 결정" not in first
+
+
+def test_no_stored_fact_is_an_empty_result_that_says_so():
+    r = research(report_facts=ReportFacts([]))
+    result = r.run(facts_call())
+    assert not result.is_error and "no stored facts" in result.content
+    assert r.counts["get_report_facts"].empty == 1
+
+
+def test_a_long_answer_keeps_whole_lines_within_the_cap_and_only_those_reach_generate():
+    many = [
+        rfact("기말 소유 주식 수", 10**6 + n, "주", item="hyslrSttus", row=n, label=f"주주 {n} " + "가" * 60)
+        for n in range(200)
+    ]
+    r = research(report_facts=ReportFacts(many))
+
+    result = r.run(facts_call(item="최대주주 현황"))
+
+    assert len(result.content) <= tools.MAX_RESULT_CHARS + 20
+    shown = [ln for ln in result.content.splitlines() if "#holder" in ln]
+    assert 10 < len(shown) < 200 and "more facts not shown" in result.content
+    ev = r.evidence(english=False)
+    assert len([ln for ln in ev.figures if "#holder" in ln]) == len(shown)
+
+
+def test_report_facts_reach_generate_as_figures_with_citations_and_ledger_values():
+    r = research(
+        report_facts=ReportFacts(
+            [
+                rfact(derived=True),
+                rfact(
+                    "감사의견",
+                    None,
+                    None,
+                    item="accnutAdtorNmNdAdtOpinion",
+                    label="제57기(당기)",
+                    text="적정",
+                ),
+                rfact("전기", 1_444, "원", item="alotMatter", row=2, label="주당 현금배당금(원) · 보통주"),
+            ]
+        )
+    )
+    r.run(facts_call())
+
+    ev = r.evidence(english=False)
+
+    headcount, opinion, dividend = f"{RCEPT}#empt:sm", f"{RCEPT}#audit0:adt_opinion", f"{RCEPT}#div2:frmtrm"
+    assert {headcount, opinion, dividend} <= set(ev.texts)
+    assert ev.registry[headcount].kind == "dart_data" and ev.registry[headcount].dataset == "report_facts"
+    assert ev.registry[headcount].section_path == (
+        "VIII. 임원 및 직원 등에 관한 사항",
+        "1. 임원 및 직원 등의 현황",
+    )
+    assert ev.ledger.get(headcount).unit == "명" and ev.ledger.get(headcount).period == "2025FY"
+    assert ev.ledger.get(dividend).unit == "원/주" and ev.ledger.get(dividend).period == "2024FY"
+    assert opinion not in ev.ledger
+    assert "2024FY" in ev.texts[dividend] and "(2025FY 보고서)" in ev.texts[dividend]
+
+
+def test_report_facts_failure_is_a_tool_error():
+    r = research(report_facts=ReportFacts(error=RuntimeError("db down")))
+    result = r.run(facts_call())
+    assert result.is_error and "failed" in result.content and "db down" not in result.content
+
+
+# ---- doubt review 1 (task 6b.10e) --------------------------------------------------------------------
+
+
+def buyback(rcept, filed, value, name="주요사항보고서(자기주식취득결정)"):
+    f = rfact(
+        "취득예정주식(보통주식)",
+        value,
+        "주",
+        item="tsstkAqDecsn",
+        rcept=rcept,
+        label="자기주식 취득 결정",
+        filed=filed,
+    )
+    return replace(f, report_name=name)
+
+
+def test_a_capped_event_read_keeps_the_newest_filings_and_marks_the_latest_shown():
+    """B1: newest filing first, so a cap drops the oldest; the latest mark is on a shown filing."""
+    many = [
+        buyback(f"2024{m:02d}{d:02d}000001", date(2024, m, d), 1_000 + d)
+        for m in range(1, 13)
+        for d in range(1, 28)
+    ]
+    window = (date(2024, 1, 1), date(2024, 12, 31))
+    r = research(
+        scope(date_range=window),
+        report_facts=ReportFacts(sorted(many, key=lambda f: f.filing_date, reverse=True)),
+    )
+
+    result = r.run(facts_call(item="자기주식 취득 결정", period="events"))
+
+    lines = [ln for ln in result.content.splitlines() if "#buyback" in ln]
+    assert lines[0].startswith("20241227000001") and "읽은 결정 중 최신" in lines[0]
+    assert all("최신" not in ln for ln in lines[1:]) and "more facts not shown" in result.content
+    assert "narrower" not in result.content
+    ev = r.evidence(english=False)
+    assert sum("최신" in ln for ln in ev.figures) == 1
+
+
+def test_two_decisions_filed_the_same_latest_day_are_both_latest_and_corrections_are_named():
+    a = buyback("20260323000001", date(2026, 3, 23), 231_814)
+    b = buyback("20260323000002", date(2026, 3, 23), 146_480, "[기재정정]주요사항보고서(자기주식취득결정)")
+    r = research(scope(date_range=(date(2026, 1, 1), date(2026, 12, 31))), report_facts=ReportFacts([b, a]))
+
+    result = r.run(facts_call(item="자기주식 취득 결정", period="events"))
+
+    lines = [ln for ln in result.content.splitlines() if "#buyback" in ln]
+    assert all("읽은 결정 중 최신" in ln for ln in lines)
+    assert any("[기재정정]" in ln for ln in lines)
+
+
+def test_the_loop_can_calculate_on_fact_ids():
+    before = rfact(derived=True, year=2024, rcept="20250311000001", value=1_134)
+    r = research(report_facts=ReportFacts([before, rfact(derived=True)]))
+    r.run(facts_call())
+
+    result = r.run(
+        call("calculate", op="difference", inputs=[f"{RCEPT}#empt:sm", before.source_id], years=None)
+    )
+
+    assert not result.is_error and "100명" in result.content
+
+
+def test_an_event_item_with_no_scope_names_null_as_the_choice():
+    r = research(scope(periods=(), asked=()), report_facts=ReportFacts([]))
+    result = r.run(facts_call(item="자기주식 취득 결정", period="events"))
+    assert result.is_error and "null" in result.content
+
+
+def test_text_with_line_breaks_or_bars_stays_on_one_line():
+    from backend.agent.report_facts import line
+
+    fact = rfact(
+        "핵심감사사항", None, None, item="accnutAdtorNmNdAdtOpinion", label="제57기", text="가 | 나\n다"
+    )
+    assert line(fact, "삼성전자").endswith("가 / 나 다")
+
+
+# ---- doubt review 2 (task 6b.10e) --------------------------------------------------------------------
+
+
+def test_a_shareholders_total_row_comes_first_and_survives_the_cap():
+    rows = [
+        rfact("기말 지분율", Decimal("0.5"), "%", item="hyslrSttus", row=n, label=f"주주 {n} " + "가" * 60)
+        for n in range(200)
+    ]
+    total = rfact("기말 지분율", Decimal("32.9"), "%", item="hyslrSttus", row=200, label="계 · 보통주")
+    r = research(report_facts=ReportFacts([*rows, total]))
+
+    result = r.run(facts_call(item="최대주주 현황"))
+
+    first = next(ln for ln in result.content.splitlines() if "#holder" in ln)
+    assert first.startswith(total.source_id)
+    assert "event filings" not in result.content and "more facts not shown" in result.content
+
+
+def test_the_latest_decision_is_by_decision_date_not_a_later_correction():
+    def disposal(rcept, filed, decided, name):
+        price = rfact(
+            "처분예정주식(보통주식)", 1_000, "주", item="tsstkDpDecsn", rcept=rcept, label="x", filed=filed
+        )
+        day = rfact(
+            "처분결정일", None, None, item="tsstkDpDecsn", rcept=rcept, label="x", text=decided, filed=filed
+        )
+        return [replace(price, report_name=name), replace(day, report_name=name, row_no=0)]
+
+    old = disposal(
+        "20250225000001", date(2025, 2, 25), "2024년 04월 22일", "[기재정정]주요사항보고서(자기주식처분결정)"
+    )
+    new = disposal("20250212000001", date(2025, 2, 12), "2025-02-12", "주요사항보고서(자기주식처분결정)")
+    r = research(
+        scope(date_range=(date(2024, 1, 1), date(2025, 3, 31))), report_facts=ReportFacts([*old, *new])
+    )
+
+    result = r.run(facts_call(item="자기주식 처분 결정", period="events"))
+
+    latest = [ln for ln in result.content.splitlines() if "최신" in ln]
+    assert latest and all(ln.startswith("20250212000001") for ln in latest)
+
+
+def test_the_tool_description_says_newest_first():
+    (tool,) = [t for t in TOOLS.tools if t.name == "get_report_facts"]
+    assert "newest decision first" in tool.description and "oldest" not in tool.description
+
+
+def test_an_opening_value_line_names_the_year_end_it_is_as_of():
+    from backend.agent.report_facts import line
+
+    opening = rfact(
+        "기초 지분율", Decimal("24.44"), "%", item="hyslrSttus", label="계", year=2026, period="Q3"
+    )
+    text = line(opening, "삼성전자")
+    assert "| 2025FY |" in text and "2025-12-31" in text and "2026-12-31" not in text
+
+
+# ---- doubt review 3 (task 6b.10e) --------------------------------------------------------------------
+
+
+def test_a_filings_decision_date_row_comes_first_so_a_cut_filing_keeps_its_date():
+    from backend.agent.report_facts import decided, ordered
+
+    rows = [
+        rfact(
+            "취득예정주식(보통주식)",
+            1_000,
+            "주",
+            item="tsstkAqDecsn",
+            rcept="20260129000003",
+            label="x",
+            filed=date(2026, 1, 29),
+        ),
+        rfact(
+            "취득결정일",
+            None,
+            None,
+            item="tsstkAqDecsn",
+            rcept="20260129000003",
+            label="x",
+            text="2026-01-28",
+            filed=date(2026, 1, 29),
+            row=0,
+        ),
+    ]
+    first = ordered(rows)[0]
+    assert first.key == "취득결정일" and decided([first]) == {"20260129000003": date(2026, 1, 28)}
+
+
+def test_a_correction_beats_its_original_on_a_tie_and_total_rows_of_every_spelling_come_first():
+    from backend.agent.report_facts import ordered
+
+    a = buyback("20260323000001", date(2026, 3, 23), 1)
+    b = buyback("20260323000009", date(2026, 3, 23), 2)
+    assert ordered([a, b])[0].rcept_no == "20260323000009"
+    row = rfact("기말 수량", 1, "주", item="tesstkAcqsDspsSttus", row=0, label="직접 취득 · 보통주")
+    total = rfact(
+        "기말 수량", 9, "주", item="tesstkAcqsDspsSttus", row=5, label="총계 / 총계 / 총계 · 보통주"
+    )
+    sex = rfact("합계", 9, "명", row=7, label="성별합계 · 남")
+    assert ordered([row, total, sex])[:2] == [total, sex]
+
+
+def test_event_lines_speak_of_decisions_and_the_trim_note_of_the_lists_end():
+    many = [
+        buyback(f"2024{m:02d}{d:02d}000001", date(2024, m, d), 1_000 + d)
+        for m in range(1, 13)
+        for d in range(1, 28)
+    ]
+    r = research(scope(date_range=(date(2024, 1, 1), date(2024, 12, 31))), report_facts=ReportFacts(many))
+    result = r.run(facts_call(item="자기주식 취득 결정", period="events"))
+    assert "읽은 결정 중 최신" in result.content and "이전 결정" in result.content
+    assert "the end of this list" in result.content and "oldest" not in result.content

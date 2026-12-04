@@ -487,6 +487,7 @@ def combine(
         route="complex",
         planner=planned.source,
         labels=tuple(labels),
+        report_facts=tuple({f.source_id: f for _, o in done for f in o.report_facts}.values()),
     )
 
 
@@ -570,6 +571,7 @@ class Loop:
             base=deps.base,
             budgets=[budget],  # Voyage tokens and the question's caps; the loop's own caps hold at each turn
             get_financials=deps.get_financials,
+            get_report_facts=deps.get_report_facts,
         )
         self.conversation = ToolConversation(_opening(u, self.scope, self.fetched))
         left = budget.remaining_seconds()
@@ -830,7 +832,7 @@ class Loop:
         self.final_checked = final
         self.chunk_ids |= self._ids()  # before the grades move anything
         floor = floor_for(self.u.question, "agent")
-        figures = len(self.tools.figures) + len(self.fetched)
+        figures = len(self.tools.figures) + len(self.fetched) + len(self.tools.unique_report_facts())
         ruled = evidence.rules(self.tools.results, figures=figures, floor=floor, graded=self.graded)
         results = tuple(self.tools.results)
         out: evidence.Checked | None = None
@@ -933,6 +935,7 @@ class Loop:
             evidence=tuple(self.verdicts),
             retries=self.retries,
             drops=self.drops,
+            report_facts=self.tools.unique_report_facts(),
         )
 
 

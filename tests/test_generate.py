@@ -361,6 +361,8 @@ def test_the_markdown_lists_notes_missing_and_sources_in_english():
         (5_000, "원/주", True, "KRW 5,000 per share"),
         (1_000, "주", False, "1,000주"),
         (1_000, "주", True, "1,000 shares"),
+        (1_234, "명", False, "1,234명"),
+        (1_234, "명", True, "1,234 people"),
     ],
 )
 def test_amounts_are_shown_half_up_in_the_answers_units(value, unit, english, shown):

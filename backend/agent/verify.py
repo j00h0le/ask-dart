@@ -14,7 +14,10 @@ Code first, then one model call, then code again (ADR 0051):
    must name that value's period, and its sign must agree: for a change, its minus or direction word
    (ADR 0053). Failures are classed `number_unit`, `number_sign`, `number_period`, `number_value`
    and drop the claim; in a claim that also cites a passage, an unmatched amount goes to the model
-   flagged instead. Each cited calculation is rerun through `calculate` (`calc_mismatch`).
+   flagged instead, except a 명, 주 or % amount in a claim with a DART report fact behind it (cited, or
+   a cited calculation's input; task 6b.10e, ADR 0068): held to the cited values in code, never flagged.
+   Counts of people (명) are read only in such a claim. Each cited calculation is rerun through
+   `calculate` (`calc_mismatch`).
 3. **Claims, by the model:** one structured call on the verify role, each claim with only its cited
    sources, all wrapped as data: supported (the sources together state it) and unneeded ids (ALCE).
 4. **Code acts:** unsupported or unanswered claims are dropped; unneeded ids go, never the last one or
@@ -115,11 +118,37 @@ _AMOUNT = re.compile(
     rf"|(?P<ps>{_NUM})\s?원\s?/\s?주"
     rf"|(?P<ko>{_NUM})\s?(?P<ko_scale>조|[천백십]억|억|[천백]만|천|만)?\s?원"
     rf"|(?P<big>{_NUM})\s?(?P<big_scale>조|[천백십]억|억)(?!직|정|건|사|치|합|달|성|항|선|업|명|례|제|압|측|원)"
-    rf"|(?P<sh>{_NUM})\s?(?:주(?!요|식|주|가|권|당|력|된|로서|간|기|말|년|차|\s?(?:최고|최저|신고|연속|동안))"
+    rf"|(?P<sh>{_NUM})\s?(?:주(?!요|식|주|가|권|당|력|된|로서|간|기|말|년|차|\s?(?:최고|최저|신고|연속|동안|후|뒤|전|만에|이내))"
     rf"|shares?\b)",
     re.IGNORECASE,
 )
 _PER_SHARE = re.compile(r"주당|per share|per-share", re.IGNORECASE)
+# Counts of people (명) and shares written with Korean number words ("12만 3,456명", "59억 6,978만 주",
+# "12만여 명"), and English headcounts ("1,234 full-time employees"): read only in a claim with a report
+# fact behind it (ADR 0063 decision 9); elsewhere a count of people stays words, as before
+_PART = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_NOT_PEOPLE = r"(?!목|칭|단|령|예|시|확|성|문|함|품|소|절|언|백|암|복|분|당)"
+_NOT_SHARES = (
+    r"(?!요|식|주|가|권|당|력|된|로서|간|기|말|년|차|\s?(?:최고|최저|신고|연속|동안|후|뒤|전|만에|이내))"
+)
+# a Korean number: digits, each optionally times 천 / 백 / 십 and then 억 / 만 ("1억 5천만", "12만 3,456")
+# (a number joins the one after it only through 천 / 백 / 십 / 억 / 만: "4 1,234명" is 1,234, not 41,234)
+_KO_GROUP = rf"{_PART}(?:\s?[천백십])?"
+_KO_COUNT = re.compile(
+    rf"(?<![\d.,\-])(?P<num>(?:{_PART}\s?(?:[천백십]\s?[억만]?|[억만])\s?)*{_KO_GROUP}(?:\s?[억만])?)"
+    rf"\s?(?:여\s?)?(?P<unit>명{_NOT_PEOPLE}|주{_NOT_SHARES})"
+)
+_KO_TOKEN = re.compile(rf"(?P<n>{_PART})\s?(?P<small>[천백십])?\s?(?P<big>[억만])?")
+_SMALL = {"천": 1000, "백": 100, "십": 10}
+_BIG = {"억": 10**8, "만": 10**4}
+# English: a number, a scale word, up to three words ("treasury", "full-time and contract"), the noun
+_EN_COUNT = re.compile(
+    rf"(?<![\w.,])(?P<n>{_NUM})(?:\s(?P<scale>thousand|million|billion))?\s(?:[A-Za-z][\w-]*\s){{0,3}}?"
+    r"(?P<noun>employees|people|persons|staff|workers|shares)\b(?!-)",
+    re.IGNORECASE,
+)
+_EN_SCALE = {"thousand": 10**3, **ENGLISH_SCALE}
+_YEAR_BEFORE = re.compile(r"\b(?:in|since|by|for|of|until|from|to|during|end)\s$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -231,24 +260,64 @@ def read_english_won(text: str) -> list[Amount]:
     return out
 
 
-def _claim_amounts(text: str, english: bool) -> list[Amount]:
-    """`read_amounts`, plus in English the won amounts it leaves out (none read twice), in order."""
+def read_people(text: str) -> list[Amount]:
+    """Counts of people (명, or employees and the like) and shares in Korean number words, in order."""
+    out = []
+    for m in _KO_COUNT.finditer(text):
+        tokens = list(_KO_TOKEN.finditer(m.group("num")))
+        plain = len(tokens) == 1 and not (tokens[0].group("small") or tokens[0].group("big"))
+        if plain and m.group("unit") == "주":
+            continue  # a plain share count: `read_amounts` reads it
+        total, section, step = Decimal(0), Decimal(0), Decimal(1)
+        for t in tokens:  # 1천5백만 = (1×1000 + 5×100) × 10^4
+            n, digit, _ = _parse(t.group("n"))
+            small = _SMALL.get(t.group("small") or "", 1)
+            big = _BIG.get(t.group("big") or "", 1)
+            section += n * small
+            step = digit * small * big
+            if t.group("big"):
+                total, section = total + section * big, Decimal(0)
+        value = total + section
+        dim = "people" if m.group("unit") == "명" else "shares"
+        out.append(Amount(value, dim, step, False, m.group(), m.start()))
+    for m in _EN_COUNT.finditer(text):
+        if _YEAR.fullmatch(m.group("n")) and _YEAR_BEFORE.search(text[max(0, m.start() - 8) : m.start()]):
+            continue  # "In 2025 employees numbered ...": a year
+        number, step, negative = _parse(m.group("n"))
+        scale = _EN_SCALE.get((m.group("scale") or "").lower(), 1)
+        dim = "shares" if m.group("noun").lower() == "shares" else "people"
+        out.append(Amount(number * scale, dim, step * scale, negative, m.group(), m.start()))
+    return sorted(out, key=lambda a: a.start)
+
+
+def _claim_amounts(text: str, english: bool, *, people: bool = False) -> list[Amount]:
+    """`read_amounts`, plus in English the won amounts it leaves out, plus counts of people when
+    `people` (none read twice), in order."""
     amounts = read_amounts(text)
-    if english:
-        taken = [(a.start, a.start + len(a.text)) for a in amounts]
-        amounts += [
-            a
-            for a in read_english_won(text)
-            if not any(lo < a.start + len(a.text) and a.start < hi for lo, hi in taken)
+    for a in read_english_won(text) if english else []:
+        if not any(_overlap(a, b) for b in amounts):
+            amounts.append(a)
+    if people:  # a count in number words is read whole, in place of the parts read as other amounts
+        counts = read_people(text)
+        amounts = [b for b in amounts if not any(_overlap(a, b) for a in counts)] + counts
+        # a plain 원 amount may be a per-share figure written without 주당 ("보통주 배당금은 1,444원")
+        amounts = [
+            replace(a, maybe_per_share=True) if a.dim == "money" and a.step <= 1 else a for a in amounts
         ]
     return sorted(amounts, key=lambda a: a.start)
+
+
+def _overlap(a: Amount, b: Amount) -> bool:
+    return b.start < a.start + len(a.text) and a.start < b.start + len(b.text)
 
 
 # ---------------------------------------------------------------- the tolerance (ADR 0051 decision 2)
 
 AMOUNT_RTOL = Decimal("0.005")
 PERCENT_ATOL = Decimal("0.05")
-LEVELS = ("money", "per_share", "shares")
+LEVELS = ("money", "per_share", "shares", "people")
+# Held to a cited report fact in code, never left to the model (ADR 0068; ADR 0063 decision 9, % new)
+FACT_DIMS = frozenset({"people", "shares", "percent"})
 UNIT_SLIPS = tuple(Decimal(10) ** k for k in (1, 2, 3, 4, 6, 8, 12))
 
 
@@ -272,11 +341,13 @@ def matches(amount: Amount, value: Decimal) -> bool:
 # ---------------------------------------------------------------- periods named in claim text
 
 _PERIOD_PHRASE = re.compile(
-    r"FY\s?'?(?P<fy>(?:19|20)\d{2})"
+    r"(?P<iy>(?:19|20)\d{2})\s?[-.]\s?(?P<im>0?[369]|12)\s?[-.]\s?(?P<id>3[01])(?!\d)"  # 2025-06-30
+    r"|FY\s?'?(?P<fy>(?:19|20)\d{2})"
     r"|(?:Q(?P<eq>[1-4])|H(?P<eh>[12]))\s?(?P<ey>(?:19|20)\d{2})"
     r"|(?P<y>(?:19|20)\d{2})\s?년?\s?(?:(?P<m1>1[0-2]|[1-9])\s?[~∼-]\s?(?P<m2>1[0-2]|[1-9])\s?월"
     r"|(?:1\s?[~∼-]\s?)?(?P<q>[1-4])\s?(?:분기|Q)|Q(?P<q2>[1-4])"
-    r"|(?P<h>[상하])반기|H(?P<h2>[12])|(?P<annual>연간|사업연도))?",
+    r"|(?P<h>[상하])반기|H(?P<h2>[12])|(?P<annual>연간|사업연도)"
+    r"|(?P<me>(?:12|3)(?=\s?월\s?(?:31\s?일|말))|[69](?=\s?월\s?(?:30\s?일|말)))\s?월\s?(?:3[01]\s?일|말))?",
     re.IGNORECASE,
 )
 _CUMULATIVE = re.compile(
@@ -306,16 +377,28 @@ class Named:
     start: int = 0
 
 
+# a year right before a report's name names the report, not the period of an amount: a 2025 사업보고서
+# gives the 2024 year-end as its opening value (task 6b.10e)
+_REPORT_NAME = re.compile(
+    r"\s?(?:년\s?)?(?:의\s?)?(?:사업|반기|분기)?\s?보고서|\s?(?:annual|half-year|quarterly)\s?report",
+    re.IGNORECASE,
+)
+
+
 def _named_periods(text: str) -> list[Named]:
     out = []
     for m in _PERIOD_PHRASE.finditer(text):
         g = {k: v for k, v in m.groupdict().items() if v}
-        year = int(g.get("fy") or g.get("ey") or g["y"])
+        if set(g) <= {"y"} and _REPORT_NAME.match(text, m.end()):
+            continue
+        year = int(g.get("iy") or g.get("fy") or g.get("ey") or g["y"])
         q = g.get("q") or g.get("q2") or g.get("eq")
         h = {"상": "1", "하": "2"}.get(g.get("h", ""), "") or g.get("h2") or g.get("eh")
         part = "FY" if ("fy" in g or "annual" in g) else (f"Q{q}" if q else (f"H{h}" if h else None))
         if "m1" in g:  # a month range: 1~9월 is nine months to date, 7~9월 the third quarter
             part = _month_part(int(g["m1"]), int(g["m2"]))
+        elif "me" in g or "im" in g:  # 6월 30일, 6월 말, 2025-06-30: the report period ending then
+            part = _month_part(1, int(g.get("me") or g["im"]))
         out.append(Named(year, part, False, m.end(), m.start()))
     return out
 
@@ -443,15 +526,20 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
     """Every amount in a claim against the values it cites (ADR 0051 decision 2). A period or direction
     word counts for an amount inside its clause; `english` says which side to read first."""
     cited = _cited_values(ids, evidence)
-    if not cited:
+    # a report fact behind the claim (cited, or an input of a cited calculation; text facts too): its
+    # 명, 주 and % amounts must match in code, with no passage to fall back on
+    facts = _report_fact_behind(ids, evidence)
+    if not cited and not facts:
         return NumberCheck("")
     has_passage = any(i in evidence.registry and evidence.registry[i].kind == "passage" for i in ids)
     named = _named_periods(text)
     matched: set[str] = set()
     flagged: list[str] = []
     previous_end = 0
-    amounts = _claim_amounts(text, english)
+    amounts = _claim_amounts(text, english, people=facts)
     for k, a in enumerate(amounts):
+        if not cited and a.dim not in FACT_DIMS:
+            continue  # only text facts cited: their rule alone applies
         end = a.start + len(a.text)
         before = text[previous_end : a.start]
         after = _clause_after(text[end : amounts[k + 1].start if k + 1 < len(amounts) else len(text)])
@@ -463,10 +551,10 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
         same = [c for c in cited if c.dim == a.dim or (a.maybe_per_share and c.dim == "per_share")]
         hits = [c for c in same if matches(a, c.value)]
         if not hits:
-            slip = [c for c in cited if c.dim in LEVELS and a.dim in LEVELS and _slipped(a, c.value)]
+            slip = [c for c in cited if _same_level(a.dim, c.dim) and _slipped(a, c.value)]
             if slip:
                 return NumberCheck("number_unit", f"{a.text} is {slip[0].id} at another scale")
-            if has_passage:
+            if has_passage and not (facts and a.dim in FACT_DIMS):
                 flagged.append(a.text)
                 continue
             return NumberCheck("number_value", f"{a.text} is none of the cited values")
@@ -478,6 +566,26 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
             return NumberCheck("number_sign", f"{a.text}: the sign disagrees with {fits[0].id}")
         matched |= {c.id for c in fits}
     return NumberCheck("", matched=frozenset(matched), flagged=tuple(flagged))
+
+
+def _same_level(a: str, b: str) -> bool:
+    """A unit slip is between amounts of one kind: money and per-share money, or shares, or people."""
+    money = ("money", "per_share")
+    return a in LEVELS and b in LEVELS and (a == b or (a in money and b in money))
+
+
+def _report_fact_behind(ids: Sequence[str], evidence: Evidence) -> bool:
+    todo, seen = list(ids), set()
+    while todo:
+        i = todo.pop()
+        if i in seen or i not in evidence.registry:
+            continue
+        seen.add(i)
+        source = evidence.registry[i]
+        if source.dataset == "report_facts":
+            return True
+        todo += source.inputs
+    return False
 
 
 def _slipped(a: Amount, value: Decimal) -> bool:

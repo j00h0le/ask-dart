@@ -4,6 +4,7 @@ code against the figures and calculations a claim cites, then answer | partial |
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -28,8 +29,24 @@ from backend.agent.verify import (
 )
 from backend.llm.call import Budget, Reply, Usage
 from backend.llm.settings import ROLES
-from tests.test_generate import LOSS, OI, OI_ID, REV, REV_ID, REV_Q3, SAMSUNG, R, evidence, figure, passage
+from tests.test_generate import (
+    LOSS,
+    NAMES,
+    OI,
+    OI_ID,
+    REV,
+    REV_ID,
+    REV_Q3,
+    SAMSUNG,
+    R,
+    draft,
+    evidence,
+    figure,
+    passage,
+    retrieval,
+)  # fmt: skip
 from tests.test_retrieve import understanding
+from tests.test_tools import rfact
 
 # ---------- reading amounts from claim text ----------
 
@@ -878,3 +895,408 @@ def test_a_comparison_word_must_agree_with_the_sign_of_a_gap_between_companies(t
     (claim,) = assemble(d, ev, language="en" if english else "ko").claims
     assert "-" not in claim.text and "−" not in claim.text  # the size alone, beside its word
     assert (check_numbers(claim.text, claim.source_ids, ev, english=english).problem == "") == kept
+
+
+# ---------- report facts: 명, 주 and % held in code (task 6b.10e, ADR 0068, ADR 0063 decision 9) ----------
+
+
+def fact_evidence(*facts, passages=(), figures=(), english=False):
+    fin = FinancialsResult(tuple(figures), ())
+    return gather(retrieval(*passages), fin, NAMES, english=english, report_facts=facts)
+
+
+HEADCOUNT = rfact(derived=True)  # 1,234명, 2025FY
+HEAD_ID = HEADCOUNT.source_id
+STAKE = rfact("기말 지분율", Decimal("25.10"), "%", item="hyslrSttus", row=0, label="이건희 (본인) · 보통주")
+STAKE_ID = STAKE.source_id
+TREASURY = rfact("기말 수량", 1_000, "주", item="tesstkAcqsDspsSttus", row=0, label="직접 취득 · 보통주")
+TREASURY_ID = TREASURY.source_id
+P1 = f"{R}#1"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "삼성전자의 2025년 말 직원 수는 1,234명입니다.",
+        "삼성전자의 2025년 말 직원 수는 1234 명입니다.",
+    ],
+)
+def test_a_headcount_claim_citing_the_fact_passes_with_the_fact_matched(text):
+    check = check_numbers(text, [HEAD_ID], fact_evidence(HEADCOUNT))
+    assert check.problem == "" and check.matched == {HEAD_ID}
+
+
+def test_a_headcount_the_fact_does_not_hold_is_dropped_even_beside_a_passage():
+    ev = fact_evidence(HEADCOUNT, passages=(passage(1, "직원 1,300명"),))
+    check = check_numbers("삼성전자의 2025년 말 직원 수는 1,300명입니다.", [HEAD_ID, P1], ev)
+    assert check.problem == "number_value" and check.flagged == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("삼성전자의 2025년 말 자기주식은 1,000주입니다.", ""),
+        ("삼성전자의 2025년 말 자기주식은 1,200주입니다.", "number_value"),
+        ("삼성전자 최대주주의 2025년 말 지분율은 25.1%입니다.", ""),
+        ("삼성전자 최대주주의 2025년 말 지분율은 25.10%입니다.", ""),
+        ("삼성전자 최대주주의 2025년 말 지분율은 30%입니다.", "number_value"),
+    ],
+)
+def test_shares_and_percentages_in_a_claim_citing_a_fact_must_be_its_values(text, problem):
+    ev = fact_evidence(TREASURY, STAKE, passages=(passage(1, "자기주식 1,200주, 지분율 30%"),))
+    check = check_numbers(text, [TREASURY_ID, STAKE_ID, P1], ev)
+    assert check.problem == problem and check.flagged == ()
+
+
+def test_without_a_fact_cited_a_share_count_a_passage_may_hold_still_goes_to_the_model():
+    ev = fact_evidence(TREASURY, passages=(passage(1, "자기주식 1,200주"),), figures=(REV,))
+    check = check_numbers("삼성전자의 2025년 말 자기주식은 1,200주입니다.", [REV_ID, P1], ev)
+    assert check.problem == "" and check.flagged == ("1,200주",)
+
+
+def test_a_headcount_in_a_claim_citing_no_fact_is_read_as_words_as_before():
+    ev = fact_evidence(HEADCOUNT, figures=(REV,))
+    check = check_numbers("삼성전자의 2025년 매출액은 300조원이고 직원은 12만 명입니다.", [REV_ID], ev)
+    assert check.problem == ""
+
+
+def test_a_scaled_korean_headcount_is_read_in_people():
+    fact = replace(HEADCOUNT, value=Decimal(120_000))
+    ok = check_numbers("삼성전자의 2025년 말 직원 수는 12만 명입니다.", [HEAD_ID], fact_evidence(fact))
+    bad = check_numbers("삼성전자의 2025년 말 직원 수는 13만 명입니다.", [HEAD_ID], fact_evidence(fact))
+    assert ok.problem == "" and bad.problem == "number_value"
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("Samsung Electronics had 1,234 employees at the end of 2025.", ""),
+        ("Samsung Electronics had 1,300 employees at the end of 2025.", "number_value"),
+    ],
+)
+def test_an_english_headcount_citing_the_fact_is_checked(text, problem):
+    check = check_numbers(text, [HEAD_ID], fact_evidence(HEADCOUNT, english=True), english=True)
+    assert check.problem == problem
+
+
+def test_a_fact_value_named_with_another_year_fails_the_period_check():
+    check = check_numbers(
+        "삼성전자의 2024년 말 직원 수는 1,234명입니다.", [HEAD_ID], fact_evidence(HEADCOUNT)
+    )
+    assert check.problem == "number_period"
+
+
+def test_a_dividend_of_the_year_before_is_checked_against_that_year():
+    prior = rfact("전기", 1_444, "원", item="alotMatter", row=2, label="주당 현금배당금(원) · 보통주")
+    ev = fact_evidence(prior)
+    ok = check_numbers("삼성전자의 2024년 주당 배당금은 1,444원입니다.", [prior.source_id], ev)
+    wrong_year = check_numbers("삼성전자의 2025년 주당 배당금은 1,444원입니다.", [prior.source_id], ev)
+    assert ok.problem == "" and wrong_year.problem == "number_period"
+
+
+def test_a_change_calculated_from_two_headcounts_is_held_to_the_calculation():
+    before = rfact(derived=True, year=2024, rcept="20250311000001", value=1_134)
+    ev = fact_evidence(before, HEADCOUNT)
+    d = draft(
+        [
+            (
+                "삼성전자 직원 수는 2024년 말 대비 2025년 말 [[c1]] 늘었습니다.",
+                [before.source_id, HEAD_ID, "c1"],
+            )
+        ],
+        [("c1", "difference", [HEAD_ID, before.source_id], None)],
+    )
+    answer = assemble(d, ev, language="ko")
+    (claim,) = answer.claims
+    assert "100명" in claim.text
+    assert check_numbers(claim.text, claim.source_ids, ev).problem == ""
+    assert check_numbers(claim.text.replace("100명", "150명"), claim.source_ids, ev).problem == "number_value"
+
+
+def test_a_money_amount_beside_a_cited_fact_keeps_todays_rule():
+    pay = rfact("1인평균 급여액", 130_000_000, "원", row=1, label="DX · 남")
+    ev = fact_evidence(pay, passages=(passage(1, "평균 급여 1억 5천만원"),))
+    check = check_numbers("삼성전자의 2025년 1인평균 급여액은 1.5억원입니다.", [pay.source_id, P1], ev)
+    assert check.problem == "" and check.flagged == ("1.5억원",)
+
+
+# ---------- doubt review 1 (task 6b.10e): the fixes, each pinned ----------
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (206_000_000, "삼성전자의 2025년 1인평균 급여액은 2.06억원입니다."),  # B2: shown as written
+        (132_456_000, "삼성전자의 2025년 1인평균 급여액은 1.32억원입니다."),
+    ],
+)
+def test_pay_copied_as_displayed_passes_the_number_check(value, text):
+    from backend.agent.report_facts import show_value
+
+    pay = rfact("1인평균 급여액", value, "원", row=1, label="DX · 남")
+    assert show_value(pay) in text
+    assert check_numbers(text, [pay.source_id], fact_evidence(pay)).problem == ""
+
+
+def test_a_share_count_beside_only_a_text_fact_and_a_passage_is_dropped():
+    """B3: the trigger is the fact's id, numeric or not."""
+    purpose = rfact(
+        "취득목적",
+        None,
+        None,
+        item="tsstkAqDecsn",
+        label="자기주식 취득 결정",
+        text="주주가치 제고",
+        filed=date(2024, 11, 27),
+    )
+    ev = fact_evidence(purpose, passages=(passage(1, "자기주식 9,999,999주"),))
+    check = check_numbers(
+        "현대자동차는 자기주식 9,999,999주 취득을 결정했습니다.", [purpose.source_id, P1], ev
+    )
+    assert check.problem == "number_value"
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("삼성전자의 2025년 말 직원 수는 12만 3,456명입니다.", ""),
+        ("삼성전자의 2025년 말 직원 수는 12만3456명입니다.", ""),
+        ("삼성전자의 2025년 말 직원 수는 12만여 명입니다.", "number_value"),  # 2.8 % off: past the 0.5 % cap
+        ("삼성전자의 2025년 말 직원 수는 12만 1,000명입니다.", "number_value"),
+        ("삼성전자의 2025년 말 직원 수는 99만여 명입니다.", "number_value"),
+    ],
+)
+def test_korean_number_words_are_read_whole(text, problem):
+    total = replace(HEADCOUNT, value=Decimal(123_456))
+    division = rfact("합계", 1_000, "명", row=1, label="DX · 남")
+    check = check_numbers(text, [HEAD_ID, division.source_id], fact_evidence(total, division))
+    assert check.problem == problem
+
+
+def test_shares_in_korean_number_words_are_read_as_shares():
+    shares = rfact("발행주식의 총수", 5_969_782_550, "주", item="stockTotqySttus", label="보통주")
+    ok = check_numbers(
+        "삼성전자의 2025년 말 발행주식 총수는 59억 6,978만 주입니다.",
+        [shares.source_id],
+        fact_evidence(shares),
+    )
+    bad = check_numbers(
+        "삼성전자의 2025년 말 발행주식 총수는 9,999만 주입니다.", [shares.source_id], fact_evidence(shares)
+    )
+    assert ok.problem == "" and bad.problem == "number_value"
+
+
+def test_an_english_headcount_with_a_modifier_is_still_read():
+    check = check_numbers(
+        "Samsung Electronics had 999,999 full-time employees at the end of 2025.",
+        [HEAD_ID],
+        fact_evidence(HEADCOUNT, english=True),
+        english=True,
+    )
+    assert check.problem == "number_value"
+
+
+@pytest.mark.parametrize("text", ["삼성전자의 2025년 명목 성장률은 50명목입니다.", "명칭은 10명칭입니다."])
+def test_words_starting_with_myeong_are_not_people(text):
+    from backend.agent.verify import read_people
+
+    assert read_people(text) == []
+
+
+def test_an_opening_value_is_the_previous_year_ends():
+    opening = rfact("기초 지분율", Decimal("19.80"), "%", item="hyslrSttus", label="이건희 (본인) · 보통주")
+    ev = fact_evidence(opening)
+    assert check_numbers("2024년 말 지분율은 19.8%입니다.", [opening.source_id], ev).problem == ""
+    assert (
+        check_numbers("2025년 말 지분율은 19.8%입니다.", [opening.source_id], ev).problem == "number_period"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("삼성전자의 2025년 6월 30일 기준 직원 수는 1,234명입니다.", ""),
+        ("삼성전자의 2025년 6월 말 직원 수는 1,234명입니다.", ""),
+        ("삼성전자의 2025년 12월 말 직원 수는 1,234명입니다.", "number_period"),
+    ],
+)
+def test_a_half_year_balance_named_by_its_month_end_passes(text, problem):
+    h1 = rfact(derived=True, period="H1")
+    assert check_numbers(text, [h1.source_id], fact_evidence(h1)).problem == problem
+
+
+def test_a_per_share_dividend_written_in_plain_won_matches_the_per_share_fact():
+    dps = rfact("당기", 1_444, "원", item="alotMatter", row=2, label="주당 현금배당금(원) · 보통주")
+    ev = fact_evidence(dps)
+    assert (
+        check_numbers("삼성전자의 2025년 보통주 배당금은 1,444원입니다.", [dps.source_id], ev).problem == ""
+    )
+    assert (
+        check_numbers("삼성전자의 2025년 보통주 배당금은 1,500원입니다.", [dps.source_id], ev).problem != ""
+    )
+
+
+# ---------- doubt review 2 (task 6b.10e) ----------
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "problem"),
+    [
+        (50_000_000, "삼성전자의 2025년 말 자기주식은 5천만 주입니다.", ""),
+        (50_000_000, "삼성전자의 2025년 말 자기주식은 7천만 주입니다.", "number_value"),
+        (3_000_000, "삼성전자의 2025년 말 자기주식은 3백만 주입니다.", ""),
+        (15_000_000, "삼성전자의 2025년 말 자기주식은 1천5백만 주입니다.", ""),
+        (150_000_000, "삼성전자의 2025년 말 자기주식은 1억 5천만 주입니다.", ""),
+        (150_000_000, "삼성전자의 2025년 말 자기주식은 1억 6천만 주입니다.", "number_value"),
+    ],
+)
+def test_share_counts_in_any_korean_number_words_are_read(value, text, problem):
+    shares = replace(TREASURY, value=Decimal(value))
+    assert check_numbers(text, [TREASURY_ID], fact_evidence(shares)).problem == problem
+
+
+def test_a_money_amount_ten_to_the_k_times_a_cited_count_is_flagged_not_a_unit_slip():
+    fact = replace(HEADCOUNT, value=Decimal(120_000))
+    ev = fact_evidence(fact, passages=(passage(1, "급여 총액 1,200억원"),))
+    check = check_numbers(
+        "삼성전자의 2025년 직원 수는 12만 명이고 급여 총액은 1,200억원입니다.", [HEAD_ID, P1], ev
+    )
+    assert check.problem == "" and check.flagged == ("1,200억원",)
+
+
+def test_a_month_end_that_ends_no_report_period_still_reads_as_the_year():
+    q3 = figure("total_assets", "자산총계", 500_000_000_000_000, "2025Q3")
+    ev = evidence(figures=(q3,))
+    check = check_numbers("2025년 11월 30일 기준 자산총계는 500조원입니다.", [q3.source_id], ev)
+    assert check.problem == "number_period"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "삼성전자의 2025년 직원은 12만 명이며 1명당 평균 급여는 1억원입니다.",
+        "In 2025 employees numbered 120,000.",
+    ],
+)
+def test_per_person_and_a_year_before_employees_are_not_headcounts(text):
+    fact = replace(HEADCOUNT, value=Decimal(120_000))
+    pay = rfact("1인평균 급여액", 100_000_000, "원", row=1, label="DX · 남")
+    english = text.startswith("In")
+    ev = fact_evidence(fact, pay, english=english)
+    assert check_numbers(text, [HEAD_ID, pay.source_id], ev, english=english).problem == ""
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["삼성전자의 자기주식 처분가격은 주당 75,000원입니다.", "삼성전자의 1주당 처분 가격은 75,000원입니다."],
+)
+def test_an_event_price_per_share_matches_per_share_wording(text):
+    price = rfact(
+        "처분 대상 주식가격(보통주식)",
+        75_000,
+        "원",
+        item="tsstkDpDecsn",
+        label="자기주식 처분 결정",
+        filed=date(2025, 2, 12),
+    )
+    assert check_numbers(text, [price.source_id], fact_evidence(price)).problem == ""
+
+
+# ---------- doubt review 3 (task 6b.10e) ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("삼성전자 직원 수(기준일 2025-12-31 1,203명)", "number_value"),  # 31 is not part of the count
+        ("삼성전자 2025-12-31 기준 직원 수는 1,234명입니다.", ""),
+        ("삼성전자 2025년 말 사업부문 4 1,234명입니다.", ""),
+    ],
+)
+def test_a_number_before_a_count_is_not_added_into_it(text, problem):
+    assert check_numbers(text, [HEAD_ID], fact_evidence(HEADCOUNT)).problem == problem
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("Samsung held 9,000 treasury shares at the end of 2025.", "number_value"),
+        ("Samsung held 1,000 treasury shares at the end of 2025.", ""),
+        ("Samsung held 1.2 million common shares at the end of 2025.", "number_value"),
+    ],
+)
+def test_english_share_counts_with_words_between_are_read(text, problem):
+    check = check_numbers(text, [TREASURY_ID], fact_evidence(TREASURY, english=True), english=True)
+    assert check.problem == problem
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("Samsung had 1999 employees at the end of 2025.", "number_value"),
+        ("Samsung had 12,345 Korean employees at the end of 2025.", "number_value"),
+        ("In 2025 employees numbered 1,234.", ""),
+    ],
+)
+def test_english_headcounts_are_read_unless_the_number_is_a_year(text, problem):
+    check = check_numbers(text, [HEAD_ID], fact_evidence(HEADCOUNT, english=True), english=True)
+    assert check.problem == problem
+
+
+def test_weeks_are_not_shares_and_myeong_do_is_a_count():
+    ev = fact_evidence(HEADCOUNT)
+    assert (
+        check_numbers("삼성전자의 2025년 말 직원은 1,234명이며 2주 후 발표됐습니다.", [HEAD_ID], ev).problem
+        == ""
+    )
+    assert (
+        check_numbers("삼성전자의 2025년 말 직원은 9,999명도 넘습니다.", [HEAD_ID], ev).problem
+        == "number_value"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("삼성전자의 기준일 2025-06-30 직원 수는 1,234명입니다.", ""),
+        ("삼성전자의 2025.06.30 기준 직원 수는 1,234명입니다.", ""),
+        (
+            "삼성전자의 2025년 6월 31일 직원 수는 1,234명입니다.",
+            "number_period",
+        ),  # no such day: the year alone
+    ],
+)
+def test_iso_dates_of_a_period_end_name_that_period(text, problem):
+    h1 = rfact(derived=True, period="H1")
+    assert check_numbers(text, [h1.source_id], fact_evidence(h1)).problem == problem
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        # the case 6b.10e's read found: a report's name is not the period of the amount it gives
+        ("현대자동차의 2024년 말(2025년 사업보고서의 기초 수량 기준) 자기주식은 900주입니다.", ""),
+        ("현대자동차의 2024년 말(2025년 사업보고서 기초) 자기주식은 900주입니다.", ""),
+        ("Hyundai held 900 treasury shares at the end of 2024 (opening, 2025 annual report).", ""),
+        # the period named beside the report still has to be the value's
+        (
+            "현대자동차의 2025년 말(2025년 사업보고서의 기초 수량 기준) 자기주식은 900주입니다.",
+            "number_period",
+        ),
+        # a year naming the report with no other period: nothing to check the period against
+        ("2025년 사업보고서의 기초 자기주식은 900주입니다.", ""),
+    ],
+)
+def test_a_year_naming_a_report_is_not_the_period_of_the_amount(text, problem):
+    opening = rfact("기초 수량", 900, "주", item="tesstkAcqsDspsSttus", row=0, label="직접 취득 · 보통주")
+    english = text.startswith("Hyundai")
+    ev = fact_evidence(opening, english=english)
+    assert check_numbers(text, [opening.source_id], ev, english=english).problem == problem
+
+
+def test_a_quarterly_report_name_still_names_its_quarter():
+    q3 = rfact(derived=True, period="Q3")
+    ok = check_numbers(
+        "삼성전자의 2025년 3분기보고서 기준 직원 수는 1,234명입니다.", [q3.source_id], fact_evidence(q3)
+    )
+    assert ok.problem == ""

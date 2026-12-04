@@ -288,6 +288,24 @@ HEADCOUNT_KEY = "합계"
 _COUNT_FIELDS = ("rgllbr_co", "rgllbr_abacpt_labrr_co", "cnttk_co", "cnttk_abacpt_labrr_co", "sm")
 
 
+def field_name(item: str, key: str, *, derived: bool = False) -> str:
+    """The DART field a stored key was read from (task 6b.10e: a fact's source id names it, so the id is
+    short and holds no Korean). A renamed key names its field: a dividend's 당기 / 당반기(누적) /
+    당분기(누적) is `thstrm`, a year-to-date pay figure its annual field, the derived headcount `sm`."""
+    if derived:
+        return "sm"
+    if item == "alotMatter":
+        for keys in _DIVIDEND_KEYS.values():
+            if key in keys:
+                return _DIVIDEND_FIELDS[keys.index(key)]
+        raise KeyError(f"no dividend field for {key!r}")
+    original = {v: k for k, v in _YEAR_TO_DATE_KEYS.items()}.get(key, key)
+    for name, mapped, _ in FIELDS[item]:
+        if mapped == original:
+            return name
+    raise KeyError(f"no {item} field for {key!r}")
+
+
 @dataclass(frozen=True)
 class FactRow:
     """One row of DART's answer for a stored filing (or code's derived headcount), with its facts:

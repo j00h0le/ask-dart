@@ -332,18 +332,22 @@ def _cited_ids(answer: Answer, evidence: Any) -> list[str]:
 
 
 def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, Any] | None:
-    """Cited chunks found stored (one lookup), and figures cited as DART's structured data apart."""
+    """Cited chunks found stored (one lookup); figures cited as DART's structured statement data apart, and
+    DART report facts (`get_report_facts`, task 6b.10e) apart from both."""
     if not answer.claims:
         return None
     chunks: dict[str, ChunkKey] = {}
-    dart_data = 0
+    dart_data = report_facts = 0
     unknown: list[str] = []
     for i in _cited_ids(answer, evidence):
         if i not in evidence.registry or "#" not in i:  # can't happen through generate; never crash a run
             unknown.append(i)
             continue
         if evidence.registry[i].kind == "dart_data":
-            dart_data += 1
+            if evidence.registry[i].dataset == "report_facts":
+                report_facts += 1
+            else:
+                dart_data += 1
             continue
         rcept_no, rest = i.split("#", 1)
         chunks[i] = (rcept_no, int(rest.split(":", 1)[0]))
@@ -354,6 +358,7 @@ def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, A
         "stored": len(chunks) + len(unknown) - len(not_stored),
         "not_stored": not_stored,
         "dart_data": dart_data,
+        "report_facts": report_facts,
     }
 
 
@@ -691,6 +696,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
             "stored": stored,
             "rate": round(stored / chunk_citations, 4) if chunk_citations else None,
             "dart_data": sum(c["dart_data"] for c in cited),
+            "report_facts": sum(c.get("report_facts", 0) for c in cited),  # runs before 6b.10e have none
         },
         "support": rate(support),
         "support_unscored": sum(s is None for s in support),

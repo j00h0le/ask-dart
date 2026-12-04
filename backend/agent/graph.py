@@ -98,6 +98,8 @@ from backend.agent.facts import FactsResult
 from backend.agent.financials import ACCOUNTS, FinancialsResult, resolve_account
 from backend.agent.financials import get_financials as real_get_financials
 from backend.agent.generate import REFUSE, Answer, Drop, Evidence, gather, generate
+from backend.agent.report_facts import ReportFact
+from backend.agent.report_facts import fetch as real_get_report_facts
 from backend.agent.resolve import Coverage, find_companies
 from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
 from backend.agent.tools import ResearchOutcome
@@ -177,6 +179,8 @@ class Deps:
     # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
     # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
+    # agent mode's `get_report_facts` tool (task 6b.10e): `backend.agent.report_facts.fetch`
+    get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
     # agent mode's evidence step (`backend.agent.research.research`, task 6b.8): (understanding, *, deps,
     # budget, guard, report, step) → `tools.ResearchOutcome`; it calls `report(outcome so far)` and
     # `step(summary)` after each tool call, so a cap or failure mid-research still records its counts and
@@ -428,6 +432,7 @@ def build_graph(
             gaps=[*_gaps(u, english), *(research.gaps if research else ())],
             facts=state.get("facts"),
             labels=research.labels if research else (),
+            report_facts=research.report_facts if research else (),
         )
         with tracing.observe("generate-answer") as obs:
             answer = generate(

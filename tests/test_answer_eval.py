@@ -212,7 +212,19 @@ def test_cited_chunks_are_looked_up_and_structured_data_is_counted_apart():
 
     out = ae.citation_check(ans, ev, stored)
     assert asked == [[(R, 4), (R, 9), (R, 40)]]
-    assert out == {"chunk_citations": 3, "stored": 2, "not_stored": [f"{R}#9"], "dart_data": 1}
+    assert out == {
+        "chunk_citations": 3, "stored": 2, "not_stored": [f"{R}#9"], "dart_data": 1, "report_facts": 0
+    }  # fmt: skip
+
+
+def test_report_facts_are_counted_apart_from_statement_data_and_chunks():
+    fact = Source(f"{R}#empt:sm", "dart_data", R, "삼성전자", None, (), dataset="report_facts")
+    ev = registry(Source(f"{R}#fin1:ytd", "dart_data", R, "삼성전자", None, ()), fact)
+    ans = answer(claims=(("a", (f"{R}#fin1:ytd", f"{R}#empt:sm")),))
+
+    out = ae.citation_check(ans, ev, lambda keys: set())
+
+    assert out == {"chunk_citations": 0, "stored": 0, "not_stored": [], "dart_data": 1, "report_facts": 1}
 
 
 def test_an_answer_without_claims_has_no_citations_to_check():
@@ -370,7 +382,7 @@ def record(**changes):
         "outcome_ok": True,
         "error": None,
         "numbers": {"ok": True, "all_ok": True},
-        "citations": {"chunk_citations": 2, "stored": 2, "not_stored": [], "dart_data": 1},
+        "citations": {"chunk_citations": 2, "stored": 2, "not_stored": [], "dart_data": 1, "report_facts": 1},
         "judge": {"support": [{"supported": True}], "correctness": {"verdict": "correct", "wrong": []}},
         "confidently_wrong": False,
         "gap": None,
@@ -423,7 +435,9 @@ def test_the_summary_reports_refusal_false_refusal_and_headline_rates_with_inter
     assert s["false_refusal"]["k"] == 1 and s["false_refusal"]["n"] == 2  # A4
     assert s["false_refusal_at"] == {"verify": 1}
     assert s["numbers"]["k"] == 1 and s["numbers"]["n"] == 2  # A5, a false refusal counts as a miss
-    assert s["citations"] == {"chunk_citations": 4, "stored": 4, "rate": 1.0, "dart_data": 2}  # A1
+    assert s["citations"] == {
+        "chunk_citations": 4, "stored": 4, "rate": 1.0, "dart_data": 2, "report_facts": 2
+    }  # A1  # fmt: skip
     assert s["support"]["n"] == 2 and s["confidently_wrong"]["k"] == 1
     assert s["outcome"]["ci"] is not None and s["drops"] == {"cutoff:cutoff": 4}
     assert s["cost_usd"]["total"] == pytest.approx(0.16) and s["seconds"]["p50"] == 5.0

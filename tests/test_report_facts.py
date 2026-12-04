@@ -15,6 +15,7 @@ from backend.ingest.report_facts import (
     company_fact_rows,
     company_headcount,
     fact_rows,
+    field_name,
     number,
 )
 
@@ -545,3 +546,91 @@ def test_one_company_that_fails_doesn_t_stop_the_rest(monkeypatch):
 
     assert failed == ["00126380"]
     assert written == [[FY.rcept_no]]
+
+
+# ---- the DART field behind a stored key (task 6b.10e: a fact's source id names it) ------------------
+
+
+def test_every_mapped_key_names_its_dart_field_and_no_two_keys_share_one():
+    for item, fields in FIELDS.items():
+        names = [field_name(item, key) for _, key, _ in fields]
+        assert names == [name for name, _, _ in fields], item
+        assert len(set(names)) == len(names), item
+
+
+@pytest.mark.parametrize(
+    ("item", "key", "derived", "name"),
+    [
+        ("alotMatter", "당기", False, "thstrm"),
+        ("alotMatter", "당반기(누적)", False, "thstrm"),
+        ("alotMatter", "당분기(누적)", False, "thstrm"),
+        ("alotMatter", "전기", False, "frmtrm"),
+        ("alotMatter", "전전기", False, "lwfr"),
+        ("empSttus", "급여 총액(누적)", False, "fyer_salary_totamt"),
+        ("empSttus", "1인평균 급여액(누적)", False, "jan_salary_am"),
+        ("empSttus", "합계", True, "sm"),
+    ],
+)
+def test_renamed_and_derived_keys_name_the_field_they_were_read_from(item, key, derived, name):
+    assert field_name(item, key, derived=derived) == name
+
+
+def test_a_key_no_mapping_holds_is_refused():
+    with pytest.raises(KeyError):
+        field_name("empSttus", "없는 키")
+
+
+# ---- the agent's read of the stored facts (task 6b.10e), on the local stack ---------------------------
+
+
+@pytest.fixture(scope="module")
+def conn():
+    from backend.ingest import store
+
+    with store.connect() as c:
+        yield c
+
+
+@pytest.mark.integration
+def test_every_stored_fact_has_a_source_id_of_its_own(conn):
+    """The id is built from the natural key through `field_name`: every stored key maps, and no two facts
+    share an id (the citation registry would refuse the second)."""
+    from backend.agent.report_facts import ReportFact
+
+    rows = conn.execute(
+        "select rf.rcept_no, rf.corp_code, f.report_name, rf.item, rf.row_no, rf.derived, rf.row_label,"
+        " rf.key, rf.value_num, rf.value_text, rf.unit, rf.fiscal_year, rf.period, rf.base_date,"
+        " rf.filing_date"
+        " from public.report_facts rf join public.filings f using (rcept_no)"
+    ).fetchall()
+    ids = [ReportFact(*r).source_id for r in rows]
+    assert len(ids) > 20_000 and len(set(ids)) == len(ids)
+
+
+@pytest.mark.integration
+def test_samyangs_headcount_is_read_per_report_and_the_latest_with_no_period(conn):
+    from backend.agent.report_facts import fetch
+
+    corp = conn.execute("select corp_code from public.filings where company = '삼양식품' limit 1").fetchone()[
+        0
+    ]
+    named = [f for f in fetch(conn, corp, "empSttus", periods=("2024FY",)) if f.derived]
+    latest = fetch(conn, corp, "empSttus")
+
+    assert [(f.source_id, f.value) for f in named] == [("20250318001186#empt:sm", 2390)]
+    assert {f.report_period for f in latest} == {"2026H1"}
+    assert fetch(conn, corp, "empSttus", periods=("2024FY",), rcept_nos=("20260318001082",)) == []
+
+
+@pytest.mark.integration
+def test_hyundais_2024_buyback_decision_is_read_by_filing_date(conn):
+    from backend.agent.report_facts import fetch
+
+    corp = conn.execute(
+        "select corp_code from public.filings where company = '현대자동차' limit 1"
+    ).fetchone()[0]
+    facts = fetch(conn, corp, "tsstkAqDecsn", date_range=(date(2024, 1, 1), date(2024, 12, 31)))
+
+    assert {f.filing_date for f in facts} == {date(2024, 11, 27)}
+    planned = next(f for f in facts if f.key == "취득예정주식(보통주식)")
+    assert planned.value == 3_906_545 and planned.unit == "주" and planned.value_period is None
