@@ -40,6 +40,7 @@ DONE_NOTE_MAX_CHARS = 500
 # Docs whose links are checked (DECISIONS.md is checked with the index, ADRs are globbed).
 LINKED_DOCS = (
     "CLAUDE.md",
+    "docs/COMMANDS.md",
     "README.md",
     "SPEC.md",
     "CONSTRAINTS.md",

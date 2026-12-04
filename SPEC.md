@@ -113,7 +113,7 @@ Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package
 
 ## 4. Commands
 
-The working commands live in `CLAUDE.md` §Commands (one home, so they can't drift).
+The working commands live in `docs/COMMANDS.md` (one home, so they can't drift).
 
 Planned (become real when their task lands):
 

@@ -32,7 +32,7 @@ Drift comes from the same fact written in several places. Each kind of fact has 
 | Targets (S1–S5, A1–A10) | `SPEC.md` §2 | name the target (S3), don't restate it |
 | A decision and why | its ADR | SPEC states the current design in the present tense and cites the ADR: no history, no measurements |
 | Status and next step | `.ade/state.md` (≤ 25 lines) | `README.md`'s step table changes only at checkpoints |
-| Commands | `CLAUDE.md` §Commands | `SPEC.md` §4 points here |
+| Commands | `docs/COMMANDS.md`; install, tests, lint and checks in `CLAUDE.md` §Commands | `SPEC.md` §4 points here |
 | Tasks and what each one found | `tasks/todo.md` done notes (≤ 3 lines: what landed, the key number, any surprise) | |
 
 Writing limits: an ADR is Context / Decision / Alternatives / Consequences, about 60 lines at most, with results linked, not tabled. A changed decision gets a new ADR; the old one changes only its status line ("amended / superseded by NNNN") and its `docs/DECISIONS.md` line, never its body; the one addition allowed is the result of a test the ADR fixed in advance, appended under `## Outcome`. A `DECISIONS.md` line is one sentence of what was chosen, with no results. `scripts/docs_lint.py` enforces these rules in `scripts/check.sh task` and CI.
@@ -47,7 +47,7 @@ The user drives: never move past a checkpoint without the owner's approval. Comm
 
 **Branches:** each build step runs on its own branch (`stepN/<name>`) and merges to `main` at its checkpoint, after the owner's review. Commit or push only when the owner asks.
 
-**Every task ends with one commit** (not smaller per-slice commits; the owner's choice, ADR 0010) that contains the change, its tests, the ticked task in `tasks/todo.md` (acceptance boxes + a 1–3 line done note), `.ade/state.md` updated if the next step changed, and any doc the change made stale (the docs-freshness sweep below). No separate bookkeeping commits.
+**Every task ends with one commit** (not smaller per-slice commits; the owner's choice, ADR 0010) that contains the change, its tests, the ticked task in `tasks/todo.md` (acceptance boxes + a done note of 1–2 lines: what landed and the key number; detail goes in the commit message), `.ade/state.md` updated if the next step changed, and any doc the change made stale (the docs-freshness sweep below). No separate bookkeeping commits.
 
 ### What every plan includes
 
@@ -62,14 +62,17 @@ When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as ta
 - **`/ship`** before every deployment or public demo.
 - **A `Skills:` line on every task** in `tasks/todo.md`, naming each skill from "Skill moments" below that applies (or "none beyond the `/build` pair"). A skill named anywhere in this file for a kind of work goes on the task that does that work.
 - **A `Tier:` line on every task** (1, 2 or 3; "Process tiers" below), next to its `Skills:` line.
+- **Small tasks** (ADR 0074): about 600 changed lines of code and tests at most; a task that would be bigger is split (for example tool, then rule, then eval read). Each task runs in a fresh session: the next one starts after its commit, not in the same conversation.
 
-### Process tiers (ADR 0062)
+### Process tiers (ADR 0062, 0074)
 
 Each task carries a `Tier:` line beside its `Skills:` line; it sets how much review the task gets.
 
 - **Tier 1, full rigor:** anything a score or stored fact rests on, or hard to undo: the high-stakes
-  list under Skill moments, the locked sets and the corpus. Doubt review required (at most 3 cycles,
-  cross-model offered); an ADR as usual.
+  list under Skill moments, the locked sets and the corpus. One doubt cycle (cross-model offered) on
+  the risky part only (the rule, the scoring, the migration), not the whole task; a second only if
+  the first found a blocker. Fix the blockers and what a test can pin; list the rest as known limits
+  (ADR 0074). An ADR as usual.
 - **Tier 2, light:** a normal feature or interface that tests pin down (tools, endpoints, streaming,
   caching, most UI). At most one doubt cycle, only where something is unclear; an ADR only if a
   future reader would ask why, about 10–20 lines.
@@ -91,7 +94,7 @@ These skills load only when the work looks like their description, so use them e
 
 **Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first. Read its `Tier:` line too, and apply that tier's review (Process tiers).
 
-- **SPEC.md changes, or a decision a future reader would question:** write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
+- **A decision a future reader would question** (mostly Tier 1; rarely Tier 2; SPEC wording that records no new decision needs none): write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
 - **Docs-freshness sweep, without being asked** (end of every task, every checkpoint, and before the last message of any session that changed files): for each fact the work changed, update its one home (table above), plus `.ade/state.md` and `tasks/todo.md`; then grep the repo for the old value or name (`rg "<old value>"`) and replace any copy with a link. Fix them in the same commit, or list them for the owner if no commit is due. Say in the end-of-turn summary what changed. The owner shouldn't have to ask.
@@ -142,29 +145,16 @@ These skills load only when the work looks like their description, so use them e
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
 - **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set or corpus snapshot needs the owner's OK, with the reason recorded.
 - **Keep commits small,** with clear messages.
+- **Read narrowly** (ADR 0074): find code with `rg`, then read the lines you need; don't print whole files or whole docs. Every step re-reads the conversation, so what you print is paid for again and again.
 - **The repo is public-ready:** planning files stay in it (ADR 0010); personal details never go in it.
 
 ## Commands
 
-Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGraph, Next.js + Astryx.
+The everyday ones; every other command (ingest, embed, evals, judge, backups) is in [docs/COMMANDS.md](docs/COMMANDS.md), its one home. Read only the part you need.
 
-- Install / sync: `uv sync`
-- Add a dependency (with the owner's OK): `uv add <pkg>`
-- Step 1 script: `uv run python -m backend.ingest.step1_fetch_one [stock_code]` (default 005930)
-- Ingest (local stack up, `SUPABASE_DB_URL` in `.env`): `uv run --group embed python -m backend.ingest [stock_code ...] [--device mps]` (default: every corpus company; chunks with keyword tokens + structured financials, keyword statistics refreshed at the end; once all of a company's filings load, its filings that left the corpus are deleted, except eval snapshot filings; then the companies' new or changed chunks are embedded and the run exits 1 if any is left without a vector; `--no-embed` skips that, then run the embed command; `--rechunk` instead re-chunks every stored filing from its cached ZIP in `data/raw/`, with no DART calls and no stock codes, keeps filings and financials, embeds the changed chunks and exits 1 if the stored receipts or financial lines change; back up first)
-- Embed (local stack up; needs the `embed` dependency group, which pulls in torch): `uv run --group embed python -m backend.ingest.embed [stock_code ...] [--device mps]` (default: every stored chunk; fills missing or stale vectors for the active model in `backend/search/embed.py`, resumes after a stop; a re-ingest keeps vectors of unchanged chunks; `--variant labels` fills task 4.8's table variant, copying vectors whose text is unchanged)
-- Report facts (task 6b.10d, ADR 0072; local stack up): `uv run python -m backend.ingest.report_facts [stock_code ...]` (default: every stored company; refills the stored filings' DART DS002/DS005 facts from `data/raw/report_facts/`, asking DART only for answers not cached yet or naming another version of a stored report; the ingest command does this for the companies it loaded)
-- Refresh DART's company names in the resolver's alias list (after a corpus change; nicknames and groups are kept by hand in `backend/agent/aliases.json`): `uv run python -m backend.agent.resolve [data/raw/corpCode.zip]`
-- Tests: `uv run pytest` (integration tests deselected) · `uv run pytest -m integration` (local stack) · Lint: `uv run ruff check .` · Format: `uv run ruff format --check .`
-- Local database: `supabase start` (Docker running) · apply migrations: `supabase db reset` · DB tests: `supabase test db` · advisors: `supabase db advisors --local`
-- Back up the local database (the vectors take hours to rebuild; do it before `supabase db reset` or a CLI upgrade): `pg_dump "$SUPABASE_DB_URL" -n public -Fc --no-owner -f data/backups/local-$(date +%Y%m%d).dump` (git-ignored, ~0.7 GB, ~70 s) · restore (tested 2026-11-28, all row counts matched): into an empty database that has `create extension vector with schema extensions`, run `pg_restore --no-owner -d <that database's URL> <file>`; 4 errors on Supabase's default-privilege grants are expected and harmless · `psql`/`pg_dump` come from Homebrew `libpq`
-- Browse the local data: Supabase Studio at http://127.0.0.1:54323 (while the stack runs)
-- Evals (local stack up): `uv run python -m evals.run [--periods] [--split] [--layer vector|hybrid] [--variant full|labels|no-notes] [--rewrites <file> [--with-question]] [--rerank [--rerank-depth 100] [--rerank-retries N]] [--companies <stock codes>]` (development set; `--rewrites` searches the cached report-term queries of `uv run python -m evals.rewrite [--model <id>]`, which needs `ANTHROPIC_API_KEY` and caps spend at $5; `--periods --split` is the targets row; `--layer vector` or `hybrid` needs `uv run --group embed`; `--rerank` (hybrid only) reranks each pool with Voyage rerank-3 and needs `VOYAGE_API_KEY` (a failed call is retried 3 times in the eval, on top of the request path's one retry, ADR 0048; with `--split` the run also saves and prints the provisional score cutoff report, task 5.4); `--resolved [<understand result>]` (hybrid only, no `--periods`/`--split`/`--rewrites`) searches the way the search node does, with a cached `evals.understand` run's own filters and queries (default: the latest one), task 6a.4; `--set probe [--half tuning|judging]` runs the probe set (with `--resolved`, no-source questions the understand node proceeded on are searched too); `--companies` scores only questions whose sources are all in those companies; a `hybrid` run where any vector search fell back to keyword only exits 1 and saves nothing; results in `evals/results/`) · `uv run python -m evals.compare A.json B.json [--k 10] [--language ko|en]` (paired comparison; answer runs with several runs per arm, ADR 0060: `--a A1.json ... --b B1.json ... --metric correct [--confidence 0.95|0.99]`) · `uv run python -m evals.report [--check]` (renders the layer table in `evals/results/README.md` from the runs listed in `evals/results/rows.json`; add a row there after a new run) · score cutoff rule (ADR 0055): `uv run python -m evals.rerank_eval <development run> <probe tuning run>`, both from `uv run --group embed python -m evals.run --layer hybrid --rerank --resolved evals/results/2026-11-30T152750_understand_development-probe.json [--set probe --half tuning]` (refuses the judging half and any other understand run; writes `evals/results/*_cutoff.json`); agent mode's own (task 6b.9): `uv run python -m evals.rerank_eval --agent <development run> <probe tuning run>`, both from `uv run --group embed python -m evals.answer --agent --no-judge [--set development | --set probe --half tuning]` (whole sets from one commit, no `--ids`/`--limit`; writes `*_cutoff_agent.json`) · held-out set only at the step 7 and step 9 runs: `--set held_out --held-out-run step7|step9` (refused otherwise; `--set all` leaves it out)
-- Answer-level eval (task 6a.14; local stack up, the pipeline's keys; loads BGE-M3 first): `uv run --group embed python -m evals.answer [--set development probe notes] [--half tuning|judging] (the probe set runs its tuning half unless `--half judging` is given, ADR 0060 decision 11) [--ids <id> ...] [--limit N] [--agent] [--oracle] [--facts] [--no-judge] [--max-spend 8]` (outcome, numbers against gold figures, citations in stored chunks, gap statements, judge scores, the confidently-wrong rate, cost, latency, fallbacks and drops; Wilson intervals by set, language, probe half, type and expected outcome; `--oracle` answers each search from the gold sources' chunks; `--facts` also reads XBRL notes facts for figure questions (`backend/agent/facts.py`, task 6a.15, needs the cached ZIPs in `data/raw/xbrl/`), and a fact cited by the notes section alone is counted apart; never the held-out set; `--agent` runs agent mode (task 6b.7: the research loop, task 6b.8, within agent mode's own caps, `graph.MODE_CAPS`) on a connection pool, recorded as the run's `mode`; judge verdicts are cached in `data/cache/judge/` (git-ignored), delete it to judge afresh; results in `evals/results/*_answer_*.json`) · `uv run python -m evals.answer split <run> <oracle run>` (each miss by cause: search, understand, or generation or verification) · `uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>` (a saved run under today's A5 and A6 rules, from what it recorded, task 6a.20; writes `*_rescored.json`) · two answer runs pair with `evals.compare A.json B.json --metric outcome|correct|number`
-- Ask one question end to end (task 6a.8; local stack up, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`; loads BGE-M3 first): `uv run --group embed python -m backend.agent [--agent] "<question>"` (`--agent`: agent mode, task 6b.7, its research loop's tool calls among the steps (task 6b.8); steps to stderr; the answer with numbered sources, outcome, time and cost to stdout; exits 1 on an error result; rerank scores are cached in `data/cache/rerank/` (git-ignored; the answer eval uses it too and counts hits), delete it to rerank afresh; with `LANGFUSE_TRACING_ENABLED=true` and the `LANGFUSE_*` keys, the question is traced to Langfuse and flushed before exit, task 6a.16)
-- Query understanding (task 6a.3; needs `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` for the fallback; no database): `uv run python -m evals.understand [--set development probe] [--ids <id> ...] [--max-spend 2]` (company / period / basis accuracy and ask-back / refuse decisions against gold `query`, Wilson intervals by set, language and probe split; results in `evals/results/*_understand_*.json`; never the held-out set)
-- AI judge check (task 6a.12): `uv run --group embed python -m evals.judge collect [--batch N]` (local stack up, the pipeline's keys; answers the 12 check questions and writes `evals/judge_check/batch<N>/sheet.md` and a blank `hand_scores.json`) · once its scores are in: `uv run python -m evals.judge check [--batch N ...] [--max-spend 3]` (`ANTHROPIC_API_KEY`; refuses blank scores; reports each batch, the batches pooled and which one decides; results in `evals/results/*_judge_check_*.json`)
-- Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (runs after every edit via hook) · `scripts/check.sh task` (end of every task, < 90 s) · `scripts/check.sh full` (CI)
+- Install / sync: `uv sync` · tests: `uv run pytest` (`-m integration` with the local stack) · lint: `uv run ruff check .` · format: `uv run ruff format --check .`
+- Local database: `supabase start` (Docker running) · back up before `supabase db reset` (command in docs/COMMANDS.md)
+- Quality checks (`CONSTRAINTS.md`): `scripts/check.sh fast <file>` (post-edit hook) · `scripts/check.sh task` (end of every task) · `scripts/check.sh full` (CI)
 
 ## Skills
 
