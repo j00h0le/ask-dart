@@ -236,7 +236,10 @@ class Budget:
             return None
         return self.max_seconds - (self.clock() - self.started)
 
-    def check(self) -> None:
+    def check(self, *, voyage: bool = False) -> None:
+        """Raise on a cancel, the spend cap or the time cap; with `voyage` (a search, the only thing that
+        spends Voyage tokens), on the Voyage cap too. A model call never stops on the Voyage cap, so a
+        question whose searches used it up still writes its answer (task 6b.11)."""
         if self.cancelled:
             raise Cancelled(f"{self.label} cancelled")
         if self.spent_usd >= self.max_usd:
@@ -250,12 +253,19 @@ class Budget:
             raise BudgetExceeded(
                 f"{self.label} time cap {self.max_seconds:g} s reached", label=self.label, kind="time"
             )
-        if self.max_voyage_tokens is not None and self.voyage_tokens >= self.max_voyage_tokens:
+        if voyage and self.max_voyage_tokens is not None and self.voyage_tokens >= self.max_voyage_tokens:
             raise BudgetExceeded(
                 f"{self.label} Voyage cap of {self.max_voyage_tokens:,} tokens reached",
                 label=self.label,
                 kind="voyage",
             )
+
+    def limit_seconds(self, seconds: float) -> None:
+        """Lower the time cap, never raise it (the agent's simple route, task 6b.11: the question starts
+        with the complex route's cap and the router narrows it)."""
+        with _LEDGER:
+            self.max_seconds = seconds if self.max_seconds is None else min(self.max_seconds, seconds)
+            _LEDGER.notify_all()
 
     def cancel(self) -> None:
         """Stop every call on this budget before its next try; wakes tries waiting for room."""

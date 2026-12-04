@@ -40,7 +40,9 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   record lists what was, `rejudged`), then counted, never folded into a rate. Verdicts are cached in
   `data/cache/judge/` by what was sent (`judge.cache_key`); the run records hits and misses.
 - **agent fields** (`--agent`, task 6b.7): research loops, tool calls and their outcomes per tool, the
-  caps hit and whether the best-effort step ran; zeros for a question that never reached research.
+  caps hit and whether the best-effort step ran; zeros for a question that never reached research. The
+  route and who wrote the sub-questions (task 6b.11), and every summary split by route (`route:simple`,
+  `route:complex`), so cost and latency are read per route (ADR 0061 decision 9).
   Pipeline runs and runs saved before 6b.7 carry none and still load, summarise and compare.
 - **confidently wrong:** an answer or partial with a claim judged unsupported or an item judged wrong;
   its own headline number, never merged with refusals; unknown while any judge item is unscored.
@@ -97,7 +99,7 @@ from typing import Any
 
 from backend.agent.generate import Answer, Drop
 from backend.agent.graph import PROVIDER_STOP, Result
-from backend.agent.understand import Turn
+from backend.agent.understand import Turn, Understanding
 from backend.agent.verify import (
     EN_NUM,
     Amount,
@@ -557,6 +559,10 @@ def agent_fields(result: Result) -> dict[str, Any] | None:
             "best_effort": False,
             "evidence": [],
             "evidence_retries": 0,
+            # a question stopped before research reported: its route from the understanding (pure code),
+            # so it still counts in its route's cost and latency
+            "route": route_of(result.understanding),
+            "planner": None,
         }
     outcomes = Counter()
     for c in out.tool_calls.values():
@@ -569,7 +575,18 @@ def agent_fields(result: Result) -> dict[str, Any] | None:
         "best_effort": out.best_effort,
         "evidence": list(out.evidence),  # every evidence check, "verdict:reason" (task 6b.9)
         "evidence_retries": out.retries,
+        "route": out.route,  # the router's (task 6b.11): the summary is also split by it
+        "planner": out.planner,
     }
+
+
+def route_of(u: Understanding | None) -> str | None:
+    """The router's route for an understanding that proceeded; None otherwise (an ask-back, a refusal)."""
+    if u is None or u.decision != "proceed":
+        return None
+    from backend.agent.route import route
+
+    return route(u).kind
 
 
 def _agent_summary(records: Sequence[dict]) -> dict[str, Any] | None:
@@ -708,6 +725,8 @@ def summarise(records: Sequence[dict]) -> dict[str, dict[str, Any]]:
         keys = [r["set"], f"{r['set']}:{r['language']}", f"type:{r['type']}", f"expected:{r['expected']}"]
         if r["split"]:
             keys.append(f"probe:{r['split']}")
+        if route := (r.get("agent") or {}).get("route"):  # agent mode: cost and latency by route (6b.11)
+            keys.append(f"route:{route}")
         for key in keys:
             groups.setdefault(key, []).append(r)
     return {name: summarise_group(rs) for name, rs in sorted(groups.items())}

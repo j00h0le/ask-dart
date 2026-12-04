@@ -197,7 +197,7 @@ def search_filings(
     if not question:
         raise ValueError("a search needs a question to rerank against")
     for budget in budgets:
-        budget.check()
+        budget.check(voyage=True)
     if isinstance(cutoff, _ByLanguage):
         cutoff = cutoff_for(question)
     searched = searched_queries(question, queries)

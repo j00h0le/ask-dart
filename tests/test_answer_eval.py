@@ -1108,6 +1108,8 @@ def test_an_agent_record_carries_loops_tool_calls_caps_and_best_effort():
         "best_effort": True,
         "evidence": [],
         "evidence_retries": 0,
+        "route": "simple",
+        "planner": "simple",
     }
 
 
@@ -1124,6 +1126,8 @@ def test_an_agent_question_that_never_reached_research_has_empty_agent_fields():
         "best_effort": False,
         "evidence": [],
         "evidence_retries": 0,
+        "route": None,
+        "planner": None,
     }
 
 
@@ -1145,6 +1149,38 @@ def test_the_summary_adds_up_the_agent_fields():
     assert agent["tool_calls"] == {"search_filings": 6, "calculate": 2}
     assert agent["tool_outcomes"]["refused"] == 2
     assert (agent["caps_hit_questions"], agent["best_effort_questions"]) == (1, 1)
+
+
+def test_agent_records_are_also_summarised_by_route():
+    simple = outcome_of_research(loops=1)
+    complex_ = outcome_of_research(loops=3, route="complex", planner="planner")
+    recs = [
+        ae.score(q_with(), result(mode="agent", research=simple), judged=None, stored=set),
+        ae.score(q_with(id="b"), result(mode="agent", research=complex_), judged=None, stored=set),
+        ae.score(q_with(id="c"), result(mode="agent", research=complex_), judged=None, stored=set),
+    ]
+
+    groups = ae.summarise(recs)
+
+    assert groups["route:simple"]["n"] == 1 and groups["route:complex"]["n"] == 2
+    assert groups["route:complex"]["agent"]["loops"] == {"mean": 3.0, "max": 3}
+    assert "seconds" in groups["route:complex"] and "cost_usd" in groups["route:complex"]
+
+
+def test_an_agent_question_stopped_before_research_reported_keeps_its_route():
+    from backend.agent.graph import Result
+    from tests.test_retrieve import HYNIX, SAMSUNG, understanding
+
+    u = understanding(companies=(SAMSUNG, HYNIX))
+    r = Result("error", "x", "time_cap", mode="agent", understanding=u)
+
+    assert ae.agent_fields(r)["route"] == "complex"
+
+
+def test_a_pipeline_run_has_no_route_groups():
+    groups = ae.summarise([ae.score(q_with(), result(), judged=None, stored=set)])
+
+    assert not any(k.startswith("route:") for k in groups)
 
 
 def test_a_run_saved_before_agent_mode_still_summarises_and_rescores(tmp_path):

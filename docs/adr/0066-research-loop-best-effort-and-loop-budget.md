@@ -1,6 +1,6 @@
 # ADR 0066: The research loop is a small graph of its own, with its own budget and a best-effort write-up that names gaps
 
-Date: 2026-12-03 · Status: accepted (owner, 2026-12-03) · Task 6b.8 · Tier 1 (agent caps) · Builds ADR 0061 decision 4
+Date: 2026-12-03 · Status: accepted (owner, 2026-12-03); amended by 0070 · Task 6b.8 · Tier 1 (agent caps) · Builds ADR 0061 decision 4
 
 ## Context
 - Task 6b.8 builds agent mode's research loop on the simple route: the model calls the research tools (ADR 0065) until it stops or a cap in code is hit, and a cap leads to the best-effort step (SPEC §10.3 step 3, ADR 0014). ADR 0061 fixed the caps and gave best-effort a role (Haiku 5.5, 8,000 tokens, 25 s) but left four things open: where the loop runs, how a loop's time and spend are kept apart from the question's, what best-effort's write-up is for when generate already writes the answer, and what `recursion_limit` is.

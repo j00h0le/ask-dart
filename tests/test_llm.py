@@ -492,8 +492,10 @@ def test_a_loose_schema_is_refused_before_any_call():
 
 def test_settings_follow_adr_0044():
     roles = settings.ROLES
-    assert set(roles) == {"understand", "generate", "verify", "research", "best_effort", "grade", "judge"}
-    for name in ("understand", "generate", "verify", "research", "best_effort", "grade"):
+    assert set(roles) == {
+        "understand", "generate", "verify", "research", "plan", "best_effort", "grade", "judge"
+    }  # fmt: skip
+    for name in ("understand", "generate", "verify", "research", "plan", "best_effort", "grade"):
         assert roles[name].primary.model == "claude-haiku-5-5"
         assert roles[name].fallback is not None and roles[name].fallback.provider == "openai"
         assert roles[name].fallback.model.startswith("gpt-5-mini-")  # a dated snapshot
@@ -505,11 +507,13 @@ def test_settings_follow_adr_0044():
         "generate": 25,
         "verify": 20,
         "research": 20,
+        "plan": 15,  # ADR 0061's planner
         "best_effort": 25,
         "grade": 10,  # ADR 0061's evidence grader
         "judge": 90,
     }
     assert (roles["grade"].primary.effort, roles["grade"].primary.max_tokens) == ("low", 1500)
+    assert (roles["plan"].primary.effort, roles["plan"].primary.max_tokens) == ("medium", 3000)
     assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.04, 60, 3.0)
     assert all(r.deadline_s < settings.QUESTION_MAX_SECONDS for n, r in roles.items() if n != "judge")
 
@@ -1019,12 +1023,13 @@ def test_voyage_tokens_are_counted_beside_list_price_dollars_not_in_the_model_sp
     assert summary["max_voyage_tokens"] == 1_000_000 and summary["spent_usd"] == 0.0
 
 
-def test_a_budget_at_its_voyage_cap_stops():
+def test_a_budget_at_its_voyage_cap_stops_searches_but_not_model_calls():
     budget = Budget("question", max_usd=1.0, max_voyage_tokens=100)
     budget.charge_voyage(100)
 
     with pytest.raises(BudgetExceeded, match="Voyage"):
-        budget.check()
+        budget.check(voyage=True)  # a search (ADR 0070: only searches spend Voyage tokens)
+    budget.check()  # a model call or a node's guard: the answer is still written
 
 
 def test_a_question_is_capped_at_a_million_voyage_tokens():

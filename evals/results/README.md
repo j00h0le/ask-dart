@@ -260,6 +260,24 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **The evidence check passes on one strong passage,** so a question asking for several things often ends after one search (ev-001: purpose found, scale not; cmp-003: ratios without the amounts). Input for 6b.11's planner.
 - Spend: agent $0.28, judge $0.70 (plan row: $1.6, 11M Voyage). The owner gave go for the complex route (2026-12-03).
 
+### Task 6b.11: the router, planner and parallel loops (ADR 0070)
+
+`uv run --group embed python -m evals.answer --agent --set development probe --max-spend 6` on the uncommitted 6b.11 tree (its verify prompt carried a stray "." in one line, removed before the commit), judged → `2026-12-04T124345_answer_agent_development-probe-tuning.json`. 0 errors, 0 fallbacks; 72 questions took the simple route, 37 the complex route (all 37 with planner wording, no templates), 14 stopped before research. Paired with checkpoint 6b-B's agent run (211645) on the 123 questions: one run per arm, an indicative read under ADR 0060; A10's verdict waits for checkpoint 6b.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Confidently wrong | Cost median / p95 | Seconds median / p95 |
+|---|---|---|---|---|---|---|
+| agent 6b-B (211645) | 0.789 (97/123) | 11/12 | 7/107 | 14/105 | $0.0020 / $0.0047 | 14.8 / – |
+| agent 6b.11 (124345) | 0.740 (91/123) | 11/12 | 3/107 | 14/105 | – / $0.0062 | 15.3 / 33.9 |
+| ... simple route (72) | 0.667 (48/72) | | | 9/68 | $0.0020 / $0.0052 | 14.0 / 27.8 |
+| ... complex route (37) | 0.784 (29/37) | | | 5/37 | $0.0049 / $0.0146 | 23.0 / 39.9 |
+
+- **Paired** (A 6b-B, B 6b.11): outcome −0.049 [−0.106, +0.000] (3 better, 9 worse, p = 0.15); correct +0.016 [−0.016, +0.049] (11 better, 7 worse); numbers +0.000 (5 and 5). Inside noise. All 9 worse moved answer → partial, at verify, not search.
+- **Run-to-run noise:** the simple route's code is unchanged but for one generate prompt line, and it moved 51 → 48 of 72; the complex route moved 32 → 29 of 37.
+- **The starved questions got evidence:** cmp-010 and cmp-011 went refuse → partial (correct up on cmp-010), my-011 refuse → partial (its expected outcome). False refusals fell from 7 to 3.
+- **Two new failure shapes on the complex route:** a comparison sentence citing both companies' figures passes verify's 3-citation cap (cmp-001: 4 ids, dropped); and `calculate` nearly stopped (1 call, against 16 at 6b-B), since code fetches the figures and the loop can't calculate on them, so generate computes, and once wrongly (my-013: 111.32% for 111.69%).
+- A9 per route (ADR 0061 decision 9): simple p95 $0.0052 (≤ $0.02), complex $0.0146 (≤ $0.05). Tool calls: `search_filings` 228, `get_financials` 60, `calculate` 1; the turn cap twice.
+- Spend: agent $0.36, judge $0.80 (plan row: $7.2, 80M Voyage).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

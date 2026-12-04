@@ -1,14 +1,40 @@
-"""The research loop, simple route (task 6b.8; SPEC §10.3 step 3; ADR 0061 decision 4, ADR 0066): agent
-mode's evidence step. The model calls the research tools until it stops or a cap in code is hit; a cap
-leads to the best-effort step; what the tools returned feeds 6a's generate and verify unchanged.
+"""The research step (tasks 6b.8 and 6b.11; SPEC §10.3 steps 2-3; ADR 0061 decision 4, ADR 0066, ADR
+0070): agent mode's evidence step. The router picks a route, the planner writes one sub-question per
+target, and each sub-question gets a research loop: the model calls the research tools until it stops or
+a cap in code is hit; a cap leads to the best-effort step; what the tools returned feeds 6a's generate
+and verify.
 
     from backend.agent.research import research
     deps = Deps(..., research=research)
     answer_question(question, deps=deps, mode="agent")   # the graph calls research(u, deps=, budget=, ...)
 
-**One loop per sub-question, an explicit `StateGraph`** (ADR 0014: no `create_agent`). The simple route
-has one sub-question, the standalone question; the router and planner (task 6b.11) add more, run in
-parallel. The loop's graph:
+**Routes** (`route.py`, `plan.py`, ADR 0070):
+- **Simple** (one company × period target): one loop on the whole scope and the standalone question, no
+  planner call; the question's time cap narrows to `AGENT_SIMPLE_MAX_SECONDS` (the graph starts agent
+  mode at the complex route's cap, ADR 0061 decision 4).
+- **Complex** (two or more targets): one loop per target, each on its narrowed `Scope` (its tools refuse
+  anything else) and the planner's sub-question, run in parallel: one `Send` per loop in a small fan-out
+  graph (`_fan_out`, `max_concurrency` `MAX_LOOPS`). Before the loops, code makes one `get_financials`
+  call for every company and asked period (`graph.fetch_figures`, as pipeline mode does); a loop's
+  opening names the figures fetched for its company, and they count toward its evidence check. Each step
+  line carries its target's label. Companies past the loop cap are named in a gap line.
+- **One loop budget for all the loops** (spend and time: the question's left less the reserve), so
+  parallel loops can't jointly reach into what best-effort, generate and verify need. A loop that raises
+  (a question cap, a cancel) stops its siblings at their next check (`LoopsStopped`), and its own error is
+  the one the question sees.
+- **Merging** (`combine`): every loop's searches in loop order, each with its sub-question's label
+  (`ResearchOutcome.labels`, which generate reads each passage under), at most `MAX_GENERATE_PASSAGES`
+  passages (each loop's best in turn; the rest are drops at stage `evidence`), the figures from code and
+  the loops once each, the counts summed, at most `MAX_COMBINED_GAPS` gap lines.
+- **The Voyage cap** stops searches only (`Budget.check(voyage=True)`): a loop whose search meets it stops
+  at cap "voyage" and goes to best-effort; the question still writes its answer.
+- **Evidence per sub-question:** each loop's check judges its target's label and the visitor's question
+  (code's words, not the planner's), so a target with nothing found gets its own missing line, capped or
+  not (closing ADR 0067 decision 2's trade-off).
+- **One best-effort write-up** for every loop a cap stopped, after the loops (`_write_up_all`), so the
+  reserve pays for one write-up as ADR 0066 priced it, however many loops a shared cap stops at once.
+
+**One loop per sub-question, an explicit `StateGraph`** (ADR 0014: no `create_agent`). The loop's graph:
 
     START → turn ─┬─ calls ──→ tools ─┬─ under the caps → turn
                   │                   └─ a cap → best_effort → check → END
@@ -66,7 +92,8 @@ loop already ran is answered from the loop's cache, so the restart costs model c
 repeat within one conversation gets a one-line pointer instead of the result again. Repeats aren't counted
 as tool calls (they ran nothing); the trace counts them.
 
-Each stopped loop records one cap in `caps_hit`: "turns", "time", "spend", "size", "model" or "steps".
+Each stopped loop records one cap in `caps_hit`: "turns", "time", "spend", "size", "model", "voyage" or
+"steps".
 The cap and the gaps are reported as soon as they are set, so a question stopped later keeps them.
 
 Sources (LangGraph 1.2.24, checked against the installed package): a graph invoked from inside a node,
@@ -79,20 +106,37 @@ over the ambient one); `GraphRecursionError`, https://docs.langchain.com/oss/pyt
 from __future__ import annotations
 
 import logging
+import operator
 import re
-from collections.abc import Callable
-from dataclasses import replace
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import fields, replace
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from backend import tracing
 from backend.agent import evidence
+from backend.agent.financials import Figure, FinancialsResult
 from backend.agent.generate import MARKUP, Drop
-from backend.agent.resolve import _en_period, _ko_period
-from backend.agent.tools import EVENTS, TOOLS, Outcome, ResearchOutcome, ResearchTools, Scope, fit
+from backend.agent.graph import fetch_figures
+from backend.agent.plan import Planned, Sub, plan
+from backend.agent.resolve import _en_period, _ko_period, english_name
+from backend.agent.retrieve import Retrieval, SearchResult
+from backend.agent.route import Route, route
+from backend.agent.tools import (
+    EVENTS,
+    TOOLS,
+    Outcome,
+    ResearchOutcome,
+    ResearchTools,
+    Scope,
+    ToolCounts,
+    fit,
+)
 from backend.agent.understand import Understanding
 from backend.llm.call import (
     Budget,
@@ -106,9 +150,11 @@ from backend.llm.prompts import as_data, load_prompt
 from backend.llm.settings import (
     AGENT_RESERVE_SECONDS,
     AGENT_RESERVE_USD,
+    AGENT_SIMPLE_MAX_SECONDS,
     MAX_EVIDENCE_RETRIES,
     MAX_LOOP_SEARCHES,
     MAX_LOOP_TURNS,
+    MAX_LOOPS,
     MAX_TURN_CALLS,
     ROLES,
 )
@@ -131,11 +177,18 @@ def loop_recursion_limit() -> int:
 
 
 LOOP_RECURSION_LIMIT = loop_recursion_limit()
+# the complex route's fan-out graph: one step runs every loop (`Send`), plus LangGraph's input step
+FAN_RECURSION_LIMIT = 2 + RECURSION_MARGIN
+# passages the complex route hands generate (3 a loop at 6 loops, 9 at 2), so generate's whole prompt
+# stays under the 50,000 characters ADR 0066's spend reserve is priced for, with every figure, label and
+# gap line of the worst case (a test builds it: 24 passages came to 52,758 characters)
+MAX_GENERATE_PASSAGES = 18
 # a loop's conversation, in characters: past it the loop goes to best-effort, so a turn's prompt stays under
 # Haiku's long-prompt rate (100,000) and its reservation small (ADR 0066)
 MAX_LOOP_PROMPT_CHARS = 60_000
 MAX_LOG_CHARS = 40_000  # of the research log the best-effort step reads (within the spend reserve's 50,000)
 MAX_GAPS = 5
+MAX_COMBINED_GAPS = 2 * MAX_GAPS  # gap lines from every loop together (each loop keeps MAX_GAPS)
 MAX_ITEM_CHARS = 60  # of a missing part's model-written item
 DIGIT = re.compile(r"\d")
 # loop time a turn or a tool call needs to start: a search (embedding, the database, a paced Voyage
@@ -150,6 +203,7 @@ CAP_WORDS = {
     "model": "model failure",
     "steps": "step limit",
     "size": "size limit",
+    "voyage": "search budget",
 }
 REPEAT = "same call as earlier in this research; its result is above, unchanged"
 # the evidence check's note to the loop on a retry (task 6b.9): written by code, no filing text
@@ -192,12 +246,179 @@ def research(
     report: Callable[[ResearchOutcome], None] = _ignore,
     step: Callable[[str], None] = _ignore,
 ) -> ResearchOutcome:
-    """Agent mode's research step (`graph.Deps.research`): one loop on the simple route."""
-    loop = Loop(u, deps=deps, budget=budget, guard=guard, report=report, step=step)
-    with tracing.observe("research-loop", as_type="agent", input={"question": u.question}) as obs:
+    """Agent mode's research step (`graph.Deps.research`): route, plan, then one loop per sub-question
+    (task 6b.11; see the module docstring)."""
+    r = route(u)
+    english = _language(u) == "en"
+    if r.kind == "simple":
+        budget.limit_seconds(AGENT_SIMPLE_MAX_SECONDS)
+    if r.kind == "complex":  # on the record before planning, so a question stopped there counts by route
+        report(ResearchOutcome(Retrieval((), ()), None, loops=0, tool_calls={}, route="complex", planner=""))
+    with tracing.observe("plan-research", as_type="chain", input={"route": r.kind}) as obs:
+        planned = plan(u, r, providers=deps.providers, budgets=[budget])
+        obs.update(output={"source": planned.source, "sub_questions": [s.label for s in planned.subs]})
+    complex_ = r.kind == "complex"
+    # figures for the companies the loops research: none for one past the loop cap, named as not searched
+    searched = tuple(c for c in u.companies if c not in r.skipped)
+    fetched = fetch_figures(replace(u, companies=searched), deps) if complex_ else None
+    if complex_:
+        step(f"route: complex · {len(planned.subs)} sub-questions ({planned.source})")
+    left = budget.remaining_seconds()
+    shared = Budget(  # every loop's, so parallel loops can't jointly reach into the reserve
+        "research loop",
+        max_usd=max(budget.max_usd - budget.spent_usd - AGENT_RESERVE_USD, 0.0),
+        max_seconds=None if left is None else left - AGENT_RESERVE_SECONDS,
+        clock=budget.clock,
+    )
+    latest: list[ResearchOutcome | None] = [None] * len(planned.subs)
+    lock = threading.Lock()
+    stop = threading.Event()  # a loop that raised: its siblings stop at their next check
+
+    def loop_guard() -> None:
+        if stop.is_set():
+            raise LoopsStopped
+        guard()
+
+    def reporter(i: int) -> Callable[[ResearchOutcome], None]:
+        def keep(out: ResearchOutcome) -> None:
+            with lock:  # reported under the lock too, so a stale merge never lands after a newer one
+                latest[i] = out
+                report(combine(r, planned, list(latest), fetched, english))
+
+        return keep
+
+    loops = [
+        Loop(
+            u,
+            sub=sub,
+            deps=deps,
+            budget=budget,
+            loop_budget=shared,
+            guard=loop_guard,
+            report=reporter(i),
+            step=(lambda line, label=sub.label: step(f"[{label}] {line}")) if complex_ else step,
+            fetched=fetched,
+            deferred=complex_,
+        )
+        for i, sub in enumerate(planned.subs)
+    ]
+
+    first: list[BaseException] = []  # the error the question sees: the first loop's, not a sibling's stop
+
+    def run_one(i: int) -> None:
+        try:
+            _run_loop(loops[i])
+        except BaseException as exc:
+            with lock:
+                if not first and not isinstance(exc, LoopsStopped):
+                    first.append(exc)
+            stop.set()
+            raise
+
+    if len(loops) == 1:
+        run_one(0)
+    else:
+        try:
+            _fan_out(run_one, len(loops))
+        except BaseException:
+            # LangGraph waits for every branch, then re-raises any one failure (a set's order): the first
+            # loop's own error, never a sibling's `LoopsStopped`
+            if first:
+                raise first[0] from None
+            raise
+    outs = [loop.outcome() for loop in loops]
+    capped = [loop for loop in loops if loop.deferred and loop.wrote_up]
+    if not capped:
+        return combine(r, planned, outs, fetched, english)
+    report(combine(r, planned, outs, fetched, english))  # a stop during the write-up keeps the loops
+    gaps, wrote = _write_up_all(u, capped, deps=deps, budget=budget, guard=guard, english=english)
+    return combine(r, planned, outs, fetched, english, written=gaps, best_effort=wrote)
+
+
+def _write_up_all(
+    u: Understanding,
+    capped: Sequence[Loop],
+    *,
+    deps: Any,
+    budget: Budget,
+    guard: Callable[[], None],
+    english: bool,
+) -> tuple[tuple[str, ...], bool]:
+    """The complex route's best-effort step: one call over every capped loop's log (ADR 0070), so the
+    reserve pays for one write-up as ADR 0066 priced it, however many loops a shared cap stopped at once.
+    Gap lines are code's, checked against the whole question's scope; if the call fails, code names each
+    capped loop's target."""
+    guard()
+    scope = Scope.from_understanding(u)
+    share = MAX_LOG_CHARS // len(capped)
+    logs = "\n\n".join(
+        f"## {loop.label} (stopped at its {CAP_WORDS[loop.cap or 'steps']})\n"
+        + (_fit_log(loop.log, share) or "(no tool call was made)")
+        for loop in capped
+    )
+    user = "\n\n".join(
+        [
+            as_data("question", u.question),
+            as_data("scope", _scope_text(u, scope)),
+            "The research on the parts below stopped at a limit.",
+            as_data("research_log", logs),
+            f"Write in {'English' if english else 'Korean'}.",
+        ]
+    )
+    with tracing.observe("best-effort", input={"loops": [loop.label for loop in capped]}) as obs:
+        try:
+            result = call(
+                ROLES["best_effort"],
+                prompt=load_prompt(PROMPTS / "best_effort.md"),
+                user=user,
+                schema=BestEffort,
+                providers=deps.providers,
+                budgets=[budget],
+            )
+        except LLMStop:
+            raise
+        except LLMError as exc:  # the answer goes on with what was found; code names each gap
+            log.warning("best_effort_failed", extra={"fields": {"error": type(exc).__name__}})
+            return tuple(_code_gap(loop.scope, english) for loop in capped), False
+        lines = (_gap_line(scope, m, english) for m in result.output.missing)
+        gaps = tuple(dict.fromkeys(line for line in lines if line))[:MAX_GAPS]
+        obs.update(output={"found": [f[:200] for f in result.output.found], "gaps": list(gaps)})
+    return gaps, True
+
+
+class LoopsStopped(Exception):
+    """A sibling loop raised (a question cap, a cancel): this loop stops; the sibling's error is the one
+    the question sees."""
+
+
+class FanState(TypedDict, total=False):
+    i: int  # the loop a `Send` runs
+    done: Annotated[int, operator.add]
+
+
+def _fan_out(run_one: Callable[[int], None], n: int) -> None:
+    """Run loops 0..n-1 in parallel, one `Send` each (LangGraph runs a step's sync tasks in a thread pool,
+    `max_concurrency` at a time). No state but a counter: each loop's working objects stay on its `Loop`,
+    so nothing is merged through channels and no filing text is ever in one."""
+
+    def branch(state: FanState) -> FanState:
+        run_one(state["i"])
+        return {"done": 1}
+
+    g = StateGraph(FanState)
+    g.add_node("loop", branch)
+    g.add_conditional_edges(START, lambda _: [Send("loop", {"i": i}) for i in range(n)], ["loop"])
+    g.add_edge("loop", END)
+    app = g.compile(checkpointer=False)
+    app.invoke({"done": 0}, config={"recursion_limit": FAN_RECURSION_LIMIT, "max_concurrency": MAX_LOOPS})
+
+
+def _run_loop(loop: Loop) -> ResearchOutcome:
+    with tracing.observe("research-loop", as_type="agent", input={"question": loop.u.question}) as obs:
         out = loop.run()
         obs.update(
             output={
+                "label": loop.label,
                 "turns": loop.turns,
                 "restarted": loop.restarted,
                 "caps_hit": list(out.caps_hit),
@@ -209,6 +430,99 @@ def research(
             }
         )
     return out
+
+
+def combine(
+    r: Route,
+    planned: Planned,
+    outs: Sequence[ResearchOutcome | None],
+    fetched: FinancialsResult | None,
+    english: bool,
+    *,
+    written: Sequence[str] = (),
+    best_effort: bool = False,
+) -> ResearchOutcome:
+    """The loops' outcomes as one: on the simple route the one loop's, marked with its route; on the
+    complex route every loop's searches with their labels, the figures fetched in code and by the loops
+    (each once), the counts summed, and the companies past the loop cap named as not searched."""
+    if r.kind == "simple":
+        assert len(outs) == 1
+        out = outs[0] or ResearchOutcome(Retrieval((), ()), None, loops=0, tool_calls={})
+        return replace(out, route="simple", planner=planned.source)
+    done = [(s, o) for s, o in zip(planned.subs, outs, strict=True) if o is not None]
+    kept, trimmed = _trim([list(o.retrieval.results) for _, o in done])
+    results = [x for group in kept for x in group]
+    labels = [s.label for (s, _), group in zip(done, kept, strict=True) for _ in group]
+    sources = [f for f in (fetched, *(o.financials for _, o in done)) if f is not None]
+    figures = {(f.corp_code, f.period, f.account, f.basis, f.kind): f for x in sources for f in x.figures}
+    found = {(k[0], k[1], k[2]) for k in figures}
+    missing = dict.fromkeys(
+        m for x in sources for m in x.missing if (m.corp_code, m.period, m.account) not in found
+    )
+    counts: dict[str, ToolCounts] = {}
+    for _, o in done:
+        for name, c in o.tool_calls.items():
+            total = counts.setdefault(name, ToolCounts())
+            for f in fields(ToolCounts):
+                setattr(total, f.name, getattr(total, f.name) + getattr(c, f.name))
+    skipped = "Not searched (search cap)" if english else "검색 상한으로 찾지 않음"
+    names = [english_name(c) if english else c.name for c in r.skipped]
+    # every "not searched" line, then each loop's lines in turn (each loop's first line before any
+    # loop's second), then the write-up's, within the cap
+    lines = [f"{skipped}: {n}" for n in names]
+    per_loop = [o.gaps for _, o in done]
+    lines += [g[k] for k in range(max((len(g) for g in per_loop), default=0)) for g in per_loop if k < len(g)]
+    gaps = [*lines, *written]
+    return ResearchOutcome(
+        retrieval=Retrieval(tuple(results), ()),
+        financials=FinancialsResult(tuple(figures.values()), tuple(missing)) if sources else None,
+        loops=len(done),
+        tool_calls=counts,
+        caps_hit=tuple(c for _, o in done for c in o.caps_hit),
+        best_effort=best_effort or any(o.best_effort for _, o in done),
+        gaps=tuple(dict.fromkeys(gaps))[: max(MAX_COMBINED_GAPS, len(names) + len(done))],
+        evidence=tuple(e for _, o in done for e in o.evidence),
+        retries=sum(o.retries for _, o in done),
+        drops=tuple(dict.fromkeys([*(d for _, o in done for d in o.drops), *trimmed])),
+        route="complex",
+        planner=planned.source,
+        labels=tuple(labels),
+    )
+
+
+def _trim(groups: list[list[SearchResult]]) -> tuple[list[list[SearchResult]], list[Drop]]:
+    """The complex route's passages within `MAX_GENERATE_PASSAGES` (generate's prompt stays inside the
+    size ADR 0066's reserve was priced for): each loop's best-scored passages in turn, round-robin, a
+    passage two loops found counted once. Each passage left out is a drop at stage `evidence`."""
+    ranked = [
+        sorted(
+            {p.source_id: p for x in g for p in x.passages}.values(),
+            key=lambda p: -(p.rerank_score if p.rerank_score is not None else -1.0),
+        )
+        for g in groups
+    ]
+    keep: set[str] = set()
+    for depth in range(max((len(r) for r in ranked), default=0)):
+        for r in ranked:
+            if depth < len(r) and len(keep) < MAX_GENERATE_PASSAGES:
+                keep.add(r[depth].source_id)
+    seen: set[str] = set()
+    trimmed: list[Drop] = []
+    kept: list[list[SearchResult]] = []
+    for g in groups:
+        out = []
+        for x in g:
+            passages = []
+            for p in x.passages:
+                if p.source_id in keep:
+                    passages.append(p)
+                elif p.source_id not in seen:
+                    detail = f"evidence size cap ({MAX_GENERATE_PASSAGES} passages)"
+                    trimmed.append(Drop(p.source_id, "trimmed", detail, stage="evidence", target="passage"))
+                seen.add(p.source_id)
+            out.append(replace(x, passages=tuple(passages)))
+        kept.append(out)
+    return kept, trimmed
 
 
 class Loop:
@@ -223,10 +537,30 @@ class Loop:
         guard: Callable[[], None],
         report: Callable[[ResearchOutcome], None],
         step: Callable[[str], None],
+        sub: Sub | None = None,
+        loop_budget: Budget | None = None,
+        fetched: FinancialsResult | None = None,
+        deferred: bool = False,
     ):
+        # a planner's sub-question narrows the loop: its scope, question and queries (task 6b.11)
+        original = u.question
+        if sub is not None:
+            u = replace(u, question=sub.question, queries=sub.queries)
+        # the complex route: the evidence check judges code's words (the target's label and the visitor's
+        # question), never the planner's, so a drifted sub-question can't pass the wrong item; and the
+        # best-effort write-up is left to one call for every capped loop (`_write_up_all`)
+        self.check_question = f"{sub.label}: {original}" if deferred and sub is not None else u.question
+        self.deferred = deferred
         self.u, self.deps, self.question = u, deps, budget
         self.guard, self.report, self.step = guard, report, step
-        self.scope = Scope.from_understanding(u)
+        self.scope = sub.scope if sub is not None else Scope.from_understanding(u)
+        self.label = sub.label if sub is not None else ""
+        corps, asked = {c.corp_code for c in self.scope.companies}, set(self.scope.asked)
+        # figures code fetched for the whole question before the loops: this loop's companies and asked
+        # periods only, so another target's figure never passes this loop's evidence check
+        self.fetched = tuple(
+            f for f in (fetched.figures if fetched else ()) if f.corp_code in corps and f.period in asked
+        )
         self.tools = ResearchTools(
             self.scope,
             question=u.question,
@@ -237,9 +571,9 @@ class Loop:
             budgets=[budget],  # Voyage tokens and the question's caps; the loop's own caps hold at each turn
             get_financials=deps.get_financials,
         )
-        self.conversation = ToolConversation(_opening(u, self.scope))
+        self.conversation = ToolConversation(_opening(u, self.scope, self.fetched))
         left = budget.remaining_seconds()
-        self.budget = Budget(
+        self.budget = loop_budget or Budget(
             "research loop",
             max_usd=max(budget.max_usd - budget.spent_usd - AGENT_RESERVE_USD, 0.0),
             max_seconds=None if left is None else left - AGENT_RESERVE_SECONDS,
@@ -372,7 +706,9 @@ class Loop:
                 result = self._call(c)
             results.append(result)
         self.conversation.add_results(results)
-        if self.cap == "time" or not self._time_left():
+        if self.cap == "voyage":
+            self._stop("voyage")
+        elif self.cap == "time" or not self._time_left():
             self._stop("time")
         elif self.turns >= MAX_LOOP_TURNS:
             self._stop("turns")
@@ -405,7 +741,15 @@ class Loop:
                 result = self.tools.refuse(c, f"at most {MAX_LOOP_SEARCHES} searches in all; not run")
                 outcome = "refused"  # traced in this span
             else:
-                result, outcome = self.tools.run_one(c)
+                try:
+                    result, outcome = self.tools.run_one(c)
+                except BudgetExceeded as exc:
+                    # the question's Voyage tokens are used up: no search can run anywhere, so this loop
+                    # stops at a cap of its own and the question goes on to a partial answer (ADR 0070)
+                    if exc.kind != "voyage":
+                        raise
+                    result = self.tools.refuse(c, "the question's search budget is used up; not run")
+                    outcome, self.cap = "refused", "voyage"
                 if c.name == "search_filings" and outcome in ("ok", "empty", "failed"):
                     self.searches += 1
                 if key is not None and outcome != "failed":
@@ -434,6 +778,9 @@ class Loop:
     def _write_up(self) -> None:
         self.wrote_up = True
         self.guard()
+        if self.deferred:  # the complex route: one write-up after the loops (`_write_up_all`)
+            self.report(self.outcome())
+            return
         english = _language(self.u) == "en"
         cap = CAP_WORDS[self.cap or "steps"]
         user = "\n\n".join(
@@ -483,7 +830,7 @@ class Loop:
         self.final_checked = final
         self.chunk_ids |= self._ids()  # before the grades move anything
         floor = floor_for(self.u.question, "agent")
-        figures = len(self.tools.figures)
+        figures = len(self.tools.figures) + len(self.fetched)
         ruled = evidence.rules(self.tools.results, figures=figures, floor=floor, graded=self.graded)
         results = tuple(self.tools.results)
         out: evidence.Checked | None = None
@@ -494,7 +841,7 @@ class Loop:
         if out is None:
             try:
                 out = evidence.check(
-                    self.u.question,
+                    self.check_question,
                     _scope_text(self.u, self.scope),
                     results,
                     figures=figures,
@@ -560,7 +907,10 @@ class Loop:
             self.next = "turn"
             return
         log.warning("evidence_missing", extra={"fields": {"why": why, "retries": self.retries}})
-        if final:  # a capped loop: best-effort's lines (or code's, if it failed) name what's missing
+        # a capped loop on the simple route: best-effort's lines (or code's, if it failed) name what's
+        # missing (ADR 0067). On the complex route the write-up comes after every loop and reads them all,
+        # so a target with no evidence is named here, by code (ADR 0070)
+        if final and not self.deferred:
             return
         line = _missing_gap(self.scope, _language(self.u) == "en")
         self.gaps = tuple(dict.fromkeys((*self.gaps, line)))[:MAX_GAPS]
@@ -605,11 +955,19 @@ def _scope_text(u: Understanding, scope: Scope) -> str:
     return "\n".join(lines)
 
 
-def _opening(u: Understanding, scope: Scope) -> str:
-    """The loop's first message: all of it data (the question, code's scope, the suggested queries)."""
+def _opening(u: Understanding, scope: Scope, fetched: Sequence[Figure] = ()) -> str:
+    """The loop's first message: all of it data (the question, code's scope, the suggested queries), and
+    on the complex route the figures code already fetched for this loop's companies."""
     parts = [as_data("question", u.question), as_data("scope", _scope_text(u, scope))]
     if u.queries:
         parts.append(as_data("suggested_queries", "\n".join(u.queries)))
+    if fetched:
+        lines = dict.fromkeys(f"{f.account_name} {f.period}" for f in fetched)
+        parts.append(
+            "Figures code already fetched for the answer step, which reads them (don't fetch them again; "
+            "they aren't among your tools' results, so calculate can't use them):\n"
+            + as_data("fetched_figures", "\n".join(lines))
+        )
     return "\n\n".join(parts)
 
 
@@ -633,10 +991,10 @@ def _describe(c: ToolCall) -> str:
     return ""
 
 
-def _fit_log(entries: list[str]) -> str:
-    """The research log within `MAX_LOG_CHARS`: every call's line kept, results trimmed first."""
+def _fit_log(entries: list[str], cap: int = MAX_LOG_CHARS) -> str:
+    """The research log within `cap` characters: every call's line kept, results trimmed first."""
     blocks = [(e.split("\n", 1)[0], e.split("\n", 1)[1] if "\n" in e else "") for e in entries]
-    return fit(blocks, MAX_LOG_CHARS) if blocks else ""
+    return fit(blocks, cap) if blocks else ""
 
 
 def _gap_line(scope: Scope, part: MissingPart, english: bool) -> str | None:
@@ -681,10 +1039,7 @@ def _missing_gap(scope: Scope, english: bool) -> str:
 
 
 def _code_gap(scope: Scope, english: bool) -> str:
-    names = ", ".join(c.name for c in scope.companies)
-    show = _en_period if english else _ko_period
-    periods = ", ".join(show(p) for p in (scope.periods or scope.asked))
-    target = " ".join(p for p in (names, periods) if p)
+    target = _target(scope, english)
     if english:
         line = "Research stopped at a limit before it could check everything"
     else:

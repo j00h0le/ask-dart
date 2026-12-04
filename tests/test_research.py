@@ -190,7 +190,16 @@ def test_each_tool_call_is_traced_as_its_own_span(monkeypatch):
 
 def test_the_loop_sees_the_scope_and_the_question_as_data_and_the_fixed_prompt_first():
     model = Model([END, END])  # the second: the evidence check's retry (nothing was searched)
-    run(model, u=understanding(periods=("2024FY", "2025FY")))
+    b = budget()
+    # one loop over a two-period scope (the router would split it: task 6b.11), to see its whole scope
+    rs.Loop(
+        understanding(periods=("2024FY", "2025FY")),
+        deps=deps(model),
+        budget=b,
+        guard=b.check,
+        report=lambda _: None,
+        step=lambda _: None,
+    ).run()
 
     user, system = model.turns[0]["user"], model.turns[0]["system"]
     assert "<question>" in user and "삼성전자 2025년 연구개발비는?" in user

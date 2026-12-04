@@ -19,7 +19,8 @@ before anything runs.
 The graph is explicit, per ADR 0014 (no `create_agent`, no Deep Agents): `understand` decides in code
 whether to go on; on anything but "proceed" the graph ends and the result carries the refusal or the
 ask-back with its options. `search` runs one search per company × period (`retrieve`) and, for a figure
-question whose metric is in the catalog, one `get_financials` call; with `deps.get_facts` set, a figure
+question whose metric is in the catalog, one `get_financials` call (`fetch_figures`, which agent mode's
+complex route also makes before its loops); with `deps.get_facts` set, a figure
 question also reads notes facts per company × asked period (task 6a.15, ADR 0037 stage A). A failed
 financials or facts call is logged and the text answer goes on without it. `generate` drafts and
 assembles the answer (`generate`); `verify` checks its claims and numbers and decides the outcome
@@ -46,7 +47,8 @@ history. Without a `thread_id` a question stands alone in a throwaway store.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
 - **Spend and time:** each question gets its own `Budget` (its mode's caps, `MODE_CAPS`: pipeline
-  `QUESTION_MAX_USD` and 60 s, agent `AGENT_MAX_USD` and 150 s, ADR 0061); every model call
+  `QUESTION_MAX_USD` and 60 s, agent `AGENT_MAX_USD` and the complex route's 180 s, which the router
+  narrows to the simple route's 150 s, ADR 0061, task 6b.11); every model call
   checks it and every node checks it on entry, so a question past either cap stops as `spend_cap` /
   `time_cap`. A billing or auth stop ends it as `provider_stop` (the eval stops its run on it).
 - **The hard stop:** a model call's timeout is per HTTP phase, not a total (ADR 0046), so the graph
@@ -81,8 +83,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -104,8 +105,8 @@ from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
 from backend.llm.settings import (
+    AGENT_COMPLEX_MAX_SECONDS,
     AGENT_MAX_USD,
-    AGENT_SIMPLE_MAX_SECONDS,
     QUESTION_MAX_SECONDS,
     QUESTION_MAX_USD,
     QUESTION_MAX_VOYAGE_TOKENS,
@@ -119,6 +120,7 @@ log = logging.getLogger("graph")
 
 # 5 nodes a turn in 6a, 7 with one ask-back reply; a backstop for 6b's loops (SPEC §10.3)
 RECURSION_LIMIT = 10
+HARD_STOP_SLICE_S = 0.5  # how often the caller re-reads the question's time cap while it waits
 FIGURE_MEASURES = ("flow", "balance", "cash_or_equity")
 # metrics that are ratios of catalog accounts: the figures the answer's calculation needs
 RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
@@ -137,10 +139,11 @@ RATIO_ACCOUNTS: dict[str, tuple[str, ...]] = {
 Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]
 Mode = Literal["pipeline", "agent"]
 MODES: tuple[str, ...] = ("pipeline", "agent")
-# a question's (spend, time) caps per mode (agent mode: ADR 0061 decision 4, the simple route)
+# a question's (spend, time) caps per mode (agent mode: ADR 0061 decision 4, the complex route's time; the
+# router narrows a simple question to `AGENT_SIMPLE_MAX_SECONDS`, task 6b.11)
 MODE_CAPS: dict[str, tuple[float, float]] = {
     "pipeline": (QUESTION_MAX_USD, QUESTION_MAX_SECONDS),
-    "agent": (AGENT_MAX_USD, AGENT_SIMPLE_MAX_SECONDS),
+    "agent": (AGENT_MAX_USD, AGENT_COMPLEX_MAX_SECONDS),
 }
 MESSAGES = {
     "time_cap": ("답변 시간 한도({seconds}초)를 넘어 중단했습니다. 질문을 나눠서 다시 물어봐 주세요.",
@@ -239,6 +242,25 @@ def financial_accounts(metric: str | None) -> tuple[str, ...]:
         return RATIO_ACCOUNTS[key]
     account = resolve_account(metric)
     return (account.key,) if account.key in ACCOUNTS else ()
+
+
+def fetch_figures(u: Understanding, deps: Deps) -> FinancialsResult | None:
+    """One `get_financials` call for a figure question whose metric is in the catalog: every company and
+    asked period at once (pipeline mode's search step, and agent mode's complex route before its loops,
+    task 6b.11). A failed call is logged and the text answer goes on without it."""
+    form = u.form
+    accounts = financial_accounts(form.metric if form else None)
+    periods = u.periods.asked or u.periods.periods
+    if not (form and form.measure in FIGURE_MEASURES and not form.event and accounts and periods):
+        return None
+    try:
+        with deps.db.connection() as conn:
+            return deps.get_financials(
+                conn, [c.corp_code for c in u.companies], list(periods), list(accounts), u.basis
+            )
+    except Exception as exc:  # the text answer goes on; the log keeps why
+        log.warning("financials_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
+        return None
 
 
 def _without(text: str, names: Sequence[str]) -> str:
@@ -341,7 +363,7 @@ def build_graph(
                 u, search=deps.search, reranker=deps.reranker, base=deps.base, budgets=[budget]
             )
             guard()
-            financials, facts = _financials(u), _facts(u)
+            financials, facts = fetch_figures(u, deps), _facts(u)
             obs.update(output=_searched(retrieval, financials, facts))
         return {"retrieval": retrieval, "financials": financials, "facts": facts}
 
@@ -391,21 +413,6 @@ def build_graph(
             missing += out.missing
         return FactsResult(tuple(found), tuple(missing))
 
-    def _financials(u: Understanding) -> FinancialsResult | None:
-        form = u.form
-        accounts = financial_accounts(form.metric if form else None)
-        periods = u.periods.asked or u.periods.periods
-        if not (form and form.measure in FIGURE_MEASURES and not form.event and accounts and periods):
-            return None
-        try:
-            with deps.db.connection() as conn:
-                return deps.get_financials(
-                    conn, [c.corp_code for c in u.companies], list(periods), list(accounts), u.basis
-                )
-        except Exception as exc:  # the text answer goes on; the log keeps why
-            log.warning("financials_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"}})
-            return None
-
     def generate_node(state: State) -> State:
         guard()
         u = state["understanding"]
@@ -420,6 +427,7 @@ def build_graph(
             english=english,
             gaps=[*_gaps(u, english), *(research.gaps if research else ())],
             facts=state.get("facts"),
+            labels=research.labels if research else (),
         )
         with tracing.observe("generate-answer") as obs:
             answer = generate(
@@ -700,7 +708,8 @@ def answer_question(
                 exc_info=exc if reason == "internal_error" else None,
                 extra={"fields": fields},
             )
-        text = MESSAGES[reason][1 if english[0] else 0].format(seconds=f"{max_seconds:g}")
+        cap = budget.max_seconds or max_seconds  # the router may have narrowed it (agent, simple route)
+        text = MESSAGES[reason][1 if english[0] else 0].format(seconds=f"{cap:g}")
         return Result(
             "error",
             text,
@@ -718,10 +727,17 @@ def answer_question(
         # the worker runs in this context, so its spans nest under the question's trace
         future = pool.submit(contextvars.copy_context().run, work)
         try:
-            future.result(timeout=max_seconds)
-        except FutureTimeout:
-            cancel.set()
-            return failed("time_cap")
+            # waits in slices against the budget's own clock, so a cap the router narrows (the agent's
+            # simple route, task 6b.11) is the hard stop too
+            # (no exception marks the cap: a worker's own `TimeoutError` is the same class as
+            # `concurrent.futures.TimeoutError`, and must read as its own error)
+            while not future.done():
+                left = budget.remaining_seconds()
+                if left is not None and left <= 0:
+                    cancel.set()
+                    return failed("time_cap")
+                wait([future], timeout=HARD_STOP_SLICE_S if left is None else min(left, HARD_STOP_SLICE_S))
+            future.result()  # the worker's own outcome, its error included
         except Cancelled:
             return failed("time_cap")
         except BudgetExceeded as exc:

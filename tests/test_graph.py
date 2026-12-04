@@ -515,3 +515,80 @@ def test_the_cli_refuses_agent_mode_without_a_research_loop(monkeypatch, capsys)
 
     assert cli.main(["--agent", QUESTION], deps=lambda db: deps(Provider(form(), DRAFT))) == 2
     assert "research loop" in capsys.readouterr().err
+
+
+# ---- the complex route's caps and labels (task 6b.11) ------------------------------------------------
+
+
+def test_agent_mode_s_hard_stop_is_the_complex_route_s_cap():
+    from backend.llm.settings import AGENT_COMPLEX_MAX_SECONDS, AGENT_MAX_USD
+
+    assert graph.MODE_CAPS["agent"] == (AGENT_MAX_USD, AGENT_COMPLEX_MAX_SECONDS)
+
+
+def test_a_time_cap_after_the_router_narrowed_the_budget_names_the_narrowed_cap():
+    from backend.llm.call import BudgetExceeded
+
+    class NarrowsThenStops(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            budget.limit_seconds(150)
+            raise BudgetExceeded("question time cap", label="question", kind="time")
+
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=NarrowsThenStops()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.reason == "time_cap"
+    assert "150초" in r.text
+
+
+def test_each_search_result_s_label_reaches_generate():
+    from backend.agent.retrieve import Retrieval, retrieve
+    from tests.test_retrieve import Reranker as RetrieveReranker
+    from tests.test_retrieve import Search as RetrieveSearch
+    from tests.test_retrieve import understanding
+
+    found = retrieve(understanding(), search=RetrieveSearch(), reranker=RetrieveReranker())
+    outcome = research_outcome(
+        retrieval=Retrieval(found.results, ()), labels=("삼성전자 2025년",), route="complex"
+    )
+    d = replace(deps(Provider(form(), DRAFT)), research=Research(outcome))
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert r.evidence.passages and all(
+        b.startswith("Sub-question: 삼성전자 2025년\n") for b in r.evidence.passages
+    )
+
+
+def test_a_cap_the_router_narrows_is_the_hard_stop_too():
+    import time as _time
+
+    class NarrowsThenStalls(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            budget.limit_seconds(0.5)
+            _time.sleep(3)
+            return self.outcome
+
+    start = _time.monotonic()
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=NarrowsThenStalls()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.reason == "time_cap"
+    assert _time.monotonic() - start < 2.5
+
+
+def test_a_worker_s_own_timeout_error_is_an_internal_error_not_the_time_cap():
+    class RaisesTimeout(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            raise TimeoutError("socket timed out")
+
+    r = answer_question(
+        QUESTION,
+        deps=replace(deps(Provider(form(), DRAFT)), research=RaisesTimeout()),
+        mode="agent",
+        max_seconds=5,
+    )
+
+    assert r.outcome == "error" and r.reason == "internal_error" and r.seconds < 2

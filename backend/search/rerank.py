@@ -60,6 +60,7 @@ from typing import Any, Protocol
 import httpx
 from dotenv import load_dotenv
 
+from backend.llm.settings import MAX_LOOPS
 from backend.search.embed import embed_text
 
 log = logging.getLogger("rerank")
@@ -372,7 +373,10 @@ class VoyageReranker:
         self._sleep = sleep
         self._clock = clock
         self._jitter = jitter
-        self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rerank")
+        # one worker per parallel research loop (ADR 0061: `MAX_LOOPS`), so loops starting together don't
+        # queue here while their deadlines run (task 6b.11); an abandoned request still holds its worker
+        # until httpx's own timeout
+        self._pool = ThreadPoolExecutor(max_workers=MAX_LOOPS, thread_name_prefix="rerank")
 
     @classmethod
     def from_env(cls) -> VoyageReranker:

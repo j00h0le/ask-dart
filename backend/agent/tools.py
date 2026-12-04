@@ -56,7 +56,7 @@ from backend.agent.financials import (
 )
 from backend.agent.financials import get_financials as real_get_financials
 from backend.agent.generate import KIND_WORDS, MAX_PASSAGE_CHARS, Drop, Evidence, gather, show_amount
-from backend.agent.resolve import Company
+from backend.agent.resolve import Company, _en_period, _ko_period, english_name
 from backend.agent.retrieve import Retrieval, SearchResult, Target, search_filings
 from backend.agent.understand import Understanding
 from backend.llm.call import Budget, LLMStop, StrictOutput
@@ -174,6 +174,31 @@ class Scope:
     def search_periods(self) -> tuple[str, ...]:
         return self.periods + ((EVENTS,) if self.date_range else ())
 
+    def narrow(
+        self, company: Company, periods: Sequence[str], read_from: Mapping[str, str] | None = None
+    ) -> Scope:
+        """One planner target (task 6b.11): one company, some of this scope's search periods, and the
+        financials periods asked for them (an asked period read from another report, `read_from`, goes
+        with that report's period); the written basis stays the question's."""
+        read = read_from or {}
+        return replace(
+            self,
+            companies=(company,),
+            periods=tuple(p for p in periods if p != EVENTS),
+            asked=tuple(a for a in self.asked if a in periods or read.get(a) in periods),
+            date_range=self.date_range if EVENTS in periods else None,
+        )
+
+    def label(self, *, english: bool) -> str:
+        """The scope in a few words, written by code (companies, then periods): a sub-question's heading
+        and a gap line's target (ADR 0064's rule: never model text)."""
+        show = _en_period if english else _ko_period
+        parts = [show(p) for p in self.periods or (() if self.date_range else self.asked)]
+        if self.date_range:
+            parts.append("event filings" if english else "주요사항보고서")
+        names = ", ".join(english_name(c) if english else c.name for c in self.companies)
+        return " ".join(p for p in (names, ", ".join(parts)) if p)
+
     def target(self, company: Company, period: str | None) -> Target:
         choices = self.search_periods()
         if period is None:
@@ -260,6 +285,11 @@ class ResearchOutcome:
     evidence: tuple[str, ...] = ()  # every evidence check, in order, "verdict:reason" (task 6b.9)
     retries: int = 0  # evidence retries, summed over the loops
     drops: tuple[Drop, ...] = ()  # passages the evidence check took out (stage "evidence")
+    route: str = "simple"  # the router's: "simple" | "complex" (task 6b.11)
+    planner: str = "simple"  # who wrote the sub-questions: "simple" (none) | "planner" | "template"
+    # the complex route: each search result's sub-question label, aligned with `retrieval.results`
+    # (generate reads each passage under its label); empty on the simple route
+    labels: tuple[str, ...] = ()
 
     @property
     def calls(self) -> int:

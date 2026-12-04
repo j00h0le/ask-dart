@@ -288,10 +288,13 @@ def gather(
     english: bool = False,
     gaps: Sequence[str] = (),
     facts: FactsResult | None = None,
+    labels: Sequence[str] = (),
 ) -> Evidence:
     """Number every passage and figure by its source id; work out derived figures through `calculate`.
     `names` maps corp codes to company names; `facts` are notes facts (`get_facts`), after the
-    statement figures."""
+    statement figures. `labels` (agent mode's complex route, task 6b.11) name each search result's
+    sub-question, aligned with `retrieval.results`: its passages are read under that label (a passage two
+    sub-questions found keeps the first)."""
     registry, ledger = Registry(), Ledger()
     figure_lines: list[str] = []
     texts: dict[str, str] = {}
@@ -321,7 +324,9 @@ def gather(
         known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")
 
     passage_blocks: list[str] = []
-    for result in retrieval.results if retrieval else ():
+    results = retrieval.results if retrieval else ()
+    for n, result in enumerate(results):
+        heading = f"Sub-question: {labels[n]}\n" if n < len(labels) else ""
         for p in result.passages:
             if p.source_id in registry:
                 continue
@@ -336,8 +341,9 @@ def gather(
                     tuple(hit.section_path),
                 )
             )
-            passage_blocks.append(f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}")
-            texts[p.source_id] = passage_blocks[-1]
+            block = f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}"
+            passage_blocks.append(f"{heading}{block}")
+            texts[p.source_id] = block  # what verify and the judge read: the filing's, never the label
     for t in retrieval.skipped if retrieval else ():
         known_gaps.append(
             f"{'Not searched (search cap)' if english else '검색 상한으로 찾지 않음'}: {t.label()}"

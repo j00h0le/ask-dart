@@ -275,14 +275,16 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Depends on: 6b.10a; before checkpoint 6b · Size: S
 
 ### Task 6b.11: Router, planner and parallel research loops
-- [ ] Router: rules first from the query form (one company, one period, a lookup → simple), with the LLM only for unclear cases. Planner: splits only what tools can't batch (text per company × period, figures in one `get_financials` call), sub-questions in report terms
-- [ ] Loops run in parallel (`Send`) under the shared budget and Voyage pacing; each sub-question's evidence reaches generate under its own label; latency and cost reported by route
-- [ ] A development run (probe tuning half) read under 6b.1's rules; the A10 verdict waits for checkpoint 6b
+- [x] Router: rules from the query form (one company × period target → simple; the owner chose rules only over an LLM for unclear cases, 2026-12-04, ADR 0070). Planner: splits only what tools can't batch (text per company × period, figures in one `get_financials` call), sub-questions in report terms
+- [x] Loops run in parallel (`Send`) under the shared budget and Voyage pacing; each sub-question's evidence reaches generate under its own label; latency and cost reported by route
+- [x] A development run (probe tuning half) read under 6b.1's rules; the A10 verdict waits for checkpoint 6b
 - Verify: `uv run pytest tests/test_route.py tests/test_plan.py tests/test_graph.py`
 - Files: `backend/agent/route.py` (new), `backend/agent/plan.py` (new), `backend/agent/prompts/plan.md` (new), `backend/agent/graph.py`, `tests/test_route.py` + `tests/test_plan.py` (new)
 - Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`Send`), `agent-skills:doubt-driven-development` (agent caps)
 - Tier: 1 (agent caps)
 - Depends on: checkpoint 6b-B · Size: M
+- Done 2026-12-04: ADR 0070 (rules-only router, planner wording, one loop budget, one write-up; Voyage cap stops searches only) and ADR 0071 (one $90 limit). Two doubt cycles. Dev run vs 6b-B: outcome −0.049, inside noise, complex route p95 $0.0146.
+- Surprise: verify's 3-citation cap drops comparison sentences, and `calculate` fell to 1 call (code-fetched figures aren't its input).
 
 ### Task 6b.12: Browsing tools: `list_filings`, `list_sections`, `read_section`
 - [ ] `list_filings(company)`: the covered periods and events with dates and types, and what isn't covered. `list_sections(filing)`: the standard I–XII contents from stored section paths. `read_section(filing, section_path)`: the whole section, capped in length, one source id per chunk

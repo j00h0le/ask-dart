@@ -73,6 +73,8 @@ ROLES: dict[str, RoleSpec] = {
     # The only role that calls tools (ADR 0061 decision 1): one turn of a research loop. Its fallback
     # switches a whole loop, never one turn (decision 2; `backend.llm.tools.ToolConversation.restart_on`).
     "research": RoleSpec("research", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=20),
+    # The complex route's planner: each target's sub-question and queries (ADR 0061 decision 1, ADR 0070).
+    "plan": RoleSpec("plan", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=15),
     # A loop stopped by a cap writes up what it found and names what's missing (ADR 0061, ADR 0066).
     "best_effort": RoleSpec("best_effort", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
     # The evidence check's grader, only for passages the rules can't settle (ADR 0061, ADR 0055 decision 8).
@@ -98,7 +100,10 @@ VOYAGE_USD_PER_M = 0.05
 # Agent mode's caps (ADR 0061 decision 4; built at task 6b.8, ADR 0066). Each stops a research loop and
 # goes to the best-effort step, so the question ends as partial, never as an error.
 AGENT_MAX_USD = 0.08  # per question, model calls
-AGENT_SIMPLE_MAX_SECONDS = 150  # per question on the simple route (the complex route's 180 s: task 6b.11)
+AGENT_SIMPLE_MAX_SECONDS = 150  # per question on the simple route
+# per question on the complex route (task 6b.11): agent mode's hard stop; the router narrows a simple
+# question's budget to the simple route's cap
+AGENT_COMPLEX_MAX_SECONDS = 180
 # kept back from the loops for best-effort, generate and verify at their primary deadlines (25 + 25 + 20 s)
 AGENT_RESERVE_SECONDS = 70
 # and their spend: the three primaries' reservations (`call.reserve_usd`) with prompts up to 50,000
