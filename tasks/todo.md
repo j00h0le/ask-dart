@@ -344,7 +344,7 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - [x] Citation as `dart_data` with its own label (section path + DART link, "DART data"), not "구조화 재무데이터"; the answer eval counts report facts apart from `get_financials`
 - [x] Number checks: a 명, 주 or % amount in a claim citing a fact must match it in code (ADR 0063 decision 9, triggered by the fact's source id; % new); tests
 - [x] Indicative read under ADR 0060 decision 8 (at most two, 1 run per arm) on the 8 Korean `ds002` development questions; result in the done note. The binding read is checkpoint 6b's
-- Done: `get_report_facts` (newest decision first, ids from the natural key, `DART 데이터` citations counted apart) and 명/주/% held in code, ADR 0073 (proposed; three doubt cycles). Read on the 8 `ds002` questions: correct 1 better, 0 worse; outcome 6/8, ev-002 answer → partial. Paired with 6b.11, indicative only.
+- Done: `get_report_facts` (newest decision first, ids from the natural key, `DART 데이터` citations counted apart) and 명/주/% held in code, ADR 0073 (accepted; three doubt cycles, cross-model skipped by the owner). Read on the 8 `ds002` questions: correct 1 better, 0 worse; outcome 6/8, ev-002 answer → partial. Paired with 6b.11, indicative only.
 - Surprise: the first read caught "2024년 사업보고서의 기초" read as a period (fixed). The rule now drops sums written in text (ev-002) and a passage % beside a fact (num-006, open for the owner).
 - Verify: `uv run pytest tests/test_tools.py tests/test_verify.py tests/test_citations.py tests/test_answer_eval.py`
 - Files: `backend/agent/tools.py`, `backend/agent/citations.py`, `backend/agent/verify.py`, `backend/agent/prompts/research.md`, `evals/answer.py`, tests
