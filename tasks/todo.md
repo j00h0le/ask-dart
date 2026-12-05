@@ -8,7 +8,73 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
+## Lean track: one ReAct agent, five tools, one number check (branch `lean/agent`, owner 2026-12-06)
+
+A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` changes): a LangGraph `StateGraph` with a model node and a tools node, five tools that carry the domain knowledge, and a code check on ids and numbers. Corpus, search, RRF and rerank are reused. Bookkeeping is light until L.7 (owner): no ADRs or SPEC edits during the track; the reasons go in commit messages.
+
+### Task L.1: Retrieval tools: `search_filings`, `read_section`, `get_report_facts`
+- [x] Each tool a thin wrapper over existing code (hybrid search + rerank, section reads, report facts), returning text with citable ids and recording every source in one registry
+- [x] Filters (company, year, report type, section) optional hints, never walls; a section a report leaves out says so and names where it is
+- Verify: `uv run pytest tests/test_lean_tools.py`
+- Files: `backend/lean/` (new), `tests/test_lean_tools.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (the tool interface)
+- Tier: 2
+- Size: M
+- Done 2026-12-06: `backend/lean/tools.py` (one `Toolbox`, a `Registry` of sources); top 8 of a 50-chunk pool, no score cutoff; `read_section` with a blank or wrong section lists the contents (replaces list_filings/list_sections). 23 tests; checked on the local DB.
+
+### Task L.2: Figure tools: `get_financials`, `calculate_metric` with the formula library
+- [ ] `get_financials` takes everyday account words, maps them through the existing term data, returns figures with id, period, kind and basis
+- [ ] `calculate_metric`: a metric name (operating margin, debt ratio, growth, ...) or an expression; inputs fetched for the same period, kind and basis; Decimal math; returns result, formula and each input with its id
+- Verify: `uv run pytest tests/test_lean_figures.py`
+- Files: `backend/lean/`, `tests/test_lean_figures.py` (new)
+- Skills: `agent-skills:api-and-interface-design`
+- Tier: 1 (figures and formulas a score rests on)
+- Size: M
+
+### Task L.3: The agent loop
+- [ ] `StateGraph`: model node (Claude Sonnet 5.5, ~300-word prompt, tools bound) and tools node, one conditional edge; step, cost and time caps in code; conversation memory through the existing checkpointer
+- [ ] New dependency `langchain-anthropic` (owner OK 2026-12-06)
+- Verify: `uv run pytest tests/test_lean_agent.py` (fake model)
+- Files: `backend/lean/agent.py`, `backend/lean/prompt.md`, `pyproject.toml`, `tests/test_lean_agent.py` (new)
+- Skills: `langchain-build-agent` (explicit `StateGraph` per CLAUDE.md), `agent-skills:source-driven-development` (langchain-anthropic, LangGraph)
+- Tier: 1 (agent caps)
+- Size: M
+
+### Task L.4: Number check and CLI
+- [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so
+- [ ] `python -m backend.lean "질문"` prints the answer, sources and the tool trace
+- Verify: `uv run pytest tests/test_lean_check.py`
+- Files: `backend/lean/check.py`, `backend/lean/__main__.py`, `tests/test_lean_check.py` (new)
+- Skills: none beyond the `/build` pair
+- Tier: 1 (number-check logic)
+- Size: S
+
+### Task L.5: Eval: `--system lean` and Ragas
+- [ ] `evals/answer.py` runs the lean agent; the gold-figure check and refusal scoring unchanged; the test set untouched
+- [ ] New dependency `ragas` (owner OK 2026-12-06): faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy; one run's cost measured before more
+- Verify: `uv run pytest tests/test_answer_eval.py`; one lean run in `evals/results/`
+- Files: `evals/answer.py`, `evals/ragas_scores.py` (new), `pyproject.toml`, tests
+- Skills: `agent-skills:source-driven-development` (Ragas)
+- Tier: 1 (scoring)
+- Size: M
+
+### Task L.6: Lean vs today's agent
+- [ ] 3 runs each on the 64 Korean development questions with gold figures; mean and spread per metric; held-out closed
+- [ ] A section in `evals/results/README.md`
+- Verify: the runs in `evals/results/`
+- Skills: none beyond the `/build` pair
+- Tier: 1
+- Size: S
+
+### Task L.7: Bookkeeping (owner, together)
+- [ ] Lean wins: one ADR replacing the staged graph (old ADRs change status lines only), SPEC and CLAUDE.md architecture rewritten, old 6b tasks to `done.md` as superseded, then a task deleting `backend/agent/`. Lean loses: a results section, and the owner decides
+- Tier: 1
+
+---
+
 ## Build step 6b: The agent (ADR 0035)
+
+Paused for the lean track (owner, 2026-12-06): 6b.14–6b.18 and checkpoints C and 6b wait for L.7.
 
 Planned 2026-12-02 (`/agent-skills:plan` with `planning-and-task-breakdown`), revised the same day after a fresh-context review (11 findings, all taken), on branch `step6b/agent`. The agent must beat the 6a pipeline on comparison and multi-year questions (A10), and every component stays only if it earns its place on the same questions.
 
