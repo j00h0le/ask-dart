@@ -281,7 +281,7 @@ def search_call(queries=("연구개발비용",), company="삼성전자", period=
 # ---- the tool set --------------------------------------------------------------------------------
 
 
-def test_the_tool_set_holds_the_seven_tools_in_a_fixed_order():
+def test_the_tool_set_holds_the_eight_tools_in_a_fixed_order():
     assert [t.name for t in TOOLS.tools] == [
         "search_filings",
         "get_financials",
@@ -289,6 +289,7 @@ def test_the_tool_set_holds_the_seven_tools_in_a_fixed_order():
         "list_filings",
         "list_sections",
         "read_section",
+        "get_table",
         "calculate",
     ]
 

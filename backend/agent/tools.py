@@ -1,7 +1,8 @@
 """Research tools (task 6b.6, SPEC §10.3 step 3): `search_filings`, `get_financials` and `calculate` for
 the research loop, over what 6a built (`retrieve.search_filings`, `financials.get_financials`, the
-`calculate` ledger); `get_report_facts` (task 6b.10e); and the browsing tools `list_filings`,
-`list_sections` and `read_section` (task 6b.12, over `sections`).
+`calculate` ledger); `get_report_facts` (task 6b.10e); the browsing tools `list_filings`,
+`list_sections` and `read_section` (task 6b.12, over `sections`); and `get_table` (task 6b.13, over
+`sections.table` and `tables`).
 
     from backend.agent.tools import TOOLS, ResearchTools, Scope
     research = ResearchTools(Scope.from_understanding(u), question=sub_question, search=..., reranker=...,
@@ -35,6 +36,15 @@ Rules (ADR 0042; SPEC §10.3):
   basis the question wrote. A section read is a search result with `read` set and unscored passages, one
   source id per chunk, at most `MAX_READ_CHUNKS`, the rest named as unread; only what was read is
   evidence, and the evidence check grades it like fallback passages (`evidence.rules`, ADR 0075).
+- **A table is read whole** (task 6b.13, ADR 0042): `get_table` takes the source id of any passage of a
+  table, opens its filing as the browsing tools do, and reads every piece in order, at most
+  `tables.MAX_TABLE_PIECES`, the rest named as unread. The model sees the head (caption, unit, header
+  rows) once; the evidence gets each piece whole, one source id each, as a read (`read` = the table's
+  section path). `table_render` (`TableRender`) picks what both see: `plain`, the stored table;
+  `labelled`, each value beside its row and column labels (`tables.labelled`); `off`, no `get_table`
+  (`toolset`), for the keep reads (ADR 0060 decision 8). While it is on, a search or section passage
+  that is one piece of a split table says so in its heading (`table piece k of n`), from one grouped
+  lookup per result (`sections.table_pieces`); a failed lookup leaves the marks out, never the passages.
 - **Searches use the agent's cutoffs** (`rerank.MODE_CUTOFFS["agent"]`, task 6b.7).
 - **Citations stay code's**: `evidence()` hands everything the tools returned to 6a's `gather`, so
   generate's repair of near-miss ids, its drop of unknown ones and their logged counts apply unchanged.
@@ -42,6 +52,7 @@ Rules (ADR 0042; SPEC §10.3):
 
 from __future__ import annotations
 
+import itertools
 import logging
 import time
 import unicodedata
@@ -51,7 +62,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Literal
 
-from backend.agent import sections
+from backend.agent import sections, tables
 from backend.agent.calculate import MAX_INPUTS, Calculation, CalculationError, Ledger, Op
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.financials import (
@@ -82,6 +93,10 @@ from backend.search.multi_query import Search
 from backend.search.rerank import Reranker, cutoff_for
 
 log = logging.getLogger("tools")
+
+TableRender = Literal["off", "plain", "labelled"]  # get_table's render; off: no get_table (task 6b.13)
+# off by default: both indicative reads failed (ADR 0077); the switch stays for the binding read
+TABLE_RENDER: TableRender = "off"
 
 MAX_RESULT_CHARS = 6000  # of one tool result, before the data tags
 MAX_QUERIES = 3  # report-term queries per search (the understand node writes 1-3 too)
@@ -133,6 +148,10 @@ class ListSectionsInput(StrictOutput):
 class ReadSectionInput(StrictOutput):
     filing: str
     section: list[str]  # the section's titles from the top, as list_sections shows them
+
+
+class GetTableInput(StrictOutput):
+    passage: str  # the source id of any passage of the table, e.g. 20260310000001#12
 
 
 class CalculateInput(StrictOutput):
@@ -198,6 +217,15 @@ TOOLS = ToolSet(
             ReadSectionInput,
         ),
         Tool(
+            "get_table",
+            "One whole table from the source id of any passage that is part of it (e.g. "
+            "20260310000001#12): every piece of a table the filing split in order, with its caption, "
+            "unit, header rows and section, each piece with its source id, which is what you cite. Up to "
+            f"{tables.MAX_TABLE_PIECES} pieces. Use it when a passage shows only part of a table you need "
+            "(its other rows, years or columns).",
+            GetTableInput,
+        ),
+        Tool(
             "calculate",
             "A sum, difference (first − second), ratio (first / second × 100), percent_change (base, "
             "then new), cagr (start, then end; years = whole years between) or q4 (FY, then Q3) over "
@@ -207,6 +235,11 @@ TOOLS = ToolSet(
         ),
     )
 )
+
+
+def toolset(render: TableRender) -> ToolSet:
+    """The research loop's tools: every tool, without `get_table` when it is off."""
+    return TOOLS if render != "off" else ToolSet(t for t in TOOLS.tools if t.name != "get_table")
 
 
 # ---------------------------------------------------------------- scope
@@ -452,6 +485,7 @@ class ResearchTools:
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
     browse: Any = sections  # the browsing reads (`backend.agent.sections`), faked in tests
+    table_render: TableRender = TABLE_RENDER
     counts: defaultdict[str, ToolCounts] = field(default_factory=lambda: defaultdict(ToolCounts))
     results: list[SearchResult] = field(default_factory=list)
     figures: list[Figure] = field(default_factory=list)
@@ -520,6 +554,8 @@ class ResearchTools:
             return self._list_sections(x)
         if isinstance(x, ReadSectionInput):
             return self._read_section(x)
+        if isinstance(x, GetTableInput):
+            return self._get_table(x)
         if isinstance(x, CalculateInput):
             return self._calculate(x)
         raise ToolRefused(f"no runner for {call.name!r}")  # a tool in TOOLS without one: a bug
@@ -546,8 +582,7 @@ class ResearchTools:
         self.results.append(result)
         return as_data("passages", self._passages_text(result)), not result.passages
 
-    @staticmethod
-    def _passages_text(r: SearchResult) -> str:
+    def _passages_text(self, r: SearchResult) -> str:
         assert r.target is not None
         notes = []
         if r.fallback:
@@ -558,8 +593,39 @@ class ResearchTools:
         if not r.passages:
             under = f"; {len(r.dropped)} under the score cutoff not shown" if r.dropped else ""
             return f"{head}\nNo passage cleared the score cutoff{under}. Try other terms or another tool."
-        blocks = [(f"[{p.source_id}] {p.hit.header}", p.hit.content[:MAX_PASSAGE_CHARS]) for p in r.passages]
+        blocks = self._blocks(r.passages)
         return f"{head}\n\n{fit(blocks, MAX_RESULT_CHARS - len(head) - 2)}"
+
+    def _blocks(self, passages: Sequence[Passage]) -> list[tuple[str, str]]:
+        """Each passage's heading and text as the model sees it; a piece of a split table says so when
+        `get_table` is on, so the model knows there is more of it (task 6b.13)."""
+        marks = self._piece_marks([p.hit for p in passages]) if self.table_render != "off" else {}
+        return [
+            (f"[{p.source_id}] {p.hit.header}{marks.get(p.source_id, '')}", p.hit.content[:MAX_PASSAGE_CHARS])
+            for p in passages
+        ]
+
+    def _piece_marks(self, hits: Sequence[Any]) -> dict[str, str]:
+        keys = list(dict.fromkeys((h.rcept_no, h.table_no) for h in hits if h.table_no is not None))
+        if not keys:
+            return {}
+        try:
+            with self.db.connection() as conn:
+                pieces = self.browse.table_pieces(conn, keys)
+        except Exception as exc:  # a mark is a hint: the passages go out without it
+            log.warning(
+                "table_pieces_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"[:500]}}
+            )
+            return {}
+        marks = {}
+        for h in hits:
+            indexes = pieces.get((h.rcept_no, h.table_no), ()) if h.table_no is not None else ()
+            if len(indexes) > 1 and h.chunk_index in indexes:
+                n = indexes.index(h.chunk_index) + 1
+                marks[f"{h.rcept_no}#{h.chunk_index}"] = (
+                    f" (table piece {n} of {len(indexes)}: get_table for the rest)"
+                )
+        return marks
 
     # ---- the browsing tools (task 6b.12)
 
@@ -646,9 +712,62 @@ class ResearchTools:
         tail = ""
         if (rest := got.total - len(got.hits)) > 0:
             tail = f"\n{TRIMMED} {rest} more chunks not read: {UNREAD}"
-        blocks = [(f"[{p.source_id}] {p.hit.header}", p.hit.content[:MAX_PASSAGE_CHARS]) for p in passages]
-        body = fit(blocks, MAX_RESULT_CHARS - len(head) - len(tail) - 2)
+        body = fit(self._blocks(passages), MAX_RESULT_CHARS - len(head) - len(tail) - 2)
         return as_data("section", f"{head}\n\n{body}{tail}"), False
+
+    def _get_table(self, x: GetTableInput) -> tuple[str, bool]:
+        if self.table_render == "off":
+            raise ToolRefused("not available in this run")
+        rcept_no, _, index = x.passage.strip().partition("#")
+        if not rcept_no or not index.isdigit():
+            raise ToolRefused("give a passage's source id as shown, e.g. 20260310000001#12")
+        f, target = self._open(rcept_no)
+        start = time.perf_counter()
+        with self.db.connection() as conn:
+            got = self.browse.table(conn, f.rcept_no, int(index), tables.MAX_TABLE_PIECES, self.scope.basis)
+        if not got.hits:
+            return as_data(
+                "table",
+                f"{x.passage.strip()} is not part of a stored table (a text passage, or another basis).",
+            ), True
+        hits = got.hits
+        if self.table_render == "labelled":
+            hits = tuple(replace(h, content=tables.labelled(h.content)) for h in hits)
+        path = tuple(hits[0].section_path)
+        passages = tuple(
+            Passage(f"{h.rcept_no}#{h.chunk_index}", h, None, n, n, 0.0, ())
+            for n, h in enumerate(hits, start=1)
+        )
+        self.results.append(
+            SearchResult(
+                queries=(),
+                passages=passages,
+                dropped=(),
+                pool=got.total,
+                fallback=False,
+                error=None,
+                retried=False,
+                model=None,
+                total_tokens=None,
+                search_ms=(time.perf_counter() - start) * 1000,
+                rerank_ms=0.0,
+                target=target,
+                read=path,
+            )
+        )
+        head = f"{f.report_name} · {' › '.join(path)} · table: {len(hits)} of {got.total} pieces"
+        tail = ""
+        if (rest := got.total - len(hits)) > 0:
+            tail = f"\n{TRIMMED} {rest} more pieces not read: the table is longer than one call reads"
+        texts = (
+            tables.rejoin([h.content for h in hits]) if self.table_render == "plain" else _drop_captions(hits)
+        )
+        blocks = [
+            (f"[{p.source_id}] {p.hit.header}" if n == 0 else f"[{p.source_id}] (continued)", text)
+            for n, (p, text) in enumerate(zip(passages, texts, strict=True))
+        ]
+        body = fit(blocks, MAX_RESULT_CHARS - len(head) - len(tail) - 2)
+        return as_data("table", f"{head}\n\n{body}{tail}"), False
 
     # ---- get_financials
 
@@ -792,6 +911,19 @@ class ResearchTools:
     def unique_report_facts(self) -> tuple[ReportFact, ...]:
         """Every fact the model was shown, each once, in the order found."""
         return tuple({f.source_id: f for f in self.report_facts}.values())
+
+
+def _drop_captions(hits: Sequence[Any]) -> list[str]:
+    """Labelled pieces in order, a later one without the caption lines it repeats from the piece before."""
+    shown: list[str] = []
+    before: list[str] = []
+    for h in hits:
+        lines = h.content.split("\n")
+        head = list(itertools.takewhile(lambda line: not line.startswith("- "), lines))
+        same = head and head == before
+        shown.append("\n".join(lines[len(head) :]) if same else h.content)
+        before = head
+    return shown
 
 
 def _bounded(items: Sequence[str], what: str, cap: int) -> None:

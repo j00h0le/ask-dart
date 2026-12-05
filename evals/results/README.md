@@ -313,6 +313,20 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **Confidently wrong, agent 4 → 6** (new cmp-002, cmp-006, cmp-010; gone cmp-011): none from these rules. cmp-002 compares a calculated margin with another company's raw figures (3 ids, inside the old cap too; generate's placeholder rule wasn't followed); cmp-006 calls total liabilities "debt burden"; cmp-010 a period read from the header only.
 - Spend: agent $0.18 + judge $0.26; pipeline $0.06 + judge $0.20.
 
+### Task 6b.13: `get_table` and its render (ADR 0077)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids <the 64 Korean development questions with gold figures> --table-render <arm> --max-spend 2.0`, judged, one run per arm, both arms of a read on the same uncommitted tree. ADR 0060 decision 8's target and metric (`number`); the two indicative reads it allows, their order and decision fixed before either ran (ADR 0077 decision 5). 0 errors in all four runs.
+
+| Read | Arm A | Arm B | number B − A | correct | outcome | Confidently wrong A → B | `get_table` used |
+|---|---|---|---|---|---|---|---|
+| 1: render | plain (`190214`) | labelled (`192442`) | +0.047 [−0.047, +0.141] (6 better, 3 worse) | +0.039 [−0.031, +0.117] | −0.031 | 9 → 10 | 1 question per arm (cmp-007) |
+| 2: the tool | off (`204533`) | plain + piece marks (`202353`) | −0.094 [−0.188, +0.000] (2 better, 8 worse) | −0.039 [−0.086, +0.008] | −0.016 | 6 → 8 | 2 questions (num-008, cmp-007) |
+
+- **Both fail the keep rule** (lower bound under −0.03): plain stays the render, and `get_table` is off by default (`tools.TABLE_RENDER`); the switch stays for checkpoint 6b's binding read.
+- **The tool is barely used.** Read 1 called it on 1 of 64 questions, so its difference is run noise. Marking split pieces in passage headings (owner's call after read 1) raised that to 2. Neither of read 2's two `get_table` questions is among its 8 worse ones, so its loss is mostly noise between runs (A5 across the three runs with `get_table` on: 0.734, 0.781, 0.719; off 0.812).
+- **Why so rarely:** 3.5% of stored tables are split (3,969 of 114,221), and `get_financials` and `get_report_facts` already supply most gold figures.
+- Spend: agent $0.81, judge $1.43 for the four runs.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

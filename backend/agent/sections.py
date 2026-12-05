@@ -6,11 +6,15 @@ and `read_section` show, read from the stored filings and chunks. No model, no s
     sections.filing(conn, rcept_no)                         # one filing, or None
     sections.sections(conn, rcept_no)                       # its contents, in document order
     sections.read(conn, rcept_no, ("II. 사업의 내용",), limit=10)  # a section's chunks, in order
+    sections.table(conn, rcept_no, chunk_index, limit=10)  # every piece of that chunk's table (6b.13)
+    sections.table_pieces(conn, [(rcept_no, table_no)])  # each table's pieces, to mark split ones
 
 - Contents come from the stored section paths (the chunker's, ADR 0059): every distinct path with its
   chunk count, in the order its first chunk appears, so the standard I–XII order holds.
 - A section is read with everything under it (the path is a prefix, as `SearchFilters.section_prefix`),
   in chunk order, up to `limit` chunks; `total` says how many the section has.
+- A table is read whole from any of its pieces: every chunk of the filing with that chunk's `table_no`,
+  in chunk order (the chunker's split, ADR 0017), for `get_table` (task 6b.13).
 - Every query is parameterized and served by the `(rcept_no, chunk_index)` unique index; a filing's
   chunks number at most a few thousand.
 """
@@ -90,16 +94,52 @@ def read(conn: Any, rcept_no: str, path: Sequence[str], limit: int, basis: str |
     many there are in all. With a basis, only its chunks and those with none (narrative text), as search
     filters them (`SearchFilters.basis`)."""
     rows = conn.execute(
-        "select c.id, 0.0, c.rcept_no, c.chunk_index, c.corp_code, f.company, f.report_name,"
-        " f.report_type, f.filing_date, c.fiscal_year, c.period, c.event_type, c.section_path, c.kind,"
-        " c.basis, c.unit, c.page_start, c.page_end, c.table_no, c.row_no, c.header, c.content,"
-        " count(*) over ()"
-        " from public.chunks c join public.filings f on f.rcept_no = c.rcept_no"
-        " where c.rcept_no = %(r)s and c.section_path[1:cardinality(%(p)s::text[])] = %(p)s::text[]"
+        _HITS + " where c.rcept_no = %(r)s and c.section_path[1:cardinality(%(p)s::text[])] = %(p)s::text[]"
         " and (%(b)s::text is null or c.basis in (%(b)s, 'none'))"
         " order by c.chunk_index limit %(k)s",
         {"r": rcept_no, "p": list(path), "k": limit, "b": basis},
     ).fetchall()
+    return _read(rows)
+
+
+def table(conn: Any, rcept_no: str, chunk_index: int, limit: int, basis: str | None = None) -> Read:
+    """Every piece of the table that chunk `chunk_index` is part of, in order (task 6b.13): the first
+    `limit`, and how many there are. Empty when that chunk is text or not on file. With a basis, as
+    `read` (a table has one basis, so a table of the other basis reads as empty)."""
+    rows = conn.execute(
+        _HITS + " where c.rcept_no = %(r)s and c.table_no = (select t.table_no from public.chunks t"
+        " where t.rcept_no = %(r)s and t.chunk_index = %(i)s)"
+        " and (%(b)s::text is null or c.basis in (%(b)s, 'none'))"
+        " order by c.chunk_index limit %(k)s",
+        {"r": rcept_no, "i": chunk_index, "k": limit, "b": basis},
+    ).fetchall()
+    return _read(rows)
+
+
+def table_pieces(conn: Any, keys: Sequence[tuple[str, int]]) -> dict[tuple[str, int], tuple[int, ...]]:
+    """For each (rcept_no, table_no), its pieces' chunk indexes in order; a key not on file is left out.
+    One grouped query for every table a search or read showed (task 6b.13)."""
+    if not keys:
+        return {}
+    rows = conn.execute(
+        "select c.rcept_no, c.table_no, array_agg(c.chunk_index order by c.chunk_index)"
+        " from public.chunks c join unnest(%(r)s::text[], %(t)s::int[]) k(rcept_no, table_no)"
+        " on c.rcept_no = k.rcept_no and c.table_no = k.table_no group by c.rcept_no, c.table_no",
+        {"r": [k[0] for k in keys], "t": [k[1] for k in keys]},
+    ).fetchall()
+    return {(r, t): tuple(indexes) for r, t, indexes in rows}
+
+
+_HITS = (
+    "select c.id, 0.0, c.rcept_no, c.chunk_index, c.corp_code, f.company, f.report_name,"
+    " f.report_type, f.filing_date, c.fiscal_year, c.period, c.event_type, c.section_path, c.kind,"
+    " c.basis, c.unit, c.page_start, c.page_end, c.table_no, c.row_no, c.header, c.content,"
+    " count(*) over ()"
+    " from public.chunks c join public.filings f on f.rcept_no = c.rcept_no"
+)
+
+
+def _read(rows: Sequence[Any]) -> Read:
     return Read(tuple(Hit(*r[:-1]) for r in rows), rows[0][-1] if rows else 0)
 
 

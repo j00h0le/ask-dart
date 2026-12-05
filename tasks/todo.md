@@ -311,13 +311,15 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Surprise: my-013 was never generate computing; the 111.32% was `calculate`'s and right. Doubt cycles found two blockers (one side could hold most ids; a derived Q4 counted as its inputs), both fixed. Cross-model skipped by the owner.
 
 ### Task 6b.13: `get_table` and its labelled render
-- [ ] `get_table(filing, table_no)`: the split pieces rejoined in order, header rows, unit and section path, one source id per piece (ADR 0042)
-- [ ] A render that puts each value beside its row label and column header, measured against the plain table under 6b.1's rule and kept only if better; the stored index unchanged
+- [x] `get_table(filing, table_no)`: the split pieces rejoined in order, header rows, unit and section path, one source id per piece (ADR 0042); built as `get_table(passage)`, any piece's source id (ADR 0077)
+- [x] A render that puts each value beside its row label and column header, measured against the plain table under 6b.1's rule and kept only if better; the stored index unchanged
 - Verify: `uv run pytest tests/test_tables.py`; the paired runs in `evals/results/`
 - Files: `backend/agent/tools.py`, `backend/agent/tables.py` (new), `tests/test_tables.py` (new)
 - Skills: `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices` (the query), `agent-skills:doubt-driven-development` (the measurement)
 - Tier: 2 (read-only tool; kept by ADR 0060's rule)
 - Depends on: 6b.11 · Size: S
+- Done 2026-12-05: `get_table` reads a whole table from any piece's id, split pieces say so in their headings, and a switch sets the render (plain, labelled) or turns the tool off (ADR 0077, proposed). Both indicative reads failed (render number +0.047 [−0.047, +0.141]; tool −0.094 [−0.188, +0.000]), so it is off by default.
+- Surprise: the tool was called on 1–2 of 64 questions per run, so both reads were mostly run noise. The split-piece marks were added between the reads (owner's call). Cross-model skipped by the owner.
 
 ### Task 6b.14: Conversation memory in Postgres (ADR 0045)
 - [ ] Our migration, with a new dependency on the owner's OK:

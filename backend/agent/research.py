@@ -129,13 +129,13 @@ from backend.agent.retrieve import Retrieval, SearchResult
 from backend.agent.route import Route, route
 from backend.agent.tools import (
     EVENTS,
-    TOOLS,
     Outcome,
     ResearchOutcome,
     ResearchTools,
     Scope,
     ToolCounts,
     fit,
+    toolset,
 )
 from backend.agent.understand import Understanding
 from backend.llm.call import (
@@ -573,6 +573,7 @@ class Loop:
             get_financials=deps.get_financials,
             get_report_facts=deps.get_report_facts,
             browse=deps.browse,
+            table_render=deps.table_render,
         )
         self.conversation = ToolConversation(_opening(u, self.scope, self.fetched))
         left = budget.remaining_seconds()
@@ -654,7 +655,7 @@ class Loop:
             result = call_tools(
                 role,
                 prompt=load_prompt(PROMPTS / "research.md"),
-                tools=TOOLS,
+                tools=toolset(self.deps.table_render),
                 conversation=self.conversation,
                 providers=self.deps.providers,
                 # the loop's first: its cap is never above the question's, so when both are blocked the

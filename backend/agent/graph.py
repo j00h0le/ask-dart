@@ -103,7 +103,7 @@ from backend.agent.report_facts import ReportFact
 from backend.agent.report_facts import fetch as real_get_report_facts
 from backend.agent.resolve import Coverage, find_companies
 from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
-from backend.agent.tools import ResearchOutcome
+from backend.agent.tools import TABLE_RENDER, ResearchOutcome, TableRender
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
 from backend.llm.call import MAX_LOG_DETAIL, Budget, BudgetExceeded, LLMError, LLMStop, Provider
@@ -184,6 +184,8 @@ class Deps:
     get_report_facts: Callable[..., list[ReportFact]] = real_get_report_facts
     # agent mode's browsing reads (task 6b.12): `backend.agent.sections`; the oracle run limits them
     browse: Any = sections
+    # agent mode's `get_table` render (task 6b.13): plain, labelled, or off (no `get_table`)
+    table_render: TableRender = TABLE_RENDER
     # agent mode's evidence step (`backend.agent.research.research`, task 6b.8): (understanding, *, deps,
     # budget, guard, report, step) → `tools.ResearchOutcome`; it calls `report(outcome so far)` and
     # `step(summary)` after each tool call, so a cap or failure mid-research still records its counts and

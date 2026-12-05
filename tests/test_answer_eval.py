@@ -537,16 +537,33 @@ def test_the_oracle_browsing_opens_only_gold_filings_and_logs_each_read(caplog):
         def read(self, conn, rcept_no, path, limit, basis=None):
             return "read"
 
+        def table(self, conn, rcept_no, chunk_index, limit, basis=None):
+            return "table"
+
+        def table_pieces(self, conn, keys):
+            return {k: (1, 2) for k in keys}
+
     browse = ae.OracleBrowse(Real(), {"G"})
     with caplog.at_level(logging.INFO, logger="answer"):
         assert browse.filings(None, "00126380") == [gold]
         assert browse.filing(None, "X") is None and browse.filing(None, "G") == gold
         assert browse.read(None, "G", ("II",), 10) == "read"
         assert browse.read(None, "X", ("II",), 10).total == 0 and browse.sections(None, "X") == []
+        assert browse.table(None, "G", 3, 10) == "table" and browse.table(None, "X", 3, 10).total == 0
+        assert browse.table_pieces(None, [("G", 1)]) == {("G", 1): (1, 2)}
     logged = [r.fields for r in caplog.records if r.msg == "oracle_browse"]
-    assert [f["call"] for f in logged] == ["filings", "filing", "filing", "read", "read", "sections"]
+    assert [f["call"] for f in logged] == [
+        "filings",
+        "filing",
+        "filing",
+        "read",
+        "read",
+        "sections",
+        "table",
+        "table",
+    ]
     assert logged[0]["corp_code"] == "00126380" and logged[0]["returned"] == ["G"]
-    assert [f["gold"] for f in logged[1:]] == [False, True, True, False, False]
+    assert [f["gold"] for f in logged[1:]] == [False, True, True, False, False, True, False]
 
 
 def test_the_oracle_reranker_keeps_every_gold_chunk():
@@ -1256,6 +1273,21 @@ def test_an_agent_run_records_its_mode_cutoffs_and_tags_its_file(tmp_path, monke
     assert saved["record"]["reranker"]["cutoffs_by_mode"]["agent"]
     assert saved["record"]["mode"] == "agent"
     assert [r["mode"] for r in saved["questions"]] == ["agent", "agent"]
+    assert saved["table_render"] == ae.TABLE_RENDER
+
+
+def test_an_agent_run_takes_and_records_the_table_render(tmp_path, monkeypatch):
+    asked = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    args = ("--agent", "--no-judge", "--table-render", "off")
+    assert run_cli(tmp_path, monkeypatch, *args, deps_for=agent_deps, asked=asked) == 0
+
+    assert asked[0][2].table_render == "off"
+    saved = json.loads(next(tmp_path.glob("*_answer_agent_development.json")).read_text())
+    assert saved["table_render"] == "off"
 
 
 def test_an_agent_run_borrows_connections_from_a_pool(tmp_path, monkeypatch):
@@ -1274,6 +1306,7 @@ def test_a_pipeline_run_records_its_mode(tmp_path, monkeypatch):
     assert run_cli(tmp_path, monkeypatch, "--no-judge", modes=modes) == 0
     saved = json.loads(next(tmp_path.glob("*_answer_development.json")).read_text())
     assert saved["mode"] == "pipeline" and modes == ["pipeline", "pipeline"]
+    assert saved["table_render"] is None
 
 
 def test_agent_mode_without_a_research_loop_stops_before_any_question(tmp_path, monkeypatch, capsys):

@@ -2,7 +2,7 @@
 the probes, each answer scored in code and by the AI judge.
 
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
-        [--agent] [--oracle] [--facts] [--no-judge] [--max-spend 8]
+        [--agent [--table-render off|plain|labelled]] [--oracle] [--facts] [--no-judge] [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
     uv run python -m evals.answer rescore <run>.json
 
@@ -56,7 +56,8 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
 **Agent mode** (`--agent`): `answer_question(mode="agent")` with the research loop (task 6b.8); refused
 until that step exists, and with `--facts` (the research step reads no notes facts). Its parallel loops
 borrow connections from a pool. The run, its record and its file name (`_agent`) name the mode, and its
-search settings carry agent mode's own cutoffs.
+search settings carry agent mode's own cutoffs. `--table-render` sets `get_table`'s render (task 6b.13;
+`off` drops the tool, for its keep reads); the run records it (`table_render`, null in pipeline mode).
 
 **The run:** one question after another on one connection, each logged as an `answer_scored` JSON line;
 before each question the run stops if one more could pass `--max-spend` (a question's cap plus a judge
@@ -99,6 +100,7 @@ from typing import Any
 
 from backend.agent.generate import Answer, Drop
 from backend.agent.graph import PROVIDER_STOP, Result
+from backend.agent.tools import TABLE_RENDER
 from backend.agent.understand import Turn, Understanding
 from backend.agent.verify import (
     EN_NUM,
@@ -828,6 +830,17 @@ class OracleBrowse:
             return Read((), 0)
         return self.real.read(conn, rcept_no, path, limit, basis)
 
+    def table(self, conn: Any, rcept_no: str, chunk_index: int, limit: int, basis: str | None = None) -> Any:
+        if not self._log("table", rcept_no):
+            from backend.agent.sections import Read
+
+            return Read((), 0)
+        return self.real.table(conn, rcept_no, chunk_index, limit, basis)
+
+    def table_pieces(self, conn: Any, keys: Sequence[tuple[str, int]]) -> Any:
+        """Piece counts of tables the run already showed (gold chunks only): a hint, not a read."""
+        return self.real.table_pieces(conn, keys)
+
 
 class OracleReranker:
     """Scores every gold chunk 1.0, so the cutoff keeps them all."""
@@ -1083,6 +1096,8 @@ def run_main(
             print("agent mode needs the research loop (task 6b.8); nothing was run", file=sys.stderr)
             return 2
         deps = replace(built, base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+        if args.agent:
+            deps = replace(deps, table_render=args.table_render)
         if args.facts:
             from backend.agent.facts import get_facts
 
@@ -1124,6 +1139,7 @@ def run_main(
         "limit": args.limit,
         "oracle": args.oracle,
         "facts": _facts_record(args.facts),
+        "table_render": args.table_render if args.agent else None,
         "judged": judge is not None,
         "testset": {"sha256": testset_sha256(args.set)},
         "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
@@ -1279,6 +1295,9 @@ def main(
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--facts", action="store_true", help="read XBRL notes facts (task 6a.15)")
     parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
+    parser.add_argument(
+        "--table-render", choices=["off", "plain", "labelled"], default=TABLE_RENDER, help="agent mode only"
+    )
     parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
