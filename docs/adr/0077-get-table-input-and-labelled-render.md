@@ -1,6 +1,6 @@
 # ADR 0077: `get_table` takes a passage id, split pieces say so, and the labelled render is measured
 
-Date: 2026-12-05 · Status: proposed (owner to accept) · Task 6b.13 · Tier 2 · Amends ADR 0042 decision 2 · Builds on ADR 0060, 0075
+Date: 2026-12-05 · Status: accepted (owner, 2026-12-05) · Task 6b.13 · Tier 2 · Amends ADR 0042 decision 2 · Builds on ADR 0060, 0075
 
 ## Context
 - ADR 0042 decision 2 named the tool `get_table(filing, table_no)`. The research loop never sees a `table_no`: search results, section reads and the evidence show each passage by its `rcept_no#chunk_index` id only.

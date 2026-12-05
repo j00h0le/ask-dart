@@ -318,7 +318,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Skills: `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices` (the query), `agent-skills:doubt-driven-development` (the measurement)
 - Tier: 2 (read-only tool; kept by ADR 0060's rule)
 - Depends on: 6b.11 · Size: S
-- Done 2026-12-05: `get_table` reads a whole table from any piece's id, split pieces say so in their headings, and a switch sets the render (plain, labelled) or turns the tool off (ADR 0077, proposed). Both indicative reads failed (render number +0.047 [−0.047, +0.141]; tool −0.094 [−0.188, +0.000]), so it is off by default.
+- Done 2026-12-05: `get_table` reads a whole table from any piece's id, split pieces say so in their headings, and a switch sets the render (plain, labelled) or turns the tool off (ADR 0077, accepted). Both indicative reads failed (render number +0.047 [−0.047, +0.141]; tool −0.094 [−0.188, +0.000]), so it is off by default.
 - Surprise: the tool was called on 1–2 of 64 questions per run, so both reads were mostly run noise. The split-piece marks were added between the reads (owner's call). Cross-model skipped by the owner.
 
 ### Task 6b.14: Conversation memory in Postgres (ADR 0045)
