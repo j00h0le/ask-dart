@@ -55,7 +55,18 @@ from backend.agent.calculate import (
     Operand,
 )
 from backend.agent.calculate import calculate as run_calculation
-from backend.agent.generate import DIRECTION, REFUSE, Answer, Claim, Drop, Evidence, render, show_amount
+from backend.agent.generate import (
+    DIRECTION,
+    REFUSE,
+    Answer,
+    Claim,
+    Drop,
+    Evidence,
+    gap_covered,
+    render,
+    show_amount,
+    source_companies,
+)
 from backend.agent.resolve import _en_period, _ko_period, english_name, find_companies
 from backend.agent.understand import Understanding
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
@@ -348,7 +359,7 @@ _PERIOD_PHRASE = re.compile(
     r"(?P<iy>(?:19|20)\d{2})\s?[-.]\s?(?P<im>0?[369]|12)\s?[-.]\s?(?P<id>3[01])(?!\d)"  # 2025-06-30
     r"|FY\s?'?(?P<fy>(?:19|20)\d{2})"
     r"|(?:Q(?P<eq>[1-4])|H(?P<eh>[12]))\s?(?P<ey>(?:19|20)\d{2})"
-    r"|(?P<y>(?:19|20)\d{2})\s?년?\s?(?:(?P<m1>1[0-2]|[1-9])\s?[~∼-]\s?(?P<m2>1[0-2]|[1-9])\s?월"
+    r"|(?P<y>(?:19|20)\d{2})\s?년?\s?(?:(?:누적|누계)\s?\(\s?)?(?:(?P<m1>1[0-2]|[1-9])\s?[~∼-]\s?(?P<m2>1[0-2]|[1-9])\s?월"
     r"|(?:1\s?[~∼-]\s?)?(?P<q>[1-4])\s?(?:분기|Q)|Q(?P<q2>[1-4])"
     r"|(?P<h>[상하])반기|H(?P<h2>[12])|(?P<annual>연간|사업연도)"
     r"|(?P<me>(?:12|3)(?=\s?월\s?(?:31\s?일|말))|[69](?=\s?월\s?(?:30\s?일|말)))\s?월\s?(?:3[01]\s?일|말))?",
@@ -526,6 +537,89 @@ class NumberCheck:
     flagged: tuple[str, ...] = ()  # amounts left to the model (the claim also cites a passage)
 
 
+def compared_citations(text: str, ids: tuple[str, ...], evidence: Evidence) -> tuple[str, ...]:
+    """The claim's ids, with one figure added for each company the claim names that none of them is
+    about ("삼양식품이 셋 중 가장 큽니다" citing two of the three): that company's only figure for the
+    item, period, kind and basis of a figure the claim cites (directly or as a calculation's input).
+    Never a guess between two figures; a company with none stays uncited."""
+    cited = {
+        j
+        for i in ids
+        for j in (
+            evidence.registry[i].inputs if i.startswith(CALC_PREFIX) and i in evidence.registry else (i,)
+        )
+        if j in evidence.ledger and j in evidence.registry and not j.startswith(CALC_PREFIX)
+    }
+    keys = {_item(j, evidence) for j in cited}
+    if not keys:
+        return ids
+    have = set().union(*(source_companies(i, evidence.registry) for i in ids))
+    named = {c.name for m in find_companies(text) if m.status == "covered" for c in m.companies}
+    added = []
+    for name in sorted(named - have):
+        hits = [
+            j
+            for j in evidence.ledger.ids()
+            if j not in ids
+            and not j.startswith(CALC_PREFIX)
+            and j in evidence.registry
+            and evidence.registry[j].company == name
+            and _item(j, evidence) in keys
+        ]
+        if len(hits) == 1:
+            added.append(hits[0])
+    return (*ids, *added)
+
+
+def _item(j: str, evidence: Evidence) -> tuple[str, str | None, str | None, str | None]:
+    """A figure's item, period, kind and basis: its label without the company and period."""
+    o = evidence.ledger.get(j)
+    company = evidence.registry[j].company or ""
+    item = o.label.removeprefix(f"{company} ").removeprefix(f"{o.period} ")
+    return item, o.period, o.kind, o.basis
+
+
+_FROM_TO = re.compile(r"\s*에서\s*")  # between the two amounts of "A에서 B로"
+
+
+def repair_citations(
+    text: str, ids: Sequence[str], evidence: Evidence, *, english: bool = False, limit: int = 3
+) -> tuple[tuple[str, ...], NumberCheck]:
+    """The claim's ids, with a compared company's figure added (`compared_citations`) and up to `limit`
+    ids added for amounts, and the number check on the ids it ends with. An id
+    is added for an amount none of the claim's ids holds when exactly one other figure about the same
+    companies matches it, as the check matches (a claim citing the decision filing for a count read
+    from the year-end table). Never a calculation's id, never a pick between two matching figures."""
+    ids = compared_citations(text, tuple(ids), evidence)
+    check = check_numbers(text, ids, evidence, english=english)
+    companies = set().union(*(source_companies(i, evidence.registry) for i in ids))
+    while check.problem == "number_value" and limit > 0 and companies:
+        shown = check.detail.removesuffix(" is none of the cited values")
+        amount = next((a for a in _claim_amounts(text, english, people=True) if a.text == shown), None)
+        if amount is None:
+            break
+        others = [
+            i
+            for i in evidence.ledger.ids()
+            if i not in ids
+            and not i.startswith(CALC_PREFIX)
+            and source_companies(i, evidence.registry) & companies
+        ]
+        hits = {
+            c.id
+            for c in _cited_values(others, evidence)
+            if c.id in others
+            and (c.dim == amount.dim or (amount.maybe_per_share and c.dim == "per_share"))
+            and matches(amount, c.value)
+        }
+        if len(hits) != 1:
+            break
+        ids = (*ids, *hits)
+        limit -= 1
+        check = check_numbers(text, ids, evidence, english=english)
+    return ids, check
+
+
 def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english: bool = False) -> NumberCheck:
     """Every amount in a claim against the values it cites (ADR 0051 decision 2). A period or direction
     word counts for an amount inside its clause; `english` says which side to read first."""
@@ -549,6 +643,10 @@ def check_numbers(text: str, ids: Sequence[str], evidence: Evidence, *, english:
         after = _clause_after(text[end : amounts[k + 1].start if k + 1 < len(amounts) else len(text)])
         previous_end = end
         ahead = next((n for n in reversed(named) if n.end <= a.start), None)
+        if k and ahead is not None and ahead.end <= amounts[k - 1].start and _FROM_TO.fullmatch(before):
+            # "2024년 말 기준 2023년 말 7,700,625주에서 4,468,561주로": the year before the first amount is
+            # that amount's; the second takes the period named before it, if any
+            ahead = next((n for n in reversed(named) if n.end <= ahead.start), None)
         behind = next((n for n in named if n.start >= end and n.end <= end + len(after)), None)
         phrase = (behind or ahead) if english else (ahead or behind)
         cumulative = bool(_CUMULATIVE.search(text[: a.start + len(a.text) + 6]))
@@ -714,10 +812,13 @@ def verify(
         if bad:
             drop(claim, "calc_mismatch", bad, cited)
             continue
-        check = check_numbers(claim.text, claim.source_ids, evidence, english=english)
+        ids, check = repair_citations(claim.text, claim.source_ids, evidence, english=english)
         if check.problem:
             drop(claim, check.problem, check.detail, cited)
             continue
+        if ids != claim.source_ids:
+            log.info("citation_added", extra={"fields": {"added": list(ids[len(claim.source_ids) :])}})
+            claim = replace(claim, source_ids=ids)
         work.append(_Work(claim, check.flagged, check.matched, cited))
 
     verdict_call: CallResult[Verdicts] | None = None
@@ -735,7 +836,13 @@ def verify(
 
     kept = [w.claim for w in work]
     caveats = _caveats(answer.caveats, kept, drops, english)
-    missing = list(answer.missing)
+    # a figure gap generate left out for a claim stating it comes back if that claim was dropped
+    back = [
+        g
+        for g, gap in evidence.soft_gaps.items()
+        if g in evidence.gaps and g not in answer.missing and not gap_covered(gap, kept, evidence.registry)
+    ]
+    missing = [*back, *answer.missing]
     missing += _not_covered(kept, evidence, u, answer.language, missing)
     missing += _dropped_lines(drops, answer.language, refused=not kept)
     text, numbers, lines = render(kept, evidence.registry, english=english)

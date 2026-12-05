@@ -43,6 +43,7 @@ from tests.test_generate import (
     REV_Q3,
     REV_Q4,
     SAMSUNG,
+    SEPARATE_GONE,
     R,
     cell,
     draft,
@@ -475,6 +476,54 @@ def test_swapped_years_in_one_claim_are_caught():
     assert a.drops[0].reason == "number_period"
 
 
+PRIOR = replace(
+    replace(REV, period="2024FY", value=258_000_000_000_000),
+    citation=replace(REV.citation, rcept_no="20250311001085"),
+)
+
+
+def test_in_a_에서_로_claim_the_second_amount_takes_the_claims_own_period():
+    claim = "삼성전자의 2025년 말 기준 매출액은 2024년 258조원에서 300조원으로 늘었습니다."
+
+    a, _ = run([(claim, [REV_ID, PRIOR.source_id])], figures=(REV, PRIOR))
+
+    assert a.drops == () and a.outcome == "answer"
+
+
+def test_a_에서_로_claim_with_its_amounts_swapped_is_still_caught():
+    claim = "삼성전자의 2025년 말 기준 매출액은 2024년 300조원에서 258조원으로 줄었습니다."
+
+    a, _ = run([(claim, [REV_ID, PRIOR.source_id])], figures=(REV, PRIOR))
+
+    assert a.drops[0].reason == "number_period"
+
+
+OI_417 = figure("operating_income", "영업이익", 41_700_000_000_000, row=2)  # not a scale of 300조
+
+
+def test_an_amount_one_other_figure_of_the_company_holds_gets_that_citation_added():
+    a, _ = run([("삼성전자의 2025년 영업이익은 41.7조원입니다.", [REV_ID])], figures=(REV, OI_417))
+
+    assert a.drops == ()
+    assert a.claims[0].source_ids == (REV_ID, OI_ID)
+
+
+def test_no_citation_is_added_when_two_figures_hold_the_amount():
+    twin = figure("gross_profit", "매출총이익", 41_700_000_000_000, row=3)
+
+    a, _ = run([("삼성전자의 2025년 영업이익은 41.7조원입니다.", [REV_ID])], figures=(REV, OI_417, twin))
+
+    assert a.drops[0].reason == "number_value"
+
+
+def test_no_citation_is_added_from_another_companys_figure():
+    other = replace(OI_417, corp_code=HYNIX.corp_code)
+
+    a, _ = run([("삼성전자의 2025년 영업이익은 41.7조원입니다.", [REV_ID])], figures=(REV, other))
+
+    assert a.drops[0].reason == "number_value"
+
+
 def test_nine_months_to_date_must_be_named_as_such():
     q3 = REV_Q3.source_id
     a, _ = run([("2025년 3분기 매출액은 225조원입니다.", [q3])], figures=(REV_Q3,))
@@ -721,6 +770,7 @@ def test_a_claim_generate_dropped_makes_a_partial():
         ("2025년 1~9월 매출액은 225조원입니다.", True),  # 1~9월 says nine months to date
         ("2025년 7~9월 매출액은 225조원입니다.", False),  # the quarter alone is not nine months
         ("2025년 1~6월 매출액은 225조원입니다.", False),
+        ("2025년 누적(1~9월) 매출액은 225조원입니다.", True),  # the months in brackets after 누적
     ],
 )
 def test_a_month_range_names_its_period(text, ok):
@@ -1425,3 +1475,77 @@ def test_a_quarterly_report_name_still_names_its_quarter():
         "삼성전자의 2025년 3분기보고서 기준 직원 수는 1,234명입니다.", [q3.source_id], fact_evidence(q3)
     )
     assert ok.problem == ""
+
+
+# ---- a figure gap a claim covered comes back when verify drops that claim ----------------------------
+
+
+def _covered_gap(verdicts):
+    ev = evidence(
+        figures=(), passages=(passage(12, "별도 영업이익 1,596,420백만원"),), missing=(SEPARATE_GONE,)
+    )
+    d = Draft(
+        claims=[
+            DraftClaim(
+                text="삼성전자의 2025년 별도 기준 영업이익은 1,596,420백만원입니다.", sources=[f"{R}#12"]
+            )
+        ],
+        calculations=[],
+        missing=[],
+        notes=[],
+    )
+    drafted = assemble(d, ev, language="ko")
+    assert drafted.missing == ()
+    out = verify(
+        drafted, ev, understanding(), providers={"anthropic": Verifier(verdicts)}, budgets=[Budget("q", 1.0)]
+    )
+    return out, ev
+
+
+def test_a_figure_gap_stays_left_out_while_the_claim_that_states_it_is_kept():
+    out, _ = _covered_gap(None)
+
+    assert out.missing == () and out.outcome == "answer"
+
+
+def test_a_figure_gap_comes_back_when_verify_drops_the_claim_that_stated_it():
+    out, ev = _covered_gap([no(1)])
+
+    assert ev.gaps[0] in out.missing
+
+
+# ---- a compared company the claim names but doesn't cite gets its figure cited -------------------------
+
+
+def _compared(claim, *figs):
+    names = {SAMSUNG.corp_code: "삼성전자", HYNIX.corp_code: "SK하이닉스"}
+    ev = gather(retrieval(), FinancialsResult(tuple(figs), ()), names, english=False)
+    d = Draft(claims=[DraftClaim(text=claim, sources=[REV_ID])], calculations=[], missing=[], notes=[])
+    u = understanding(companies=(SAMSUNG, HYNIX), question="삼성전자와 SK하이닉스 중 2025년 매출이 큰 곳은?")
+    return verify(
+        assemble(d, ev, language="ko"), ev, u, providers={"anthropic": Verifier()}, budgets=[Budget("q", 1.0)]
+    )
+
+
+HYNIX_REV = replace(REV, corp_code=HYNIX.corp_code, value=97_000_000_000_000, citation=cell(7, "매출액"))
+HYNIX_REV_ID = f"{R}#40:r7c0"
+
+
+def test_a_compared_company_gets_its_figure_for_the_same_item_cited():
+    out = _compared("삼성전자의 2025년 매출액은 300조원으로 SK하이닉스보다 많습니다.", REV, HYNIX_REV)
+
+    assert out.claims[0].source_ids == (REV_ID, HYNIX_REV_ID)
+
+
+def test_no_figure_is_cited_for_a_compared_company_with_none_for_that_item():
+    other = replace(HYNIX_REV, account="operating_income", account_name="영업이익")
+
+    out = _compared("삼성전자의 2025년 매출액은 300조원으로 SK하이닉스보다 많습니다.", REV, other)
+
+    assert out.claims[0].source_ids == (REV_ID,)
+
+
+def test_no_figure_is_cited_for_a_company_the_claim_doesnt_name():
+    out = _compared("삼성전자의 2025년 매출액은 300조원입니다.", REV, HYNIX_REV)
+
+    assert out.claims[0].source_ids == (REV_ID,)

@@ -224,6 +224,10 @@ def english_amounts(text: str) -> list[Amount]:
 
 def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
     text = _MARKER.sub(" ", text)
+    if f.unit == "배":  # a ratio in times may be written as a percentage (1.145배 is 114.5%)
+        percent = Figure(f.label, float(Decimal(str(f.value)) * 100), "%")
+        if figure_matched(percent, text, english):
+            return True
     target = figure_target(f)
     if target is None:
         return _plain_match(abs(Decimal(str(f.value))), f.unit, text, english)
@@ -705,6 +709,13 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "correctness": dict(Counter(v for v in verdicts if v)),
         "correctness_unscored": sum(v is None for v in verdicts),
         "confidently_wrong": rate(r["confidently_wrong"] for r in scored if r["outcome"] in ANSWERED),
+        # the judge calls the answer correct, yet the outcome or the number check counts it a miss: how
+        # often our own checks disagree with the judge
+        "marked_wrong": rate(
+            not r["outcome_ok"] or not (r["numbers"] or {}).get("ok", True)
+            for r in judged_answers
+            if (r["judge"].get("correctness") or {}).get("verdict") == "correct"
+        ),
         "gap_stated": rate(r["gap"]["stated"] for r in scored if r["gap"]),
         # an expected partial published as a whole answer, its gold gap named in a note (task 6a.18)
         "gap_in_notes": sum(
@@ -1061,7 +1072,8 @@ def print_summary(result: Mapping[str, Any]) -> None:
             f"{name:<14} n={s['n']:<3} err={s['errors']} outcome {cell(s['outcome'])}"
             f" | A3 refuse {cell(s['refusal'])} | A4 false refusal {cell(s['false_refusal'])}"
             f" | A5 numbers {cell(s['numbers'])} | A1 {s['citations']['rate']} | A2 {cell(s['support'])}"
-            f" | wrong {cell(s['confidently_wrong'])} | ${s['cost_usd']['p50']}/{s['cost_usd']['p95']}"
+            f" | wrong {cell(s['confidently_wrong'])} | correct but marked wrong {cell(s['marked_wrong'])}"
+            f" | ${s['cost_usd']['p50']}/{s['cost_usd']['p95']}"
             f" | {s['seconds']['p50']}/{s['seconds']['p95']} s"
         )
     for r in result["questions"]:

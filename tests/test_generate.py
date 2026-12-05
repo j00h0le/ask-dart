@@ -215,8 +215,8 @@ def test_a_calculation_is_written_into_its_claim_and_cites_its_inputs():
     assert a.claims[0].source_ids == (OI_ID, REV_ID, "calc:1")
     assert a.text.endswith("[1][2][3]")
     assert (
-        a.citations[2]
-        == "[3] 계산: 삼성전자 2025FY 영업이익 / 삼성전자 2025FY 매출액 × 100 = 10% (입력 [1] [2])"
+        a.citations[2] == "[3] 계산: 삼성전자 2025FY 영업이익 / 삼성전자 2025FY 매출액 × 100 = 10%"
+        " (입력 [1] 30조원, [2] 300조원)"
     )
     assert a.outcome == "answer" and a.calculations[0].value == Decimal(10)
 
@@ -281,6 +281,77 @@ def test_missing_combines_code_gaps_and_the_models_statements():
     d = draft([("매출액은 300조원입니다.", [REV_ID])], missing=["2026년 수치는 아직 없습니다.", "  "])
     a = assemble(d, evidence(gaps=("not covered: TSMC",)), language="ko")
     assert a.missing == ("not covered: TSMC", "2026년 수치는 아직 없습니다.")
+    assert a.outcome == "partial"
+
+
+SEPARATE_GONE = Missing(
+    SAMSUNG.corp_code,
+    "2025FY",
+    "operating_income",
+    "basis_not_stored",
+    "DART 구조화 재무데이터에는 2025FY의 별도 수치가 없습니다",
+)
+
+
+def test_a_figure_gap_a_kept_claim_states_from_that_companys_passage_is_left_out():
+    ev = evidence(
+        figures=(), passages=(passage(12, "별도 영업이익 1,596,420백만원"),), missing=(SEPARATE_GONE,)
+    )
+    d = draft([("삼성전자의 2025년 별도 기준 영업이익은 1.6조원입니다.", [f"{R}#12"])])
+
+    a = assemble(d, ev, language="ko")
+
+    assert a.missing == () and a.outcome == "answer"
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "삼성전자의 2025년 별도 기준 매출액은 300조원입니다.",  # another account
+        "삼성전자의 2024년 별도 기준 영업이익은 1.6조원입니다.",  # another year
+        "삼성전자의 2025년 3분기 별도 기준 영업이익은 1.6조원입니다.",  # a quarter, not the year
+        "삼성전자의 별도 기준 영업이익은 1.6조원입니다.",  # no period
+    ],
+    ids=["account", "year", "quarter", "no period"],
+)
+def test_a_figure_gap_stays_unless_a_claim_states_that_account_and_period(claim):
+    ev = evidence(figures=(), passages=(passage(12, "본문"),), missing=(SEPARATE_GONE,))
+
+    a = assemble(draft([(claim, [f"{R}#12"])]), ev, language="ko")
+
+    assert a.outcome == "partial" and a.missing == (ev.gaps[0],)
+
+
+def test_a_figure_gap_stays_when_the_claim_cites_another_companys_source():
+    other = replace(passage(12, "본문"), hit=replace(passage(12, "본문").hit, company="SK하이닉스"))
+    ev = evidence(figures=(), passages=(other,), missing=(SEPARATE_GONE,))
+
+    a = assemble(
+        draft([("삼성전자의 2025년 별도 기준 영업이익은 1.6조원입니다.", [f"{R}#12"])]), ev, language="ko"
+    )
+
+    assert a.outcome == "partial"
+
+
+def test_a_quarter_gap_is_covered_by_a_claim_naming_that_quarter():
+    gone = Missing(
+        SAMSUNG.corp_code, "2025Q3", "operating_income", "no_filing", "2025Q3 보고서가 코퍼스에 없습니다"
+    )
+    ev = evidence(figures=(), passages=(passage(12, "전년 동기 영업이익"),), missing=(gone,))
+
+    a = assemble(
+        draft([("삼성전자의 2025년 3분기 영업이익은 9.5조원입니다.", [f"{R}#12"])]), ev, language="ko"
+    )
+
+    assert a.outcome == "answer"
+
+
+def test_a_banks_missing_revenue_gap_is_never_covered():
+    gone = Missing(SAMSUNG.corp_code, "2025FY", "revenue", "bank_account", "금융회사는 매출액이 없습니다")
+    ev = evidence(figures=(), passages=(passage(12, "매출액 2,954억원"),), missing=(gone,))
+
+    a = assemble(draft([("삼성전자의 2025년 매출액은 2,954억원입니다.", [f"{R}#12"])]), ev, language="ko")
+
     assert a.outcome == "partial"
 
 
@@ -610,3 +681,13 @@ def test_a_claims_line_breaks_are_collapsed_so_it_cannot_add_structure():
     assert "\n" not in a.claims[0].text and a.claims[0].text.startswith(
         "2025년 매출액은 300조원입니다. ## 투자의견"
     )
+
+
+def test_a_passage_shows_the_basis_its_chunk_is_stored_with():
+    p = passage(12, "부채비율 12.7%")
+    consolidated = replace(p, source_id=f"{R}#13", hit=replace(p.hit, chunk_index=13, basis="연결"))
+
+    ev = evidence(figures=(), passages=(p, consolidated))
+
+    assert "(basis: 연결)" in ev.texts[f"{R}#13"]
+    assert "basis" not in ev.texts[f"{R}#12"]  # narrative text, stored with none

@@ -499,6 +499,10 @@ class Ledger:
         self._known([end_id, prev_id])
         return self._register(derive_period(period, self._items[end_id], self._items[prev_id]))
 
+    def ids(self) -> tuple[str, ...]:
+        """Every id the ledger holds, figures first in the order they came, then results."""
+        return tuple(self._items)
+
     def get(self, id: str) -> Operand:
         """A figure or result the ledger holds (verification reruns calculations from these)."""
         self._known([id])

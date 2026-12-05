@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import pytest
 
@@ -171,6 +171,18 @@ def test_a_calculation_lists_its_inputs_as_citations_of_their_own():
     numbers, lines = render_citations(registry(), ["calc:1"])
     assert numbers == {"calc:1": 1, f"{R}#40:r3c0": 2, f"{R2}#fin5:ytd": 3}
     assert lines[0] == "[1] 계산: 영업이익 / 매출액 × 100 = 13.33% (입력 [2] [3])"
+
+
+def test_a_calculation_writes_each_input_amount_beside_its_citation():
+    reg = registry()
+    calc = reg["calc:1"]
+    reg.add(replace(calc, id="calc:2", input_values=("4조원", "30조원")))
+
+    _, ko = render_citations(reg, ["calc:2"])
+    _, en = render_citations(reg, ["calc:2"], english=True)
+
+    assert ko[0] == "[1] 계산: 영업이익 / 매출액 × 100 = 13.33% (입력 [2] 4조원, [3] 30조원)"
+    assert en[0] == "[1] Calculation: 영업이익 / 매출액 × 100 = 13.33% (inputs [2] 4조원, [3] 30조원)"
 
 
 def test_rendering_an_unknown_id_is_an_error():

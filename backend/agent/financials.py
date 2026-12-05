@@ -34,6 +34,13 @@ from backend.agent.figure_map import FigureCitation, Kind, StatementFigure, map_
 MAX_COMPANIES = 5
 MAX_PERIODS = 8
 MAX_ACCOUNTS = 8
+# figures read beside an asked account because answers state them with it: net income's share for the
+# parent's owners (the gold answers for 순이익 give both); for revenue, the lines a bank reports instead
+# (only the banks have them). Never reported missing when absent.
+COMPANIONS: dict[str, tuple[str, ...]] = {
+    "net_income": ("net_income_owners",),
+    "revenue": ("net_interest_income", "net_fee_income"),
+}
 BASES = ("연결", "별도")
 DEFAULT_BASIS = "연결"
 PERIOD = re.compile(r"^((?:19|20)\d{2})(Q1|Q2|H1|Q3|Q4|H2|FY)$")
@@ -583,7 +590,8 @@ def get_financials(
 ) -> FinancialsResult:
     """Figures for every company × period × account, in that order, each cited; what can't be found
     comes back in `missing` with the reason. `companies` are corp codes; `periods` are asked labels
-    (`2025FY`, `2026Q3`, `2026Q2`, `2025Q4`, `2025H2`); `accounts` are catalog keys or names."""
+    (`2025FY`, `2026Q3`, `2026Q2`, `2025Q4`, `2025H2`); `accounts` are catalog keys or names. An asked
+    account's companions (`COMPANIONS`) come after the asked ones, and are left out silently when absent."""
     corps = _unique(companies, "companies", MAX_COMPANIES)
     labels = _unique(periods, "periods", MAX_PERIODS)
     asked = _unique(accounts, "accounts", MAX_ACCOUNTS)
@@ -597,6 +605,10 @@ def get_financials(
     if basis not in BASES:
         raise ValueError(f"basis must be one of {BASES}: {basis!r}")
     account_list = list({a.key: a for a in map(resolve_account, asked)}.values())
+    asked_keys = {a.key for a in account_list}
+    companions = [ACCOUNTS[k] for a in account_list for k in COMPANIONS.get(a.key, ()) if k not in asked_keys]
+    account_list += list({a.key: a for a in companions}.values())
+    extra = {a.key for a in companions}
 
     rows = (load or load_rows)(conn, corps, sorted({int(p[:4]) for p in labels}))
     by_filing: dict[tuple[str, int, str], list[FinancialRow]] = {}
@@ -636,4 +648,5 @@ def get_financials(
             )
         else:
             figures.extend(replace(f, period=plan.period) for f in made)
-    return FinancialsResult(tuple(figures), tuple(p.missing for p in plans if p.missing))
+    missing = tuple(p.missing for p in plans if p.missing and p.account.key not in extra)
+    return FinancialsResult(tuple(figures), missing)

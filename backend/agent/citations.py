@@ -63,6 +63,7 @@ class Source:
     section_path: tuple[str, ...]
     detail: str = ""  # a cell: "row / column"; a calculation: its formula and result
     inputs: tuple[str, ...] = ()  # a calculation's input ids
+    input_values: tuple[str, ...] = ()  # a calculation: each input's amount as shown, beside `inputs`
     # dart_data only: "" for DART's structured financial statements, "report_facts" for a DS002 / DS005
     # fact (task 6b.10e, ADR 0068), labelled apart and counted apart by the answer eval
     dataset: str = ""
@@ -169,7 +170,12 @@ def _section(source: Source) -> str:
 
 def _line(source: Source, n: int, numbers: dict[str, int], english: bool) -> str:
     if source.kind == "calculation":
-        refs = " ".join(f"[{numbers[i]}]" for i in source.inputs)
+        if len(source.input_values) == len(source.inputs):
+            refs = ", ".join(
+                f"[{numbers[i]}] {v}" for i, v in zip(source.inputs, source.input_values, strict=True)
+            )
+        else:
+            refs = " ".join(f"[{numbers[i]}]" for i in source.inputs)
         return (
             f"[{n}] Calculation: {source.detail} (inputs {refs})"
             if english

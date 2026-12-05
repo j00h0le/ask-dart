@@ -24,6 +24,7 @@ from backend.agent.tools import TOOLS, ResearchTools, Scope
 from backend.agent.understand import Understanding
 from backend.llm.tools import ToolCall
 from backend.search.keyword import SearchFilters
+from backend.search.rerank import Scored
 from tests.test_hybrid import hit
 from tests.test_retrieve import Reranker, Search, form
 
@@ -1352,3 +1353,133 @@ def test_a_browsing_failure_is_a_tool_error():
 
     assert result.is_error and "db down" not in result.content
     assert r.counts["list_filings"].failed == 1
+
+
+# ---- a section a report leaves out, read from the latest earlier report that states it -------------
+
+S26Q3 = Filing(
+    "20261113000005",
+    SAMSUNG.corp_code,
+    "분기보고서 (2026.09)",
+    "분기보고서",
+    date(2026, 11, 13),
+    2026,
+    "Q3",
+    None,
+)
+S26H1 = Filing(
+    "20260814000006",
+    SAMSUNG.corp_code,
+    "반기보고서 (2026.06)",
+    "반기보고서",
+    date(2026, 8, 14),
+    2026,
+    "H1",
+    None,
+)
+SANCTIONS = ("XI. 그 밖에 투자자 보호를 위하여 필요한 사항", "3. 제재 등과 관련된 사항")
+LAWSUITS = ("XI. 그 밖에 투자자 보호를 위하여 필요한 사항", "2. 우발부채 등에 관한 사항")
+LEFT_OUT = "당사는 기업공시서식 작성기준 및 작성지침에 따라 분기보고서에는 본 항목을 기재하지 않습니다."
+
+
+def left_out_browse(h1_sanctions=("2024년 5월 개인정보보호위원회 과징금 15,150백만원",)):
+    hits = {
+        S26Q3.rcept_no: [
+            section_hit(S26Q3, 1, LAWSUITS, "계류 중인 소송 39건"),
+            section_hit(S26Q3, 2, SANCTIONS, LEFT_OUT),
+        ],
+        S26H1.rcept_no: [
+            section_hit(S26H1, 7, LAWSUITS, "계류 중인 소송 38건"),
+            *(section_hit(S26H1, 8 + n, SANCTIONS, text) for n, text in enumerate(h1_sanctions)),
+        ],
+        S25.rcept_no: [section_hit(S25, 30, SANCTIONS, "2025년 사업보고서의 제재 현황")],
+    }
+    return Browse(filings=(S26Q3, S26H1, S25, S24), hits=hits)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        LEFT_OUT,
+        "기업공시서식 작성기준에 따라 분기보고서 본 항목의 기재를 생략합니다.",
+        "이사의 경영진단 및 분석의견은 기업공시서식 작성기준에 따라 분ㆍ반기보고서에 기재하지 않습니다."
+        "(사업보고서에 기재 예정)",
+        '당사는 "본 항목에 대해서는 분기보고서에서 기재를 생략할 수 있다"는 '
+        "금융감독원 기업공시 실무안내에 따라 기재를 생략했습니다.",
+        "※ 당사는 기업공시서식 작성기준에 따라 금번 보고서에서 본 항목을 별도로 기재하지 않습니다.",
+    ],
+)
+def test_a_note_that_the_report_leaves_the_section_out_is_recognised(text):
+    assert tools.omitted(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "해당 사항 없습니다.",
+        "회사는 소송 결과를 합리적으로 예측할 수 없어 재무제표에 기재하지 않았습니다.",  # no report named
+        LEFT_OUT + " " + "가. 제재현황 " * 60,  # a long passage that also states things
+    ],
+)
+def test_other_text_is_not_taken_for_a_left_out_section(text):
+    assert not tools.omitted(text)
+
+
+def test_a_section_a_quarterly_report_leaves_out_is_read_from_the_latest_report_that_states_it():
+    browse = left_out_browse()
+    r = research(scope(periods=("2026Q3",), asked=("2026Q3",)), browse=browse)
+
+    result = r.run(call("read_section", filing=S26Q3.rcept_no, section=list(SANCTIONS[:1])))
+
+    assert not result.is_error
+    assert f"[{S26H1.rcept_no}#8]" in result.content and "15,150백만원" in result.content
+    assert "반기보고서 (2026.06)" in result.content and "2025년 사업보고서" not in result.content
+    asked, filled = r.results
+    assert asked.target.label() == "삼성전자 2026Q3"
+    assert filled.target.label() == "삼성전자 2026H1" and filled.read == SANCTIONS
+    assert [p.source_id for p in filled.passages] == [f"{S26H1.rcept_no}#8"]
+    assert f"[{S26H1.rcept_no}#8" in " ".join(r.evidence(english=False).passages)
+
+
+def test_an_earlier_report_that_also_leaves_the_section_out_is_passed_over():
+    browse = left_out_browse(
+        h1_sanctions=("기업공시서식 작성기준에 따라 분ㆍ반기보고서에는 본 항목을 기재하지 않습니다.",)
+    )
+    r = research(scope(periods=("2026Q3",), asked=("2026Q3",)), browse=browse)
+
+    result = r.run(call("read_section", filing=S26Q3.rcept_no, section=list(SANCTIONS)))
+
+    assert f"[{S25.rcept_no}#30]" in result.content
+    assert r.results[-1].target.label() == "삼성전자 2025FY"
+
+
+def test_no_earlier_report_is_read_when_nothing_was_left_out():
+    browse = left_out_browse()
+    r = research(scope(periods=("2026Q3",), asked=("2026Q3",)), browse=browse)
+
+    r.run(call("read_section", filing=S26Q3.rcept_no, section=list(LAWSUITS)))
+
+    assert len(r.results) == 1
+    assert [c[1] for c in browse.calls if c[0] == "read"] == [S26Q3.rcept_no]
+
+
+def test_a_left_out_section_found_by_search_is_read_from_the_latest_report_that_states_it():
+    class LeftOut(Search):
+        def __call__(self, query, filters, k):
+            self.calls.append((query, filters, k))
+            return [replace(section_hit(S26Q3, 2, SANCTIONS, LEFT_OUT), score=1.0)]
+
+    class Flat(Reranker):
+        def score(self, query, documents):
+            self.calls.append((query, len(documents)))
+            return Scored([0.9] * len(documents), "fake-1", 7)
+
+    browse = left_out_browse()
+    r = research(
+        scope(periods=("2026Q3",), asked=("2026Q3",)), search=LeftOut(), reranker=Flat(), browse=browse
+    )
+
+    result = r.run(search_call(queries=("제재",), period="2026Q3"))
+
+    assert f"[{S26H1.rcept_no}#8]" in result.content
+    assert [x.target.label() for x in r.results] == ["삼성전자 2026Q3", "삼성전자 2026H1"]

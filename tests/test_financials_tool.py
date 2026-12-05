@@ -145,6 +145,38 @@ def test_an_annual_flow_is_the_full_year_with_its_citation():
     assert result.missing == ()
 
 
+def test_net_income_comes_with_the_parent_owners_share_after_it():
+    owners = row(
+        SAMSUNG,
+        "2025FY",
+        "IS",
+        "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+        "지배기업 소유주지분",
+        ytd=34_000,
+        line=5,
+    )
+
+    result = ask([SAMSUNG], ["2025FY"], ["당기순이익"], rows=[*ROWS, owners])
+
+    assert [(f.account, f.value) for f in result.figures] == [
+        ("net_income", 35_000),
+        ("net_income_owners", 34_000),
+    ]
+    assert result.missing == ()
+
+
+def test_an_absent_companion_is_never_reported_missing():
+    result = ask([SAMSUNG], ["2025FY"], ["당기순이익"])
+
+    assert [f.account for f in result.figures] == ["net_income"] and result.missing == ()
+
+
+def test_a_companion_asked_for_itself_is_reported_missing_as_usual():
+    result = ask([SAMSUNG], ["2025FY"], ["당기순이익", "net_income_owners"])
+
+    assert [m.account for m in result.missing] == ["net_income_owners"]
+
+
 def test_the_account_id_wins_over_the_name():
     rows = [*ROWS, row(SAMSUNG, "2025FY", "IS", "dart_Other", "매출액", ytd=1, line=9)]
     assert values(ask([SAMSUNG], ["2025FY"], ["revenue"], rows=rows)) == [
@@ -168,10 +200,23 @@ def test_the_comprehensive_income_statement_serves_a_company_without_an_is():
 
 def test_a_banks_revenue_is_missing_with_its_own_accounts_named():
     result = ask([KB], ["2025FY"], ["revenue"])
-    assert result.figures == ()
+    assert [f.account for f in result.figures] == ["net_interest_income"]  # never a revenue figure
     (m,) = result.missing
     assert (m.reason, m.corp_code, m.period) == ("bank_account", KB, "2025FY")
     assert "순이자이익" in m.detail
+
+
+def test_a_banks_revenue_comes_with_the_accounts_it_reports_instead():
+    result = ask([KB], ["2025FY"], ["revenue"])
+
+    assert values(result) == [(KB, "2025FY", "net_interest_income", "ytd", 12_000)]  # no fee line on file
+    assert [m.reason for m in result.missing] == ["bank_account"]
+
+
+def test_a_company_with_revenue_gets_no_bank_accounts_beside_it():
+    result = ask([SAMSUNG], ["2025FY"], ["revenue"])
+
+    assert [f.account for f in result.figures] == ["revenue"] and result.missing == ()
 
 
 def test_a_banks_own_accounts_are_found():

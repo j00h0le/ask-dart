@@ -112,6 +112,14 @@ def test_units_the_amount_reader_skips_match_a_plain_number_at_its_shown_precisi
     assert ae.number_check(q, "직원은 2,000명입니다.")["unmatched"] == ["직원 수", "부채비율(D/E)"]
 
 
+def test_a_times_figure_matches_the_same_ratio_written_as_a_percentage():
+    q = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"),))
+
+    assert ae.number_check(q, "부채비율은 114.5%입니다.")["ok"] is True
+    assert ae.number_check(q, "부채비율은 1.145%입니다.")["ok"] is False
+    assert ae.number_check(q, "부채비율은 120.5%입니다.")["ok"] is False
+
+
 def test_a5_counts_the_asked_figures_and_reports_every_figure_beside_them():
     q = QUESTIONS["rq-003"]  # three months asked; the year to date is context
     out = ae.number_check(q, "7~9월 영업이익은 2조 6,772억원입니다.")
@@ -444,6 +452,17 @@ def test_the_summary_reports_refusal_false_refusal_and_headline_rates_with_inter
     assert s["outcome"]["ci"] is not None and s["drops"] == {"cutoff:cutoff": 4}
     assert s["cost_usd"]["total"] == pytest.approx(0.16) and s["seconds"]["p50"] == 5.0
     assert s["gap_in_notes"] == 0
+
+
+def test_the_summary_counts_answers_the_judge_calls_correct_that_our_checks_mark_wrong():
+    partial = {"outcome": "partial", "outcome_ok": False}
+    no_number = {"numbers": {"ok": False, "all_ok": False}}
+    judged_partial = {"judge": {"support": [], "correctness": {"verdict": "partial", "wrong": []}}}
+    records = [record(), record(**partial), record(**no_number), record(**partial, **judged_partial)]
+
+    s = ae.summarise_group(records)
+
+    assert (s["marked_wrong"]["k"], s["marked_wrong"]["n"]) == (2, 3)  # of the 3 the judge calls correct
 
 
 def test_the_summary_counts_expected_partials_answered_with_their_gap_in_a_note():
@@ -820,7 +839,7 @@ def test_a_retrieval_and_an_answer_run_do_not_compare():
 
 def test_citation_markers_and_years_never_stand_in_for_a_plain_figure():
     q = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"), Figure("직원 수", 2025, "명")))
-    out = ae.number_check(q, "LG화학의 부채비율은 114.5%입니다 [1]. 2025년 기준 직원은 2,024명입니다 [2].")
+    out = ae.number_check(q, "LG화학의 부채비율은 높습니다 [1]. 2025년 기준 직원은 2,024명입니다 [2].")
     assert out["unmatched"] == ["부채비율(D/E)", "직원 수"]
     assert ae.number_check(q, "부채비율은 1.15배, 직원은 2,025명입니다 [1].")["ok"] is True
 

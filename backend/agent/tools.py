@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import re
 import time
 import unicodedata
 from collections import defaultdict
@@ -106,6 +107,12 @@ EVENTS = "events"  # the search period for the form's event date range
 TRIMMED = "…(trimmed)"
 MAX_READ_CHUNKS = 10  # chunks one read_section call reads (task 6b.12); the rest are named as unread
 UNREAD = "read a subsection (list_sections) or search_filings"
+# a section a regular report leaves out, saying so (분기보고서 skip 제재 현황): read from an earlier report
+MAX_OMITTED_CHARS = 400  # a chunk only this long can be no more than that note
+MAX_BACKFILLS = 2  # left-out sections one call reads from an earlier report
+MAX_BACKFILL_REPORTS = 3  # earlier regular reports tried for each
+_OMITTED = re.compile(r"기재(?:를|하지)?\s*(?:않|생략|아니)")
+_OMITTED_WHERE = re.compile(r"분기|반기|금번\s*보고서|작성\s*기준|실무\s*안내")
 MAX_SECTION_DEPTH = 4  # titles in a section path (the stored paths go 3 deep)
 FACTS_TRIMMED = TRIMMED + " {n} more facts not shown (the end of this list); search_filings for them"
 Outcome = Literal["ok", "empty", "refused", "invalid", "failed"]
@@ -402,6 +409,13 @@ def _echo(text: str) -> str:
 # ---------------------------------------------------------------- results within the cap
 
 
+def omitted(content: str) -> bool:
+    """A chunk that only says its report leaves the section out, as a 분기보고서 does for 제재 현황
+    ("분기보고서에는 본 항목을 기재하지 않습니다")."""
+    text = content.strip()
+    return len(text) <= MAX_OMITTED_CHARS and bool(_OMITTED.search(text) and _OMITTED_WHERE.search(text))
+
+
 def fit(blocks: Sequence[tuple[str, str]], cap: int = MAX_RESULT_CHARS, sep: str = "\n\n") -> str:
     """Blocks of (head, body) joined within `cap`: every head kept (it holds the id), bodies trimmed
     first, the room left shared between the bodies still to come."""
@@ -580,9 +594,11 @@ class ResearchTools:
         )
         result = replace(result, target=target)
         self.results.append(result)
-        return as_data("passages", self._passages_text(result)), not result.passages
+        extra = self._backfill([p.hit for p in result.passages], target.company, MAX_RESULT_CHARS // 2)
+        text = self._passages_text(result, MAX_RESULT_CHARS - len(extra) - 2)
+        return as_data("passages", f"{text}\n\n{extra}" if extra else text), not result.passages
 
-    def _passages_text(self, r: SearchResult) -> str:
+    def _passages_text(self, r: SearchResult, cap: int = MAX_RESULT_CHARS) -> str:
         assert r.target is not None
         notes = []
         if r.fallback:
@@ -594,7 +610,62 @@ class ResearchTools:
             under = f"; {len(r.dropped)} under the score cutoff not shown" if r.dropped else ""
             return f"{head}\nNo passage cleared the score cutoff{under}. Try other terms or another tool."
         blocks = self._blocks(r.passages)
-        return f"{head}\n\n{fit(blocks, MAX_RESULT_CHARS - len(head) - 2)}"
+        return f"{head}\n\n{fit(blocks, cap - len(head) - 2)}"
+
+    def _backfill(self, hits: Sequence[Any], company: Company, cap: int) -> str:
+        """Sections a regular report leaves out, saying so (`omitted`: a 분기보고서 skips 제재 현황), read
+        from the company's latest earlier regular report that states them; "" when none was left out.
+        Code picks that report, so the scope's periods don't bind it; its passages carry its period. A
+        failed read loses only this, never the result it adds to."""
+        left = list(dict.fromkeys((h.rcept_no, tuple(h.section_path)) for h in hits if omitted(h.content)))
+        if not left:
+            return ""
+        found: list[tuple[Filing, tuple[str, ...], tuple[Passage, ...]]] = []
+        try:
+            with self.db.connection() as conn:
+                on_file = [
+                    f for f in self.browse.filings(conn, company.corp_code, self._snapshot()) if f.period_key
+                ]
+                for rcept_no, path in left[:MAX_BACKFILLS]:
+                    for f in [f for f in on_file if f.rcept_no < rcept_no][:MAX_BACKFILL_REPORTS]:
+                        got = self.browse.read(conn, f.rcept_no, path, MAX_READ_CHUNKS, self.scope.basis)
+                        kept = [h for h in got.hits if not omitted(h.content)]
+                        if kept:
+                            passages = tuple(
+                                Passage(f"{h.rcept_no}#{h.chunk_index}", h, None, n, n, 0.0, ())
+                                for n, h in enumerate(kept, start=1)
+                            )
+                            found.append((f, path, passages))
+                            break
+        except Exception as exc:
+            log.warning("backfill_failed", extra={"fields": {"error": f"{type(exc).__name__}: {exc}"[:500]}})
+            return ""
+        parts = []
+        for f, path, passages in found:
+            self.results.append(
+                SearchResult(
+                    queries=(),
+                    passages=passages,
+                    dropped=(),
+                    pool=len(passages),
+                    fallback=False,
+                    error=None,
+                    retried=False,
+                    model=None,
+                    total_tokens=None,
+                    search_ms=0.0,
+                    rerank_ms=0.0,
+                    target=Target(company, period=f.period_key, basis=self.scope.basis),
+                    read=path,
+                )
+            )
+            head = (
+                f"{' › '.join(path)} is left out of the report above; from {f.report_name} ({f.rcept_no}), "
+                "the latest earlier report that states it:"
+            )
+            room = cap // len(found) - len(head) - 4
+            parts.append(f"{head}\n\n{fit(self._blocks(passages), room)}")
+        return "\n\n".join(parts)
 
     def _blocks(self, passages: Sequence[Passage]) -> list[tuple[str, str]]:
         """Each passage's heading and text as the model sees it; a piece of a split table says so when
@@ -712,8 +783,10 @@ class ResearchTools:
         tail = ""
         if (rest := got.total - len(got.hits)) > 0:
             tail = f"\n{TRIMMED} {rest} more chunks not read: {UNREAD}"
-        body = fit(self._blocks(passages), MAX_RESULT_CHARS - len(head) - len(tail) - 2)
-        return as_data("section", f"{head}\n\n{body}{tail}"), False
+        extra = self._backfill(got.hits, target.company, MAX_RESULT_CHARS // 2)
+        extra = f"\n\n{extra}" if extra else ""
+        body = fit(self._blocks(passages), MAX_RESULT_CHARS - len(head) - len(tail) - len(extra) - 2)
+        return as_data("section", f"{head}\n\n{body}{tail}{extra}"), False
 
     def _get_table(self, x: GetTableInput) -> tuple[str, bool]:
         if self.table_render == "off":
