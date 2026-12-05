@@ -29,7 +29,7 @@ Probe judging half: never read before checkpoint 6b (ADR 0055 decision 9). ADRs 
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
    ─ 6b.3a passage-number ADR + generate fixes + drop topics ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
-   ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
+   ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.12a comparison citations + calculate ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
 alongside 6b.4–6b.9: 6b.10 structured report facts (decided by CP B; build tasks before CP C only if adopted)
 after CP B: 6b.10a lead-following set ADR + scan ─ 6b.10b set written and locked (owner) ─ 6b.10c eval code; read at checkpoint 6b and step 7
@@ -294,8 +294,21 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Skills: `agent-skills:api-and-interface-design` (agent tools), `supabase-postgres-best-practices` (the queries), `agent-skills:security-and-hardening` (untrusted text)
 - Tier: 2 (read-only tools; kept by ADR 0060's rule); raised to 1 for the evidence rule a read needed (answer/partial/refuse logic)
 - Depends on: 6b.11 · Size: S
-- Done 2026-12-04: three scoped tools over `backend/agent/sections.py`; a read is ≤ 10 chunks, carried as a search result whose chunks the evidence check grades like fallback passages; oracle runs see only gold filings (ADR 0075, proposed). Indicative read on the 23 target questions: correct +0.109 [+0.000, +0.217], 6 better, 1 worse; outcome −0.043.
-- Surprise: the first draft passed any read ungraded; doubt cycle 1 found it would hide gaps and let oracle runs read non-gold filings (both blockers, fixed); cycle 2 found no blocker. Cross-model not yet offered.
+- Done 2026-12-04: three scoped tools over `backend/agent/sections.py`; a read is ≤ 10 chunks, carried as a search result whose chunks the evidence check grades like fallback passages; oracle runs see only gold filings (ADR 0075, accepted). Indicative read on the 23 target questions: correct +0.109 [+0.000, +0.217], 6 better, 1 worse; outcome −0.043.
+- Surprise: the first draft passed any read ungraded; doubt cycle 1 found it would hide gaps and let oracle runs read non-gold filings (both blockers, fixed); cycle 2 found no blocker. Cross-model skipped by the owner.
+
+### Task 6b.12a: Comparison claims keep their citations; calculations on code-fetched figures
+Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two shared-node defects that hit exactly A10's comparison and multi-year questions (6b.11's surprises in `evals/results/README.md`). Shared nodes reach both modes (ADR 0060 decision 4).
+- [x] Verify's citation cap (`verify.MAX_IDS = 3`, ALCE) no longer drops a claim that compares companies or periods for needing one source per side (cmp-001: 4 ids, dropped as `citation_cap`): either a wider cap for a claim whose ids span two or more companies or periods, or generate splits such a claim into one claim per side; the choice and its bound in an ADR. Unneeded ids are still dropped, and every id still has to be needed (citation precision)
+- [x] ~~Figures code fetched for the complex route reach generate's ledger~~ (they already do: my-013's 111.32% came from `calculate` and is right). Moved by the owner 2026-12-05 to: verify's model no longer redoes a calculation's arithmetic from rounded display amounts; it sees each input's exact value and judges inputs and wording only (code reruns the arithmetic)
+- [x] Measured: the 30 comparison and multi-year development questions, agent and pipeline mode on this commit, one run each, paired with 6b.12's runs where they overlap; `citation_cap` drops and generate-computed numbers counted before and after; result in the done note (tuning read, listed under ADR 0060 decision 5)
+- Verify: `uv run pytest tests/test_verify.py tests/test_generate.py tests/test_research.py`
+- Files: `backend/agent/verify.py`, `backend/agent/generate.py`, `backend/agent/research.py`, `backend/agent/prompts/generate.md` (if the split is chosen), `docs/adr/*` (new), tests
+- Skills: `agent-skills:doubt-driven-development` (the citation rule: claim-checking logic), `agent-skills:documentation-and-adrs`, `langchain-build-agent`
+- Tier: 1 (claim verification and number checks)
+- Depends on: 6b.12 · Size: S
+- Done 2026-12-05: verify's cap counts sides (company, period): one side 3 ids, a comparison 2 per side and 6 in all; verify's model sees exact input values and leaves arithmetic to code (ADR 0076, accepted). 30 questions: `citation_cap` drops 1 → 0, rounded-arithmetic drops 3 → 0; agent outcome 0.733 → 0.900, pipeline 0.767 → 0.667 (older baseline commit, inside noise).
+- Surprise: my-013 was never generate computing; the 111.32% was `calculate`'s and right. Doubt cycles found two blockers (one side could hold most ids; a derived Q4 counted as its inputs), both fixed. Cross-model skipped by the owner.
 
 ### Task 6b.13: `get_table` and its labelled render
 - [ ] `get_table(filing, table_no)`: the split pieces rejoined in order, header rows, unit and section path, one source id per piece (ADR 0042)

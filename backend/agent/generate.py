@@ -239,8 +239,9 @@ def _figure_source(f: Figure, company: str) -> Source:
             None,
             c.section_path,
             detail=f"{c.row_label} / {c.column_label}",
+            period=f.period,
         )
-    return Source(f.source_id or "", "dart_data", c.rcept_no, company, None, c.section_path)
+    return Source(f.source_id or "", "dart_data", c.rcept_no, company, None, c.section_path, period=f.period)
 
 
 def _add_figure(f: Figure, company: str, registry: Registry, ledger: Ledger) -> str:
@@ -262,8 +263,19 @@ def _fact_source(f: NoteFact, company: str) -> Source:
     c = f.citation
     if c.mapped:
         detail = " / ".join(p for p in (c.row_label, c.column_label) if p)
-        return Source(c.source_id, "cell", f.rcept_no, company, f.report_name, c.section_path, detail=detail)
-    return Source(c.source_id, "dart_data", f.rcept_no, company, f.report_name, c.section_path)
+        return Source(
+            c.source_id,
+            "cell",
+            f.rcept_no,
+            company,
+            f.report_name,
+            c.section_path,
+            detail=detail,
+            period=f.period,
+        )
+    return Source(
+        c.source_id, "dart_data", f.rcept_no, company, f.report_name, c.section_path, period=f.period
+    )
 
 
 def _add_fact(f: NoteFact, company: str, registry: Registry, ledger: Ledger, english: bool) -> str:
@@ -358,6 +370,7 @@ def gather(
                     hit.company,
                     hit.report_name,
                     tuple(hit.section_path),
+                    period=f"{hit.fiscal_year}{hit.period}" if hit.fiscal_year and hit.period else None,
                 )
             )
             block = f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}"

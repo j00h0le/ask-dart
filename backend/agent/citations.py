@@ -33,7 +33,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 SourceKind = Literal["passage", "cell", "dart_data", "calculation"]
@@ -66,6 +66,9 @@ class Source:
     # dart_data only: "" for DART's structured financial statements, "report_facts" for a DS002 / DS005
     # fact (task 6b.10e, ADR 0068), labelled apart and counted apart by the answer eval
     dataset: str = ""
+    # the period the source is about, as figures write it ("2025FY", "2026Q1"); None when not known (an
+    # event filing, a calculation). Verify counts a comparison's sides by it (ADR 0076)
+    period: str | None = field(default=None, compare=False)  # describes the source, never names it
 
     @property
     def url(self) -> str | None:

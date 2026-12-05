@@ -21,7 +21,8 @@ Code first, then one model call, then code again (ADR 0051):
 3. **Claims, by the model:** one structured call on the verify role, each claim with only its cited
    sources, all wrapped as data: supported (the sources together state it) and unneeded ids (ALCE).
 4. **Code acts:** unsupported or unanswered claims are dropped; unneeded ids go, never the last one or
-   the value a number matched, and the numbers are checked again; more than 3 ids left drops the claim.
+   the value a number matched, and the numbers are checked again; past the cap the claim is dropped:
+   3 ids, or for a claim about two or more companies or periods 2 per side and 6 in all (ADR 0076).
    A company the question named that no kept claim cites is stated as missing; a dropped claim is
    stated by the companies and periods its text names, read in code (ADR 0064), never its wording.
 5. **Outcome:** refuse (nothing left), partial (something missing or dropped), answer. Generate's notes
@@ -65,6 +66,9 @@ log = logging.getLogger("verify")
 
 PROMPT = Path(__file__).parent / "prompts" / "verify.md"
 MAX_IDS = 3  # citations per claim (ALCE)
+# ADR 0076: a claim whose sources span two or more companies or periods (a comparison, a trend) keeps at
+# most two ids per side, six in all
+MAX_IDS_PER_SIDE, MAX_IDS_SPANNING = 2, 6
 DROPPED_LINE = {
     "ko": "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다.",
     "en": "Some statements could not be confirmed in the filings and were left out.",
@@ -631,11 +635,21 @@ def source_text(i: str, evidence: Evidence, english: bool) -> str:
     if source.kind == "calculation":  # with what it is and the figures it took
         o = evidence.ledger.get(i)
         head = f"{i} | calculation ({o.basis or '-'}, {o.period or '-'}): {source.detail}"
-        inputs = [f"  input {source_text(j, evidence, english)}" for j in source.inputs]
+        inputs = [f"  input {source_text(j, evidence, english)}{_exact(j, evidence)}" for j in source.inputs]
         return "\n".join([head, *inputs])
     o = evidence.ledger.get(i)
     shown = show_amount(o.value, o.unit, english=english)
     return f"{i} | {o.label} ({o.basis or '-'}) | {o.kind or '-'} | {shown}"
+
+
+def _exact(i: str, evidence: Evidence) -> str:
+    """A calculation input's value as stored, unrounded: the shown amount is rounded for display, and a
+    result redone from it can differ in its last digits (my-013, ADR 0076)."""
+    if i not in evidence.ledger or i.startswith(CALC_PREFIX):
+        return ""
+    v = evidence.ledger.get(i).value
+    shown = f"{int(v):,}" if v == v.to_integral_value() else f"{v.normalize():,f}"
+    return f" (exact: {shown}{evidence.ledger.get(i).unit})"
 
 
 def user_message(
@@ -809,11 +823,41 @@ def _apply(
             if check.problem:
                 drop(claim, check.problem, check.detail, w.cited)
                 continue
-        if len(ids) > MAX_IDS:
-            drop(claim, "citation_cap", f"{len(ids)} ids", w.cited)
+        if over := citation_cap(claim, evidence):
+            drop(claim, "citation_cap", over, w.cited)
             continue
         kept.append(_Work(claim))
     return kept
+
+
+def citation_cap(claim: Claim, evidence: Evidence) -> str:
+    """Why the claim's ids break the cap, or '' (ADR 0076). A side is what a source is about: its company
+    and period (its filing when it has no period); a calculation is about its inputs' sides. A claim
+    about one side keeps at most 3 ids; one about two or more (a comparison, a trend) at most 2 ids
+    touching each side, a calculation counting against every side it spans, and 6 in all."""
+    touched = {i: _sides(i, evidence) for i in claim.source_ids}
+    sides = set().union(*touched.values())
+    if len(sides) < 2:
+        return f"{len(touched)} ids" if len(touched) > MAX_IDS else ""
+    if len(touched) > MAX_IDS_SPANNING:
+        return f"{len(touched)} ids"
+    for side in sides:
+        n = sum(side in s for s in touched.values())
+        if n > MAX_IDS_PER_SIDE:
+            return f"{n} ids on {side[0]} {side[1]}"
+    return ""
+
+
+def _sides(i: str, evidence: Evidence) -> set[tuple[str | None, str]]:
+    """A source's sides. A calculation code knows the period of (a derived Q4, a ratio within one
+    period) is that period, for each company its inputs are about; any other is its inputs' sides."""
+    source = evidence.registry[i]
+    if source.kind == "calculation":
+        period = evidence.ledger.get(i).period if i in evidence.ledger else None
+        inner = set().union(*(_sides(j, evidence) for j in source.inputs))
+        return {(company, period) for company, _ in inner} if period else inner
+    key = source.period or source.rcept_no
+    return {(source.company, key)} if key else set()
 
 
 def _companies(claim: Claim, evidence: Evidence) -> set[str]:

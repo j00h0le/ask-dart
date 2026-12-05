@@ -43,7 +43,7 @@ Tasks 6b.0–6b.18, 6b.3a and 6b.10a–6b.10e in `tasks/todo.md` (6b.3b deferred
 6b.0 chunk fix ─ 6b.1 A10 + keep rules ADR ─ 6b.2 roles, caps, budget ADR ─ 6b.3 re-chunk + 6a rerun ─ CP A
    ─ 6b.3a passage-number ADR + generate fixes + drop topics ─ 6b.4 tool use, concurrent ─ 6b.5 search for parallel loops ─ 6b.6 tools ─ 6b.7 agent mode + eval format
    ─ 6b.8 research loop (simple route) ─ 6b.9 evidence check + retry ─ CP B (go/no-go)
-   ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
+   ─ 6b.11 router + planner + Send ─ 6b.12 browsing tools ─ 6b.12a comparison citations + calculate ─ 6b.13 get_table ─ 6b.14 Postgres memory ─ 6b.15 ask_user ─ CP C
    ─ 6b.16 FastAPI streaming ─ 6b.17 guardrails ─ 6b.18 Docker ─ checkpoint 6b
 alongside 6b.4–6b.9: 6b.10 structured report facts (adopted at CP B, ADR 0068; built as 6b.10d–e after 6b.11, before CP C)
 after CP B: 6b.10a lead-following set ADR + scan ─ 6b.10b set written and locked (owner) ─ 6b.10c eval code; read at checkpoint 6b and step 7

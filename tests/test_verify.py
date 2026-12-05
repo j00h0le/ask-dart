@@ -9,9 +9,13 @@ from decimal import Decimal
 
 import pytest
 
+from backend.agent import report_facts as rfacts
+from backend.agent import verify as verify_module
+from backend.agent.calculate import figure as calc_figure
 from backend.agent.financials import FinancialsResult
 from backend.agent.generate import REFUSE, CalcRequest, Draft, DraftClaim, assemble, gather
 from backend.agent.resolve import Company, english_name
+from backend.agent.retrieve import Passage
 from backend.agent.verify import (
     DROPPED_LINE,
     NOT_COVERED_LINE,
@@ -37,8 +41,10 @@ from tests.test_generate import (
     REV,
     REV_ID,
     REV_Q3,
+    REV_Q4,
     SAMSUNG,
     R,
+    cell,
     draft,
     evidence,
     figure,
@@ -562,6 +568,125 @@ def test_more_than_three_citations_left_drops_the_claim():
     ps = tuple(passage(i, f"내용 {i}") for i in range(1, 5))
     a, _ = run([("반도체와 모바일이 주력입니다.", [p.source_id for p in ps])], passages=ps)
     assert a.drops[0].reason == "citation_cap"
+
+
+# ADR 0076: a claim whose sources span several companies or filings may cite two per side, six at most
+R_HYNIX = "20260317000635"
+
+
+def side_passage(chunk: int, rcept: str, company: str) -> Passage:
+    p = passage(chunk, f"{company} 내용 {chunk}")
+    return replace(p, source_id=f"{rcept}#{chunk}", hit=replace(p.hit, rcept_no=rcept, company=company))
+
+
+def test_a_comparison_may_cite_two_sources_per_side():
+    ps = (
+        *(passage(i, f"내용 {i}") for i in (1, 2)),
+        *(side_passage(i, R_HYNIX, "SK하이닉스") for i in (3, 4)),
+    )
+    a, _ = run(
+        [("삼성전자와 SK하이닉스는 모두 메모리가 주력입니다.", [p.source_id for p in ps])], passages=ps
+    )
+    assert a.outcome == "answer" and len(a.claims[0].source_ids) == 4
+
+
+def test_two_calculations_and_a_passage_per_company_pass_the_cap():
+    # cmp-001's shape: each company's margin by `calculate`, and each company's passage
+    h_rev = replace(REV, corp_code=HYNIX.corp_code, citation=cell(0, "매출액", R_HYNIX))
+    h_oi = replace(OI, corp_code=HYNIX.corp_code, citation=cell(2, "영업이익", R_HYNIX))
+    h_rev_id, h_oi_id = f"{R_HYNIX}#40:r0c0", f"{R_HYNIX}#40:r2c0"
+    ps = (passage(1, "삼성전자 내용"), side_passage(3, R_HYNIX, "SK하이닉스"))
+    a, _ = run(
+        [
+            (
+                "따라서 영업이익률은 삼성전자([[c1]])와 SK하이닉스([[c2]])가 같습니다.",
+                ["c1", "c2", *(p.source_id for p in ps)],
+            )
+        ],
+        figures=(REV, OI, h_rev, h_oi),
+        passages=ps,
+        calculations=[("c1", "ratio", [OI_ID, REV_ID]), ("c2", "ratio", [h_oi_id, h_rev_id])],
+    )
+    assert not [d for d in a.drops if d.reason == "citation_cap"]
+    assert len(a.claims[0].source_ids) == 4
+
+
+def test_a_comparison_still_stops_at_six_citations():
+    ps = tuple(side_passage(i, f"2026031700{i:04d}", f"회사{i}") for i in range(1, 8))
+    a, _ = run([("일곱 회사 모두 메모리가 주력입니다.", [p.source_id for p in ps])], passages=ps)
+    assert a.drops[0].reason == "citation_cap" and a.drops[0].detail == "7 ids"
+
+
+def test_three_sources_from_one_filing_and_one_from_another_is_still_two_per_side_at_most():
+    ps = (*(passage(i, f"내용 {i}") for i in (1, 2, 3, 4)), side_passage(5, R_HYNIX, "SK하이닉스"))
+    a, _ = run([("두 회사 모두 메모리가 주력입니다.", [p.source_id for p in ps])], passages=ps)
+    assert a.drops[0].reason == "citation_cap"
+
+
+def test_one_fact_cited_from_several_filings_of_one_period_is_one_side():
+    ps = tuple(side_passage(i, f"2026031000{i:04d}", "삼성전자") for i in range(1, 5))
+    a, _ = run([("삼성전자의 주력은 메모리입니다.", [p.source_id for p in ps])], passages=ps)
+    assert a.drops[0].reason == "citation_cap" and a.drops[0].detail == "4 ids"
+
+
+def test_a_year_on_year_comparison_from_one_filing_counts_two_sides():
+    rev24 = figure("revenue", "매출액", 250_000_000_000_000, "2024FY", cell(1, "매출액"))
+    oi24 = figure("operating_income", "영업이익", 20_000_000_000_000, "2024FY", cell(3, "영업이익"))
+    ids = [REV_ID, OI_ID, f"{R}#40:r1c0", f"{R}#40:r3c0"]
+    a, _ = run(
+        [("삼성전자의 2025년 매출액과 영업이익은 모두 2024년보다 많습니다.", ids)],
+        figures=(REV, OI, rev24, oi24),
+    )
+    assert a.outcome == "answer" and len(a.claims[0].source_ids) == 4
+
+
+def test_a_calculation_counts_against_every_side_it_spans():
+    # a 2024 → 2025 change plus two more 2025 passages: three ids touch 삼성전자 2025FY
+    rev24 = figure("revenue", "매출액", 250_000_000_000_000, "2024FY", cell(1, "매출액"))
+    ps = (passage(1, "내용 1"), passage(2, "내용 2"))
+    a, _ = run(
+        [("삼성전자의 2025년 매출액은 2024년보다 [[c1]] 늘었습니다.", ["c1", *(p.source_id for p in ps)])],
+        figures=(REV, OI, rev24),
+        passages=ps,
+        calculations=[("c1", "percent_change", [f"{R}#40:r1c0", REV_ID])],
+    )
+    assert a.drops[0].reason == "citation_cap" and a.drops[0].detail.startswith("3 ids on 삼성전자 2025FY")
+
+
+def test_a_derived_quarter_is_its_own_period_not_its_inputs():
+    # a derived Q4 (FY − Q3) beside two FY passages: one id on Q4, two on FY, none on Q3
+    ps = (passage(1, "내용 1"), passage(2, "내용 2"))
+    q4 = "calc:1"
+    assert evidence(figures=(REV_Q4,)).registry[q4].kind == "calculation"
+    a, _ = run(
+        [("삼성전자의 2025년 4분기 매출액은 75조원입니다.", [q4, *(p.source_id for p in ps)])],
+        figures=(REV_Q4,),
+        passages=ps,
+    )
+    assert not [d for d in a.drops if d.reason == "citation_cap"]
+
+
+def test_a_report_fact_is_about_the_period_its_value_is_for():
+    prior = rfact("전기", 1_444, "원", item="alotMatter", label="주당 현금배당금")
+    assert rfacts.source(prior, "삼성전자").period == "2024FY"
+
+
+def test_an_exact_value_is_written_out_never_in_exponent_form():
+    ev = evidence()
+    ev.ledger.add(calc_figure("x", Decimal("1.5273E+12"), "원", "x", "2025FY", kind="ytd", basis="연결"))
+    ev.ledger.add(calc_figure("y", Decimal("23.180"), "%", "y", "2025FY", kind="ytd", basis="연결"))
+    assert verify_module._exact("x", ev) == " (exact: 1,527,300,000,000원)"
+    assert verify_module._exact("y", ev) == " (exact: 23.18%)"
+
+
+def test_a_calculations_inputs_go_to_the_model_at_full_precision():
+    # my-013: the model redid 1.53조 / 7,227.5억 from the rounded amounts and dropped a correct result
+    _, model = run(
+        [("삼성전자의 2025년 영업이익률은 [[c1]]입니다.", [OI_ID, REV_ID])],
+        calculations=[("c1", "ratio", [OI_ID, REV_ID])],
+    )
+    assert "30,000,000,000,000원" in model.calls[0]["user"]
+    assert "300,000,000,000,000원" in model.calls[0]["user"]
 
 
 def test_claims_and_sources_go_to_the_model_as_data():

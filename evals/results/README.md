@@ -274,7 +274,7 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **Paired** (A 6b-B, B 6b.11): outcome −0.049 [−0.106, +0.000] (3 better, 9 worse, p = 0.15); correct +0.016 [−0.016, +0.049] (11 better, 7 worse); numbers +0.000 (5 and 5). Inside noise. All 9 worse moved answer → partial, at verify, not search.
 - **Run-to-run noise:** the simple route's code is unchanged but for one generate prompt line, and it moved 51 → 48 of 72; the complex route moved 32 → 29 of 37.
 - **The starved questions got evidence:** cmp-010 and cmp-011 went refuse → partial (correct up on cmp-010), my-011 refuse → partial (its expected outcome). False refusals fell from 7 to 3.
-- **Two new failure shapes on the complex route:** a comparison sentence citing both companies' figures passes verify's 3-citation cap (cmp-001: 4 ids, dropped); and `calculate` nearly stopped (1 call, against 16 at 6b-B), since code fetches the figures and the loop can't calculate on them, so generate computes, and once wrongly (my-013: 111.32% for 111.69%).
+- **Two new failure shapes on the complex route:** a comparison sentence citing both companies' figures passes verify's 3-citation cap (cmp-001: 4 ids, dropped); and `calculate` nearly stopped (1 call, against 16 at 6b-B), since code fetches the figures and generate's own calculations use them instead. my-013's 111.32% was one of those and is right; verify's model redid it from rounded inputs (1.53조원) and dropped it (corrected at task 6b.12a, ADR 0076).
 - A9 per route (ADR 0061 decision 9): simple p95 $0.0052 (≤ $0.02), complex $0.0146 (≤ $0.05). Tool calls: `search_filings` 228, `get_financials` 60, `calculate` 1; the turn cap twice.
 - Spend: agent $0.36, judge $0.80 (plan row: $7.2, 80M Voyage).
 
@@ -296,6 +296,22 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **Use:** 17 browsing calls on 7 questions (`read_section` 7, `list_filings` 3, `list_sections` 3; my-011 6). Four of the six better questions used them; ev-001, ev-006 and the worse ev-003 didn't, so part of the gain is run noise.
 - **Evidence verdicts unchanged** (18 figure, 9 cutoff, 2 no-passage passes and fails in both arms): no loop rested on a read alone.
 - Cost $0.081 → $0.097 for the 23 (p95 $0.0059 → $0.0069, max $0.0146); 0 errors. Spend: agent $0.18, judge $0.40 for both arms (plus about $0.04 on a stopped first start of the without arm).
+
+### Task 6b.12a: comparison citations and calculation arithmetic (ADR 0076)
+
+`uv run --group embed python -m evals.answer [--agent] --set development --ids cmp-001 … cmp-017 my-001 … my-013` (the 30 Korean comparison and multi-year development questions, tuning questions under ADR 0060 decision 5) on the uncommitted 6b.12a tree, judged: agent `2026-12-05T154618_answer_agent_development.json` (`--max-spend 1.5`), pipeline `2026-12-05T155414_answer_development.json` (`--max-spend 1.0`). 0 errors. Paired with the last runs of these 30 (agent: 6b.11's 124345; pipeline: 6b.8's 162931, an older commit, so its pairing mixes in everything since). One run per arm: a tuning read, not a keep read.
+
+| Run | Outcome | A4 false refusal | A5 numbers | Confidently wrong | Cost median / p95 |
+|---|---|---|---|---|---|
+| agent 6b.11 (124345), these 30 | 0.733 (22/30) | | | 4/30 | |
+| agent 6b.12a (154618) | 0.900 (27/30) | 0/30 | 18/22 | 6/30 | $0.0047 / $0.0180 |
+| pipeline 6b.8 (162931), these 30 | 0.767 (23/30) | | | 4/30 | |
+| pipeline 6b.12a (155414) | 0.667 (20/30) | 3/30 | 17/22 | 2/27 | $0.0021 / $0.0033 |
+
+- **The two defects:** `citation_cap` drops 1 → 0 (cmp-001 now answers); calculations dropped by verify's model for arithmetic redone from rounded amounts 1 → 0 in agent mode and 2 → 0 in pipeline mode (my-013 answers in both; pipeline cmp-015's old drop was the model's misreading, its claim now kept and judged correct).
+- **Paired, agent:** outcome +0.167 [+0.000, +0.333] (6 better, 1 worse: my-009); correct +0.067 [−0.033, +0.167] (7, 3); numbers +0.091 (3, 1). **Pipeline:** outcome −0.100 [−0.300, +0.100] (3 better, 6 worse); correct +0.000 (3, 3); numbers +0.045 (2, 1). Inside noise; none of the pipeline's 6 worse questions dropped a claim for the cap or a calculation.
+- **Confidently wrong, agent 4 → 6** (new cmp-002, cmp-006, cmp-010; gone cmp-011): none from these rules. cmp-002 compares a calculated margin with another company's raw figures (3 ids, inside the old cap too; generate's placeholder rule wasn't followed); cmp-006 calls total liabilities "debt burden"; cmp-010 a period read from the header only.
+- Spend: agent $0.18 + judge $0.26; pipeline $0.06 + judge $0.20.
 
 ### Final score cutoff (task 6a.14, ADR 0055)
 

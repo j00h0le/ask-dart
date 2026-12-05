@@ -322,6 +322,7 @@ def source(f: ReportFact, company: str) -> Source:
         SECTIONS[f.item],
         detail=f.label,
         dataset="report_facts",
+        period=f.value_period,  # a 전기 dividend or a 기초 balance is the earlier year's
     )
 
 
