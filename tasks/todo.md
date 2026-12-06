@@ -79,11 +79,52 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Done 2026-12-06: `evals/lean.py` (Ragas 0.4.4 collections on Haiku 5.5, our outcome and figure checks; owner: Haiku judge, tool-call accuracy dropped as the locked set has no gold tool calls) and a structured final reply in the agent (outcome, answer, ask-back candidates; owner) so refusals and ask-backs score. 6-question run: 6/6 outcome, agent $0.22, Ragas $0.036 for 4 graded (~$7 a full run). Surprise: the refusal and ask-back ran to the 12-step limit; ~830 lines, over the 600 bound.
 
 ### Task L.6: Lean vs today's agent
-- [ ] 3 runs each on the 64 Korean development questions with gold figures; mean and spread per metric; held-out closed
-- [ ] A section in `evals/results/README.md`
+- [x] 3 runs each on the 64 Korean development questions with gold figures; mean and spread per metric; held-out closed (owner, 2026-12-06: 1 lean run, 3 of today's agent)
+- [x] A section in `evals/results/README.md`
 - Verify: the runs in `evals/results/`
 - Skills: none beyond the `/build` pair
 - Tier: 2 (owner, 2026-12-06)
+- Size: S
+- Done 2026-12-07: lean against today's agent on the 64 at `99c0cf9`: `number` 0.781 vs 0.854, −0.073 [−0.193, +0.031]; `outcome` 0.953 vs 0.859, +0.094 [+0.026, +0.172]; ~15× the cost. Fails the rule fixed in advance (`number` mean below). Surprise: 9 of lean's 14 figure misses had sentences cut by its own number check; `check.sentences()` gives a citation after a period to the next sentence (confirmed in rq-005, rq-007).
+
+L.6a–L.6d fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals/results/README.md`, Task L.6), then measure again before L.7. General fixes only, no tuning to single questions.
+
+### Task L.6a: Number check: citation placement, outcome after the cut, fuller records
+- [ ] `check.sentences()`: a run of `[ids]` that starts a piece after a sentence end belongs to the sentence before it (`…입니다. [id] 다음 문장…`; reproduced on rq-002, rq-005, rq-007)
+- [ ] The prompt asks for each sentence's citation before its period; whether one citation may cover the sentences before it (qu-004's case) is the owner's call, the check unchanged until then
+- [ ] Outcome set after the check: an answer with a cut sentence is at most partial
+- [ ] Lean eval records keep the cut sentences and each tool call's arguments
+- Verify: `uv run pytest tests/test_lean_check.py tests/test_lean_eval.py`
+- Files: `backend/lean/check.py`, `backend/lean/prompt.md`, `backend/lean/agent.py`, `evals/lean.py`, their tests
+- Skills: none beyond the `/build` pair
+- Tier: 2
+- Size: S
+
+### Task L.6b: Figure scorer: unit in brackets, one rounding
+- [ ] `figure_matched` reads a number followed by a bracketed unit (`117(단위: 백만원)`, `631,573 (단위: 백만원)`; num-005, un-006)
+- [ ] A shown value matches when the gold value is its rounding at the gold's precision, rounded once from the shown digits (47.25% against 47.2%: cmp-015, missed by both agents); a test pins that a wrong value still fails
+- [ ] Every saved answer run L.6 reads (today's agent's three, lean's one) rescored the same way, before and after listed; the test set untouched
+- Verify: `uv run pytest tests/test_answer_eval.py`; the rescored runs in `evals/results/`
+- Files: `evals/answer.py`, `evals/lean.py` (if its rescore needs it), `tests/test_answer_eval.py`
+- Skills: `agent-skills:test-driven-development` (scoring); say to the owner it is a scoring change (doubt review only if the owner asks)
+- Tier: 1 (scoring)
+- Size: S
+
+### Task L.6c: Period rules and the prior-year column
+- [ ] Prompt: no period named means the latest filed report; a span of years means each year in it (num-007, fu-006, my-002)
+- [ ] `calculate_metric` growth for a quarter or half reads the prior-year column of the current report when the earlier report is not in the corpus (rq-002: "2025Q3 보고서가 코퍼스에 없습니다")
+- Verify: `uv run pytest tests/test_lean_tools.py`
+- Files: `backend/lean/prompt.md`, `backend/lean/tools.py` (and the financials reader if the column needs it), `tests/test_lean_tools.py`
+- Skills: none beyond the `/build` pair
+- Tier: 2
+- Size: S–M
+
+### Task L.6d: Lean measured again
+- [ ] Lean on the same 64 questions after L.6a–L.6c, paired with L.6's three runs of today's agent (rescored at L.6b), under L.6's rule fixed in advance; cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
+- [ ] A short section in `evals/results/README.md` under L.6's
+- Verify: the run in `evals/results/`
+- Skills: none beyond the `/build` pair
+- Tier: 2
 - Size: S
 
 ### Task L.7: Bookkeeping (owner, together)

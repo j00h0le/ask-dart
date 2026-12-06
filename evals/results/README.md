@@ -327,6 +327,24 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 - **Why so rarely:** 3.5% of stored tables are split (3,969 of 114,221), and `get_financials` and `get_report_facts` already supply most gold figures.
 - Spend: agent $0.81, judge $1.43 for the four runs.
 
+### Task L.6: the lean agent against today's agent
+
+The 64 Korean development questions with gold figures (6b.13's ids), all runs at `99c0cf9` (clean). Today's agent: `uv run --group embed python -m evals.answer --agent --set development --ids <the 64> --max-spend 2.0`, judged, 3 runs (`213727`, `220128`, `222411`). Lean: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7`, **1 run** (`235856`; owner, 2026-12-06: one lean run instead of three, so lean's own run-to-run spread is unknown; today's agent's spread is the noise yardstick). 0 errors in all four. Held-out set closed. Read fixed before the runs (owner, 2026-12-06): lean wins if neither `number` nor `outcome` is clearly worse (paired interval not below zero) **and** its `number` mean is at least today's.
+
+| | Today's agent (3 runs) | Lean (1 run) | Paired, lean − today |
+|---|---|---|---|
+| `number` (A5) | 0.854 (0.906, 0.812, 0.844) | 0.781 | −0.073 [−0.193, +0.031] (12 better, 11 worse) |
+| `outcome` | 0.859 (0.891, 0.844, 0.844) | 0.953 | +0.094 [+0.026, +0.172] (14 better, 3 worse) |
+| Cost a question (model) | $0.0033 | $0.049 (p50 $0.031, max $0.23) | about 15× |
+| Seconds a question, mean | 18.7 | 13.6 (p95 28) | |
+
+- **By the rule fixed in advance, lean does not win this read:** `number` isn't clearly worse, but its mean is below today's. `outcome` is clearly better. L.7 is the owner's call.
+- **Most of lean's figure deficit traces to its own number check.** 9 of its 14 figure misses are answers where the check cut sentences (18 answers had a cut). In rq-005 and rq-007 the cut sentence carried the gold figure: the model wrote `…입니다. [id] 다음 문장…` on one line, and `check.sentences()` gave the `[id]` to the next sentence, so the first looked uncited. The record keeps only the cut count, so the other 7 aren't confirmed. Today's agent got 9 of lean's 14 misses right in all 3 runs.
+- **`outcome` flatters lean somewhat:** the agent sets its outcome label before the check cuts, so an answer whose key sentence was cut still counts as "answer".
+- **The step limit bites:** 12 of 64 runs stopped at 12 steps (5 of the 14 misses). Mean 5.7 steps. Tool calls: `calculate_metric` 141, `search_filings` 83, `get_financials` 50, `get_report_facts` 33, `read_section` 3.
+- **Ragas (lean only, description):** faithfulness 0.80 (n 60), factual correctness 0.43 (n 63), context precision 0.54, context recall 0.77, answer relevancy 0.63, agent goal accuracy 0.75; 5 metric calls failed. Factual correctness marks down correct answers that add claims the gold answer lacks (cmp-001 in L.5's run: correct, 0.27), so it isn't a fair accuracy read against today's agent.
+- Spend: today's agent $0.63 + judge $1.11 for 3 runs; lean $3.11 + Ragas $1.08.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
