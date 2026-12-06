@@ -47,10 +47,11 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 ### Task L.3a: The agent on `create_agent` (owner, 2026-12-06)
 - [ ] `agent.py` builds the agent with LangChain `create_agent` (Sonnet 5.5, the five tools, `prompt.md`) instead of the hand-built graph; step, cost and time limits as middleware (the standard model- and tool-call limits where they fit, small custom ones for cost and time), then one final answer with tools off; limits are bounds, not exact guarantees
 - [ ] Kept from L.3: the tool schemas, the prompt, the model settings (effort, prompt caching), memory of (question, answer) pairs only, every tool error returned to the model as text; the hand-built nodes, look-ahead and their tests removed
+- [ ] Standard pieces over hand-built ones: tracing through Langfuse's LangChain callback handler in the agent's config (only `backend/tracing.py`'s on/off flag kept, no hand-opened spans); cost from each reply's `usage_metadata` in the cost middleware, so `backend/lean/` no longer imports `backend/llm/call.py`
 - [ ] New dependency `langchain` (owner OK 2026-12-06)
-- Verify: `uv run pytest tests/test_lean_agent.py` (fake model); one live question
+- Verify: `uv run pytest tests/test_lean_agent.py` (fake model); one live question, its trace in Langfuse
 - Files: `backend/lean/agent.py`, `pyproject.toml`, `tests/test_lean_agent.py`
-- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`create_agent` and its middleware)
+- Skills: `langchain-build-agent`, `langfuse` (the callback handler), `agent-skills:source-driven-development` (`create_agent`, its middleware, the Langfuse handler)
 - Tier: 2
 - Size: M
 
@@ -64,10 +65,11 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Size: S
 
 ### Task L.5: Eval: `--system lean` and Ragas
-- [ ] `evals/answer.py` runs the lean agent; the gold-figure check and refusal scoring unchanged; the test set untouched
+- [ ] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, feeds Ragas's evaluation dataset, and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs
 - [ ] New dependency `ragas` (owner OK 2026-12-06): faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy; one run's cost measured before more
-- Verify: `uv run pytest tests/test_answer_eval.py`; one lean run in `evals/results/`
-- Files: `evals/answer.py`, `evals/ragas_scores.py` (new), `pyproject.toml`, tests
+- [ ] Results saved in the format `evals/compare.py` reads, so paired comparisons with intervals work across lean and baseline runs
+- Verify: `uv run pytest tests/test_lean_eval.py`; one lean run in `evals/results/`
+- Files: `evals/lean.py` (new), `pyproject.toml`, `tests/test_lean_eval.py` (new)
 - Skills: `agent-skills:source-driven-development` (Ragas)
 - Tier: 2 (owner, 2026-12-06)
 - Size: M
