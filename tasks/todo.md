@@ -67,7 +67,7 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Size: S
 
 ### Task L.5: Eval: `--system lean` and Ragas
-- [ ] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, feeds Ragas's evaluation dataset, and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs
+- [ ] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, scores it with Ragas's current API (metrics from `ragas.metrics.collections`, scored per sample; the old `ragas.metrics` imports are deprecated; lean's LangChain messages converted to Ragas's own message classes for the agent metrics; all checked against the docs first), and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs
 - [ ] New dependency `ragas` (owner OK 2026-12-06): faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy; one run's cost measured before more
 - [ ] Results saved in the format `evals/compare.py` reads, so paired comparisons with intervals work across lean and baseline runs
 - Verify: `uv run pytest tests/test_lean_eval.py`; one lean run in `evals/results/`
