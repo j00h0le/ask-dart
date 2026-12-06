@@ -69,15 +69,12 @@ When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as ta
 Each task carries a `Tier:` line beside its `Skills:` line; it sets how much review the task gets.
 
 - **Tier 1, full rigor:** anything a score or stored fact rests on, or hard to undo: the high-stakes
-  list under Skill moments, the locked sets and the corpus. One doubt cycle (cross-model offered) on
-  the risky part only (the rule, the scoring, the migration), not the whole task; a second only if
-  the first found a blocker. Fix the blockers and what a test can pin; list the rest as known limits
-  (ADR 0074). An ADR as usual.
+  list under Skill moments, the locked sets and the corpus. Tests pin the risky part (the rule, the
+  scoring, the migration); list what they can't pin as known limits (ADR 0074). An ADR as usual.
 - **Tier 2, light:** a normal feature or interface that tests pin down (tools, endpoints, streaming,
-  caching, most UI). At most one doubt cycle, only where something is unclear; an ADR only if a
-  future reader would ask why, about 10–20 lines.
+  caching, most UI). An ADR only if a future reader would ask why, about 10–20 lines.
 - **Tier 3, routine:** plumbing, renames, logging, prompt wording that changes no rule, small fixes.
-  No doubt review, no ADR.
+  No ADR.
 - **Every tier:**
   - failing test first;
   - `scripts/check.sh task` and `CONSTRAINTS.md`;
@@ -87,7 +84,7 @@ Each task carries a `Tier:` line beside its `Skills:` line; it sets how much rev
   - the owner's commands and checkpoints.
 - When unsure, the higher tier. Claude may raise a tier (say why in the done note); only the owner
   lowers one. A Tier 1 subject inside a lower-tier task is done at Tier 1.
-- **Lean track** (owner, 2026-12-06): tasks are Tier 2 at most and run no doubt cycle unless the owner asks; the high-stakes list doesn't raise them.
+- **Doubt cycles run only when the owner asks** (owner, 2026-12-06), at every tier; lean-track tasks are Tier 2 at most. Limits and checks are bounds, not exact guarantees: a small overshoot written down as a known limit beats look-ahead arithmetic.
 
 ### Skill moments
 
@@ -103,9 +100,9 @@ These skills load only when the work looks like their description, so use them e
 - **CI workflow changes** (task 0.3, the eval gate in step 8): `agent-skills:ci-cd-and-automation`.
 - **Database work** (migrations, queries, indexes, RLS): `supabase` and `supabase-postgres-best-practices`.
 - **An interface other code depends on** (search functions the agent calls, agent tools, FastAPI endpoints, the test set format): `agent-skills:api-and-interface-design`.
-- **A high-stakes or hard-to-undo decision** (Tier 1; Tier 2 tasks get at most one cycle, Tier 3 none) (choosing a model, a schema change or migration, eval and scoring design, answer/partial/refuse and number-check logic, agent caps, security, anything that deletes data): before it stands, a fresh-context reviewer tries to disprove it (`agent-skills:doubt-driven-development`). Note what it found in the ADR or done note.
+- **A high-stakes or hard-to-undo decision** (choosing a model, a schema change or migration, eval and scoring design, security, anything that deletes data): say so to the owner, who decides whether a fresh-context reviewer tries to disprove it (`agent-skills:doubt-driven-development`). Note what it found in the done note.
 - **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
-- **Agent work:** `langchain-build-agent`, with this project's override (see Rules).
+- **Agent work:** `langchain-build-agent` (the agent is `create_agent`; no Deep Agents, see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
 - **Langfuse work** (tracing setup, reading traces, the Langfuse SDK): `langfuse`. Only for Langfuse itself: the eval harness, judge, test sets and prompt files stay ours (`evals/`, prompts in the repo), not Langfuse datasets, experiments or prompt management; use its CLI for reads only.
 
@@ -114,8 +111,8 @@ These skills load only when the work looks like their description, so use them e
 ## Architecture in one screen
 
 - **Ingestion (offline):** DART OpenAPI (regular reports + 주요사항보고서, ADR 0018, 0019) → report ZIP (XML) + structured financials → XML to markdown (tables kept, units attached) → section-aware chunks with metadata (company, fiscal year, period or event type, filing date, report type, statement basis, section, page, unit) and a contextual header → embeddings (BGE-M3, ADR 0036; each vector records its model, ADR 0028) → Supabase (pgvector + keyword search + metadata + financials).
-- **Search (the agent's main tool):** one search per sub-question: metadata filter → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 50 → top k, score cutoff).
-- **Agent (one system, LangGraph, ADR 0014, 0035):** query understanding in one call (follow-ups made standalone, typed form, 1–3 search queries in report terms; code resolves companies, periods, basis; ask back or refuse) → route simple | complex (plan sub-questions; figures batched) → bounded research loop with tools (`search_filings`, `get_financials`, `list_filings`, `list_sections`, `read_section`) → evidence check, rules first, retry ≤2 (in code) → generate with citations, in the question's language → claim verification → answer | partial | refuse. Built as a plain pipeline first (6a, the baseline), then the agent (6b), which must beat it. Every step streams to the UI. Model calls: prompts laid out for caching, structured outputs, timeouts, limited retries and a fallback model per role (ADR 0029), untrusted text marked as data; versions recorded on every trace and eval result.
+- **Search (the agent's main tool):** optional metadata filters (hints, never walls) → hybrid search (vector + keyword) merged with RRF → multilingual reranker (top 50 → top 8).
+- **Agent (lean track, `backend/lean/`, `tasks/todo.md`):** one ReAct agent, LangChain `create_agent` on LangGraph, Claude Sonnet 5.5 with a short prompt, five tools that carry the domain knowledge (`search_filings`, `read_section`, `get_report_facts`, `get_financials`, `calculate_metric` with the formula library), step, cost and time limits as middleware, then a code check that every [id] was retrieved and every number traces to a cited source or a calculation. Follow-ups through a LangGraph checkpointer; every step streams to the UI; filing text marked as data; versions recorded on every trace and eval result. Today's staged agent (`backend/agent/`, ADR 0014, 0035) stays as the baseline until the lean agent is measured (L.6).
 - **Frontend:** Next.js + Astryx, three columns (covered filings / chat with live agent steps / source viewer + retrieval trace).
 - **Eval:** locked test set of 123 questions (103 development incl. 15 English duplicates + 20 held-out, written blind to the system; `evals/README.md`) plus a refusal/clarify probe set (step 6a) on a frozen corpus snapshot, retrieval scored per sub-question (ADR 0034), Ragas/DeepEval + pytest, layer-by-layer and ablation tables, CI gate, Langfuse traces (ADR 0015, 0020).
 
@@ -128,7 +125,7 @@ These skills load only when the work looks like their description, so use them e
 5. ~~Reranker → re-score~~ (done)
 6. The agent, in two steps (ADR 0035):
    - ~~6a. Plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval~~ (done)
-   - 6b. The agent: router + planner, research loops with tools, evidence check + retry; FastAPI with streaming and guardrails → must beat 6a
+   - 6b. The agent: the lean track (one ReAct agent, five tools, a number check; `tasks/todo.md`), then FastAPI with streaming and guardrails → must beat 6a
 7. Next.js UI with live agent steps; security pass; `/ship`; deployment
 8. GitHub Actions eval gate
 9. Ablations + judge check + failure write-up + portfolio deliverables
@@ -138,8 +135,8 @@ These skills load only when the work looks like their description, so use them e
 
 - **Secrets:** API keys live only in `.env` (git-ignored). Never hardcode, print or commit them. Keep `.env.example` with empty values.
 - **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
-- **The agent is an explicit LangGraph `StateGraph`** (understand → route/plan → research loop → evidence check, retry ≤2 → generate → verify; 6a runs understand → search → generate → verify). Don't use Deep Agents or `create_agent` for it, whatever `langchain-build-agent` recommends (ADR 0014).
-- **Agent limits live in code:** step, retry, time and cost caps are enforced in the graph, never only in prompts.
+- **The agent is LangChain `create_agent`** (a ReAct loop on LangGraph) with middleware for its limits; no Deep Agents (owner, 2026-12-06; the ADR replacing ADR 0014 comes at L.7). Prefer a framework's standard piece over hand-built code unless a measured result says otherwise.
+- **Agent limits live in code:** step, time and cost limits are enforced in code (middleware), never only in prompts; they are bounds, not exact guarantees.
 - **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
 - **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); no page (ADR 0052).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).

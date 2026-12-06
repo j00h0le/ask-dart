@@ -10,7 +10,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ## Lean track: one ReAct agent, five tools, one number check (branch `lean/agent`, owner 2026-12-06)
 
-A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` changes): a LangGraph `StateGraph` with a model node and a tools node, five tools that carry the domain knowledge, and a code check on ids and numbers. Corpus, search, RRF and rerank are reused. Bookkeeping is light until L.7 (owner): no ADRs or SPEC edits during the track; the reasons go in commit messages.
+A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` changes): LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for its limits, five tools that carry the domain knowledge, and a code check on ids and numbers. Corpus, search, RRF and rerank are reused. Bookkeeping is light until L.7 (owner): SPEC and CLAUDE.md describe the lean agent (owner, 2026-12-06); ADRs wait for L.7, and the reasons go in commit messages.
 
 No doubt-review subagents on the lean track unless the owner asks for one (owner, 2026-12-06). Caps and checks are bounds, not exact guarantees: a small, written overshoot beats look-ahead arithmetic.
 
@@ -44,8 +44,18 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Size: M
 - Done 2026-12-06: `backend/lean/agent.py` (2 nodes, 1 conditional edge; 12 steps, $0.50, 240 s, checked before each call, then one final call that may overshoot by one call) and `prompt.md` (349 words). 31 tests; one live Sonnet call $0.009. Simplified to Tier 2 by the owner after two doubt cycles; their first-cycle fixes kept (cache-write charge, tool errors, cut or refused replies).
 
+### Task L.3a: The agent on `create_agent` (owner, 2026-12-06)
+- [ ] `agent.py` builds the agent with LangChain `create_agent` (Sonnet 5.5, the five tools, `prompt.md`) instead of the hand-built graph; step, cost and time limits as middleware (the standard model- and tool-call limits where they fit, small custom ones for cost and time), then one final answer with tools off; limits are bounds, not exact guarantees
+- [ ] Kept from L.3: the tool schemas, the prompt, the model settings (effort, prompt caching), memory of (question, answer) pairs only, every tool error returned to the model as text; the hand-built nodes, look-ahead and their tests removed
+- [ ] New dependency `langchain` (owner OK 2026-12-06)
+- Verify: `uv run pytest tests/test_lean_agent.py` (fake model); one live question
+- Files: `backend/lean/agent.py`, `pyproject.toml`, `tests/test_lean_agent.py`
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`create_agent` and its middleware)
+- Tier: 2
+- Size: M
+
 ### Task L.4: Number check and CLI
-- [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so
+- [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so (after the agent returns, or as `create_agent` middleware, whichever is simpler)
 - [ ] `python -m backend.lean "질문"` prints the answer, sources and the tool trace
 - Verify: `uv run pytest tests/test_lean_check.py`
 - Files: `backend/lean/check.py`, `backend/lean/__main__.py`, `tests/test_lean_check.py` (new)
