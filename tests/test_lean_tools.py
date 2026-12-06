@@ -9,6 +9,8 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from backend.agent.report_facts import ReportFact
 from backend.agent.sections import Filing, Read, Section
 from backend.lean.tools import Registry, Source, Toolbox
@@ -312,3 +314,45 @@ def test_the_registry_keeps_each_id_once_in_the_order_found():
     r.add(replace(a, id="b"))
 
     assert r.ids() == ("a", "b") and r.get("a").text == "t" and r.get("zzz") is None
+
+
+# ---------------------------------------------------------------- the tools the model sees (task L.3a)
+
+
+def test_lean_tools_wrap_the_bound_methods_with_strict_schemas():
+    from pydantic import ValidationError
+
+    from backend.lean.tools import ARGS, lean_tools
+
+    class Box:
+        def __init__(self):
+            self.seen = []
+
+        def __getattr__(self, name):
+            return lambda **kw: self.seen.append((name, kw)) or f"{name} ok"
+
+    box = Box()
+    tools = lean_tools(box)
+    assert [t.name for t in tools] == list(ARGS)
+    assert all(t.args_schema is ARGS[t.name] and t.description and "\n " not in t.description for t in tools)
+    search = tools[0]
+    assert search.invoke({"query": "매출", "company": "삼성전자"}) == "search_filings ok"
+    name, kw = box.seen[0]
+    assert name == "search_filings" and kw["query"] == "매출" and kw["company"] == "삼성전자"
+    with pytest.raises(ValidationError):
+        search.invoke({"query": "매출", "page": 2})  # a misspelled argument is an error
+
+
+def test_each_args_model_matches_its_methods_parameters_and_defaults():
+    import inspect
+
+    from backend.lean.tools import ARGS
+
+    for name, args in ARGS.items():
+        params = inspect.signature(getattr(Toolbox, name)).parameters
+        method = {p: v.default for p, v in params.items() if p != "self"}
+        model = {
+            f: (inspect.Parameter.empty if i.is_required() else i.default)
+            for f, i in args.model_fields.items()
+        }
+        assert model == method, name

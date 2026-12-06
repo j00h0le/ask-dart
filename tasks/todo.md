@@ -45,15 +45,17 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Done 2026-12-06: `backend/lean/agent.py` (2 nodes, 1 conditional edge; 12 steps, $0.50, 240 s, checked before each call, then one final call that may overshoot by one call) and `prompt.md` (349 words). 31 tests; one live Sonnet call $0.009. Simplified to Tier 2 by the owner after two doubt cycles; their first-cycle fixes kept (cache-write charge, tool errors, cut or refused replies).
 
 ### Task L.3a: The agent on `create_agent` (owner, 2026-12-06)
-- [ ] `agent.py` builds the agent with LangChain `create_agent` (Sonnet 5.5, the five tools, `prompt.md`) instead of the hand-built graph; step, cost and time limits as middleware (the standard model- and tool-call limits where they fit, small custom ones for cost and time), then one final answer with tools off; limits are bounds, not exact guarantees
-- [ ] Kept from L.3: the tool schemas, the prompt, the model settings (effort, prompt caching), memory of (question, answer) pairs only, every tool error returned to the model as text; the hand-built nodes, look-ahead and their tests removed
-- [ ] Standard pieces over hand-built ones: tracing through Langfuse's LangChain callback handler in the agent's config (only `backend/tracing.py`'s on/off flag kept, no hand-opened spans); cost from each reply's `usage_metadata` in the cost middleware, so `backend/lean/` no longer imports `backend/llm/call.py`
-- [ ] New dependency `langchain` (owner OK 2026-12-06)
+- [x] `agent.py` builds the agent with LangChain `create_agent` (Sonnet 5.5, the five tools, `prompt.md`) instead of the hand-built graph; step, cost and time limits as middleware (the standard model- and tool-call limits where they fit, small custom ones for cost and time), then one final answer with tools off; limits are bounds, not exact guarantees
+- [x] Kept from L.3: the tool schemas, the prompt, the model settings (effort, prompt caching), memory of (question, answer) pairs only, every tool error returned to the model as text; the hand-built nodes, look-ahead and their tests removed
+- [x] Standard pieces over hand-built ones: tracing through Langfuse's LangChain callback handler in the agent's config (only `backend/tracing.py`'s on/off flag kept, no hand-opened spans); cost from each reply's `usage_metadata` in the cost middleware, so `backend/lean/` no longer imports `backend/llm/call.py`
+- [x] New dependency `langchain` (owner OK 2026-12-06)
+- [x] Each tool defined once (owner, 2026-12-06): `lean_tools` builds LangChain tools per turn from the Toolbox's bound methods with the argument models in `tools.py` as strict `args_schema`; tool errors through the standard handling; the duplicate classes in `agent.py` deleted (sources as an artifact skipped: `calculate_metric` resolves `[ids]` through the shared registry)
 - Verify: `uv run pytest tests/test_lean_agent.py` (fake model); one live question, its trace in Langfuse
 - Files: `backend/lean/agent.py`, `pyproject.toml`, `tests/test_lean_agent.py`
 - Skills: `langchain-build-agent`, `langfuse` (the callback handler), `agent-skills:source-driven-development` (`create_agent`, its middleware, the Langfuse handler)
 - Tier: 2
 - Size: M
+- Done 2026-12-06: `create_agent` with `Limits` (steps, spend from `usage_metadata`, time, final call with `tool_choice` none, caching, memory pairs) plus the standard tool-call limit and tool-error middleware; tools run one at a time (`max_concurrency` 1: toolbox id counters aren't thread-safe). 28 agent tests, 2 tool tests; one live question $0.0095, its trace in Langfuse (session costs match).
 
 ### Task L.4: Number check and CLI
 - [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so (after the agent returns, or as `create_agent` middleware, whichever is simpler)

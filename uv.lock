@@ -60,6 +60,7 @@ dependencies = [
     { name = "anthropic" },
     { name = "httpx" },
     { name = "kiwipiepy" },
+    { name = "langchain" },
     { name = "langchain-anthropic" },
     { name = "langfuse" },
     { name = "langgraph" },
@@ -86,6 +87,7 @@ requires-dist = [
     { name = "anthropic", specifier = ">=2.14.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "kiwipiepy", specifier = ">=0.25.1" },
+    { name = "langchain", specifier = ">=1.0" },
     { name = "langchain-anthropic", specifier = ">=1.9.0" },
     { name = "langfuse", specifier = ">=5.2.0" },
     { name = "langgraph", specifier = ">=1.2.24" },
@@ -823,6 +825,20 @@ name = "kiwipiepy-model"
 version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/59/f0/b6f20a1043b540dc4dca0e9555786788c7b7a9ae53a2150a264e15948ac7/kiwipiepy_model-0.25.0.tar.gz", hash = "sha256:a0636ca58dd1b058747dff5199f3e90e21c92822abb805cc0786895896e59bef", size = 87880618, upload-time = "2026-11-20T08:10:10.673Z" }
+
+[[package]]
+name = "langchain"
+version = "1.5.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "langchain-core" },
+    { name = "langgraph" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c7/bb/91eb9b4e4de6a1dd013148d31b2b0ce67bd8e32783ff639216263088cdd0/langchain-1.5.2.tar.gz", hash = "sha256:63816aee7f55503db5c4f266a0874047d417957ae70cbf27397325c584982c52", size = 723460, upload-time = "2026-11-18T22:30:30.058Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/41/dd5a3e54341c15671ab220c3f1706bd3b73c68e34bc7856782df81b873bc/langchain-1.5.2-py3-none-any.whl", hash = "sha256:e6c2df67337cae4f13b93460e586084ad8c7c7cfd540d27e2572a96308747a7c", size = 176594, upload-time = "2026-11-18T22:30:28.626Z" },
+]
 
 [[package]]
 name = "langchain-anthropic"

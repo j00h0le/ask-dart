@@ -17,6 +17,10 @@ A question's trace (`backend.agent.graph.answer_question`):
     └── verify-answer
         └── call-verify
 
+The lean agent (`backend.lean.agent`, task L.3a) is traced by Langfuse's LangChain callback handler
+instead (`langchain_callbacks`): a span per graph node and middleware hook, a generation per model call
+with its cost, a tool observation per call; only the on/off switch below is shared.
+
 A thread is a Langfuse session (`session_id` = the thread id). Cache hits on the fixed prompt part show
 as `cache_read_input_tokens` on each generation.
 
@@ -179,6 +183,24 @@ def _close(stack: ExitStack, name: str) -> None:
         stack.close()
     except Exception as exc:
         log.warning("trace_failed", extra={"fields": {"step": name, "error": type(exc).__name__}})
+
+
+def _callback_handler() -> Any:
+    from langfuse.langchain import CallbackHandler
+
+    return CallbackHandler()  # uses the client `client()` made (the SDK keeps one per key)
+
+
+def langchain_callbacks() -> list[Any]:
+    """Langfuse's LangChain callback handler for an agent's config (the lean agent, task L.3a), or
+    nothing when tracing is off or the handler can't start."""
+    if client() is None:
+        return []
+    try:
+        return [_callback_handler()]
+    except Exception as exc:
+        log.warning("trace_failed", extra={"fields": {"step": "callbacks", "error": type(exc).__name__}})
+        return []
 
 
 def flush() -> None:

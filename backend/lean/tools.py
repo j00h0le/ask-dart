@@ -5,15 +5,22 @@ one registry (what the number check and the citations read later).
 Filters are hints, never walls: a filtered search that finds nothing runs again on the company alone
 and says so. Company names resolve in code (the 30 covered companies); periods are not policed, each
 result shows its own. Filing text is wrapped as data so it cannot close its tag.
+
+Each tool is defined once: its method here and its argument model below; `lean_tools` turns one
+turn's bound methods into LangChain tools with those models as strict `args_schema` (task L.3a).
 """
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Literal
+
+from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.agent import financials as fin
 from backend.agent import report_facts as rf
@@ -502,3 +509,87 @@ class Toolbox:
             f"\n(This report leaves this section out; {f.report_name} has it: "
             f'read_section(filing="{f.rcept_no}", section="{path}"))'
         )
+
+
+# ---------------------------------------------------------------- the tools the model sees (task L.3a)
+# Each model's docstring is the tool's description, its fields the arguments. `extra="forbid"`: a
+# misspelled argument is an error the model reads, never a silent default.
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SearchFilingsArgs(_Strict):
+    """Search the filings by meaning and keywords; returns the best passages, each with a citable id.
+    The filters are hints: a filtered search that finds nothing runs again more widely and says so."""
+
+    query: str = Field(description="What to find, in the words a filing would use")
+    company: str | None = Field(None, description="Company name, e.g. 삼성전자")
+    year: int | None = Field(None, description="Fiscal year, e.g. 2025")
+    report_type: str | None = Field(None, description="사업보고서, 반기보고서, 분기보고서 or 주요사항보고서")
+    section: str | None = Field(None, description="Section title words, e.g. 사업의 내용")
+
+
+class ReadSectionArgs(_Strict):
+    """Read one section of a filing in order; with a blank or unknown section, list the contents."""
+
+    filing: str = Field(description="The filing id (rcept_no) a search result showed")
+    section: str = Field(description="Section path as shown, titles joined by ' > '; blank for contents")
+
+
+class GetReportFactsArgs(_Strict):
+    """DART's structured report data for one item (직원 현황, 최대주주 현황, 배당, 주식의 총수, 자기주식,
+    회계감사인, and event decisions such as 유상증자 결정)."""
+
+    company: str = Field(description="Company name")
+    item: str = Field(description="The item's name, e.g. 직원 현황")
+    period: str | None = Field(None, description="Report period such as 2025FY, or a year for an event item")
+
+
+class GetFinancialsArgs(_Strict):
+    """Statement figures from DART's structured financials for everyday account words and periods."""
+
+    company: str = Field(description="Company name")
+    accounts: list[str] = Field(description="Account words, e.g. ['매출액', '영업이익']")
+    periods: list[str] = Field(description="Periods such as 2025FY, 2026Q3, 2026H1")
+    basis: str | None = Field(None, description="연결 (default) or 별도")
+
+
+class CalculateMetricArgs(_Strict):
+    """Calculate in code: a named metric (operating margin, debt ratio, growth, cagr, ...) or an
+    expression over account words and [ids]. Give exactly one of metric or expression."""
+
+    metric: str | None = Field(None, description="Metric name, e.g. operating_margin, growth")
+    company: str | None = Field(None, description="Company name")
+    period: str | None = Field(None, description="Period such as 2025FY")
+    account: str | None = Field(None, description="The account a growth or cagr metric is about")
+    compare_to: str | None = Field(None, description="The earlier period for growth or cagr")
+    expression: str | None = Field(None, description="e.g. '영업이익 / 매출액' or '[f3] - [f7]'")
+    basis: str | None = Field(None, description="연결 (default) or 별도")
+    ytd: bool = Field(False, description="Use year-to-date figures for a quarter")
+
+
+ARGS: dict[str, type[_Strict]] = {
+    "search_filings": SearchFilingsArgs,
+    "read_section": ReadSectionArgs,
+    "get_report_facts": GetReportFactsArgs,
+    "get_financials": GetFinancialsArgs,
+    "calculate_metric": CalculateMetricArgs,
+}
+
+
+def lean_tools(toolbox: Any) -> list[StructuredTool]:
+    """The five tools for one turn, from `toolbox`'s bound methods (a `Toolbox`, or a fake with the
+    same methods). Every field reaches the method, unset ones at the model's default, which matches
+    the method's own (a test holds them equal). Errors are left to the agent's standard tool error
+    handling."""
+    return [
+        StructuredTool.from_function(
+            func=getattr(toolbox, name),
+            name=name,
+            description=inspect.cleandoc(args.__doc__ or name),
+            args_schema=args,
+        )
+        for name, args in ARGS.items()
+    ]

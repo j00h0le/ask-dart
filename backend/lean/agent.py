@@ -1,43 +1,48 @@
-"""The lean agent (task L.3): one ReAct loop as an explicit LangGraph `StateGraph`, a model node and a
-tools node joined by one conditional edge, with the five tools of `backend.lean.tools`.
+"""The lean agent (task L.3a): LangChain `create_agent`, a ReAct loop on LangGraph, with Claude Sonnet 5.5,
+the five tools of `backend.lean.tools` and `prompt.md`. Its limits are middleware, in code, never only in
+the prompt (CLAUDE.md); they are bounds, not exact guarantees (owner, 2026-12-06).
 
-    model ──(tool calls)──▶ tools ──▶ model
-      └──(an answer, or the final call after a cap)──▶ END
+Middleware, outermost first:
+- `Limits` (ours): before each model call it checks the steps taken (`Caps.max_steps`, the final call
+  included), the dollars spent (from each reply's `usage_metadata`) and the seconds elapsed (tool time
+  included). Once one is reached it makes one final call with `tool_choice` none (tools stay bound: the
+  API refuses tool_use blocks in a request without tools) and a closing line, then ends; tool calls in
+  that reply never run. It also turns on prompt caching, cuts a long tool result inside its data tag,
+  records the tool trace, and keeps the thread's memory to (question, answer) pairs.
+  LangChain's `ModelCallLimitMiddleware` would end with no answer, so the step limit lives here.
+- `ToolCallLimitMiddleware` (standard): at most `Caps.max_tool_calls` tool calls a question; past it a
+  call gets an error result and the model answers.
+- `ToolErrorMiddleware` (standard): a tool's exception reaches the model as an error naming its type
+  only (an error's text can carry a password or key). Bad arguments, an unknown tool and malformed
+  calls come back as errors from `create_agent`'s own tool node.
 
-Caps live here, in code, never only in the prompt (CLAUDE.md). They are bounds, not exact guarantees
-(owner, 2026-12-06):
-- before each model call the model node checks the steps taken (`Caps.max_steps`, the final call
-  included), the dollars spent (charged from each reply's usage) and the seconds elapsed (tool time
-  included, on the clock the `Budget` reads). Once any cap is reached, or on the last step, it makes one
-  final call and ends: tools stay bound (the API refuses tool_use blocks in a request without tools) but
-  `tool_choice` is `none`, and a closing line tells the model to answer from what it has. Tool calls in
-  a final reply are never run;
-- per turn: at most `Caps.max_calls_per_turn` tool calls run, and tool text stops at about
-  `Caps.turn_max_chars` (a long result is cut inside its data tag, later calls refused). Every tool_use
-  gets a tool_result, refusals and errors included, or the API rejects the next call.
-A reply cut off at `max_tokens` or refused is returned with that stop and never remembered.
+Known limits: the final call overshoots the spend and time limits by up to one call's cost and time, and
+the last tool turn by its tools' time; an SDK retry adds to that; Voyage reranking is outside the spend
+limit; a turn's tool calls run one after another, not in parallel (`max_concurrency` 1: the
+toolbox's id counters are not thread-safe); two turns at once on one thread lose one of them
+(callers run a thread's turns in turn).
 
-Known limits: the final call overshoots the spend and time caps by up to one call's cost and time, and
-the last tool turn by its tools' time; a call's SDK retry (and a `retry-after` wait) adds to that;
-refusal texts are not counted in a turn's text limit; Voyage reranking is outside this spend cap; two
-turns at once on one thread lose one of them (callers run a thread's turns in turn).
-
-Memory: a thread's checkpoint holds only the question and the earlier (question, answer) pairs as plain
-strings; one turn's messages, filing text included, sit in `UntrackedValue` channels LangGraph never
-saves. A turn with no answer (a model error, an empty reply) is not remembered.
+Memory: the agent runs with `durability="exit"`, so a thread is saved once, at the end of a turn, after
+`Limits.after_agent` has replaced the turn's messages (filing text included) with the earlier pairs
+and this (question, answer); the per-turn counters saved beside them are reset each turn. A turn with
+no finished answer (a model error, an empty, cut-off or refused reply) is not remembered.
 
 Untrusted filing text reaches the model inside the tags the tools write (`tools.as_data`), and the
 prompt says everything inside them is data.
 
-Sources (langchain-anthropic 1.9.0, langchain-core 1.9.1, langgraph 1.2.24; checked against the docs
-and the installed source 2026-12-06): `ChatAnthropic(model, max_tokens, timeout, max_retries, effort)`,
-`bind_tools(tools, tool_choice=...)`, `invoke(..., cache_control={"type": "ephemeral"})` and
-`usage_metadata["input_token_details"]` (`cache_read`, `cache_creation`; `input_tokens` is their total
-with uncached input), https://docs.langchain.com/oss/python/integrations/chat/anthropic#effort,
-#tools, #prompt-caching; `tool_choice={"type": "none"}` passes through `bind_tools`'s dict branch to the
-Messages API. `StateGraph`, conditional edges and checkpointers:
-https://docs.langchain.com/oss/python/langgraph/graph-api; `UntrackedValue`:
-https://reference.langchain.com/python/langgraph/channels/
+Tracing: Langfuse's LangChain callback handler, from `backend.tracing.langchain_callbacks` (empty while
+the tracing flag is off); the thread id is the Langfuse session.
+
+Sources (langchain 1.5.2, langchain-core 1.9.1, langchain-anthropic 1.9.0, langgraph 1.2.24, langfuse
+5.2.0; checked against the installed source 2026-12-06): `create_agent(model, tools, system_prompt,
+middleware, checkpointer)`, `AgentMiddleware` hooks `before_agent`, `before_model`, `wrap_model_call`
+(`ModelRequest.override(tool_choice=..., messages=..., model_settings=...)`, `ExtendedModelResponse`),
+`after_model` with `hook_config(can_jump_to=["end"])`, `after_agent`, `wrap_tool_call`;
+`ToolCallLimitMiddleware(run_limit, exit_behavior="continue")`, `ToolErrorMiddleware(on_error)`,
+https://docs.langchain.com/oss/python/langchain/middleware; `model_settings` reach
+`bind_tools(**kwargs)`, so `cache_control` is passed per call as in
+https://docs.langchain.com/oss/python/integrations/chat/anthropic#prompt-caching; `langfuse_session_id`
+in the run's metadata, https://langfuse.com/integrations/frameworks/langchain
 """
 
 from __future__ import annotations
@@ -47,19 +52,28 @@ import re
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal, Protocol, TypedDict, cast
+from typing import Any, Literal, NotRequired
 
 import anthropic
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
-from langgraph.channels import UntrackedValue
+from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    AgentState,
+    ModelRequest,
+    ToolCallLimitMiddleware,
+    ToolErrorMiddleware,
+    hook_config,
+)
+from langchain.agents.middleware.types import ExtendedModelResponse, ModelResponse
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, ToolMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.types import Command
 
-from backend.lean.tools import Registry
-from backend.llm.call import Budget, Usage, cost_usd
+from backend import tracing
+from backend.lean.tools import Registry, lean_tools
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
 
@@ -72,19 +86,20 @@ SPEC = ModelSpec("anthropic", SONNET, "medium", 3000, SONNET_PRICE)
 MAX_STEPS = 12  # model calls per question, the final one included
 MAX_USD = 0.50
 MAX_SECONDS = 240.0
+MAX_TOOL_CALLS = 30  # tool calls per question
+RESULT_MAX_CHARS = 20_000  # one tool result's text, about; the rest is cut
 CALL_SECONDS = 45.0  # one model call's timeout: 3000 output tokens fit with room
-MAX_TURN_CALLS = 6  # tool calls run per model turn
-TURN_MAX_CHARS = 40_000  # tool text one turn adds to the prompt, about; the rest is cut
 HISTORY_TURNS = 6  # earlier (question, answer) pairs a thread keeps
 MAX_RETRIES = 1  # the SDK's own retries on a failed request (a known limit: a retry can pass the time cap)
 
-# why the answer is what it is: a cap; the model's error, refusal or cut-off reply; or an empty reply
+# why the answer is what it is: a limit; the model's error, refusal or cut-off reply; or an empty reply
 Stop = Literal["steps", "spend", "time", "model_error", "max_tokens", "refusal", "empty"]
-NOT_REMEMBERED: frozenset[str] = frozenset({"max_tokens", "refusal"})
+NOT_REMEMBERED: frozenset[str] = frozenset({"model_error", "max_tokens", "refusal", "empty"})
 FINAL_NOTE = (
-    "No more tool calls: the {cap} cap is reached. Answer now from what the tools returned, cite their "
-    "ids, and say plainly what you could not find."
+    "No more tool calls: the {cap} limit is reached. Answer now from what the tools returned, cite "
+    "their ids, and say plainly what you could not find."
 )
+TOOL_ERROR = "Tool error ({name}). Try another tool or answer without it."
 
 
 @dataclass(frozen=True)
@@ -92,100 +107,14 @@ class Caps:
     max_steps: int = MAX_STEPS
     max_usd: float = MAX_USD
     max_seconds: float = MAX_SECONDS
-    max_calls_per_turn: int = MAX_TURN_CALLS
-    turn_max_chars: int = TURN_MAX_CHARS
+    max_tool_calls: int = MAX_TOOL_CALLS
+    result_max_chars: int = RESULT_MAX_CHARS
 
     def __post_init__(self) -> None:
-        if self.max_steps < 1 or self.max_calls_per_turn < 1 or self.turn_max_chars < 1:
-            raise ValueError(f"steps, calls per turn and turn chars must be at least 1: {self}")
+        if min(self.max_steps, self.max_tool_calls, self.result_max_chars) < 1:
+            raise ValueError(f"steps, tool calls and result chars must be at least 1: {self}")
         if min(self.max_usd, self.max_seconds) <= 0:
-            raise ValueError(f"spend and time caps must be positive: {self}")
-
-
-# ---------------------------------------------------------------- tool schemas (what the model sees)
-
-
-class search_filings(BaseModel):  # the class name is the tool name the model calls
-    """Search the filings by meaning and keywords; returns the best passages, each with a citable id.
-    The filters are hints: a filtered search that finds nothing runs again more widely and says so."""
-
-    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not a default
-
-    query: str = Field(description="What to find, in the words a filing would use")
-    company: str | None = Field(None, description="Company name, e.g. 삼성전자")
-    year: int | None = Field(None, description="Fiscal year, e.g. 2025")
-    report_type: str | None = Field(None, description="사업보고서, 반기보고서, 분기보고서 or 주요사항보고서")
-    section: str | None = Field(None, description="Section title words, e.g. 사업의 내용")
-
-
-class read_section(BaseModel):
-    """Read one section of a filing in order; with a blank or unknown section, list the contents."""
-
-    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not a default
-
-    filing: str = Field(description="The filing id (rcept_no) a search result showed")
-    section: str = Field(description="Section path as shown, titles joined by ' > '; blank for contents")
-
-
-class get_report_facts(BaseModel):
-    """DART's structured report data for one item (직원 현황, 최대주주 현황, 배당, 주식의 총수, 자기주식,
-    회계감사인, and event decisions such as 유상증자 결정)."""
-
-    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not a default
-
-    company: str = Field(description="Company name")
-    item: str = Field(description="The item's name, e.g. 직원 현황")
-    period: str | None = Field(None, description="Report period such as 2025FY, or a year for an event item")
-
-
-class get_financials(BaseModel):
-    """Statement figures from DART's structured financials for everyday account words and periods."""
-
-    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not a default
-
-    company: str = Field(description="Company name")
-    accounts: list[str] = Field(description="Account words, e.g. ['매출액', '영업이익']")
-    periods: list[str] = Field(description="Periods such as 2025FY, 2026Q3, 2026H1")
-    basis: str | None = Field(None, description="연결 (default) or 별도")
-
-
-class calculate_metric(BaseModel):
-    """Calculate in code: a named metric (operating margin, debt ratio, growth, cagr, ...) or an
-    expression over account words and [ids]. Give exactly one of metric or expression."""
-
-    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not a default
-
-    metric: str | None = Field(None, description="Metric name, e.g. operating_margin, growth")
-    company: str | None = Field(None, description="Company name")
-    period: str | None = Field(None, description="Period such as 2025FY")
-    account: str | None = Field(None, description="The account a growth or cagr metric is about")
-    compare_to: str | None = Field(None, description="The earlier period for growth or cagr")
-    expression: str | None = Field(None, description="e.g. '영업이익 / 매출액' or '[f3] - [f7]'")
-    basis: str | None = Field(None, description="연결 (default) or 별도")
-    ytd: bool = Field(False, description="Use year-to-date figures for a quarter")
-
-
-TOOLS: tuple[type[BaseModel], ...] = (
-    search_filings,
-    read_section,
-    get_report_facts,
-    get_financials,
-    calculate_metric,
-)
-SCHEMAS = {t.__name__: t for t in TOOLS}
-
-
-# ---------------------------------------------------------------- the graph
-
-
-class Model(Protocol):
-    """A chat model that binds tools (`ChatAnthropic`, or a fake in tests)."""
-
-    def bind_tools(self, tools: Any, **kwargs: Any) -> Any: ...
-
-
-class Tools(Protocol):
-    registry: Registry
+            raise ValueError(f"spend and time limits must be positive: {self}")
 
 
 @dataclass(frozen=True)
@@ -198,63 +127,36 @@ class ToolStep:
 @dataclass(frozen=True)
 class Result:
     answer: str  # "" when no answer was written
-    stop: Stop | None  # the cap or failure that shaped the answer; None: the model finished
+    stop: Stop | None  # the limit or failure that shaped the answer; None: the model finished
     trace: tuple[ToolStep, ...]
     registry: Registry
-    spend: dict[str, Any] = field(default_factory=dict)
+    usd: float = 0.0
     seconds: float = 0.0
     steps: int = 0  # model calls made
 
 
-class State(TypedDict, total=False):
-    # checkpointed: the conversation, plain strings only
-    question: str
-    history: list[dict[str, str]]
-    # never checkpointed: one turn's working values
-    messages: Annotated[list[AnyMessage], UntrackedValue(list)]
-    steps: Annotated[int, UntrackedValue(int)]
-    final: Annotated[bool, UntrackedValue(bool)]  # the last model call was the final one
-    stop: Annotated[str | None, UntrackedValue(object)]
-    answer: Annotated[str, UntrackedValue(str)]
-
-
-def _usage(reply: AIMessage) -> Usage:
+def cost_usd(reply: AIMessage) -> float:
+    """One reply's dollars from its `usage_metadata` (`input_tokens` is the total, cache included)."""
     meta = reply.usage_metadata or {}
-    details = meta.get("input_token_details") or {}
+    details: dict[str, Any] = dict(meta.get("input_token_details") or {})
     read = details.get("cache_read") or 0
     # langchain-anthropic moves cache writes into the per-TTL keys when the API breaks them down, and
-    # leaves `cache_creation` at 0 (`_create_usage_metadata`); 1-hour writes are never asked for here
+    # leaves `cache_creation` at 0; 1-hour writes are never asked for here
     write = details.get("cache_creation") or (
         (details.get("ephemeral_5m_input_tokens") or 0) + (details.get("ephemeral_1h_input_tokens") or 0)
     )
-    return Usage(
-        max(meta.get("input_tokens", 0) - read - write, 0), meta.get("output_tokens", 0), read, write
-    )
-
-
-def _starting_messages(state: State) -> list[AnyMessage]:
-    messages: list[AnyMessage] = [SystemMessage(PROMPT)]
-    for turn in (state.get("history") or [])[-HISTORY_TURNS:]:
-        messages += [HumanMessage(turn["question"]), AIMessage(turn["answer"])]
-    return [*messages, HumanMessage(state["question"])]
-
-
-def _calls(reply: AIMessage) -> list[tuple[str, dict[str, Any], str, str | None]]:
-    """The tool_use blocks the next request will send back, each needing its tool_result: the tool calls,
-    and malformed ones (cut-off JSON when streaming) that have an id and a name; without either,
-    langchain-anthropic drops the block (`_format_messages`), and a result for it would be an orphan the
-    API rejects. Each: (name, args, id, the malformed call's error or None)."""
-    calls = [(tc["name"], tc["args"], tc["id"] or "", None) for tc in reply.tool_calls]
-    calls += [
-        (b["name"] or "", {}, b["id"] or "", b["error"] or "bad JSON")
-        for b in reply.invalid_tool_calls
-        if b["id"] and b["name"]
-    ]
-    return calls
+    uncached = max(meta.get("input_tokens", 0) - read - write, 0)
+    price = SPEC.price
+    if price.long and price.long_threshold is not None and uncached + read + write > price.long_threshold:
+        price = price.long
+    out = meta.get("output_tokens", 0)
+    return (
+        uncached * price.input + out * price.output + read * price.cache_read + write * price.cache_write
+    ) / 1e6
 
 
 _TAG = re.compile(r"<(\w+)>")
-CUT_NOTE = "\n[cut: this turn's tool output limit; read a narrower section or search more precisely]"
+CUT_NOTE = "\n[cut: the tool output limit; read a narrower section or search more precisely]"
 
 
 def _cut(text: str, room: int) -> str:
@@ -266,147 +168,184 @@ def _cut(text: str, room: int) -> str:
     return text[: max(room - len(CUT_NOTE) - len(close), 0)] + CUT_NOTE + close
 
 
-def build_graph(
-    model: Model,
-    toolbox: Tools,
-    budget: Budget,
+class LeanState(AgentState):
+    # one turn's counters, reset by `before_agent`
+    turn_start: NotRequired[int]  # index of this turn's question in `messages`
+    steps: NotRequired[int]
+    usd: NotRequired[float]
+    started: NotRequired[float]
+    cap: NotRequired[str | None]  # the limit reached: the next model call is the final one
+    stop: NotRequired[str | None]
+    answer: NotRequired[str]
+
+
+class Limits(AgentMiddleware[LeanState]):
+    """Steps, spend and time limits with one final answer; prompt caching; the tool trace; memory."""
+
+    state_schema = LeanState
+
+    def __init__(self, caps: Caps, clock: Callable[[], float], trace: list[ToolStep]):
+        super().__init__()
+        self.caps, self.clock, self.trace = caps, clock, trace
+
+    def before_agent(self, state: LeanState, runtime: Any) -> dict[str, Any]:
+        return {
+            "turn_start": len(state["messages"]) - 1,
+            "steps": 0,
+            "usd": 0.0,
+            "started": self.clock(),
+            "cap": None,
+            "stop": None,
+            "answer": "",
+        }
+
+    def before_model(self, state: LeanState, runtime: Any) -> dict[str, Any] | None:
+        steps = state.get("steps", 0)
+        cap: Stop | None = None
+        if steps + 1 >= self.caps.max_steps:
+            cap = "steps"
+        elif state.get("usd", 0.0) >= self.caps.max_usd:
+            cap = "spend"
+        elif self.clock() - state.get("started", self.clock()) >= self.caps.max_seconds:
+            cap = "time"
+        if cap is None:
+            return None
+        log.info("lean_final_call", extra={"fields": {"cap": cap, "steps": steps}})
+        return {"cap": cap}
+
+    def wrap_model_call(self, request: ModelRequest, handler: Callable[[ModelRequest], Any]) -> Any:
+        settings = {**request.model_settings, "cache_control": {"type": "ephemeral"}}
+        cap = request.state.get("cap")
+        if cap:
+            request = request.override(
+                tool_choice={"type": "none"},
+                messages=[*request.messages, HumanMessage(FINAL_NOTE.format(cap=cap))],
+                model_settings=settings,
+            )
+        else:
+            request = request.override(model_settings=settings)
+        try:
+            return handler(request)
+        except anthropic.APIError as e:
+            log.error("lean_model_error", extra={"fields": {"error": type(e).__name__}})
+            return ExtendedModelResponse(
+                model_response=ModelResponse(result=[AIMessage("")]),
+                command=Command(update={"stop": "model_error"}),
+            )
+
+    @hook_config(can_jump_to=["end"])
+    def after_model(self, state: LeanState, runtime: Any) -> dict[str, Any]:
+        reply = state["messages"][-1]
+        usd = state.get("usd", 0.0) + (cost_usd(reply) if isinstance(reply, AIMessage) else 0.0)
+        update: dict[str, Any] = {"steps": state.get("steps", 0) + 1, "usd": usd}
+        if state.get("cap") or state.get("stop"):
+            update["jump_to"] = "end"
+        return update
+
+    def wrap_tool_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+        call = request.tool_call
+        result = handler(request)
+        if isinstance(result, ToolMessage):
+            ok = result.status != "error"
+            if ok and isinstance(result.content, str):
+                result.content = _cut(result.content, self.caps.result_max_chars)
+            self.trace.append(ToolStep(call["name"], dict(call.get("args") or {}), ok))
+            log.info("lean_tool", extra={"fields": {"tool": call["name"], "ok": ok}})
+        return result
+
+    def after_agent(self, state: LeanState, runtime: Any) -> dict[str, Any]:
+        messages = state["messages"]
+        start = state.get("turn_start", len(messages) - 1)
+        reply = messages[-1] if isinstance(messages[-1], AIMessage) else AIMessage("")
+        answer = reply.text.strip()
+        stop = state.get("stop") or state.get("cap")
+        reason = reply.response_metadata.get("stop_reason")
+        if stop != "model_error" and reason in ("max_tokens", "refusal"):
+            stop = reason
+        elif not answer and stop is None:
+            stop = "empty"
+        kept: list[AnyMessage] = [_plain(m) for m in messages[:start]]
+        if answer and stop not in NOT_REMEMBERED:
+            kept += [HumanMessage(_text(messages[start])), AIMessage(answer)]
+        kept = kept[-2 * HISTORY_TURNS :]
+        return {
+            "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *kept],
+            "answer": answer,
+            "stop": stop,
+        }
+
+
+def _text(message: AnyMessage) -> str:
+    return message.text if isinstance(message.content, list) else str(message.content)
+
+
+def _plain(message: AnyMessage) -> AnyMessage:
+    """A remembered message as a fresh plain one (no ids, tool calls or usage carried over)."""
+    cls = AIMessage if isinstance(message, AIMessage) else HumanMessage
+    return cls(_text(message))
+
+
+def build_agent(
+    model: Any,
+    toolbox: Any,
     caps: Caps,
     trace: list[ToolStep],
-    checkpointer: BaseCheckpointSaver | None = None,
+    clock: Callable[[], float],
+    checkpointer: BaseCheckpointSaver | None,
 ) -> Any:
-    loop = model.bind_tools(list(TOOLS))
-    last = model.bind_tools(list(TOOLS), tool_choice={"type": "none"})
+    def on_error(e: Exception, request: Any) -> str:
+        log.error("lean_tool_error", exc_info=e, extra={"fields": {"tool": request.tool_call["name"]}})
+        return TOOL_ERROR.format(name=type(e).__name__)
 
-    def reached(steps: int) -> Stop | None:
-        """The first cap reached before model call `steps + 1`, if any (the last step counts as reached)."""
-        if steps + 1 >= caps.max_steps:
-            return "steps"
-        if budget.spent_usd >= caps.max_usd:
-            return "spend"
-        left = budget.remaining_seconds()
-        return "time" if left is not None and left <= 0 else None
-
-    def model_node(state: State) -> State:
-        messages = state.get("messages") or _starting_messages(state)
-        steps = state.get("steps", 0)
-        cap = reached(steps)
-        if cap:
-            log.info("lean_final_call", extra={"fields": {"cap": cap, "steps": steps}})
-        prompt = [*messages, HumanMessage(FINAL_NOTE.format(cap=cap))] if cap else messages
-        try:
-            reply = (last if cap else loop).invoke(prompt, cache_control={"type": "ephemeral"})
-        except anthropic.APIError as e:
-            budget.count("lean", fallback_used=False, failed=True)
-            log.error("lean_model_error", extra={"fields": {"error": type(e).__name__, "steps": steps}})
-            return {"messages": messages, "final": True, "stop": "model_error", "answer": ""}
-        budget.charge(SPEC.provider, cost_usd(SPEC, _usage(reply)))
-        budget.count("lean", fallback_used=False, failed=False)
-        out: State = {"messages": [*messages, reply], "steps": steps + 1, "stop": cap}
-        if cap or not _calls(reply):
-            answer = reply.text.strip()
-            reason = reply.response_metadata.get("stop_reason")
-            stop: Stop | None = cap
-            if reason in NOT_REMEMBERED:  # cut off at max_tokens, or refused: never a finished answer
-                stop = cast(Stop, reason)
-            elif not answer and stop is None:
-                stop = "empty"
-            out |= {"final": True, "answer": answer, "stop": stop}
-            if answer and stop not in NOT_REMEMBERED:
-                turn = {"question": state["question"], "answer": answer}
-                out["history"] = [*(state.get("history") or []), turn][-HISTORY_TURNS:]
-        return out
-
-    def tools_node(state: State) -> State:
-        reply = cast(AIMessage, state["messages"][-1])  # the router sends only a reply with tool calls here
-        results: list[AnyMessage] = []
-        used = 0  # tool text this turn (refusals not counted)
-
-        def refuse(tid: str, text: str) -> None:
-            results.append(ToolMessage(text, tool_call_id=tid, status="error"))
-
-        for i, (name, args, tid, malformed) in enumerate(_calls(reply)):
-            if i >= caps.max_calls_per_turn:
-                refuse(tid, f"Refused: only {caps.max_calls_per_turn} tool calls run per turn.")
-            elif used >= caps.turn_max_chars:
-                refuse(tid, "Refused: this turn's tool output is full. Call it again next turn.")
-            elif malformed is not None or (schema := SCHEMAS.get(name)) is None:
-                refuse(
-                    tid, "Malformed tool call." if malformed is not None else f"Unknown tool '{name[:40]}'."
-                )
-                trace.append(ToolStep(name, args, ok=False))
-            else:
-                try:
-                    valid = schema.model_validate(args).model_dump(exclude_unset=True)
-                except ValidationError as e:
-                    errors = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['type']}" for x in e.errors())
-                    refuse(tid, f"Invalid input for {name}: {errors}")
-                    trace.append(ToolStep(name, args, ok=False))
-                    continue
-                try:
-                    text = str(getattr(toolbox, name)(**valid))
-                except Exception as e:  # a tool's outage (database, reranker) is the model's to work around
-                    log.error("lean_tool_error", exc_info=e, extra={"fields": {"tool": name}})
-                    refuse(tid, f"Tool error ({type(e).__name__}). Try another tool or answer without it.")
-                    trace.append(ToolStep(name, valid, ok=False))
-                    continue
-                text = _cut(text, caps.turn_max_chars - used)
-                used += len(text)
-                results.append(ToolMessage(text, tool_call_id=tid))
-                trace.append(ToolStep(name, valid, ok=True))
-                log.info("lean_tool", extra={"fields": {"tool": name, "chars": len(text)}})
-        return {"messages": [*state["messages"], *results]}
-
-    def route(state: State) -> Literal["tools", "__end__"]:  # the one conditional edge
-        return END if state.get("final") else "tools"
-
-    g = StateGraph(State)
-    g.add_node("model", model_node)
-    g.add_node("tools", tools_node)
-    g.add_edge(START, "model")
-    g.add_conditional_edges("model", route, ["tools", END])
-    g.add_edge("tools", "model")
-    return g.compile(checkpointer=checkpointer)
+    return create_agent(
+        model,
+        lean_tools(toolbox),
+        system_prompt=PROMPT,
+        middleware=[
+            Limits(caps, clock, trace),
+            ToolCallLimitMiddleware(run_limit=caps.max_tool_calls, exit_behavior="continue"),
+            ToolErrorMiddleware(on_error=on_error),
+        ],
+        checkpointer=checkpointer,
+    )
 
 
 def answer(
     question: str,
     *,
-    model: Model,
-    toolbox: Tools,
+    model: Any,
+    toolbox: Any,
     memory: BaseCheckpointSaver | None = None,
     thread_id: str | None = None,
     caps: Caps | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> Result:
-    """One question through the loop within its caps. With `memory` and `thread_id` the question joins
-    that conversation; the toolbox is this turn's (its registry holds every id the tools returned)."""
+    """One question through the agent within its limits. With `memory` and `thread_id` the question
+    joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned)."""
     if thread_id is not None and memory is None:
         raise ValueError("a thread_id needs memory, the checkpointer that keeps threads")
     caps = caps or Caps()
     start = clock()
-    budget = Budget("lean question", caps.max_usd, caps.max_seconds, clock=clock)
     trace: list[ToolStep] = []
-    app = build_graph(model, toolbox, budget, caps, trace, memory or new_checkpointer())
-    config = {
-        # two supersteps (model, tools) a step, and room: the step cap stops the loop first
-        "recursion_limit": 2 * caps.max_steps + 4,
-        "configurable": {"thread_id": thread_id or uuid.uuid4().hex},
+    app = build_agent(model, toolbox, caps, trace, clock, memory or new_checkpointer())
+    thread = thread_id or uuid.uuid4().hex
+    config: dict[str, Any] = {
+        # several supersteps a model call (middleware, model, tools), and room: the step limit stops first
+        "recursion_limit": 8 * caps.max_steps + 10,
+        "configurable": {"thread_id": thread},
+        # one turn's tool calls run one at a time: the toolbox's registry and ledger number new ids
+        # as they go (`expr:N`), so parallel calls could share one
+        "max_concurrency": 1,
+        "callbacks": tracing.langchain_callbacks(),
+        "metadata": {"langfuse_session_id": thread},
     }
-    fresh: State = {
-        "question": question,
-        "messages": [],
-        "steps": 0,
-        "final": False,
-        "stop": None,
-        "answer": "",
-    }
-    out = app.invoke(fresh, config=config, durability="exit")
+    out = app.invoke({"messages": [HumanMessage(question)]}, config=config, durability="exit")
     return Result(
         answer=out.get("answer", ""),
         stop=out.get("stop"),
         trace=tuple(trace),
         registry=toolbox.registry,
-        spend=budget.summary(),
+        usd=round(out.get("usd", 0.0), 6),
         seconds=round(clock() - start, 3),
         steps=out.get("steps", 0),
     )
