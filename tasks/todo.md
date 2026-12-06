@@ -33,13 +33,14 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - Done 2026-12-06: `backend/lean/figures.py` (10 metrics: margins, debt/current/equity ratio, growth, cagr; ROE/ROA left to expressions) and a restricted `ast` evaluator; `Toolbox.get_financials`/`calculate_metric` on 6a's `financials` and ledger. 60 tests. Doubt review found 5 holes (mixed-unit division, Decimal crashes, sourceless numbers, scaled ratios, minus sign hiding 자본잠식), all fixed and pinned; known limits: facts don't mix with statement figures (no basis), companies unchecked.
 
 ### Task L.3: The agent loop
-- [ ] `StateGraph`: model node (Claude Sonnet 5.5, ~300-word prompt, tools bound) and tools node, one conditional edge; step, cost and time caps in code; conversation memory through the existing checkpointer
-- [ ] New dependency `langchain-anthropic` (owner OK 2026-12-06)
+- [x] `StateGraph`: model node (Claude Sonnet 5.5, ~300-word prompt, tools bound) and tools node, one conditional edge; step, cost and time caps in code; conversation memory through the existing checkpointer
+- [x] New dependency `langchain-anthropic` (owner OK 2026-12-06)
 - Verify: `uv run pytest tests/test_lean_agent.py` (fake model)
 - Files: `backend/lean/agent.py`, `backend/lean/prompt.md`, `pyproject.toml`, `tests/test_lean_agent.py` (new)
 - Skills: `langchain-build-agent` (explicit `StateGraph` per CLAUDE.md), `agent-skills:source-driven-development` (langchain-anthropic, LangGraph)
 - Tier: 1 (agent caps)
 - Size: M
+- Done 2026-12-06: `backend/lean/agent.py` (2 nodes, 1 conditional edge; 12 steps, $0.50, 240 s; a tool call only if its tool turn and a final call still fit) and `prompt.md` (349 words). 35 tests; one live Sonnet call $0.009. Doubt review, 2 cycles: blockers fixed (cache-write undercharge, answer lost after a big or slow tool turn); known limits in the docstring.
 
 ### Task L.4: Number check and CLI
 - [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so

@@ -6,6 +6,7 @@ dependencies = [
     "anthropic>=2.14.0",
     "httpx>=0.28.1",
     "kiwipiepy>=0.25.1",
+    "langchain-anthropic>=1.9.0",
     "langfuse>=5.2.0",
     "langgraph>=1.2.24",
     "lxml>=6.1.3",
