@@ -73,6 +73,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
 
 from backend import tracing
+from backend.lean.check import check, cut, repair_note
 from backend.lean.tools import Registry, lean_tools
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
@@ -133,6 +134,7 @@ class Result:
     usd: float = 0.0
     seconds: float = 0.0
     steps: int = 0  # model calls made
+    cut: int = 0  # sentences the number check cut from the answer
 
 
 def cost_usd(reply: AIMessage) -> float:
@@ -177,16 +179,19 @@ class LeanState(AgentState):
     cap: NotRequired[str | None]  # the limit reached: the next model call is the final one
     stop: NotRequired[str | None]
     answer: NotRequired[str]
+    repaired: NotRequired[bool]  # the number check's one repair turn is used
+    cut: NotRequired[int]
 
 
 class Limits(AgentMiddleware[LeanState]):
-    """Steps, spend and time limits with one final answer; prompt caching; the tool trace; memory."""
+    """Steps, spend and time limits with one final answer; the number check (one repair turn, then the
+    cut); prompt caching; the tool trace; memory."""
 
     state_schema = LeanState
 
-    def __init__(self, caps: Caps, clock: Callable[[], float], trace: list[ToolStep]):
+    def __init__(self, caps: Caps, clock: Callable[[], float], trace: list[ToolStep], registry: Registry):
         super().__init__()
-        self.caps, self.clock, self.trace = caps, clock, trace
+        self.caps, self.clock, self.trace, self.registry = caps, clock, trace, registry
 
     def before_agent(self, state: LeanState, runtime: Any) -> dict[str, Any]:
         return {
@@ -197,6 +202,8 @@ class Limits(AgentMiddleware[LeanState]):
             "cap": None,
             "stop": None,
             "answer": "",
+            "repaired": False,
+            "cut": 0,
         }
 
     def before_model(self, state: LeanState, runtime: Any) -> dict[str, Any] | None:
@@ -233,14 +240,27 @@ class Limits(AgentMiddleware[LeanState]):
                 command=Command(update={"stop": "model_error"}),
             )
 
-    @hook_config(can_jump_to=["end"])
+    @hook_config(can_jump_to=["end", "model"])
     def after_model(self, state: LeanState, runtime: Any) -> dict[str, Any]:
         reply = state["messages"][-1]
         usd = state.get("usd", 0.0) + (cost_usd(reply) if isinstance(reply, AIMessage) else 0.0)
         update: dict[str, Any] = {"steps": state.get("steps", 0) + 1, "usd": usd}
         if state.get("cap") or state.get("stop"):
             update["jump_to"] = "end"
+        elif self._repairable(state, reply) and (problems := check(reply.text, self.registry)):
+            log.info("lean_repair", extra={"fields": {"sentences": len(problems)}})
+            update.update(repaired=True, messages=[HumanMessage(repair_note(problems))], jump_to="model")
         return update
+
+    @staticmethod
+    def _repairable(state: LeanState, reply: AnyMessage) -> bool:
+        """A finished answer (no tool calls, not cut off or refused) before its one repair turn."""
+        return (
+            isinstance(reply, AIMessage)
+            and not reply.tool_calls
+            and not state.get("repaired")
+            and reply.response_metadata.get("stop_reason") not in ("max_tokens", "refusal")
+        )
 
     def wrap_tool_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
         call = request.tool_call
@@ -264,6 +284,8 @@ class Limits(AgentMiddleware[LeanState]):
             stop = reason
         elif not answer and stop is None:
             stop = "empty"
+        problems = check(answer, self.registry) if answer and stop not in NOT_REMEMBERED else []
+        answer = cut(answer, problems)
         kept: list[AnyMessage] = [_plain(m) for m in messages[:start]]
         if answer and stop not in NOT_REMEMBERED:
             kept += [HumanMessage(_text(messages[start])), AIMessage(answer)]
@@ -272,6 +294,7 @@ class Limits(AgentMiddleware[LeanState]):
             "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *kept],
             "answer": answer,
             "stop": stop,
+            "cut": len(problems),
         }
 
 
@@ -302,7 +325,7 @@ def build_agent(
         lean_tools(toolbox),
         system_prompt=PROMPT,
         middleware=[
-            Limits(caps, clock, trace),
+            Limits(caps, clock, trace, toolbox.registry),
             ToolCallLimitMiddleware(run_limit=caps.max_tool_calls, exit_behavior="continue"),
             ToolErrorMiddleware(on_error=on_error),
         ],
@@ -348,6 +371,7 @@ def answer(
         usd=round(out.get("usd", 0.0), 6),
         seconds=round(clock() - start, 3),
         steps=out.get("steps", 0),
+        cut=out.get("cut", 0),
     )
 
 

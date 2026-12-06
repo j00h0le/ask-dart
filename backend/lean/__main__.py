@@ -1,0 +1,93 @@
+"""Ask the lean agent one question from the command line (task L.4):
+
+    uv run --group embed python -m backend.lean "삼성전자의 2025년 영업이익률은?"
+
+Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` in `.env`. Searches
+the whole local corpus. Prints the checked answer, the sources it cites (with DART viewer links) and the
+tool trace. With `LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+
+from backend import tracing
+from backend.agent.citations import RCEPT_NO, dart_url
+from backend.lean.agent import Result, answer
+from backend.lean.check import cited_ids
+
+REPO = Path(__file__).resolve().parents[2]
+
+Setup = Callable[[], AbstractContextManager[tuple[Any, Any]]]
+
+
+@contextmanager
+def real_setup() -> Iterator[tuple[Any, Any]]:
+    """Sonnet and a toolbox on the local database: hybrid search with BGE-M3 (loaded before the
+    question, outside its time limit) and Voyage reranking, cached on disk."""
+    from backend.ingest import store
+    from backend.lean.agent import new_model
+    from backend.lean.tools import Toolbox
+    from backend.search import hybrid, vector
+    from backend.search.rerank import CachedReranker, VoyageReranker
+
+    embedder = vector.default_embedder()
+    embedder.embed(["warm-up"])
+    with store.open_pool() as pool:
+
+        def search(query, filters, k):
+            with pool.connection() as conn:
+                return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
+
+        reranker = CachedReranker(VoyageReranker.from_env())
+        yield new_model(), Toolbox(db=pool, search=search, reranker=reranker)
+
+
+def _args(args: dict[str, Any]) -> str:
+    return ", ".join(f"{k}={v!r}" for k, v in args.items() if v not in (None, "", [], False))
+
+
+def render(result: Result) -> str:
+    lines = [result.answer or "(no answer)", "", "Sources"]
+    for sid in cited_ids(result.answer, result.registry):
+        s = result.registry.get(sid)
+        if s is None:
+            continue
+        where = " · ".join(x for x in (s.company, s.report, s.period, s.section, s.basis) if x)
+        link = f" · {dart_url(s.rcept_no)}" if RCEPT_NO.fullmatch(s.rcept_no) else ""
+        lines.append(f"  [{sid}] {where}{link}")
+    lines += ["", "Tool trace"]
+    lines += [
+        f"  {i}. {t.name}({_args(t.args)}){'' if t.ok else ' · error'}" for i, t in enumerate(result.trace, 1)
+    ]
+    stop = result.stop or "done"
+    lines += [
+        "",
+        f"— {stop} · {result.steps} steps · {result.seconds:.1f} s · ${result.usd:.4f} · {result.cut} cut",
+    ]
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None, *, setup: Setup = real_setup) -> int:
+    parser = argparse.ArgumentParser(prog="python -m backend.lean", description="Ask the lean agent.")
+    parser.add_argument("question")
+    args = parser.parse_args(argv)
+    load_dotenv(REPO / ".env")
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
+    with setup() as (model, toolbox):
+        result = answer(args.question, model=model, toolbox=toolbox)
+    tracing.flush()  # send the trace before the process exits
+    print(render(result))
+    return 0 if result.answer else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -287,7 +287,7 @@ question (+ thread history)
    - `get_report_facts(company, item, period?)`: DART's stored report facts (employees, shareholders, dividends, share counts, buybacks, auditors, event decisions; ADR 0072, 0073).
    - `get_financials(company, periods, accounts, basis?)`: DART structured figures from everyday account words through the term table, each labelled with period, kind (3개월, 누적, 기말) and basis (ADR 0023 for derived quarters).
    - `calculate_metric(metric or expression, ...)`: the formula library (margins, ratios, growth, CAGR) or arithmetic over account words and ids, in `Decimal`, with inputs matched on period, kind and basis and units converted in code; returns the result, the formula and each input's id.
-3. **Number check:** code, not a model. Every [id] must be one a tool returned, and every number must appear in a source its sentence cites or in a calculation result, within display rounding. A failure gets one repair turn; after that the sentence is cut and the answer says so.
+3. **Number check:** code, not a model. Every [id] must be one a tool returned, and every number with a unit (원, %, %p, 원/주, 주, 명) must appear in a source its sentence cites or in a calculation result, within display rounding. A failure gets one repair turn; after that the sentence is cut and the answer says so.
 4. **Citations** render in code from the ids: section path and a link to the filing on DART (ADR 0007, 0021; no page, ADR 0052).
 
 **Memory:** a LangGraph checkpointer per chat thread (`thread_id`) keeps the earlier (question, answer) pairs only; filing text never enters a checkpoint, and a turn with no answer is not kept.

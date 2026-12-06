@@ -58,13 +58,14 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Done 2026-12-06: `create_agent` with `Limits` (steps, spend from `usage_metadata`, time, final call with `tool_choice` none, caching, memory pairs) plus the standard tool-call limit and tool-error middleware; tools run one at a time (`max_concurrency` 1: toolbox id counters aren't thread-safe). 28 agent tests, 2 tool tests; one live question $0.0095, its trace in Langfuse (session costs match).
 
 ### Task L.4: Number check and CLI
-- [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so (after the agent returns, or as `create_agent` middleware, whichever is simpler)
-- [ ] `python -m backend.lean "질문"` prints the answer, sources and the tool trace
+- [x] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so (after the agent returns, or as `create_agent` middleware, whichever is simpler)
+- [x] `python -m backend.lean "질문"` prints the answer, sources and the tool trace
 - Verify: `uv run pytest tests/test_lean_check.py`
 - Files: `backend/lean/check.py`, `backend/lean/__main__.py`, `tests/test_lean_check.py` (new)
 - Skills: none beyond the `/build` pair
 - Tier: 2 (owner, 2026-12-06)
 - Size: S
+- Done 2026-12-06: `backend/lean/check.py` (6a's amount readers and display-rounding match; table numbers at their "단위" line) in `Limits` middleware: repair turn keeps the tool results, cut in `after_agent`; CLI in `__main__.py`. 26 tests; 5 live questions $0.15: the repair fixed uncited numbers and numbers cited to the wrong row; known limit: numbers without a unit unchecked.
 
 ### Task L.5: Eval: `--system lean` and Ragas
 - [ ] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, scores it with Ragas's current API (metrics from `ragas.metrics.collections`, scored per sample; the old `ragas.metrics` imports are deprecated; lean's LangChain messages converted to Ragas's own message classes for the agent metrics; all checked against the docs first), and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs

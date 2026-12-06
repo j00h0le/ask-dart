@@ -1,0 +1,160 @@
+"""The lean agent's number check (task L.4), in code, after the model writes its answer: every [id] in it
+was returned by a tool this turn, and every number with a unit is in a source its sentence cites, or in
+a calculation result (any `calc` source). Display rounding is allowed: an amount matches a source value
+as `backend.agent.verify.matches` reads it (rounded or truncated to its last shown digit, within 0.5 %
+for amounts and 0.05 %p for percentages). The agent gives a failing answer one repair turn
+(`repair_note`); sentences still failing are cut and the answer says so (`cut`).
+
+What counts as a number: an amount with a unit (원 and its scales, %, %p, 원/주, 주, 명, English won
+amounts), read by 6a's `verify` readers. Known limits: a number without a unit (a year, a count of
+items) is not checked; a table number under a "(단위 : 백만원)" line matches at that unit or as is, and a
+bare source number may match any kind of amount, so the check is lenient there; it reads magnitudes, so
+a sign or the word 증가/감소 is not checked; sentences are split at . ! ? before a space or line end.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+
+from backend.agent.verify import Amount, _claim_amounts, matches
+from backend.lean.tools import Registry
+
+_BRACKET = re.compile(r"\[([^\[\]\n]{1,200})\](?!\()")  # not a markdown link's text
+_SPLIT_IDS = re.compile(r"\s*[,;]\s*")
+_SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
+_ONLY_IDS = re.compile(r"^(?:\[[^\[\]\n]+\]\s*)+[.。]?$")
+_HANGUL = re.compile(r"[가-힣]")
+_BARE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d,])")
+_UNIT_LINE = re.compile(r"단위\s*[:：]?\s*(조원|십억원|억원|백만원|천원|원)")
+_UNIT_SCALE = {"조원": 10**12, "십억원": 10**9, "억원": 10**8, "백만원": 10**6, "천원": 10**3, "원": 1}
+_KIN = {
+    "money": "won",
+    "per_share": "won",
+    "percent": "pct",
+    "pp": "pct",
+    "shares": "shares",
+    "people": "people",
+}
+
+# a source value: its magnitude, and its kind ("won", "pct", ...) or None for a bare number
+Value = tuple[Decimal, str | None]
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One sentence that failed: the ids no tool returned, the numbers no cited source shows."""
+
+    sentence: str
+    unknown_ids: tuple[str, ...] = ()
+    unsupported: tuple[str, ...] = ()
+
+
+def sentences(line: str) -> list[str]:
+    """One line's sentences; a run of [ids] after a sentence's end belongs to that sentence."""
+    out: list[str] = []
+    for part in _SENTENCE_END.split(line.strip()):
+        if out and _ONLY_IDS.match(part):
+            out[-1] = f"{out[-1]} {part}"
+        elif part:
+            out.append(part)
+    return out
+
+
+def cited_ids(text: str, registry: Registry) -> list[str]:
+    """The ids `text` cites, in order, once each: bracketed tokens the registry holds or that look like
+    ids (no spaces, a # or :); "[참고]" is a word, not an id."""
+    out: list[str] = []
+    for m in _BRACKET.finditer(text):
+        for token in _SPLIT_IDS.split(m.group(1).strip()):
+            looks = token and not re.search(r"\s", token) and ("#" in token or ":" in token)
+            if (registry.get(token) or looks) and token not in out:
+                out.append(token)
+    return out
+
+
+def _values(text: str) -> list[Value]:
+    """Every value a source's text shows: its amounts with units, and its bare numbers as is and at
+    each unit its "(단위 : …)" lines name."""
+    out: list[Value] = [(a.value, _KIN[a.dim]) for a in _claim_amounts(text, True, people=True)]
+    scales = {1, *(_UNIT_SCALE[u] for u in _UNIT_LINE.findall(text))}
+    for m in _BARE.finditer(text):
+        number = Decimal(m.group().replace(",", ""))  # the pattern takes digits only
+        out += [(number * s, None) for s in scales]
+    return out
+
+
+def _supported(amount: Amount, values: list[Value]) -> bool:
+    kin = _KIN[amount.dim]
+    return any((k is None or k == kin) and matches(amount, v) for v, k in values)
+
+
+def check(answer: str, registry: Registry) -> list[Problem]:
+    """The answer's failing sentences, in order; [] when every id and number traces to a source."""
+    english = not _HANGUL.search(answer)
+    calcs = [
+        v for sid in registry.ids() if (s := registry.get(sid)) and s.kind == "calc" for v in _values(s.text)
+    ]
+    cache: dict[str, list[Value]] = {}
+    problems: list[Problem] = []
+    for line in answer.splitlines():
+        for sentence in sentences(line):
+            ids = cited_ids(sentence, registry)
+            unknown = tuple(i for i in ids if registry.get(i) is None)
+            values = list(calcs)
+            for i in ids:
+                if (s := registry.get(i)) is not None:
+                    values += cache.setdefault(i, _values(s.text))
+            prose = _BRACKET.sub(" ", sentence)  # the ids' own digits are not amounts
+            missing = tuple(
+                a.text for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)
+            )
+            if unknown or missing:
+                problems.append(Problem(sentence, unknown, missing))
+    return problems
+
+
+def repair_note(problems: list[Problem]) -> str:
+    """The repair turn's message: what failed in which sentence, and what to do."""
+    lines = [
+        "The number check failed on these sentences of your answer:",
+        *(_problem_line(p) for p in problems),
+        "Write the whole answer again. Each number needs the id of the tool result line that shows it, "
+        "in its own sentence (numbers from two lines: cite both ids); use only ids the tools returned, and "
+        "take every computed number from calculate_metric. "
+        "The tool results above are still citable: call a tool only for a number none of them shows. "
+        "A sentence that still fails will be cut from the answer.",
+    ]
+    return "\n".join(lines)
+
+
+def _problem_line(p: Problem) -> str:
+    parts = []
+    if p.unknown_ids:
+        parts.append(f"ids no tool returned: {', '.join(p.unknown_ids)}")
+    if p.unsupported:
+        parts.append(f"numbers not in a cited source or a calculation: {', '.join(p.unsupported)}")
+    return f'- "{p.sentence}": {"; ".join(parts)}'
+
+
+def cut(answer: str, problems: list[Problem]) -> str:
+    """The answer without its failing sentences, and a closing line saying how many were cut."""
+    if not problems:
+        return answer
+    bad = {p.sentence for p in problems}
+    kept_lines: list[str] = []
+    for line in answer.splitlines():
+        parts = sentences(line)
+        kept = [s for s in parts if s not in bad]
+        if parts and not kept:
+            continue
+        kept_lines.append(" ".join(kept) if len(kept) < len(parts) else line)
+    n = len(problems)
+    note = (
+        f"({n} sentence(s) removed: a number or id in them could not be traced to a tool result.)"
+        if not _HANGUL.search(answer)
+        else f"(출처에서 확인되지 않는 숫자나 id가 있는 문장 {n}개를 뺐습니다.)"
+    )
+    body = "\n".join(kept_lines).strip()
+    return f"{body}\n\n{note}" if body else note
