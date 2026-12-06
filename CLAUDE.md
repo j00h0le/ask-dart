@@ -87,6 +87,7 @@ Each task carries a `Tier:` line beside its `Skills:` line; it sets how much rev
   - the owner's commands and checkpoints.
 - When unsure, the higher tier. Claude may raise a tier (say why in the done note); only the owner
   lowers one. A Tier 1 subject inside a lower-tier task is done at Tier 1.
+- **Lean track** (owner, 2026-12-06): tasks are Tier 2 at most and run no doubt cycle unless the owner asks; the high-stakes list doesn't raise them.
 
 ### Skill moments
 

@@ -1,33 +1,30 @@
 """The lean agent (task L.3): one ReAct loop as an explicit LangGraph `StateGraph`, a model node and a
 tools node joined by one conditional edge, with the five tools of `backend.lean.tools`.
 
-    model ──(tool calls, and room for another turn)──▶ tools ──▶ model
-      └──(an answer, or a cap)──▶ END
+    model ──(tool calls)──▶ tools ──▶ model
+      └──(an answer, or the final call after a cap)──▶ END
 
-Caps live here, in code, never only in the prompt (CLAUDE.md):
-- steps: model calls per question, the final one included (`Caps.max_steps`);
-- spend: Claude Sonnet 5.5's dollars per question, charged from each reply's usage;
-- time: seconds per question, tool time included, on the clock the `Budget` reads;
-- tool calls run per turn (`Caps.max_calls_per_turn`) and the tool text one turn adds
-  (`Caps.turn_max_chars`, the rest cut); calls past either, or past the time left for a final call, are
-  answered as refused, because every tool_use needs its tool_result or the API rejects the next call.
-Before each model call the model node asks whether the call fits: if one try's worst case (its whole
-prompt at the cache-write price plus `max_tokens` at the output price, `call.reserve_usd`) or one call's
-timeout no longer fits, it stops with no call. A call may ask for tools only if it, its tool turn (at
-most `turn_max_chars` more prompt and `tool_turn_seconds`) and a final call all fit; otherwise, or on
-the last step, the call is the final one: tools stay bound (the API refuses tool_use blocks
-in a request without tools) but `tool_choice` is `none`, and a closing line tells the model to answer
-from what it has. Tool calls in a final reply are never run. A reply cut off at `max_tokens` or refused
-is returned with that stop and never remembered.
+Caps live here, in code, never only in the prompt (CLAUDE.md). They are bounds, not exact guarantees
+(owner, 2026-12-06):
+- before each model call the model node checks the steps taken (`Caps.max_steps`, the final call
+  included), the dollars spent (charged from each reply's usage) and the seconds elapsed (tool time
+  included, on the clock the `Budget` reads). Once any cap is reached, or on the last step, it makes one
+  final call and ends: tools stay bound (the API refuses tool_use blocks in a request without tools) but
+  `tool_choice` is `none`, and a closing line tells the model to answer from what it has. Tool calls in
+  a final reply are never run;
+- per turn: at most `Caps.max_calls_per_turn` tool calls run, and tool text stops at about
+  `Caps.turn_max_chars` (a long result is cut inside its data tag, later calls refused). Every tool_use
+  gets a tool_result, refusals and errors included, or the API rejects the next call.
+A reply cut off at `max_tokens` or refused is returned with that stop and never remembered.
 
-Known limits (doubt review, task L.3): a call's SDK retry (and a `retry-after` wait) can carry the
-question past its time cap; the reservation counts characters as tokens; Voyage reranking is outside
-this spend cap; two turns at once on one thread lose one of them (callers run a thread's turns in
-turn); a tool still running `TOOL_OVERRUN_SECONDS` past its turn's tool time costs the final call.
+Known limits: the final call overshoots the spend and time caps by up to one call's cost and time, and
+the last tool turn by its tools' time; a call's SDK retry (and a `retry-after` wait) adds to that;
+refusal texts are not counted in a turn's text limit; Voyage reranking is outside this spend cap; two
+turns at once on one thread lose one of them (callers run a thread's turns in turn).
 
 Memory: a thread's checkpoint holds only the question and the earlier (question, answer) pairs as plain
 strings; one turn's messages, filing text included, sit in `UntrackedValue` channels LangGraph never
-saves. A turn with no answer (a cap with no room, a model error) is not remembered.
+saves. A turn with no answer (a model error, an empty reply) is not remembered.
 
 Untrusted filing text reaches the model inside the tags the tools write (`tools.as_data`), and the
 prompt says everything inside them is data.
@@ -62,7 +59,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.lean.tools import Registry
-from backend.llm.call import Budget, Usage, cost_usd, reserve_usd
+from backend.llm.call import Budget, Usage, cost_usd
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
 
@@ -71,18 +68,13 @@ log = logging.getLogger(__name__)
 PROMPT = (Path(__file__).with_name("prompt.md")).read_text(encoding="utf-8").strip()
 
 SPEC = ModelSpec("anthropic", SONNET, "medium", 3000, SONNET_PRICE)
-# First settings, to be measured in L.5–L.6: a question's spend at about ten long Sonnet turns, a time cap
-# that leaves the loop most of it after holding back one final call.
+# First settings, to be measured in L.5–L.6: a question's spend at about ten long Sonnet turns.
 MAX_STEPS = 12  # model calls per question, the final one included
 MAX_USD = 0.50
 MAX_SECONDS = 240.0
 CALL_SECONDS = 45.0  # one model call's timeout: 3000 output tokens fit with room
 MAX_TURN_CALLS = 6  # tool calls run per model turn
-TURN_MAX_CHARS = 40_000  # tool text one turn adds to the prompt; the rest is cut, so a turn's growth is known
-TOOL_TURN_SECONDS = 30.0  # held back for one turn's tool calls before the final call
-TOOL_OVERRUN_SECONDS = 20.0  # and for the last tool started inside it to finish (it can't be stopped)
-REPLY_CHARS_PER_TOKEN = 4  # the most prompt characters one output token of a reply can become
-SHORT_REPLY = 100  # room kept per tool call still to answer; every refusal fits it
+TURN_MAX_CHARS = 40_000  # tool text one turn adds to the prompt, about; the rest is cut
 HISTORY_TURNS = 6  # earlier (question, answer) pairs a thread keeps
 MAX_RETRIES = 1  # the SDK's own retries on a failed request (a known limit: a retry can pass the time cap)
 
@@ -100,16 +92,14 @@ class Caps:
     max_steps: int = MAX_STEPS
     max_usd: float = MAX_USD
     max_seconds: float = MAX_SECONDS
-    call_seconds: float = CALL_SECONDS
     max_calls_per_turn: int = MAX_TURN_CALLS
-    tool_turn_seconds: float = TOOL_TURN_SECONDS
     turn_max_chars: int = TURN_MAX_CHARS
 
     def __post_init__(self) -> None:
         if self.max_steps < 1 or self.max_calls_per_turn < 1 or self.turn_max_chars < 1:
             raise ValueError(f"steps, calls per turn and turn chars must be at least 1: {self}")
-        if min(self.max_usd, self.max_seconds, self.call_seconds) <= 0 or self.tool_turn_seconds < 0:
-            raise ValueError(f"spend, time and call caps must be positive: {self}")
+        if min(self.max_usd, self.max_seconds) <= 0:
+            raise ValueError(f"spend and time caps must be positive: {self}")
 
 
 # ---------------------------------------------------------------- tool schemas (what the model sees)
@@ -242,10 +232,6 @@ def _usage(reply: AIMessage) -> Usage:
     )
 
 
-def _chars(messages: list[AnyMessage]) -> int:
-    return sum(len(str(m.content)) for m in messages) + sum(len(str(s.model_json_schema())) for s in TOOLS)
-
-
 def _starting_messages(state: State) -> list[AnyMessage]:
     messages: list[AnyMessage] = [SystemMessage(PROMPT)]
     for turn in (state.get("history") or [])[-HISTORY_TURNS:]:
@@ -273,7 +259,7 @@ CUT_NOTE = "\n[cut: this turn's tool output limit; read a narrower section or se
 
 def _cut(text: str, room: int) -> str:
     """`text` within `room` characters, its data tag closed again so the cut stays inside it."""
-    if len(text) <= room:  # callers give at least 2 * SHORT_REPLY, so the note and tag always fit
+    if len(text) <= room:
         return text
     tag = _TAG.match(text)
     close = f"\n</{tag.group(1)}>" if tag else ""
@@ -291,33 +277,21 @@ def build_graph(
     loop = model.bind_tools(list(TOOLS))
     last = model.bind_tools(list(TOOLS), tool_choice={"type": "none"})
 
-    # the most one tool turn adds before the final call: the reply (text and tool_use blocks as `_chars`
-    # counts them), the turn's tool messages (all of them within `turn_max_chars`), the closing line
-    growth = REPLY_CHARS_PER_TOKEN * SPEC.max_tokens + caps.turn_max_chars + len(FINAL_NOTE) + 20
-
-    def room_for_one(size: int) -> Stop | None:
-        """The cap one final call now (worst case) would break, if any."""
-        if budget.spent_usd + reserve_usd(SPEC, size + len(FINAL_NOTE) + 20) > caps.max_usd:
+    def reached(steps: int) -> Stop | None:
+        """The first cap reached before model call `steps + 1`, if any (the last step counts as reached)."""
+        if steps + 1 >= caps.max_steps:
+            return "steps"
+        if budget.spent_usd >= caps.max_usd:
             return "spend"
         left = budget.remaining_seconds()
-        return "time" if left is not None and left < caps.call_seconds else None
-
-    def room_for_loop(size: int) -> Stop | None:
-        """The cap that a tool-calling call now, its tool turn and then a final call would break."""
-        if budget.spent_usd + reserve_usd(SPEC, size) + reserve_usd(SPEC, size + growth) > caps.max_usd:
-            return "spend"
-        left = budget.remaining_seconds()
-        need = 2 * caps.call_seconds + caps.tool_turn_seconds + TOOL_OVERRUN_SECONDS
-        return "time" if left is not None and left < need else None
+        return "time" if left is not None and left <= 0 else None
 
     def model_node(state: State) -> State:
         messages = state.get("messages") or _starting_messages(state)
         steps = state.get("steps", 0)
-        size = _chars(messages)
-        if (blocked := room_for_one(size)) is not None:
-            log.info("lean_stop", extra={"fields": {"stop": blocked, "steps": steps}})
-            return {"messages": messages, "final": True, "stop": blocked, "answer": ""}
-        cap: Stop | None = "steps" if steps + 1 >= caps.max_steps else room_for_loop(size)
+        cap = reached(steps)
+        if cap:
+            log.info("lean_final_call", extra={"fields": {"cap": cap, "steps": steps}})
         prompt = [*messages, HumanMessage(FINAL_NOTE.format(cap=cap))] if cap else messages
         try:
             reply = (last if cap else loop).invoke(prompt, cache_control={"type": "ephemeral"})
@@ -345,29 +319,15 @@ def build_graph(
     def tools_node(state: State) -> State:
         reply = cast(AIMessage, state["messages"][-1])  # the router sends only a reply with tool calls here
         results: list[AnyMessage] = []
-        used = 0  # characters of every tool message this turn, refusals included
-
-        def room(i: int) -> int:  # what call i may add, keeping SHORT_REPLY for each call after it
-            return caps.turn_max_chars - used - SHORT_REPLY * (len(calls) - i - 1)
+        used = 0  # tool text this turn (refusals not counted)
 
         def refuse(tid: str, text: str) -> None:
-            nonlocal used
-            text = text[:SHORT_REPLY]
-            used += len(text)
             results.append(ToolMessage(text, tool_call_id=tid, status="error"))
 
-        calls = _calls(reply)
-        start = budget.remaining_seconds()
-        for i, (name, args, tid, malformed) in enumerate(calls):
-            left = budget.remaining_seconds()
-            # a tool starts only inside the turn's tool time, so the final call keeps its own (a slow tool
-            # can overrun by its own length; tools can't be stopped mid-call)
-            late = left is not None and start is not None and start - left >= caps.tool_turn_seconds
+        for i, (name, args, tid, malformed) in enumerate(_calls(reply)):
             if i >= caps.max_calls_per_turn:
                 refuse(tid, f"Refused: only {caps.max_calls_per_turn} tool calls run per turn.")
-            elif late or (left is not None and left < caps.call_seconds):
-                refuse(tid, "Refused: no time left for tools. Answer from what you have.")
-            elif room(i) < 2 * SHORT_REPLY:
+            elif used >= caps.turn_max_chars:
                 refuse(tid, "Refused: this turn's tool output is full. Call it again next turn.")
             elif malformed is not None or (schema := SCHEMAS.get(name)) is None:
                 refuse(
@@ -389,7 +349,7 @@ def build_graph(
                     refuse(tid, f"Tool error ({type(e).__name__}). Try another tool or answer without it.")
                     trace.append(ToolStep(name, valid, ok=False))
                     continue
-                text = _cut(text, room(i))
+                text = _cut(text, caps.turn_max_chars - used)
                 used += len(text)
                 results.append(ToolMessage(text, tool_call_id=tid))
                 trace.append(ToolStep(name, valid, ok=True))

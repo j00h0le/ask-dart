@@ -12,6 +12,8 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` changes): a LangGraph `StateGraph` with a model node and a tools node, five tools that carry the domain knowledge, and a code check on ids and numbers. Corpus, search, RRF and rerank are reused. Bookkeeping is light until L.7 (owner): no ADRs or SPEC edits during the track; the reasons go in commit messages.
 
+No doubt-review subagents on the lean track unless the owner asks for one (owner, 2026-12-06). Caps and checks are bounds, not exact guarantees: a small, written overshoot beats look-ahead arithmetic.
+
 ### Task L.1: Retrieval tools: `search_filings`, `read_section`, `get_report_facts`
 - [x] Each tool a thin wrapper over existing code (hybrid search + rerank, section reads, report facts), returning text with citable ids and recording every source in one registry
 - [x] Filters (company, year, report type, section) optional hints, never walls; a section a report leaves out says so and names where it is
@@ -38,9 +40,9 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - Verify: `uv run pytest tests/test_lean_agent.py` (fake model)
 - Files: `backend/lean/agent.py`, `backend/lean/prompt.md`, `pyproject.toml`, `tests/test_lean_agent.py` (new)
 - Skills: `langchain-build-agent` (explicit `StateGraph` per CLAUDE.md), `agent-skills:source-driven-development` (langchain-anthropic, LangGraph)
-- Tier: 1 (agent caps)
+- Tier: 2 (owner, 2026-12-06)
 - Size: M
-- Done 2026-12-06: `backend/lean/agent.py` (2 nodes, 1 conditional edge; 12 steps, $0.50, 240 s; a tool call only if its tool turn and a final call still fit) and `prompt.md` (349 words). 35 tests; one live Sonnet call $0.009. Doubt review, 2 cycles: blockers fixed (cache-write undercharge, answer lost after a big or slow tool turn); known limits in the docstring.
+- Done 2026-12-06: `backend/lean/agent.py` (2 nodes, 1 conditional edge; 12 steps, $0.50, 240 s, checked before each call, then one final call that may overshoot by one call) and `prompt.md` (349 words). 31 tests; one live Sonnet call $0.009. Simplified to Tier 2 by the owner after two doubt cycles; their first-cycle fixes kept (cache-write charge, tool errors, cut or refused replies).
 
 ### Task L.4: Number check and CLI
 - [ ] Every `[id]` was returned by a tool; every number is in a source its sentence cites or in a calculation result (display rounding allowed); one repair turn, then the sentence is cut and the answer says so
@@ -48,7 +50,7 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - Verify: `uv run pytest tests/test_lean_check.py`
 - Files: `backend/lean/check.py`, `backend/lean/__main__.py`, `tests/test_lean_check.py` (new)
 - Skills: none beyond the `/build` pair
-- Tier: 1 (number-check logic)
+- Tier: 2 (owner, 2026-12-06)
 - Size: S
 
 ### Task L.5: Eval: `--system lean` and Ragas
@@ -57,7 +59,7 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - Verify: `uv run pytest tests/test_answer_eval.py`; one lean run in `evals/results/`
 - Files: `evals/answer.py`, `evals/ragas_scores.py` (new), `pyproject.toml`, tests
 - Skills: `agent-skills:source-driven-development` (Ragas)
-- Tier: 1 (scoring)
+- Tier: 2 (owner, 2026-12-06)
 - Size: M
 
 ### Task L.6: Lean vs today's agent
@@ -65,7 +67,7 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - [ ] A section in `evals/results/README.md`
 - Verify: the runs in `evals/results/`
 - Skills: none beyond the `/build` pair
-- Tier: 1
+- Tier: 2 (owner, 2026-12-06)
 - Size: S
 
 ### Task L.7: Bookkeeping (owner, together)
