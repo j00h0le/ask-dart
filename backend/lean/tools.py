@@ -1,6 +1,6 @@
-"""The lean agent's retrieval tools (task L.1): plain methods the agent calls by name, each returning
-text for the model with a citable id on every item, and recording each item in one registry (what the
-number check and the citations read later).
+"""The lean agent's tools, retrieval (task L.1) and figures (task L.2): plain methods the agent calls by
+name, each returning text for the model with a citable id on every item, and recording each item in
+one registry (what the number check and the citations read later).
 
 Filters are hints, never walls: a filtered search that finds nothing runs again on the company alone
 and says so. Company names resolve in code (the 30 covered companies); periods are not policed, each
@@ -15,9 +15,15 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Literal
 
+from backend.agent import financials as fin
 from backend.agent import report_facts as rf
 from backend.agent import sections
+from backend.agent.calculate import Calculation, CalculationError, Ledger, Operand
+from backend.agent.calculate import figure as calc_figure
+from backend.agent.figure_map import map_figures
+from backend.agent.generate import KIND_WORDS, show_amount
 from backend.agent.resolve import resolve_company
+from backend.lean.figures import METRICS, Metric, evaluate, flow_kind, parse, resolve_metric
 from backend.search.keyword import Hit, SearchFilters
 from backend.search.rerank import Reranker, rerank
 
@@ -97,7 +103,12 @@ class Toolbox:
     browse: Any = sections  # filings, sections, reads (`backend.agent.sections`)
     facts: Callable[..., list[rf.ReportFact]] = rf.fetch
     base: SearchFilters | None = None
+    load_rows: fin.Loader = fin.load_rows  # `financials` rows (fakes in tests)
+    cite: fin.Citer = map_figures  # figure → statement cell
     registry: Registry = field(default_factory=Registry)
+    ledger: Ledger = field(default_factory=Ledger)  # figures and facts shown, and calc:N results
+    _results: dict[str, Operand] = field(default_factory=dict)  # expression results, expr:N
+    _derived: dict[str, Calculation] = field(default_factory=dict)  # derived periods, once each
 
     # ---- search_filings
 
@@ -207,7 +218,247 @@ class Toolbox:
             self.registry.add(
                 Source(f.source_id, "fact", name, f.rcept_no, f.report_name, f.label, line, f.value_period)
             )
+            if (op := rf.operand(f, name)) is not None and op.id not in self.ledger:
+                self.ledger.add(op)  # calculate_metric may use it in an expression
         return as_data("facts", "\n".join([head, *lines]))
+
+    # ---- get_financials
+
+    def get_financials(
+        self,
+        company: str,
+        accounts: Sequence[str] | str,
+        periods: Sequence[str] | str,
+        basis: str | None = None,
+    ) -> str:
+        """DART's structured statement figures: everyday account words (매출, 판관비, operating profit)
+        mapped through the account catalog, for each period (2025FY, 2026Q3, 2025Q4, 2026H1), on one
+        basis (연결 by default, or 별도)."""
+        words = [accounts] if isinstance(accounts, str) else list(accounts)
+        labels = [periods] if isinstance(periods, str) else list(periods)
+        found = self._company(company)
+        if isinstance(found, str):
+            return as_data("figures", found)
+        corp_code, name = found
+        notes = [self._mapping(w) for w in words]
+        try:
+            with self.db.connection() as conn:
+                result = fin.get_financials(
+                    conn,
+                    [corp_code],
+                    [p.strip() for p in labels],
+                    [w.strip() for w in words],
+                    basis,
+                    load=self._rows,
+                    cite=self.cite,
+                )
+        except (ValueError, CalculationError) as e:
+            return as_data("figures", f"Can't fetch: {e}")
+        lines = [n for n in notes if n]
+        lines += [self._enter(f, name)[1] for f in result.figures]
+        for m in result.missing:
+            label = fin.ACCOUNTS[m.account].label if m.account in fin.ACCOUNTS else m.account
+            lines.append(f"missing: {m.period} {label}: {m.detail}")
+        head = f"{name} figures ({basis or fin.DEFAULT_BASIS}): {len(result.figures)}"
+        return as_data("figures", "\n".join([head, *lines]))
+
+    # ---- calculate_metric
+
+    def calculate_metric(
+        self,
+        metric: str | None = None,
+        company: str | None = None,
+        period: str | None = None,
+        account: str | None = None,
+        compare_to: str | None = None,
+        expression: str | None = None,
+        basis: str | None = None,
+        ytd: bool = False,
+    ) -> str:
+        """A metric from the formula library (operating margin, debt ratio, growth, cagr, ...) or an
+        expression (`+ - * /` over account words and `[ids]`), in code, on inputs of one period, kind
+        and basis. Returns the result, its formula and each input with its id."""
+        if bool(metric and metric.strip()) == bool(expression and expression.strip()):
+            return as_data("calculation", "Give one of metric or expression.")
+        try:
+            if metric:
+                m = resolve_metric(metric)
+                if m is None:
+                    names = ", ".join(x.key for x in METRICS)
+                    return as_data(
+                        "calculation",
+                        f"Unknown metric '{metric}'. Metrics: {names}; or pass an expression "
+                        "(e.g. '영업이익 / 매출액').",
+                    )
+                calc, label, name = self._metric(m, company, period, account, compare_to, basis, ytd)
+            else:
+                calc, label, name = self._expression(expression or "", company, period, basis, ytd)
+        except (ValueError, ArithmeticError) as e:  # CalculationError is a ValueError
+            return as_data("calculation", f"Can't calculate: {e or type(e).__name__}")
+        return as_data("calculation", self._show_calc(calc, label, name))
+
+    def _metric(
+        self,
+        m: Metric,
+        company: str | None,
+        period: str | None,
+        account: str | None,
+        compare_to: str | None,
+        basis: str | None,
+        ytd: bool,
+    ) -> tuple[Calculation, str, str]:
+        corp_code, name = self._need(company, period)
+        assert period is not None
+        if m.op == "ratio":
+            num, den = (fin.ACCOUNTS[a].label for a in m.accounts)
+            got = self._fetch(corp_code, name, [period], [num, den], basis, ytd)
+            calc = self.ledger.calculate("ratio", [got[(num, period)], got[(den, period)]])
+            return calc, f"{period} {m.label}", name
+        if not account or not account.strip():
+            raise ValueError(f"{m.key} needs an account (e.g. 매출액)")
+        if compare_to is None:
+            if m.op == "cagr":
+                raise ValueError("cagr needs compare_to: the start period (e.g. 2022FY)")
+            compare_to = f"{int(period[:4]) - 1}{period[4:]}"
+        got = self._fetch(corp_code, name, [compare_to, period], [account], basis, ytd)
+        calc = self.ledger.calculate(m.op, [got[(account, compare_to)], got[(account, period)]])
+        label = fin.resolve_account(account).label
+        return calc, f"{compare_to}→{period} {label} {m.label}", name
+
+    def _expression(
+        self, expression: str, company: str | None, period: str | None, basis: str | None, ytd: bool
+    ) -> tuple[Calculation, str, str]:
+        parsed = parse(expression)
+        operands: dict[str, Operand] = {}
+        name = ""
+        if parsed.accounts:
+            corp_code, name = self._need(company, period)
+            assert period is not None
+            got = self._fetch(corp_code, name, [period], list(parsed.accounts), basis, ytd)
+            operands.update({a: self._operand(got[(a, period)]) for a in parsed.accounts})
+        unknown = [i for i in parsed.ids if self._find(i) is None]
+        if unknown:
+            raise ValueError(f"unknown id {unknown[0]!r}: use ids the tools returned")
+        operands.update({f"[{i}]": self._operand(i) for i in parsed.ids})
+        calc = evaluate(parsed, operands)
+        rid = f"expr:{len(self._results) + 1}"
+        calc = Calculation(**{**calc.__dict__, "id": rid})
+        self._results[rid] = calc.operand()
+        return calc, period or "", name
+
+    # ---- figures, shared
+
+    def _rows(self, conn: Any, corp_codes: Sequence[str], years: Sequence[int]) -> list[fin.FinancialRow]:
+        rows = self.load_rows(conn, corp_codes, years)
+        allowed = self._base().rcept_nos
+        return [r for r in rows if r.rcept_no in allowed] if allowed else rows
+
+    def _mapping(self, word: str) -> str:
+        """How an account word was read, said when it isn't the catalog's own name."""
+        w = word.strip()
+        if w and resolve_metric(w) and not fin.resolve_account(w).ids:
+            return f"'{w}' is a metric, not an account: use calculate_metric"
+        try:
+            a = fin.resolve_account(w)
+        except ValueError:
+            return ""
+        if not a.ids:
+            return f"'{w}' is not a standard account: matched by its own name in the statements"
+        return "" if w in (a.label, a.key) else f"'{w}' → {a.label}"
+
+    def _need(self, company: str | None, period: str | None) -> tuple[str, str]:
+        if not company or not period:
+            raise ValueError("a metric over accounts needs company and period")
+        found = self._company(company)
+        if isinstance(found, str):
+            raise ValueError(found)
+        flow_kind(period.strip())  # a period label, or refused
+        return found
+
+    def _fetch(
+        self,
+        corp_code: str,
+        name: str,
+        periods: list[str],
+        words: list[str],
+        basis: str | None,
+        ytd: bool,
+    ) -> dict[tuple[str, str], str]:
+        """Each (word, period)'s ledger id, of the kind the period's metric takes: a balance, or the
+        flow `flow_kind` names. Anything missing is refused with the reason."""
+        with self.db.connection() as conn:
+            result = fin.get_financials(
+                conn, [corp_code], periods, words, basis, load=self._rows, cite=self.cite
+            )
+        if result.missing:
+            m = result.missing[0]
+            label = fin.ACCOUNTS[m.account].label if m.account in fin.ACCOUNTS else m.account
+            raise ValueError(f"{name} {m.period} {label}: {m.detail}")
+        got: dict[tuple[str, str], str] = {}
+        for word in words:
+            key = fin.resolve_account(word).key
+            for p in periods:
+                wanted = flow_kind(p, ytd)
+                figs = [f for f in result.figures if f.account == key and f.period == p]
+                pick = next((f for f in figs if f.kind in (wanted, "balance")), None)
+                if pick is None:
+                    raise ValueError(f"no {KIND_WORDS.get(wanted, wanted)} figure for {word} in {p}")
+                got[(word, p)] = self._enter(pick, name)[0]
+        return got
+
+    def _enter(self, f: fin.Figure, company: str) -> tuple[str, str]:
+        """A figure into the ledger and the registry: (its id, its line). A derived period (Q4, Q2, H2)
+        is worked out on the ledger from its two cited inputs and gets a calc id."""
+        unit = "원/주" if f.per_share else "원"
+        what = f"{f.period} · {f.account_name} ({f.basis}) · {KIND_WORDS[f.kind]}"
+
+        def line_of(fid: str, tail: str = "") -> str:
+            return f"[{fid}] {what} · {show_amount(f.value, unit)}{tail}"
+
+        if f.citation is not None:
+            fid = f.source_id or ""
+            label = f"{company} {f.period} {f.account_name}"
+            # strict: an id already held with another value is refused, never silently reused
+            self.ledger.add(calc_figure(fid, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
+            line = line_of(fid)
+            self.registry.add(
+                Source(
+                    fid, "figure", company, f.citation.rcept_no, "", f.account_name, line, f.period, f.basis
+                )
+            )
+            return fid, line
+        end, prev = (self._enter(i, company)[0] for i in f.inputs)
+        key = f"{f.corp_code}|{f.period}|{f.account}|{f.basis}"
+        if key not in self._derived:
+            self._derived[key] = self.ledger.derive(f.period, end, prev)
+        calc = self._derived[key]
+        assert calc.id
+        line = line_of(calc.id, f" | {calc.op}: [{end}] − [{prev}]")
+        self.registry.add(Source(calc.id, "calc", company, "", "", f.account_name, line, f.period, f.basis))
+        return calc.id, line
+
+    def _find(self, source_id: str) -> Operand | None:
+        if source_id in self._results:
+            return self._results[source_id]
+        return self.ledger.get(source_id) if source_id in self.ledger else None
+
+    def _operand(self, source_id: str) -> Operand:
+        found = self._find(source_id)
+        assert found is not None
+        return found
+
+    def _show_calc(self, calc: Calculation, label: str, company: str) -> str:
+        assert calc.id
+        title = " ".join(x for x in (company, label) if x)
+        basis = f" ({calc.basis})" if calc.basis else ""
+        head = f"[{calc.id}] {title}{basis} = {show_amount(calc.rounded(2), calc.unit)}"
+        lines = [head, f"formula: {calc.formula}", "inputs:"]
+        for i in calc.input_ids:
+            src = self.registry.get(i)
+            lines.append(src.text if src else f"[{i}] {self._operand(i).label}")
+        text = "\n".join(lines)
+        self.registry.add(Source(calc.id, "calc", company, "", "", label, text, calc.period, calc.basis))
+        return text
 
     # ---- shared
 

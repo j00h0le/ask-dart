@@ -23,13 +23,14 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 - Done 2026-12-06: `backend/lean/tools.py` (one `Toolbox`, a `Registry` of sources); top 8 of a 50-chunk pool, no score cutoff; `read_section` with a blank or wrong section lists the contents (replaces list_filings/list_sections). 23 tests; checked on the local DB.
 
 ### Task L.2: Figure tools: `get_financials`, `calculate_metric` with the formula library
-- [ ] `get_financials` takes everyday account words, maps them through the existing term data, returns figures with id, period, kind and basis
-- [ ] `calculate_metric`: a metric name (operating margin, debt ratio, growth, ...) or an expression; inputs fetched for the same period, kind and basis; Decimal math; returns result, formula and each input with its id
+- [x] `get_financials` takes everyday account words, maps them through the existing term data, returns figures with id, period, kind and basis
+- [x] `calculate_metric`: a metric name (operating margin, debt ratio, growth, ...) or an expression; inputs fetched for the same period, kind and basis; Decimal math; returns result, formula and each input with its id
 - Verify: `uv run pytest tests/test_lean_figures.py`
 - Files: `backend/lean/`, `tests/test_lean_figures.py` (new)
 - Skills: `agent-skills:api-and-interface-design`
 - Tier: 1 (figures and formulas a score rests on)
 - Size: M
+- Done 2026-12-06: `backend/lean/figures.py` (10 metrics: margins, debt/current/equity ratio, growth, cagr; ROE/ROA left to expressions) and a restricted `ast` evaluator; `Toolbox.get_financials`/`calculate_metric` on 6a's `financials` and ledger. 60 tests. Doubt review found 5 holes (mixed-unit division, Decimal crashes, sourceless numbers, scaled ratios, minus sign hiding 자본잠식), all fixed and pinned; known limits: facts don't mix with statement figures (no basis), companies unchecked.
 
 ### Task L.3: The agent loop
 - [ ] `StateGraph`: model node (Claude Sonnet 5.5, ~300-word prompt, tools bound) and tools node, one conditional edge; step, cost and time caps in code; conversation memory through the existing checkpointer
