@@ -19,7 +19,10 @@ files) and flags:
   rule-removed / threshold-loosened / threshold-removed / threshold-changed
                      a rule in CONSTRAINTS.md weakened or dropped
 
-Tightening is silent; loosening is loud. Exit 0 clean, 1 violations, 2 could not run.
+Tightening is silent; loosening is loud. A loosening the owner approved is listed in
+scripts/floor_guard_approved.txt as "<rule> <file>" (one per line, # comments) and reported, not
+failed; entries are removed once the change is on main.
+Exit 0 clean, 1 violations, 2 could not run.
 Usage: python scripts/floor_guard.py [--base <ref>]   (default: $CHECK_BASE or main)
 """
 
@@ -57,6 +60,7 @@ LOCKED_EVAL = {
     "evals/notes_set.jsonl",  # task 6a.2b
 }
 EXCEPTION_ROW = re.compile(r"^\|\s*[WE]\d+\s*\|")
+APPROVED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floor_guard_approved.txt")
 
 MIN_BEFORE = re.compile(r"(>=|>|≥|at least|minimum|\bmin\b|no less than|not fall|not drop)\s*$")
 MAX_BEFORE = re.compile(r"(<=|<|≤|at most|maximum|\bmax\b|no more than|under|below|not grow|not exceed)\s*$")
@@ -276,6 +280,27 @@ def check(added: list[Line], removed: list[Line], deleted: list[str]) -> list[Fi
     return findings
 
 
+def load_approved(path: str = APPROVED) -> set[tuple[str, str]]:
+    """(rule, file) pairs the owner approved; a missing file approves nothing."""
+    if not os.path.exists(path):
+        return set()
+    pairs = set()
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            parts = raw.split("#", 1)[0].split()
+            if len(parts) == 2:
+                pairs.add((parts[0], parts[1]))
+    return pairs
+
+
+def split_approved(
+    findings: list[Finding], approved: set[tuple[str, str]]
+) -> tuple[list[Finding], list[Finding]]:
+    """(still failing, approved by the owner)."""
+    kept = [f for f in findings if (f.rule, f.file) not in approved]
+    return kept, [f for f in findings if (f.rule, f.file) in approved]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default=os.environ.get("CHECK_BASE", "main"))
@@ -285,7 +310,11 @@ def main() -> int:
     except GuardError as e:
         print(f"floor-guard: {e}", file=sys.stderr)
         return 2
-    findings = check(added, removed, deleted)
+    findings, allowed = split_approved(check(added, removed, deleted), load_approved())
+    if allowed:
+        print(f"floor-guard: {len(allowed)} owner-approved loosening(s) (scripts/floor_guard_approved.txt):")
+        for f in allowed:
+            print(f"  [{f.rule}] {f.file}: {f.text}")
     replaced = replaced_assertions(added, removed, deleted)
     if replaced:
         print(

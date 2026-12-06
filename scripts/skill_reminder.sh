@@ -26,7 +26,7 @@ case "$first" in
     msg="Planning step (CLAUDE.md). Before writing any task: load agent-skills:planning-and-task-breakdown with the Skill tool and follow its process (vertical slices, checkpoints every 2-3 tasks, at most 3 acceptance checks and ~5 files per task). Keep this project's task format and include everything under 'What every plan includes', with a Skills: line on every task."
     ;;
   build | continue | incremental-implementation)
-    msg="Build step (CLAUDE.md). Before touching code: read .ade/state.md, pick the next unchecked task in tasks/todo.md, and load with the Skill tool every skill on its Skills: line plus agent-skills:incremental-implementation and agent-skills:test-driven-development (failing test first). Apply the task's Tier: line (CLAUDE.md 'Process tiers'). End of task: scripts/check.sh task passes, the docs-freshness sweep is done (CLAUDE.md 'End of every task'), then one commit with the change, its tests, the ticked task and state.md."
+    msg="Build step (CLAUDE.md). Before touching code: read .ade/state.md, pick the next unchecked task in tasks/todo.md, and load with the Skill tool agent-skills:incremental-implementation and agent-skills:test-driven-development (failing test first), plus any skill the task names or that fits the work (CLAUDE.md 'Skill moments'). Prefer the framework's standard way (CLAUDE.md's first rule). End of task: scripts/check.sh task passes, the docs-freshness sweep is done (CLAUDE.md 'End of every task'), then one commit with the change, its tests, the ticked task and state.md."
     ;;
   *)
     exit 0

@@ -14,6 +14,8 @@ A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` cha
 
 No doubt-review subagents on the lean track unless the owner asks for one (owner, 2026-12-06). Caps and checks are bounds, not exact guarantees: a small, written overshoot beats look-ahead arithmetic.
 
+**Two pipelines, v1 and v2 (owner, 2026-12-07).** The project now shows two pipelines on one foundation (ingestion, chunks, embeddings, hybrid search and rerank) and how they compare, with no winner declared: **v1** is step 6a's plain pipeline (pipeline mode in `backend/agent/`, frozen as it is), **v2** is the lean agent (`backend/lean/`). They are compared on our evals and Ragas; reports are v2 only. Today's staged agent (agent mode in `backend/agent/`) leaves the story but stays in the repo, one row in the write-up. The rest of step 6b is this track: L.6a–L.6c, the reframe bookkeeping (L.7), Ragas for v1 (L.8), v2 reports (L.9–L.10), memory and serving for both (L.11–L.14), then checkpoint 6b. Outline: `tasks/plan.md`.
+
 ### Task L.1: Retrieval tools: `search_filings`, `read_section`, `get_report_facts`
 - [x] Each tool a thin wrapper over existing code (hybrid search + rerank, section reads, report facts), returning text with citable ids and recording every source in one registry
 - [x] Filters (company, year, report type, section) optional hints, never walls; a section a report leaves out says so and names where it is
@@ -98,8 +100,6 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - [ ] Lean eval records keep the cut sentences and each tool call's arguments
 - Verify: `uv run pytest tests/test_lean_check.py tests/test_lean_tools.py tests/test_lean_eval.py`
 - Files: `backend/lean/check.py`, `backend/lean/prompt.md`, `backend/lean/agent.py`, `backend/lean/tools.py`, `evals/lean.py`, their tests
-- Skills: none beyond the `/build` pair
-- Tier: 2
 - Size: M (under the 600-line bound; split off the calculator item if it grows)
 
 ### Task L.6b: Figure scorer: unit in brackets, one rounding
@@ -108,27 +108,97 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - [ ] Every saved answer run L.6 reads (today's agent's three, lean's one) rescored the same way, before and after listed; the test set untouched
 - Verify: `uv run pytest tests/test_answer_eval.py`; the rescored runs in `evals/results/`
 - Files: `evals/answer.py`, `evals/lean.py` (if its rescore needs it), `tests/test_answer_eval.py`
-- Skills: none beyond the `/build` pair; say to the owner it is a scoring change (doubt review only if the owner asks)
-- Tier: 1 (scoring)
 - Size: S
 
 ### Task L.6c: Lean measured again
-- [ ] Lean on the same 64 questions after L.6a–L.6b, paired with L.6's three runs of today's agent (rescored at L.6b), under L.6's rule fixed in advance; cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
+- [ ] Lean on the same 64 questions after L.6a–L.6b, paired with L.6's three runs of today's agent (rescored at L.6b); cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
 - [ ] A short section in `evals/results/README.md` under L.6's
 - Verify: the run in `evals/results/`
-- Skills: none beyond the `/build` pair
-- Tier: 2
 - Size: S
 
-### Task L.7: Bookkeeping (owner, together)
-- [ ] Lean wins: one ADR replacing the staged graph (old ADRs change status lines only), SPEC and CLAUDE.md architecture rewritten, old 6b tasks to `done.md` as superseded, then a task deleting `backend/agent/`. Lean loses: a results section, and the owner decides
-- Tier: 1
+### Task L.7: Bookkeeping for v1 and v2 (owner, together)
+- [ ] One ADR for the two-pipeline framing (owner, 2026-12-07): v1 (6a pipeline mode) and v2 (the lean agent) on one foundation, compared on our evals and Ragas with no winner declared; reports v2 only; the staged agent leaves the story, its code kept. It supersedes ADR 0014 (one agentic system instead of v1 + v2) and amends ADR 0035 (6b must beat 6a) and ADR 0060 (A10's keep rule); those, ADR 0069 (lead-following set) and the 6b component ADRs change status lines only
+- [ ] SPEC (architecture, §2: A10 becomes a reported v2 − v1 comparison with intervals, not a bar; build order) and CLAUDE.md (architecture, build order, the agent rule) rewritten for v1 and v2; `docs/DECISIONS.md` lines updated
+- [ ] The superseded 6b tasks (6b.10a–6b.10c, 6b.14–6b.18, checkpoints 6b-C and the old 6b) moved to `tasks/done.md` as superseded; 6b.3b stays deferred
+- [ ] The same ADR records the framework-first rule (owner, 2026-12-07; now at the top of CLAUDE.md) and what it changed: memory tables made by LangGraph's `setup()` and no scheduled cleanup for now (amends ADR 0045), no separate ask for a framework's own packages, Langfuse features allowed, process tiers and the fresh-session task cap dropped (ADR 0062 and 0074 status lines), docs-lint format rules and the coverage ratchet dropped. It also records why v2 stays on `create_agent`, not Deep Agents (owner, 2026-12-07): Q&A needs few tool calls, Deep Agents' extras add steps and cost and are harder to cap and measure; reports try `TodoListMiddleware` first (L.9)
+- [ ] `backend/agent/` stays: v1 is its pipeline mode
+- Verify: `scripts/check.sh task` (docs lint)
+- Files: `docs/adr/*` (new + status lines), `docs/DECISIONS.md`, `SPEC.md`, `CLAUDE.md`, `tasks/todo.md`, `tasks/done.md`
+- Skills: `agent-skills:documentation-and-adrs`
+- Depends on: L.6c · Size: M (docs only)
+
+### Task L.8: Ragas for v1
+- [ ] `evals.answer` scores pipeline-mode (v1) answers with the same Ragas metrics and judge settings as `evals.lean` (one shared Ragas module, not two copies): v1's retrieved passages as contexts; agent goal accuracy on the question and final reply, since v1 has no tool loop
+- [ ] Factual correctness's mode (F1, or recall so a correct answer with extra claims isn't marked down; L.5's cmp-001 note) decided with the owner before the checkpoint 6b runs, the same for both pipelines
+- [ ] A small v1 run with Ragas in `evals/results/` and its cost; the test set untouched
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_lean_eval.py`; the run in `evals/results/`
+- Files: `evals/ragas_scores.py` (new, moved from `evals/lean.py`), `evals/lean.py`, `evals/answer.py`, their tests
+- Skills: `agent-skills:source-driven-development` (Ragas)
+- Depends on: L.6b · Size: M
+
+### Task L.9: v2 report mode
+- [ ] `answer(..., mode="report")` on the same agent: a report schema as `create_agent`'s `response_format` (title, sections of cited sentences, what couldn't be found), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
+- [ ] `TodoListMiddleware` (LangChain's, not Deep Agents) tried on a few reports and kept only if it helps; a LangGraph fan-out per section only if one run can't finish a report within its caps
+- [ ] `python -m backend.lean --report "<request>"` prints the report, its sources and the tool trace
+- Verify: `uv run pytest tests/test_lean_report.py` (new)
+- Files: `backend/lean/agent.py`, `backend/lean/report.py` (new), `backend/lean/prompt.md` (or a report prompt beside it), `backend/lean/__main__.py`, `tests/test_lean_report.py` (new)
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`response_format`, `TodoListMiddleware`), `agent-skills:api-and-interface-design` (the report schema the API and UI read)
+- Depends on: L.7 · Size: M
+
+### Task L.10: Report set and its scoring
+- [ ] A handful of report requests (company and period), written once and not edited to raise scores, beside the locked test set (untouched)
+- [ ] Scored with what we already have: Ragas faithfulness and relevancy, citations stored, sentences cut by the number check, key figures matched against structured data
+- [ ] One run of the set in `evals/results/` with its cost
+- Verify: `uv run pytest tests/test_lean_eval.py`; the run in `evals/results/`
+- Files: `evals/report_set.jsonl` (new), `evals/lean.py`, `tests/test_lean_eval.py`
+- Depends on: L.9 · Size: S
+
+### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
+- [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
+- [ ] A follow-up resumes on the same thread after a process restart, for v1 and v2 (tested)
+- Verify: `uv run pytest -m integration tests/test_memory.py`
+- Files: `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`
+- Skills: `agent-skills:source-driven-development` (LangGraph Postgres saver)
+- Depends on: L.7 · Size: S
+
+### Task L.12: FastAPI with streaming, one endpoint for both pipelines (replaces 6b.16)
+- [ ] FastAPI and a server. `POST` a question with a thread id, `pipeline` (`v1` or `v2`) and `mode` (`answer`, or `report` for v2 only): each step streamed as server-sent events from LangGraph's own `stream` (updates and messages) for both pipelines, then the answer or report, citations and outcome
+- [ ] Ask-back: v1 resumes its `interrupt`; v2's ask-back is its reply, and the user's answer is the next turn on the same thread
+- [ ] Cancelled when the client disconnects, with no further model calls (tested). Inputs validated (length, thread id, pipeline, mode). Errors sent as typed events without internals. Time to first event measured (A8)
+- [ ] The event contract written down for step 7's UI; tests with the test client
+- Verify: `uv run pytest tests/test_api.py` (new)
+- Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (FastAPI endpoints), `agent-skills:source-driven-development` (FastAPI streaming, LangGraph streaming), `agent-skills:security-and-hardening` (user input), `agent-skills:observability-and-instrumentation`
+- Depends on: L.11 · Size: M
+
+### Task L.13: Guardrails and request logging (replaces 6b.17)
+- [ ] A rate limit per client and a daily cost cap across both pipelines (it refuses with a clear message and resets daily), on top of the per-question caps. No route triggers ingestion. A standard rate-limit library if one fits
+- [ ] A structured log line and an error report per request. A Langfuse trace per question with the thread as its session and the pipeline recorded. No keys or internals in logs, events or traces
+- [ ] Tests: the limit hit, the cap hit, a log and a trace checked for secrets
+- Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py` (new)
+- Files: `backend/api/guardrails.py` (new), `backend/api/app.py`, `backend/tracing.py`, `tests/test_guardrails.py` (new)
+- Skills: `agent-skills:security-and-hardening` (rate limits, input handling), `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (the limiter), `langfuse`
+- Depends on: L.12 · Size: S
+
+### Task L.14: Docker image for the API (replaces 6b.18)
+- [ ] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
+- Verify: `docker build`, then the health check and one question per pipeline against the local stack
+- Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
+- Skills: `agent-skills:security-and-hardening` (image contents), `agent-skills:source-driven-development` (uv in Docker), `agent-skills:observability-and-instrumentation`
+- Depends on: L.13 · Size: S
+
+### Checkpoint 6b: v1 and v2 compared
+- [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
+- [ ] Full eval on the same commit: v1 and v2 on the development set and the probe tuning half, scored by our evals and Ragas; both probe halves; the spend agreed with the owner before the runs. v2's report set read. A comparison table by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with paired intervals, cost and latency; A1–A9 reported for both, A10 as the reported v2 − v1 comparison. The staged agent appears as one row from its existing runs. The held-out set is not run
+- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [ ] The owner approves; `lean/agent` (which holds `step6b/agent`) merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 
 ## Build step 6b: The agent (ADR 0035)
 
-Paused for the lean track (owner, 2026-12-06): 6b.14–6b.18 and checkpoints C and 6b wait for L.7.
+Superseded by the v1/v2 plan (owner, 2026-12-07; see the lean track above): the open tasks 6b.10a–6b.10c, 6b.14–6b.18 and checkpoints 6b-C and 6b below are replaced by L.11–L.14 and the new checkpoint 6b, and L.7 moves them to `tasks/done.md`. 6b.3b stays deferred. The record below is kept as written.
 
 Planned 2026-12-02 (`/agent-skills:plan` with `planning-and-task-breakdown`), revised the same day after a fresh-context review (11 findings, all taken), on branch `step6b/agent`. The agent must beat the 6a pipeline on comparison and multi-year questions (A10), and every component stays only if it earns its place on the same questions.
 
@@ -362,7 +432,7 @@ Readers superseded by ADR 0068 (6b.10d–e); decision 9 is kept there. Deferred 
 - Read 2026-12-03 (`evals/results/README.md`, checkpoint 6b-B): outcome +0.081 [+0.024, +0.138] over pipeline on the 123 tuning questions, false refusals 11 → 7, confidently wrong 11 → 14 (one run each, indicative). **The owner gave go for the complex route.** 6b.10 still open: its ADR isn't written, so the second box waits on it.
 - `/review` 2026-12-03 (four fresh-context reviewers over 6b.3a–6b.9): 7 required fixes made, each test checked against a mutation: tests pin the evidence-retry cap and the budget release at a time cap; the judge check survives a run with no judge record; the probe set defaults to its tuning half; the agent cutoff refuses `--ids`/`--limit` runs and mixed commits; a hybrid `evals.run` that fell back to keyword only exits 1. No stored score changed (the saved cutoff runs pass the new guards). Left as Consider: Voyage pacing ignores caps and cancel, agent runs record pipeline's caps, Korean chars-vs-tokens unmeasured.
 
-### Task 6b.10a: Lead-following set: ADR and feasibility scan
+### Task 6b.10a: Lead-following set: ADR and feasibility scan (superseded, 2026-12-07)
 A small locked set measuring pipeline vs agent where the answer sits in a source named only in another source (rules in ADR 0069; the owner approved adding it, 2026-12-03). A reported row, description not a verdict; A10, ADR 0060 and the spending plan's cut order unchanged.
 - [x] ADR fixing the draft's decisions 1–13 before any question is written: the one-sided claim with its scope limits, the one type, the gold rule and the behavioural split (k named), size 10 + 10 Korean, who writes what, reads (development half first at checkpoint 6b, held-out half at step 7 under decision 12's rule, no tuning on either), headline metric (outcome + numbers; judge correctness as a side measure under ADR 0054 as written), power stated in advance (net under 4 of 10 = no clear difference), hand-reasoned traces, the eval-code guard, cost. One doubt cycle first on v4's round-3 fixes, which no reviewer has seen; findings in the ADR
 - [ ] Feasibility scan, blind (ADR 0069 decision 7): the owner scans the frozen corpus with plain text search (no system tools) for A→B candidates and checks overlap with the held-out set; the building agent sees counts only. Gate: at least 30 candidates across at least 10 companies, else the set is dropped (a smaller one needs a new ADR); result under the ADR's `## Outcome`
@@ -374,7 +444,7 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Tier: 1 (eval and scoring design, a locked set)
 - Depends on: checkpoint 6b-B · Size: S
 
-### Task 6b.10b: Lead-following set: write, check and lock (owner)
+### Task 6b.10b: Lead-following set: write, check and lock (owner) (superseded, 2026-12-07)
 - [ ] The owner writes and freezes the templates; a fresh drafter (only the templates, format and slot sheet; never the code, the development questions or the build conversation) drafts the 10 held-out questions; the owner writes the 10 development questions from the same templates
 - [ ] A fresh reviewer checks every question against the gold rule and that its wording is as specific as the development test set's; the owner checks every answer, source and quote
 - [ ] `evals/leads.jsonl` locked, with its row in `evals/README.md`'s change log; no system run on any question before the lock
@@ -384,7 +454,7 @@ A small locked set measuring pipeline vs agent where the answer sits in a source
 - Tier: 1 (a locked set)
 - Depends on: 6b.10a; before checkpoint 6b · Size: M (owner's time)
 
-### Task 6b.10c: Lead-following set in the eval code
+### Task 6b.10c: Lead-following set in the eval code (superseded, 2026-12-07)
 - [ ] `evals/testset.py`: the set and its type; `evals/answer.py`: a `FILES` entry with ids unique across files (tested) and `--half` on this set; held-out answer and understand paths in `evals.answer` and `evals.understand`
 - [ ] The held-out guard of ADR 0069 decision 13: keyed on (set, step 7 or 9, mode), state in a committed log, no partial saves, understand only inside such a run, `--oracle` and `--facts` refused, the main held-out guard unchanged; a test for each refusal
 - [ ] The behavioural split from the pipeline answer run's recorded passages (B among the kept passages, ADR 0069 decision 6) and the "followed" measure with its sign test (decisions 4–5)
@@ -441,7 +511,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Done 2026-12-05: `get_table` reads a whole table from any piece's id, split pieces say so in their headings, and a switch sets the render (plain, labelled) or turns the tool off (ADR 0077, accepted). Both indicative reads failed (render number +0.047 [−0.047, +0.141]; tool −0.094 [−0.188, +0.000]), so it is off by default.
 - Surprise: the tool was called on 1–2 of 64 questions per run, so both reads were mostly run noise. The split-piece marks were added between the reads (owner's call). Cross-model skipped by the owner.
 
-### Task 6b.14: Conversation memory in Postgres (ADR 0045)
+### Task 6b.14: Conversation memory in Postgres (ADR 0045) (superseded, 2026-12-07)
 - [ ] Our migration, with a new dependency on the owner's OK:
   - a private schema for LangGraph's Postgres saver, RLS on, no policies;
   - `checkpoint_migrations` seeded so the library never runs its own DDL;
@@ -454,7 +524,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Tier: 1 (schema and migration)
 - Depends on: 6b.11 · Size: M
 
-### Task 6b.15: `ask_user` from the research loop
+### Task 6b.15: `ask_user` from the research loop (superseded, 2026-12-07)
 - [ ] The same `interrupt` as understand's ask-back, at most once per question (cap in code), counted as clarify. With no reply, the loop goes on with the stated default and the answer says which it used (ADR 0042)
 - [ ] Resuming mid-research, designed against ADR 0045: the turn's working state lives in untracked channels and runs use `durability="exit"`. So either the loop is rerun on resume (counted against the caps), or its state is checkpointed (amending ADR 0045). Checked against current LangGraph docs for interrupts inside `Send` branches
 - [ ] Tested with 6b.14's saver: ask, reply, no reply, the cap, a resume in a new process
@@ -489,10 +559,10 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Tier: 1 (number checks)
 - Depends on: 6b.10d · Size: M
 
-### Checkpoint 6b-C: the whole agent on the development set
+### Checkpoint 6b-C: the whole agent on the development set (superseded, 2026-12-07)
 - [ ] A full development run of the agent and the same-commit pipeline, normal and oracle, with the probe tuning half only. Each component is read against its keep rule. The owner decides which components stay before the serving work
 
-### Task 6b.16: FastAPI with streaming
+### Task 6b.16: FastAPI with streaming (superseded, 2026-12-07)
 - [ ] New dependencies (FastAPI, a server) on the owner's OK. `POST` a question with a thread id: each step is streamed as server-sent events, then the answer, citations and outcome. An ask-back pauses, and a reply resumes the thread
 - [ ] The graph is cancelled when the client disconnects, with no further model calls (tested). Inputs are validated (length, thread id). Errors are sent as typed events without internals. Time to first event is measured (A8's first streamed step)
 - [ ] The event contract written down for step 7's UI; tests with the test client
@@ -502,7 +572,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Tier: 2 (endpoint, tests pin it)
 - Depends on: checkpoint 6b-C · Size: M
 
-### Task 6b.17: Guardrails and request logging
+### Task 6b.17: Guardrails and request logging (superseded, 2026-12-07)
 - [ ] A rate limit per client and a daily cost cap (it refuses with a clear message and resets daily), on top of the per-question caps. No route triggers ingestion. A rate-limit library, if one is used, needs the owner's OK
 - [ ] A structured log line and an error report per request. A Langfuse trace per question, with the thread as its session. No keys or internals in logs, events or traces
 - [ ] Tests: the limit hit, the cap hit, a log and a trace checked for secrets
@@ -512,7 +582,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Tier: 1 (security)
 - Depends on: 6b.16 · Size: S
 
-### Task 6b.18: Docker image for the API
+### Task 6b.18: Docker image for the API (superseded, 2026-12-07)
 - [ ] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
 - Verify: `docker build`, then the health check and one question against the local stack
 - Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
@@ -520,7 +590,7 @@ Added by the owner 2026-12-04, before 6b.13 and before any early A10 read: two s
 - Tier: 2 (packaging; secrets handling follows the existing rule)
 - Depends on: 6b.17 · Size: S
 
-### Checkpoint 6b
+### Checkpoint 6b, as first planned (superseded, 2026-12-07)
 - [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
 - [ ] Full eval on the development set, agent and same-commit pipeline on the same chunks, normal and oracle. The probe judging half is read here, once. The lead-following set's development half is read here first, after the binding keep reads, on the final agent (6b.10a's ADR). The A10 verdict follows 6b.1's rule, marked in-sample. One row per component. A1–A9 are reported (A8 by route, with the first streamed step). The held-out set is not run
 - [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)

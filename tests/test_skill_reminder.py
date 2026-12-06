@@ -43,6 +43,6 @@ def test_build_still_gets_its_reminder():
     assert "incremental-implementation" in result.stdout
 
 
-def test_build_reminder_names_the_task_tier():
+def test_build_reminder_points_to_the_framework_first_rule():
     result = run_hook("/build")
-    assert "Tier:" in result.stdout
+    assert "framework's standard way" in result.stdout

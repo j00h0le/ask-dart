@@ -8,8 +8,15 @@ Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
 - The project owner, working solo.
 - Explain in plain language: no jargon, or a short definition when a term is needed.
-- Before any large or hard-to-reverse choice (new dependency, schema change, swapping a planned tool), explain the options in a few lines and ask.
+- Before a hard-to-reverse choice (deleting data, a schema change to our own tables, swapping a planned tool, a dependency outside the frameworks we use), explain the options in a few lines and ask. A framework's own standard package (e.g. `langgraph-checkpoint-postgres`, FastAPI, Ragas) needs no separate ask.
 - At the end of each build step, summarize what was built, how to run it, and what's next.
+
+## Simple, and the framework's way (owner, 2026-12-07)
+
+This rule comes before every other rule in this file, `SPEC.md`, the ADRs and `CONSTRAINTS.md`:
+- Prefer the standard way of the frameworks and services we use (LangChain and LangGraph, Supabase, FastAPI, Ragas, Langfuse, Next.js and Astryx) and the simplest thing that works, over our own rules and hand-built code.
+- When a project rule stands in the way of that, the framework's way wins: say so, follow the framework, and update or drop the rule in the same change.
+- Still the owner's to change: secrets handling, the locked test set and held-out set, citations, and the owner's commands, checkpoints and commits.
 
 ## Where things are
 
@@ -35,7 +42,7 @@ Drift comes from the same fact written in several places. Each kind of fact has 
 | Commands | `docs/COMMANDS.md`; install, tests, lint and checks in `CLAUDE.md` §Commands | `SPEC.md` §4 points here |
 | Tasks and what each one found | `tasks/todo.md` done notes (≤ 3 lines: what landed, the key number, any surprise) | |
 
-Writing limits: an ADR is Context / Decision / Alternatives / Consequences, about 60 lines at most, with results linked, not tabled. A changed decision gets a new ADR; the old one changes only its status line ("amended / superseded by NNNN") and its `docs/DECISIONS.md` line, never its body; the one addition allowed is the result of a test the ADR fixed in advance, appended under `## Outcome`. A `DECISIONS.md` line is one sentence of what was chosen, with no results. `scripts/docs_lint.py` enforces these rules in `scripts/check.sh task` and CI.
+ADRs are short. A changed decision gets a new ADR, and the old one's status line says "amended / superseded by NNNN". Every ADR has a line in `docs/DECISIONS.md` (`scripts/docs_lint.py` checks that, the 25-line limit of `.ade/state.md`, and broken links).
 
 ## Workflow
 
@@ -60,39 +67,22 @@ When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as ta
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
 - **`/ship`** before every deployment or public demo.
-- **A `Skills:` line on every task** in `tasks/todo.md`, naming each skill from "Skill moments" below that applies (or "none beyond the `/build` pair"). A skill named anywhere in this file for a kind of work goes on the task that does that work.
-- **A `Tier:` line on every task** (1, 2 or 3; "Process tiers" below), next to its `Skills:` line.
-- **Small tasks** (ADR 0074): about 600 changed lines of code and tests at most; a task that would be bigger is split (for example tool, then rule, then eval read). Each task runs in a fresh session: the next one starts after its commit, not in the same conversation.
+- **Small tasks,** one commit each. Several small tasks may run in one session.
 
-### Process tiers (ADR 0062, 0074)
+### How much process
 
-Each task carries a `Tier:` line beside its `Skills:` line; it sets how much review the task gets.
-
-- **Tier 1, full rigor:** anything a score or stored fact rests on, or hard to undo: the high-stakes
-  list under Skill moments, the locked sets and the corpus. Tests pin the risky part (the rule, the
-  scoring, the migration); list what they can't pin as known limits (ADR 0074). An ADR as usual.
-- **Tier 2, light:** a normal feature or interface that tests pin down (tools, endpoints, streaming,
-  caching, most UI). An ADR only if a future reader would ask why, about 10–20 lines.
-- **Tier 3, routine:** plumbing, renames, logging, prompt wording that changes no rule, small fixes.
-  No ADR.
-- **Every tier:**
-  - failing test first;
-  - `scripts/check.sh task` and `CONSTRAINTS.md`;
-  - the docs-freshness sweep;
-  - one commit per task;
-  - the eval lock;
-  - the owner's commands and checkpoints.
-- When unsure, the higher tier. Claude may raise a tier (say why in the done note); only the owner
-  lowers one. A Tier 1 subject inside a lower-tier task is done at Tier 1.
-- **Doubt cycles run only when the owner asks** (owner, 2026-12-06), at every tier; lean-track tasks are Tier 2 at most. Limits and checks are bounds, not exact guarantees: a small overshoot written down as a known limit beats look-ahead arithmetic.
+- Tests for the risky part (a rule, a score, a migration); what they can't pin is written down as a known limit.
+- An ADR only when a future reader would ask why.
+- Every task: failing test first, `scripts/check.sh task`, the docs-freshness sweep, one commit, the eval lock, the owner's commands and checkpoints.
+- **Doubt cycles run only when the owner asks** (owner, 2026-12-06). Limits and checks are bounds, not exact guarantees: a small overshoot written down as a known limit beats look-ahead arithmetic.
 
 ### Skill moments
 
 These skills load only when the work looks like their description, so use them explicitly at these moments.
 
-**Before starting any task** (via `/build`, "continue", or any other wording): load every skill on its `Skills:` line in `tasks/todo.md`, plus the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`). If the task has no `Skills:` line, check this list and add one first. Read its `Tier:` line too, and apply that tier's review (Process tiers).
+**Before starting any task** (via `/build`, "continue", or any other wording): load the `/build` pair (`agent-skills:incremental-implementation` and `agent-skills:test-driven-development`), any skill the task names, and any skill below that fits the work.
 
-- **A decision a future reader would question** (mostly Tier 1; rarely Tier 2; SPEC wording that records no new decision needs none): write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
+- **A decision a future reader would question** (SPEC wording that records no new decision needs none): write a short ADR and add it to `docs/DECISIONS.md` (`agent-skills:documentation-and-adrs`).
 - **Using a framework, SDK or API you haven't verified this session** (DART, Supabase, LangGraph, rerankers, Ragas): check it against current docs (`agent-skills:source-driven-development`).
 - **Anything that runs unattended or in front of an audience** (ingestion jobs, the deployed app): add logging and error reporting (`agent-skills:observability-and-instrumentation`).
 - **Docs-freshness sweep, without being asked** (end of every task, every checkpoint, and before the last message of any session that changed files): for each fact the work changed, update its one home (table above), plus `.ade/state.md` and `tasks/todo.md`; then grep the repo for the old value or name (`rg "<old value>"`) and replace any copy with a link. Fix them in the same commit, or list them for the owner if no commit is due. Say in the end-of-turn summary what changed. The owner shouldn't have to ask.
@@ -104,7 +94,7 @@ These skills load only when the work looks like their description, so use them e
 - **A failing test or unexpected error you can't fix at a glance:** `agent-skills:debugging-and-error-recovery`.
 - **Agent work:** `langchain-build-agent` (the agent is `create_agent`; no Deep Agents, see Rules).
 - **Frontend work:** `astryx`; accessibility checks with `accessibility-engineering`.
-- **Langfuse work** (tracing setup, reading traces, the Langfuse SDK): `langfuse`. Only for Langfuse itself: the eval harness, judge, test sets and prompt files stay ours (`evals/`, prompts in the repo), not Langfuse datasets, experiments or prompt management; use its CLI for reads only.
+- **Langfuse work** (tracing setup, reading traces, datasets, experiments, prompt management, the Langfuse SDK): `langfuse`. The eval harness, judge, test sets and prompts live in the repo today; Langfuse's own features may replace parts of them where that's simpler (the locked sets stay as they are).
 
 `/ship` runs the plugin's reviewer agents: `agent-skills:code-reviewer`, `agent-skills:security-auditor` and `agent-skills:test-engineer`.
 
@@ -134,10 +124,10 @@ These skills load only when the work looks like their description, so use them e
 ## Rules
 
 - **Secrets:** API keys live only in `.env` (git-ignored). Never hardcode, print or commit them. Keep `.env.example` with empty values.
-- **Write the retrieval layer ourselves.** Don't replace the XML parsing, Supabase hybrid search or RRF with LangChain loaders or vector-store abstractions. LangGraph is for agent orchestration only.
-- **The agent is LangChain `create_agent`** (a ReAct loop on LangGraph) with middleware for its limits; no Deep Agents (owner, 2026-12-06; the ADR replacing ADR 0014 comes at L.7). Prefer a framework's standard piece over hand-built code unless a measured result says otherwise.
+- **The retrieval layer is ours and stays as built** (XML parsing, hybrid search, RRF, rerank; measured layer by layer). New work uses framework pieces wherever they fit; LangChain and LangGraph are not limited to orchestration.
+- **The agent is LangChain `create_agent`** (a ReAct loop on LangGraph) with middleware for its limits; no Deep Agents (owner, 2026-12-06, reconfirmed 2026-12-07: more steps and cost, harder to cap and measure; the ADR replacing ADR 0014 comes at L.7). Prefer a framework's standard piece over hand-built code unless a measured result says otherwise.
 - **Agent limits live in code:** step, time and cost limits are enforced in code (middleware), never only in prompts; they are bounds, not exact guarantees.
-- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy, a grant and a pgTAP test.
+- **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy and a grant. A library that manages its own tables (LangGraph's Postgres saver) creates them with its own `setup()`, in a schema the API doesn't expose.
 - **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); no page (ADR 0052).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
@@ -162,7 +152,7 @@ Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills,
 <!-- addon:supabase -->
 ### supabase
 - Follow the `supabase` and `supabase-postgres-best-practices` skills for anything touching the database, auth, storage or edge functions.
-- All schema changes go through migrations in `supabase/migrations/`. Develop against the local stack (`supabase start`) first.
+- Our own schema changes go through migrations in `supabase/migrations/`; a library's own tables may be created by the library (e.g. LangGraph's `setup()`), in a schema the API doesn't expose. Develop against the local stack (`supabase start`) first.
 - Row Level Security is on for every table that's exposed to clients, with policies written alongside the table. Never ship a table with RLS off.
 - Never put the service role key in client code or commit it. Client code uses the publishable (anon) key only.
 - To inspect the live project (logs, advisors, tables), use the Supabase connector if this session has it. Read before changing anything, and ask before applying a migration to a remote project.
