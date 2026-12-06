@@ -5,6 +5,7 @@ A fake chat model (scripted replies) and a fake toolbox: no network, no database
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,13 @@ def tools_reply(*calls, **u):
     return AIMessage(content="", tool_calls=list(calls), usage_metadata=usage(**u))
 
 
-def text_reply(text, stop_reason="end_turn", **u):
+def text_reply(text, stop_reason="end_turn", outcome="answer", candidates=(), **u):
+    """A final reply. A finished one is the structured reply's JSON, as the provider's structured output
+    returns it; a cut-off, refused or empty one is the raw text, which doesn't parse."""
+    if stop_reason == "end_turn" and text:
+        text = json.dumps(
+            {"outcome": outcome, "answer": text, "candidates": list(candidates)}, ensure_ascii=False
+        )
     return AIMessage(content=text, usage_metadata=usage(**u), response_metadata={"stop_reason": stop_reason})
 
 
@@ -333,6 +340,59 @@ def test_a_model_error_stops_with_a_reason_and_no_answer():
     assert result.answer == "" and result.stop == "model_error"
 
 
+# ---------------------------------------------------------------- the structured reply (task L.5)
+
+
+def test_the_final_reply_is_bound_to_the_reply_schema_with_its_outcome_labels():
+    model = FakeModel([text_reply("모릅니다")])
+    run(model)
+    schema = model.calls[0][1]["response_format"]["json_schema"]["schema"]
+    assert set(schema["properties"]) == {"outcome", "answer", "candidates"}
+    assert set(schema["properties"]["outcome"]["enum"]) == {"answer", "partial", "refuse", "clarify"}
+
+
+def test_the_outcome_and_answer_come_from_the_structured_reply():
+    model = FakeModel(
+        [tools_reply(call("search_filings", query="q")), text_reply("일부만 [p1]", outcome="partial")]
+    )
+    result = run(model)
+    assert (result.outcome, result.answer, result.candidates) == ("partial", "일부만 [p1]", ())
+
+
+def test_an_ask_back_carries_the_candidate_companies():
+    reply = text_reply("어느 회사인가요?", outcome="clarify", candidates=["현대자동차", "현대위아"])
+    result = run(FakeModel([reply]), question="현대 매출은?")
+    assert result.outcome == "clarify" and result.candidates == ("현대자동차", "현대위아")
+
+
+def test_a_reply_that_breaks_the_schema_stops_without_an_answer():
+    result = run(FakeModel([AIMessage(content="그냥 글", response_metadata={"stop_reason": "end_turn"})]))
+    assert (result.stop, result.outcome, result.answer) == ("bad_reply", "error", "")
+
+
+def test_no_reply_is_labelled_error():
+    err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+    assert run(FakeModel([err])).outcome == "error"
+
+
+def test_a_new_turn_never_reuses_the_last_turns_structured_reply():
+    memory = new_checkpointer()
+    run(FakeModel([text_reply("A", outcome="partial")]), question="q1", memory=memory, thread_id="t")
+    err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+    result = run(FakeModel([err]), question="q2", memory=memory, thread_id="t")
+    assert (result.outcome, result.answer) == ("error", "")
+
+
+def test_the_result_keeps_this_turns_messages_with_the_checked_answer_last():
+    memory = new_checkpointer()
+    run(FakeModel([text_reply("A")]), question="q1", memory=memory, thread_id="t")
+    model = FakeModel([tools_reply(call("search_filings", query="q")), text_reply("300조원 [p1]")])
+    result = run(model, question="q2", toolbox=FakeToolbox(), memory=memory, thread_id="t")
+    kinds = [type(m).__name__ for m in result.messages]
+    assert kinds == ["HumanMessage", "AIMessage", "ToolMessage", "AIMessage"]
+    assert result.messages[0].content == "q2" and result.messages[-1].content == "300조원 [p1]"
+
+
 def test_a_cut_off_refused_or_empty_reply_is_flagged():
     assert run(FakeModel([text_reply("반쯤", stop_reason="max_tokens")])).stop == "max_tokens"
     assert run(FakeModel([text_reply("", stop_reason="refusal")])).stop == "refusal"
@@ -408,6 +468,18 @@ def test_a_turn_with_no_finished_answer_is_not_remembered():
     err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
     run(FakeModel([err]), question="q3", memory=memory, thread_id="t")
     assert [m.content for m in saved(memory, "t")["messages"]] == ["q1", "A"]
+
+
+def test_recorded_earlier_turns_come_before_the_question_and_are_kept_as_history():
+    model = FakeModel([text_reply("B")])
+    result = run(model, question="q2", history=(("user", "q1"), ("assistant", "A")))
+    messages = model.calls[0][0]
+    assert [(type(m).__name__, m.content) for m in messages[1:]] == [
+        ("HumanMessage", "q1"),
+        ("AIMessage", "A"),
+        ("HumanMessage", "q2"),
+    ]
+    assert result.messages[0].content == "q2"
 
 
 def test_a_thread_id_needs_memory():

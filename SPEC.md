@@ -267,7 +267,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 
 ### 10.3 The agent
 
-The lean agent (`backend/lean/`, tasks L.1–L.7 in `tasks/todo.md`): one ReAct agent on LangChain `create_agent`, five tools, and a number check in code. Step 6a's plain pipeline (`backend/agent/`, ADR 0035) stays as the baseline it must beat (A10).
+The lean agent (`backend/lean/`, tasks L.1–L.7 in `tasks/todo.md`): one ReAct agent on LangChain `create_agent`, five tools, and a number check in code. Its final reply is structured (the provider's native structured output): the outcome (answer, partial, refuse, clarify), the cited answer text, and an ask-back's candidate companies. Step 6a's plain pipeline (`backend/agent/`, ADR 0035) stays as the baseline it must beat (A10).
 
 ```
 question (+ thread history)
@@ -359,7 +359,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 
 ### 12.3 Metrics
 - **Ask-back and refusal:** correct ask-back / refuse decisions (probe set)
-- **Agent (Ragas):** tool-call accuracy and agent goal accuracy
+- **Agent (Ragas):** agent goal accuracy against the gold answer; tool-call accuracy is not scored, since it needs gold tool calls the locked set doesn't hold (owner, 2026-12-06)
 - **Search:** passage recall@k (share of the expected passages whose quote appears in a top-k chunk), with one search per sub-question (company × period of the expected sources, `--split`, ADR 0034); k = 5, 10, 20 and 50 (the reranker's pool; 100 from step 5, ADR 0041)
 - **Answer correctness:**
   - Numbers: checked automatically against DART figures, after unit normalisation
@@ -371,7 +371,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
 - **Uncertainty:** layers and ablations are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores. An answer comparison reads several runs per arm: each question scores its mean over the runs, with a 95% or 99% interval; on correctness, a verdict still missing after one re-judge scores 0; arms judged with a different judge model or prompts are refused (ADR 0060). Judge verdicts are cached on disk, keyed by what was sent (ADR 0061)
 
-**Tools:** pytest, our gold-figure check, and Ragas (faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy)
+**Tools:** pytest, our gold-figure check, and Ragas on Haiku 5.5 (faithfulness, factual correctness, context precision and recall, response relevancy, agent goal accuracy; `evals/lean.py`). For the lean agent Ragas replaces our own judge; the judge stays for the 6a and 6b baseline runs (owner, 2026-12-06)
 
 ### 12.4 When it runs
 - **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034); from step 4 also the rewrite + question pool (`-rq`), which decides step 5 (ADR 0041)

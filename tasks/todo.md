@@ -68,14 +68,15 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Done 2026-12-06: `backend/lean/check.py` (6a's amount readers and display-rounding match; table numbers at their "단위" line) in `Limits` middleware: repair turn keeps the tool results, cut in `after_agent`; CLI in `__main__.py`. 26 tests; 5 live questions $0.15: the repair fixed uncited numbers and numbers cited to the wrong row; known limit: numbers without a unit unchecked.
 
 ### Task L.5: Eval: `--system lean` and Ragas
-- [ ] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, scores it with Ragas's current API (metrics from `ragas.metrics.collections`, scored per sample; the old `ragas.metrics` imports are deprecated; lean's LangChain messages converted to Ragas's own message classes for the agent metrics; all checked against the docs first), and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs
-- [ ] New dependency `ragas` (owner OK 2026-12-06): faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy; one run's cost measured before more
-- [ ] Results saved in the format `evals/compare.py` reads, so paired comparisons with intervals work across lean and baseline runs
+- [x] A thin lean runner (`evals/lean.py`, new): runs the lean agent on the test set and probes, scores it with Ragas's current API (metrics from `ragas.metrics.collections`, scored per sample; the old `ragas.metrics` imports are deprecated; lean's LangChain messages converted to Ragas's own message classes for the agent metrics; all checked against the docs first), and keeps our gold-figure check and refusal scoring; the test set untouched. For the lean agent, Ragas **replaces** our own judge (`evals/judge.py`) rather than running beside it; `evals/answer.py` and the judge stay only for the 6a/6b baseline runs
+- [x] New dependency `ragas` (owner OK 2026-12-06): faithfulness, factual correctness, context precision and recall, response relevancy, tool-call accuracy, agent goal accuracy; one run's cost measured before more
+- [x] Results saved in the format `evals/compare.py` reads, so paired comparisons with intervals work across lean and baseline runs
 - Verify: `uv run pytest tests/test_lean_eval.py`; one lean run in `evals/results/`
 - Files: `evals/lean.py` (new), `pyproject.toml`, `tests/test_lean_eval.py` (new)
 - Skills: `agent-skills:source-driven-development` (Ragas)
 - Tier: 2 (owner, 2026-12-06)
 - Size: M
+- Done 2026-12-06: `evals/lean.py` (Ragas 0.4.4 collections on Haiku 5.5, our outcome and figure checks; owner: Haiku judge, tool-call accuracy dropped as the locked set has no gold tool calls) and a structured final reply in the agent (outcome, answer, ask-back candidates; owner) so refusals and ask-backs score. 6-question run: 6/6 outcome, agent $0.22, Ragas $0.036 for 4 graded (~$7 a full run). Surprise: the refusal and ask-back ran to the 12-step limit; ~830 lines, over the 600 bound.
 
 ### Task L.6: Lean vs today's agent
 - [ ] 3 runs each on the 64 Korean development questions with gold figures; mean and spread per metric; held-out closed

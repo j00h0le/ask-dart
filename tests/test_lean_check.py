@@ -222,6 +222,13 @@ def test_cli_prints_answer_sources_and_trace(capsys):
     assert "search_filings" in out and "query='매출'" in out
 
 
+def test_cli_shows_the_outcome_and_an_ask_backs_candidates(capsys):
+    reply = text_reply("어느 회사인가요?", outcome="clarify", candidates=["현대자동차", "현대위아"])
+    cli.main(["현대 매출은?"], setup=lambda: nullcontext((FakeModel([reply]), FakeToolbox())))
+    out = capsys.readouterr().out
+    assert "clarify" in out and "현대자동차, 현대위아" in out
+
+
 def test_cli_fails_with_no_answer(capsys):
     code = cli.main(["q"], setup=lambda: nullcontext((FakeModel([text_reply("")]), FakeToolbox())))
     assert code == 1

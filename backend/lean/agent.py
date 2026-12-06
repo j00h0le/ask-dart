@@ -22,6 +22,15 @@ limit; a turn's tool calls run one after another, not in parallel (`max_concurre
 toolbox's id counters are not thread-safe); two turns at once on one thread lose one of them
 (callers run a thread's turns in turn).
 
+The final reply is structured (task L.5, owner 2026-12-06): `create_agent`'s `response_format` with
+`ProviderStrategy(Reply)`, the provider's native structured output (langchain-anthropic turns it into
+Anthropic's `output_config.format`). `Reply` carries the outcome label (answer, partial, refuse,
+clarify), the answer text the number check reads, and an ask-back's candidate companies. A reply that
+doesn't parse stops the turn (`bad_reply`, or the cut-off or refusal it was); the outcome is then
+`error`, as it is when no reply came at all. A limit's final reply with tool calls is not parsed: its
+text is kept as a `partial`. `Result.messages` keeps this turn's messages, the checked answer last, for
+the eval's agent metrics.
+
 Memory: the agent runs with `durability="exit"`, so a thread is saved once, at the end of a turn, after
 `Limits.after_agent` has replaced the turn's messages (filing text included) with the earlier pairs
 and this (question, answer); the per-turn counters saved beside them are reset each turn. A turn with
@@ -38,7 +47,9 @@ Sources (langchain 1.5.2, langchain-core 1.9.1, langchain-anthropic 1.9.0, langg
 middleware, checkpointer)`, `AgentMiddleware` hooks `before_agent`, `before_model`, `wrap_model_call`
 (`ModelRequest.override(tool_choice=..., messages=..., model_settings=...)`, `ExtendedModelResponse`),
 `after_model` with `hook_config(can_jump_to=["end"])`, `after_agent`, `wrap_tool_call`;
-`ToolCallLimitMiddleware(run_limit, exit_behavior="continue")`, `ToolErrorMiddleware(on_error)`,
+`ProviderStrategy(schema)` and the `structured_response` state key (`langchain/agents/factory.py`,
+`structured_output.py`), `ToolCallLimitMiddleware(run_limit, exit_behavior="continue")`,
+`ToolErrorMiddleware(on_error)`,
 https://docs.langchain.com/oss/python/langchain/middleware; `model_settings` reach
 `bind_tools(**kwargs)`, so `cache_control` is passed per call as in
 https://docs.langchain.com/oss/python/integrations/chat/anthropic#prompt-caching; `langfuse_session_id`
@@ -51,7 +62,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, NotRequired
@@ -67,10 +78,12 @@ from langchain.agents.middleware import (
     hook_config,
 )
 from langchain.agents.middleware.types import ExtendedModelResponse, ModelResponse
+from langchain.agents.structured_output import ProviderStrategy, StructuredOutputValidationError
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, ToolMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
+from pydantic import BaseModel, Field
 
 from backend import tracing
 from backend.lean.check import check, cut, repair_note
@@ -94,13 +107,30 @@ HISTORY_TURNS = 6  # earlier (question, answer) pairs a thread keeps
 MAX_RETRIES = 1  # the SDK's own retries on a failed request (a known limit: a retry can pass the time cap)
 
 # why the answer is what it is: a limit; the model's error, refusal or cut-off reply; or an empty reply
-Stop = Literal["steps", "spend", "time", "model_error", "max_tokens", "refusal", "empty"]
-NOT_REMEMBERED: frozenset[str] = frozenset({"model_error", "max_tokens", "refusal", "empty"})
+Stop = Literal["steps", "spend", "time", "model_error", "max_tokens", "refusal", "empty", "bad_reply"]
+NOT_REMEMBERED: frozenset[str] = frozenset({"model_error", "max_tokens", "refusal", "empty", "bad_reply"})
+Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]  # error: no structured reply
 FINAL_NOTE = (
     "No more tool calls: the {cap} limit is reached. Answer now from what the tools returned, cite "
     "their ids, and say plainly what you could not find."
 )
 TOOL_ERROR = "Tool error ({name}). Try another tool or answer without it."
+
+
+class Reply(BaseModel):
+    """The agent's final reply, in the provider's structured output."""
+
+    outcome: Literal["answer", "partial", "refuse", "clarify"] = Field(
+        description="answer: the filings answer it all; partial: only part, the answer says what is missing; "
+        "refuse: the filings answer none of it, or the company is not covered; clarify: a name could mean "
+        "several covered companies, so ask which"
+    )
+    answer: str = Field(
+        description="What the user reads: the answer with [id] citations, or the question back"
+    )
+    candidates: list[str] = Field(
+        default_factory=list, description="For clarify only: the covered companies the name could mean"
+    )
 
 
 @dataclass(frozen=True)
@@ -135,6 +165,9 @@ class Result:
     seconds: float = 0.0
     steps: int = 0  # model calls made
     cut: int = 0  # sentences the number check cut from the answer
+    outcome: Outcome = "error"
+    candidates: tuple[str, ...] = ()  # an ask-back's companies
+    messages: tuple[AnyMessage, ...] = ()  # this turn's, the checked answer last
 
 
 def cost_usd(reply: AIMessage) -> float:
@@ -181,6 +214,9 @@ class LeanState(AgentState):
     answer: NotRequired[str]
     repaired: NotRequired[bool]  # the number check's one repair turn is used
     cut: NotRequired[int]
+    outcome: NotRequired[str]
+    candidates: NotRequired[list[str]]
+    turn: NotRequired[list[AnyMessage]]  # this turn's messages, for `Result.messages`
 
 
 class Limits(AgentMiddleware[LeanState]):
@@ -204,6 +240,7 @@ class Limits(AgentMiddleware[LeanState]):
             "answer": "",
             "repaired": False,
             "cut": 0,
+            "structured_response": None,  # a thread's last turn may have left one
         }
 
     def before_model(self, state: LeanState, runtime: Any) -> dict[str, Any] | None:
@@ -224,10 +261,11 @@ class Limits(AgentMiddleware[LeanState]):
         settings = {**request.model_settings, "cache_control": {"type": "ephemeral"}}
         cap = request.state.get("cap")
         if cap:
+            # in model_settings, not `tool_choice=`: with ProviderStrategy create_agent binds only the
+            # response format and model_settings (factory.py, langchain 1.5.2)
             request = request.override(
-                tool_choice={"type": "none"},
                 messages=[*request.messages, HumanMessage(FINAL_NOTE.format(cap=cap))],
-                model_settings=settings,
+                model_settings={**settings, "tool_choice": {"type": "none"}},
             )
         else:
             request = request.override(model_settings=settings)
@@ -239,6 +277,20 @@ class Limits(AgentMiddleware[LeanState]):
                 model_response=ModelResponse(result=[AIMessage("")]),
                 command=Command(update={"stop": "model_error"}),
             )
+        except StructuredOutputValidationError as e:  # cut off, refused, empty or off-schema
+            reason = e.ai_message.response_metadata.get("stop_reason")
+            stop = (
+                reason
+                if reason in ("max_tokens", "refusal")
+                else "empty"
+                if not e.ai_message.text
+                else "bad_reply"
+            )
+            log.warning("lean_bad_reply", extra={"fields": {"stop": stop}})
+            return ExtendedModelResponse(
+                model_response=ModelResponse(result=[e.ai_message]),
+                command=Command(update={"stop": stop}),
+            )
 
     @hook_config(can_jump_to=["end", "model"])
     def after_model(self, state: LeanState, runtime: Any) -> dict[str, Any]:
@@ -247,7 +299,11 @@ class Limits(AgentMiddleware[LeanState]):
         update: dict[str, Any] = {"steps": state.get("steps", 0) + 1, "usd": usd}
         if state.get("cap") or state.get("stop"):
             update["jump_to"] = "end"
-        elif self._repairable(state, reply) and (problems := check(reply.text, self.registry)):
+        elif (
+            self._repairable(state, reply)
+            and (structured := state.get("structured_response")) is not None
+            and (problems := check(structured.answer, self.registry))
+        ):
             log.info("lean_repair", extra={"fields": {"sentences": len(problems)}})
             update.update(repaired=True, messages=[HumanMessage(repair_note(problems))], jump_to="model")
         return update
@@ -277,15 +333,23 @@ class Limits(AgentMiddleware[LeanState]):
         messages = state["messages"]
         start = state.get("turn_start", len(messages) - 1)
         reply = messages[-1] if isinstance(messages[-1], AIMessage) else AIMessage("")
-        answer = reply.text.strip()
+        structured: Reply | None = state.get("structured_response")
         stop = state.get("stop") or state.get("cap")
-        reason = reply.response_metadata.get("stop_reason")
-        if stop != "model_error" and reason in ("max_tokens", "refusal"):
-            stop = reason
-        elif not answer and stop is None:
-            stop = "empty"
+        if stop in NOT_REMEMBERED:
+            answer, outcome, candidates = "", "error", []
+        elif structured is not None:
+            answer, outcome, candidates = structured.answer.strip(), structured.outcome, structured.candidates
+        else:  # a limit's final reply that still asked for tools: not parsed, its text kept
+            answer, outcome, candidates = reply.text.strip(), "partial", []
+        if not answer and stop is None:
+            stop, outcome = "empty", "error"
         problems = check(answer, self.registry) if answer and stop not in NOT_REMEMBERED else []
         answer = cut(answer, problems)
+        turn = (
+            [*messages[start:-1], AIMessage(answer)]
+            if isinstance(messages[-1], AIMessage)
+            else messages[start:]
+        )
         kept: list[AnyMessage] = [_plain(m) for m in messages[:start]]
         if answer and stop not in NOT_REMEMBERED:
             kept += [HumanMessage(_text(messages[start])), AIMessage(answer)]
@@ -295,6 +359,9 @@ class Limits(AgentMiddleware[LeanState]):
             "answer": answer,
             "stop": stop,
             "cut": len(problems),
+            "outcome": outcome,
+            "candidates": list(candidates),
+            "turn": turn,
         }
 
 
@@ -329,6 +396,7 @@ def build_agent(
             ToolCallLimitMiddleware(run_limit=caps.max_tool_calls, exit_behavior="continue"),
             ToolErrorMiddleware(on_error=on_error),
         ],
+        response_format=ProviderStrategy(Reply),
         checkpointer=checkpointer,
     )
 
@@ -340,11 +408,13 @@ def answer(
     toolbox: Any,
     memory: BaseCheckpointSaver | None = None,
     thread_id: str | None = None,
+    history: Sequence[tuple[str, str]] = (),
     caps: Caps | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> Result:
     """One question through the agent within its limits. With `memory` and `thread_id` the question
-    joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned)."""
+    joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned).
+    `history` is earlier (role, text) turns to put before the question (the eval's recorded follow-ups)."""
     if thread_id is not None and memory is None:
         raise ValueError("a thread_id needs memory, the checkpointer that keeps threads")
     caps = caps or Caps()
@@ -362,7 +432,8 @@ def answer(
         "callbacks": tracing.langchain_callbacks(),
         "metadata": {"langfuse_session_id": thread},
     }
-    out = app.invoke({"messages": [HumanMessage(question)]}, config=config, durability="exit")
+    earlier = [AIMessage(text) if role == "assistant" else HumanMessage(text) for role, text in history]
+    out = app.invoke({"messages": [*earlier, HumanMessage(question)]}, config=config, durability="exit")
     return Result(
         answer=out.get("answer", ""),
         stop=out.get("stop"),
@@ -372,6 +443,9 @@ def answer(
         seconds=round(clock() - start, 3),
         steps=out.get("steps", 0),
         cut=out.get("cut", 0),
+        outcome=out.get("outcome", "error"),
+        candidates=tuple(out.get("candidates", ())),
+        messages=tuple(out.get("turn", ())),
     )
 
 

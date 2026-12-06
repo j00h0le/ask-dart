@@ -56,7 +56,10 @@ def _args(args: dict[str, Any]) -> str:
 
 
 def render(result: Result) -> str:
-    lines = [result.answer or "(no answer)", "", "Sources"]
+    lines = [result.answer or "(no answer)"]
+    if result.candidates:
+        lines.append(f"Candidates: {', '.join(result.candidates)}")
+    lines += ["", "Sources"]
     for sid in cited_ids(result.answer, result.registry):
         s = result.registry.get(sid)
         if s is None:
@@ -71,7 +74,8 @@ def render(result: Result) -> str:
     stop = result.stop or "done"
     lines += [
         "",
-        f"— {stop} · {result.steps} steps · {result.seconds:.1f} s · ${result.usd:.4f} · {result.cut} cut",
+        f"— {result.outcome} · {stop} · {result.steps} steps · {result.seconds:.1f} s · ${result.usd:.4f}"
+        f" · {result.cut} cut",
     ]
     return "\n".join(lines)
 
