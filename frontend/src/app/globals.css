@@ -3,3 +3,17 @@
 @import '@astryxdesign/core/reset.css';
 @import '@astryxdesign/core/astryx.css';
 @import '@astryxdesign/theme-neutral/theme.css';
+
+/* A citation is Astryx's badge inside a button, with nothing of the button's own but its focus ring. */
+.citation {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-full);
+}
+
+.citation:hover > * {
+  background-color: var(--color-overlay-hover);
+}

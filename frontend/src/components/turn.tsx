@@ -5,12 +5,12 @@ import {
   ChatMessageMetadata,
   ChatToolCalls,
 } from "@astryxdesign/core/Chat";
-import { Markdown } from "@astryxdesign/core/Markdown";
 import { Text } from "@astryxdesign/core/Text";
 
 import { isRunning, type Turn } from "@/lib/ask";
 import { describeFailure, describeStep, type Labels } from "@/lib/labels";
-import { boldBesideKorean } from "@/lib/markdown";
+
+import { Answer } from "./answer";
 
 /** A question, the agent's steps, and how it ended. */
 export function TurnView({ turn, t }: { turn: Turn; t: Labels }) {
@@ -47,7 +47,7 @@ export function TurnView({ turn, t }: { turn: Turn; t: Labels }) {
             width="100%"
             metadata={<ChatMessageMetadata footer={t.spent(result.seconds, result.usd)} />}
           >
-            <Markdown headingLevelStart={2}>{boldBesideKorean(result.answer)}</Markdown>
+            <Answer result={result} />
           </ChatMessageBubble>
         )}
         {failure && <Banner status="error" {...describeFailure(failure, t)} />}

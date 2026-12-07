@@ -36,13 +36,14 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Surprise: standard markdown doesn't make `**13.07%**입니다` bold, so the UI puts a zero-width space inside the markers. `API_ALLOWED_ORIGINS` is read from the environment, not `.env`.
 
 ### Task U.3: Citations open their source
-- [ ] `[id]` markers, grouped ones (`[a, b]`) too, show as numbered buttons through `Markdown`'s `sources` and its `citation` component; the same source keeps its number
-- [ ] A click opens the source in the side panel (a dialog on a phone): company, report, section, period, basis, value, what the agent read, and a link to the filing on DART (none for a calculation)
-- [ ] Filing text is shown as text, never as HTML
+- [x] `[id]` markers, grouped ones (`[a, b]`) too, show as numbered buttons through `Markdown`'s `sources` and its `citation` component; the same source keeps its number
+- [x] A click opens the source in the side panel (a dialog on a phone): company, report, section, period, basis, value, what the agent read, and a link to the filing on DART (none for a calculation)
+- [x] Filing text is shown as text, never as HTML
 - Verify: `npm test` (grouped ids, numbering), then a passage, a figure and a calculation opened in the browser
 - Files: `frontend/src/components/answer.tsx`, `frontend/src/components/source-panel.tsx`, `frontend/src/lib/citations.ts` and its test, `frontend/src/app/page.tsx`
 - Skills: `astryx`, `agent-skills:frontend-ui-engineering`
 - Depends on: U.2 · Size: M
+- Done 2026-12-07: checked live on one answer with 12 sources: a figure, a calculation and a passage with its table opened beside the chat, a figure in the phone's drawer. Filing text is escaped so only its tables keep their markup. Grouped ids are tested, not seen live. Left for U.6: where keyboard focus goes when the desktop panel closes.
 
 ### Checkpoint 7-A: the main path
 - [ ] The owner asks a few questions in the browser and says what to change before the rest is built
@@ -67,7 +68,7 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 ### Task U.6: Finish: typing effect, language switch, phone and accessibility
 - [ ] The finished answer is revealed with Astryx's `useStreamingText`; a click shows it all; off for visitors who prefer reduced motion
 - [ ] A Korean / English switch for the labels, remembered in the browser
-- [ ] The page works on a phone and by keyboard alone, and an axe check of it finds nothing serious
+- [ ] The page works on a phone and by keyboard alone (focus returns to the citation when the source panel closes), and an axe check of it finds nothing serious
 - Verify: `npm test`, then the page in the browser at phone and desktop width, light and dark
 - Files: `frontend/src/components/answer.tsx`, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts`, `frontend/src/app/providers.tsx`
 - Skills: `astryx`, `accessibility-engineering`, `agent-skills:browser-testing-with-devtools`
