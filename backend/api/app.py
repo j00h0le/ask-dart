@@ -12,11 +12,16 @@ thread" is kept in this process, so the API runs as one process.
 
 Guardrails (a rate per client, a daily cost cap) are in `guardrails.py`, the logs in `logs.py`.
 
+The browser calls this API directly, so the UI's address must be allowed: `API_ALLOWED_ORIGINS`, separated by
+commas, default the UI's dev server. It is read when the app is made, before `.env` is, so set it in the
+environment itself.
+
 Sources (fastapi 0.165.2, starlette 1.10.0, checked against the installed source): `EventSourceResponse`
 and `ServerSentEvent`, with its own keep-alive every 15 s,
 https://fastapi.tiangolo.com/tutorial/server-sent-events/; `lifespan`,
 https://fastapi.tiangolo.com/advanced/events/; a dependency with `yield`, whose exit runs after the
-stream ends or the client leaves, https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/.
+stream ends or the client leaves, https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/;
+`CORSMiddleware`, https://fastapi.tiangolo.com/tutorial/cors/.
 uvicorn 0.55 declares ASGI 2.3, so Starlette listens for the disconnect while it streams; from 2.4 on
 it relies on the next send failing instead.
 """
@@ -24,6 +29,7 @@ it relies on the next send failing instead.
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -34,6 +40,7 @@ from typing import Annotated, Any
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from backend import tracing
@@ -45,6 +52,8 @@ from backend.lean.live import REPO, open_toolboxes
 from backend.memory.checkpointer import open_checkpointer
 
 log = logging.getLogger(__name__)
+
+UI_DEV_SERVER = "http://localhost:3000"
 
 
 @dataclass
@@ -148,6 +157,14 @@ def create_app(runtime: Callable[[], AbstractContextManager[Runtime]] = open_run
 
     app = FastAPI(title="Ask DART", lifespan=lifespan)
     app.add_middleware(logs.RequestLog)
+    origins = os.environ.get("API_ALLOWED_ORIGINS") or UI_DEV_SERVER
+    app.add_middleware(  # last, so it wraps the rest: the UI can read refusals too
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in origins.split(",")],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+        expose_headers=["Retry-After"],
+    )
 
     @app.post("/ask", response_class=EventSourceResponse)
     def ask(events: Annotated[Iterator[Event], Depends(running_turn)]) -> Iterator[ServerSentEvent]:

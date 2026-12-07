@@ -171,6 +171,36 @@ def test_a_bad_request_is_refused_before_any_model_call(body):
     assert model.calls == []
 
 
+def preflight(c, origin):
+    return c.options(
+        "/ask",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+
+def test_the_ui_may_call_the_api_from_its_own_origin_and_no_other_site_may(monkeypatch):
+    monkeypatch.setenv("API_ALLOWED_ORIGINS", "https://ui.test, http://localhost:3000")
+    with client(scripted()) as c:
+        assert preflight(c, "https://ui.test").headers["access-control-allow-origin"] == "https://ui.test"
+        refused = preflight(c, "https://evil.test")
+        assert refused.status_code == 400
+        assert "access-control-allow-origin" not in refused.headers
+
+
+def test_the_ui_can_read_a_refusal_and_how_long_to_wait():
+    with client(scripted(), guardrails=Guardrails(rate="1/minute")) as c:
+        ui = {"Origin": "http://localhost:3000"}  # allowed with no setting: the UI's own dev server
+        c.post("/ask", json={"question": "삼성전자 매출은?"}, headers=ui)
+        refused = c.post("/ask", json={"question": "삼성전자 매출은?"}, headers=ui)
+    assert refused.status_code == 429
+    assert refused.headers["access-control-allow-origin"] == ui["Origin"]
+    assert "Retry-After" in refused.headers["access-control-expose-headers"]
+
+
 def test_each_answer_is_logged_with_its_time_to_the_first_step_but_not_its_text(caplog):
     caplog.set_level(logging.INFO, logger="backend.api.app")
     with client(FakeModel([SEARCH, text_reply("300조원입니다 [p1].")])) as c:

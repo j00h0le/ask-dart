@@ -25,13 +25,15 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Done 2026-12-07: Next.js 16.5 and Astryx 0.7.19 in `frontend/`, one themed page; `scripts/check.sh task` takes 38 s with the frontend in it. Surprise: Next.js's guide adds jsdom, which needs Node 24.15 (this Mac has 24.14), so tests run in plain Node. The CI change runs for the first time at the next push.
 
 ### Task U.2: Ask a question, watch the steps, read the answer
-- [ ] The chat page, from Astryx's `ai-chat` template: a question goes to `POST /ask`, each tool call shows live in plain words (`ChatToolCalls`), then folds into one line with time and cost above the answer (`Markdown`)
-- [ ] A follow-up stays on the same thread; "new chat" starts another; a stop button ends the request
-- [ ] Every ending in `backend/api/events.py` has its own message: `error`, a stream cut off, 409, both 429s, 422, the API not running
+- [x] The chat page, from Astryx's `ai-chat` template: a question goes to `POST /ask`, each tool call shows live in plain words (`ChatToolCalls`), then folds into one line above the answer (`Markdown`), with time and cost below it
+- [x] A follow-up stays on the same thread; "new chat" starts another; a stop button ends the request
+- [x] Every ending in `backend/api/events.py` has its own message: `error`, a stream cut off, 409, both 429s, 422, the API not running
 - Verify: `npm test` (events split across network chunks; events to screen state), `uv run pytest tests/test_api.py` (allowed origin), then a figure question, a follow-up and a stop in the browser
-- Files: `backend/api/app.py` (FastAPI's `CORSMiddleware`, origins from a setting), `frontend/src/lib/ask.ts` (event types, reading the stream, state) and its test, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts` (Korean and English from the start)
+- Files: `backend/api/app.py` (FastAPI's `CORSMiddleware`, origins from a setting), `frontend/src/lib/ask.ts` (event types, reading the stream, state) and its test, `frontend/src/app/page.tsx`, `frontend/src/components/turn.tsx`, `frontend/src/lib/use-conversation.ts`, `frontend/src/lib/markdown.ts`, `frontend/src/lib/labels.ts` (Korean and English from the start)
 - Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `agent-skills:source-driven-development` (FastAPI CORS), `agent-skills:security-and-hardening` (allowed origins)
 - Depends on: U.1 · Size: M
+- Done 2026-12-07: the chat page works against the live API: a figure question (19.6 s, $0.05), its follow-up, a stop (the API saw it leave) and a question after it, at desktop and phone width. Ids still show as `[...]` until U.3.
+- Surprise: standard markdown doesn't make `**13.07%**입니다` bold, so the UI puts a zero-width space inside the markers. `API_ALLOWED_ORIGINS` is read from the environment, not `.env`.
 
 ### Task U.3: Citations open their source
 - [ ] `[id]` markers, grouped ones (`[a, b]`) too, show as numbered buttons through `Markdown`'s `sources` and its `citation` component; the same source keeps its number

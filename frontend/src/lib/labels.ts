@@ -1,0 +1,134 @@
+/** Every word the UI shows, in Korean and English. */
+import type { Failure, FailureCode, Step } from "./ask";
+
+export const ko = {
+  about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
+  placeholder: "예: 삼성전자 2025년 영업이익은?",
+  newChat: "새 대화",
+  thinking: "생각하는 중…",
+  writing: "답변을 쓰고 숫자를 확인하는 중…",
+  stopped: "중지했습니다.",
+  stepFailed: "찾지 못했습니다",
+  steps: (n: number) => `조사 ${n}단계`,
+  spent: (seconds: number, usd: number) => `${seconds.toFixed(1)}초 · $${usd.toFixed(2)}`,
+  contents: "목차",
+  tools: {
+    search_filings: "공시 검색",
+    read_section: "본문 읽기",
+    get_report_facts: "보고서 항목 조회",
+    get_financials: "재무제표 조회",
+    calculate_metric: "계산",
+  } as Record<string, string>,
+  metrics: {
+    operating_margin: "영업이익률",
+    net_margin: "순이익률",
+    gross_margin: "매출총이익률",
+    cost_of_sales_ratio: "매출원가율",
+    sga_ratio: "판관비율",
+    debt_ratio: "부채비율",
+    equity_ratio: "자기자본비율",
+    growth: "증가율",
+    cagr: "연평균성장률",
+  } as Record<string, string>,
+  failures: {
+    thread_busy: "이 대화의 이전 질문이 아직 끝나지 않았습니다. 잠시 후 다시 물어보세요.",
+    rate_limit: "질문이 너무 많습니다. 잠시 후 다시 물어보세요.",
+    daily_limit: "오늘 사용할 수 있는 예산을 모두 썼습니다. 내일(한국 시간) 다시 물어보세요.",
+    bad_request: "질문을 처리할 수 없습니다. 2,000자 이내로 다시 써 보세요.",
+    no_answer: "답변을 완성하지 못했습니다. 다시 물어보세요.",
+    internal: "문제가 생겼습니다. 다시 물어보세요.",
+    cut_off: "연결이 끊겨 답변을 받지 못했습니다. 다시 물어보세요.",
+    unreachable: "서버에 연결할 수 없습니다. 잠시 후 다시 물어보세요.",
+  } as Record<FailureCode, string>,
+  retryAfter: (wait: string) => `${wait} 후에 다시 물어볼 수 있습니다.`,
+  seconds: (n: number) => `${n}초`,
+  minutes: (n: number) => `${n}분`,
+  hours: (n: number) => `${n}시간`,
+};
+
+export type Labels = typeof ko;
+
+export const en: Labels = {
+  about: "Ask about Korean company filings (DART) and get answers with their sources.",
+  placeholder: "e.g. What was Samsung Electronics' operating profit in 2025?",
+  newChat: "New chat",
+  thinking: "Thinking…",
+  writing: "Writing the answer and checking its numbers…",
+  stopped: "Stopped.",
+  stepFailed: "Nothing came back",
+  steps: (n) => `${n} research ${n === 1 ? "step" : "steps"}`,
+  spent: (seconds, usd) => `${seconds.toFixed(1)} s · $${usd.toFixed(2)}`,
+  contents: "Contents",
+  tools: {
+    search_filings: "Search filings",
+    read_section: "Read section",
+    get_report_facts: "Look up report data",
+    get_financials: "Look up financials",
+    calculate_metric: "Calculate",
+  },
+  metrics: {
+    operating_margin: "Operating margin",
+    net_margin: "Net margin",
+    gross_margin: "Gross margin",
+    cost_of_sales_ratio: "Cost of sales ratio",
+    sga_ratio: "SG&A ratio",
+    debt_ratio: "Debt ratio",
+    equity_ratio: "Equity ratio",
+    growth: "Growth",
+    cagr: "Compound annual growth",
+  },
+  failures: {
+    thread_busy: "This conversation's last question hasn't ended yet. Ask again in a moment.",
+    rate_limit: "Too many questions. Ask again in a moment.",
+    daily_limit: "Today's budget is used up. Ask again tomorrow (Korean time).",
+    bad_request: "This question can't be processed. Try again in under 2,000 characters.",
+    no_answer: "The answer couldn't be finished. Please ask again.",
+    internal: "Something went wrong. Please ask again.",
+    cut_off: "The connection was lost before the answer arrived. Please ask again.",
+    unreachable: "Can't reach the server. Ask again in a moment.",
+  },
+  retryAfter: (wait) => `You can ask again in ${wait}.`,
+  seconds: (n) => `${n} s`,
+  minutes: (n) => `${n} min`,
+  hours: (n) => `${n} h`,
+};
+
+/** A tool call in plain words: what was done, and to what. */
+export function describeStep({ name, args }: Pick<Step, "name" | "args">, t: Labels) {
+  const parts: Record<string, unknown[]> = {
+    search_filings: [args.query, args.company, args.year, args.report_type, args.section],
+    read_section: [args.section || t.contents],
+    get_report_facts: [args.company, args.item, args.period],
+    get_financials: [args.company, args.accounts, args.periods, args.basis],
+    calculate_metric: [
+      t.metrics[String(args.metric)] ?? args.metric,
+      withoutIds(args.expression),
+      args.account,
+      args.company,
+      args.compare_to,
+      args.period,
+    ],
+  };
+  const target = (parts[name] ?? [])
+    .filter(Boolean)
+    .map((part) => (Array.isArray(part) ? part.join(", ") : String(part)))
+    .join(" · ");
+  return { name: t.tools[name] ?? name, target: target || undefined };
+}
+
+/** "1,200[p1] - 1,000[p1]" without its ids; nothing if only operators are left. */
+function withoutIds(expression: unknown) {
+  const shown = String(expression ?? "").replace(/\[[^\]]*\]/g, "").trim();
+  return /[\p{L}\d]/u.test(shown) ? shown : undefined;
+}
+
+export function describeFailure({ code, retryAfter }: Failure, t: Labels) {
+  if (!retryAfter) return { title: t.failures[code] };
+  const wait =
+    retryAfter < 60
+      ? t.seconds(retryAfter)
+      : retryAfter < 3600
+        ? t.minutes(Math.ceil(retryAfter / 60))
+        : t.hours(Math.ceil(retryAfter / 3600));
+  return { title: t.failures[code], description: t.retryAfter(wait) };
+}
