@@ -7,8 +7,10 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Literal
 
+import pytest
+
 from backend.lean import __main__ as cli
-from backend.lean.check import check, cut, repair_note
+from backend.lean.check import check, cut, repair_note, sentences
 from backend.lean.tools import Registry, Source
 from tests.test_lean_agent import FakeModel, FakeToolbox, call, run, text_reply, tools_reply
 
@@ -115,6 +117,25 @@ def test_ids_after_the_full_stop_belong_to_that_sentence():
     assert check("매출액은 300.87조원이다. [r1#fin3:flow]", REG) == []
 
 
+def test_ids_that_start_the_next_piece_belong_to_the_sentence_before():
+    text = "매출액은 300.87조원이다. [r1#fin3:flow] 직원은 125,000명이다. [r1#20]"
+    assert sentences(text) == ["매출액은 300.87조원이다. [r1#fin3:flow]", "직원은 125,000명이다. [r1#20]"]
+    assert check(text, REG) == []
+
+
+def test_a_run_of_ids_moves_whole_and_the_next_sentence_gets_none_of_it():
+    text = "매출액은 300.87조원이다. [r1#fin3:flow][r1#12, calc:1] 직원은 125,000명이다."
+    assert sentences(text)[0] == "매출액은 300.87조원이다. [r1#fin3:flow][r1#12, calc:1]"
+    (p,) = check(text, REG)
+    assert p.sentence == "직원은 125,000명이다."
+
+
+def test_a_bracketed_word_a_link_or_a_lines_first_id_stays_with_its_own_sentence():
+    assert sentences("반도체를 만든다. [참고] 본사는 수원이다.")[1] == "[참고] 본사는 수원이다."
+    assert sentences("만든다. [a:b](https://x.kr) 참조.")[1] == "[a:b](https://x.kr) 참조."
+    assert sentences("[r1#20] 직원은 125,000명이다.") == ["[r1#20] 직원은 125,000명이다."]
+
+
 # ---------------------------------------------------------------- repair and cut
 
 
@@ -182,7 +203,30 @@ def test_a_failed_repair_cuts_the_sentence():
     result = run(model)
     assert result.answer.startswith("매출은 300조원이다 [p1].")
     assert "40조원" not in result.answer and result.cut == 1
+    assert result.cut_sentences == ("이익은 40조원이다 [p1].",)
     assert result.steps == 3
+
+
+@pytest.mark.parametrize(
+    ("label", "after"), [("answer", "partial"), ("partial", "partial"), ("refuse", "refuse")]
+)
+def test_an_answer_with_a_cut_sentence_is_at_most_partial(label, after):
+    bad = "매출은 확인했다. 이익은 50조원이다."
+    result = run(FakeModel([text_reply(bad, outcome=label), text_reply(bad, outcome=label)]))
+    assert result.cut == 1 and result.outcome == after
+
+
+def test_an_answer_the_repair_fixed_stays_an_answer():
+    result = run(
+        FakeModel(
+            [
+                tools_reply(call("search_filings", query="매출")),
+                text_reply("매출은 250조원이다 [p1]."),
+                text_reply("매출은 300조원이다 [p1]."),
+            ]
+        )
+    )
+    assert (result.outcome, result.cut_sentences) == ("answer", ())
 
 
 def test_no_repair_after_a_limit_only_the_cut():

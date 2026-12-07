@@ -284,6 +284,26 @@ def test_report_facts_reads_the_item_for_the_period_and_registers_each_line():
     assert b.registry.get(sid).kind == "fact" and b.registry.get(sid).text in out
 
 
+def test_report_facts_name_the_latest_report_on_file_with_or_without_facts():
+    for facts in ([fact()], []):
+        out = box(facts=Facts(found=facts)).get_report_facts("삼성전자", "직원 현황")
+        assert "latest report on file: 2025FY" in out and out[-8:] == "</facts>"
+
+
+def test_report_facts_older_than_the_latest_report_point_to_its_text():
+    q1 = replace(
+        S25, rcept_no="20260515000001", report_name="분기보고서 (2026.03)", fiscal_year=2026, period="Q1"
+    )
+    b = box(browse=Browse(filings=(q1, S25)))
+    out = b.get_report_facts("삼성전자", "직원 현황")
+    data, note = out.split("</facts>")  # the tool's own words, outside the tags that mark filing data
+    assert "(2025FY)" in data and "older than the latest report (2026Q1)" in note
+    assert (
+        'search_filings(query="직원 현황", company="삼성전자", year=2026, report_type="분기보고서")' in note
+    )
+    assert "older than" not in b.get_report_facts("삼성전자", "직원 현황", "2025FY")  # the period was asked
+
+
 def test_an_event_item_with_a_year_reads_that_years_filings():
     f = Facts(found=[])
     box(facts=f).get_report_facts("삼성전자", "유상증자 결정", "2025")

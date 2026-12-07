@@ -345,6 +345,23 @@ The 64 Korean development questions with gold figures (6b.13's ids), all runs at
 - **Ragas (lean only, description):** faithfulness 0.80 (n 60), factual correctness 0.43 (n 63), context precision 0.54, context recall 0.77, answer relevancy 0.63, agent goal accuracy 0.75; 5 metric calls failed. Factual correctness marks down correct answers that add claims the gold answer lacks (cmp-001 in L.5's run: correct, 0.27), so it isn't a fair accuracy read against today's agent.
 - Spend: today's agent $0.63 + judge $1.11 for 3 runs; lean $3.11 + Ragas $1.08.
 
+### Task L.6a: why the lean agent repeated tool calls
+
+The step-limit stops in Task L.6 were mostly not research: with its evidence complete, the model called a tool again (`1+1`, the same expression, the same search) instead of answering. Three such conversations were frozen at that point and the next reply sampled 16 times per variant (Sonnet 5.5, 2026-12-07, $1.34; hand-run, no saved run file). Pointless tool calls:
+
+| Frozen conversation | Reply format on, L.6's prompt | Reply format on, prompt line against placeholder calls | Format off, L.6's prompt | Format off, with the line |
+|---|---|---|---|---|
+| rq-002 | 11 / 16 | 13 / 16 | 0 / 16 | 0 / 16 |
+| rq-005 | 13 / 16 | 6 / 16 | 0 / 16 | 0 / 16 |
+| rq-008 | 16 / 16 | 3 / 16 | 0 / 16 | 0 / 16 |
+| All | 40 / 48 | 22 / 48 | **0 / 48** | **0 / 48** |
+
+- **Cause:** the structured final reply added in L.5 (`response_format`, the provider's JSON output) was bound to every call while the tools were usable. Why the model reacts this way isn't known; that the format triggers it is what the table shows.
+- **Fix:** the agent replies in plain text, and one small call after the number check, with no tools, labels the outcome. Not chosen: the reply as a tool of its own (the model skipped it in 29 of 36 samples, 16 of 36 when told to use it, and Sonnet 5.5 rejects a forced tool choice); the format on a closing call with tools off (worked 36 of 36, but misses the prompt cache, about $0.03 more a question).
+- **Live check** (`evals.lean --no-ragas`, uncommitted tree, development and tuning probes only; not a score): 27 questions, then 17 and 8 after later period-rule edits: no step-limit stop and no repeated call in any. The 12 questions that stopped at 12 steps in L.6 took 2–7. The 10 refusal and ask-back tuning probes were all labelled right. L.6c measures the 64 properly.
+- **Period rules**, 4 runs each on the final code: num-007, fu-006, my-002, rq-005 and rq-007 all use the right periods. A tool's hint had to sit outside the data tags, whose content the prompt says never to follow.
+- **Still missing in these checks:** num-005 (the calculator can't divide 원 by 명), text-004, and key sentences cut for having no citation of their own in some runs (num-008, my-006, ev-006, fu-004).
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

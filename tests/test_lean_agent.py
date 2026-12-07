@@ -5,16 +5,17 @@ A fake chat model (scripted replies) and a fake toolbox: no network, no database
 from __future__ import annotations
 
 import ast
-import json
 from pathlib import Path
 from typing import Any
 
 import anthropic
 import httpx
+import pytest
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
 
 from backend import tracing
 from backend.lean import agent
@@ -45,13 +46,13 @@ def tools_reply(*calls, **u):
 
 
 def text_reply(text, stop_reason="end_turn", outcome="answer", candidates=(), **u):
-    """A final reply. A finished one is the structured reply's JSON, as the provider's structured output
-    returns it; a cut-off, refused or empty one is the raw text, which doesn't parse."""
-    if stop_reason == "end_turn" and text:
-        text = json.dumps(
-            {"outcome": outcome, "answer": text, "candidates": list(candidates)}, ensure_ascii=False
-        )
-    return AIMessage(content=text, usage_metadata=usage(**u), response_metadata={"stop_reason": stop_reason})
+    """A final reply in plain text, with the label the fake model gives it when asked afterwards."""
+    label = {"outcome": outcome, "candidates": list(candidates)}
+    return AIMessage(
+        content=text,
+        usage_metadata=usage(**u),
+        response_metadata={"stop_reason": stop_reason, "label": label},
+    )
 
 
 class Clock:
@@ -63,15 +64,22 @@ class Clock:
 
 
 class FakeModel(BaseChatModel):
-    """Hands out `replies` in order; records each call's messages and the options bound to it."""
+    """Hands out `replies` in order; records each call's messages and the options bound to it. Labels the
+    last reply through `with_structured_output`, recorded apart in `labelled`."""
 
     replies: list[Any]
     calls: list[tuple[list, dict]] = []
+    labelled: list[list] = []
+    last: Any = None
+    label_error: Any = None
+    label_usage: Any = None
     clock: Any = None
     seconds_per_call: float = 0.0
 
     def __init__(self, replies, clock=None, seconds_per_call=0.0):
-        super().__init__(replies=list(replies), calls=[], clock=clock, seconds_per_call=seconds_per_call)
+        super().__init__(
+            replies=list(replies), calls=[], labelled=[], clock=clock, seconds_per_call=seconds_per_call
+        )
 
     @property
     def _llm_type(self) -> str:
@@ -80,6 +88,21 @@ class FakeModel(BaseChatModel):
     def bind_tools(self, tools, **kwargs):
         return self.bind(tools=[t.name for t in tools], **kwargs)
 
+    def with_structured_output(self, schema, *, include_raw=False, **kwargs):
+        assert include_raw and kwargs == {"method": "json_schema"}
+
+        def label(messages):
+            self.labelled.append(list(messages))
+            if isinstance(self.label_error, anthropic.APIError):
+                raise self.label_error
+            raw = AIMessage("", usage_metadata=self.label_usage)
+            if self.label_error:
+                return {"raw": raw, "parsed": None, "parsing_error": self.label_error}
+            given = self.last.response_metadata.get("label") or {"outcome": "partial"}
+            return {"raw": raw, "parsed": schema(**given), "parsing_error": None}
+
+        return RunnableLambda(label)
+
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         self.calls.append((list(messages), kwargs))
         if self.clock is not None:
@@ -87,6 +110,7 @@ class FakeModel(BaseChatModel):
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
+        self.last = reply
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
@@ -164,6 +188,11 @@ def test_prompt_is_about_300_words_and_marks_filing_text_as_data():
     words = len(agent.PROMPT.split())
     assert 220 <= words <= 380, words
     assert "data" in agent.PROMPT and "<passages>" in agent.PROMPT
+
+
+def test_prompt_has_the_citation_place_and_the_period_rules():
+    for rule in ("before its period", "latest filed report", "every year in it"):
+        assert rule in agent.PROMPT, rule
 
 
 def test_every_tool_dispatches_with_validated_args():
@@ -340,18 +369,49 @@ def test_a_model_error_stops_with_a_reason_and_no_answer():
     assert result.answer == "" and result.stop == "model_error"
 
 
-# ---------------------------------------------------------------- the structured reply (task L.5)
+# ---------------------------------------------------------------- the outcome label (tasks L.5, L.6a)
 
 
-def test_the_final_reply_is_bound_to_the_reply_schema_with_its_outcome_labels():
-    model = FakeModel([text_reply("모릅니다")])
+def test_no_reply_format_is_bound_while_the_tools_are_usable():
+    """With one, Sonnet 5.5 made placeholder tool calls in place of answering (62 of 96 samples, 0 of 96
+    without): the agent's own calls ask for plain text."""
+    model = FakeModel([tools_reply(call("search_filings", query="q")), text_reply("300조원 [p1]")])
     run(model)
-    schema = model.calls[0][1]["response_format"]["json_schema"]["schema"]
-    assert set(schema["properties"]) == {"outcome", "answer", "candidates"}
-    assert set(schema["properties"]["outcome"]["enum"]) == {"answer", "partial", "refuse", "clarify"}
+    assert len(model.calls) == 2
+    for _, options in model.calls:
+        assert options["tools"] == TOOL_NAMES
+        assert not {"response_format", "output_config", "output_format"} & set(options)
 
 
-def test_the_outcome_and_answer_come_from_the_structured_reply():
+def test_the_label_call_reads_the_conversation_and_the_checked_answer_but_no_tool_text():
+    memory = new_checkpointer()
+    run(FakeModel([text_reply("어느 LG인가요?")]), question="LG 매출", memory=memory, thread_id="t")
+    bad = "매출은 300조원 [p1]. 이익은 50조원이다."
+    model = FakeModel([tools_reply(call("search_filings", query="q")), text_reply(bad), text_reply(bad)])
+    result = run(model, question="화학 쪽", memory=memory, thread_id="t")
+    (seen,) = model.labelled  # once a question, after the repair turn and the cut
+    assert [m.content for m in seen[:-1]] == ["LG 매출", "어느 LG인가요?", "화학 쪽", result.answer]
+    assert "50조원" not in result.answer and FILING_TEXT not in str(seen)
+
+
+def test_the_label_calls_cost_is_charged():
+    model = FakeModel([text_reply("모릅니다")])
+    before = run(model).usd
+    model = FakeModel([text_reply("모릅니다")])
+    model.label_usage = usage(inp=1000, out=100)
+    assert run(model).usd == pytest.approx(2 * before)
+
+
+def test_an_answer_that_could_not_be_labelled_is_kept_as_a_partial():
+    api = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+    for error in (api, ValueError("off schema")):
+        model = FakeModel([text_reply("모릅니다")])
+        model.label_error = error
+        result = run(model)
+        assert (result.answer, result.outcome, result.stop) == ("모릅니다", "partial", None)
+
+
+def test_the_outcome_comes_from_the_label_and_the_answer_from_the_reply():
     model = FakeModel(
         [tools_reply(call("search_filings", query="q")), text_reply("일부만 [p1]", outcome="partial")]
     )
@@ -365,17 +425,13 @@ def test_an_ask_back_carries_the_candidate_companies():
     assert result.outcome == "clarify" and result.candidates == ("현대자동차", "현대위아")
 
 
-def test_a_reply_that_breaks_the_schema_stops_without_an_answer():
-    result = run(FakeModel([AIMessage(content="그냥 글", response_metadata={"stop_reason": "end_turn"})]))
-    assert (result.stop, result.outcome, result.answer) == ("bad_reply", "error", "")
-
-
 def test_no_reply_is_labelled_error():
     err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
-    assert run(FakeModel([err])).outcome == "error"
+    model = FakeModel([err])
+    assert run(model).outcome == "error" and model.labelled == []
 
 
-def test_a_new_turn_never_reuses_the_last_turns_structured_reply():
+def test_a_new_turn_never_reuses_the_last_turns_label():
     memory = new_checkpointer()
     run(FakeModel([text_reply("A", outcome="partial")]), question="q1", memory=memory, thread_id="t")
     err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))

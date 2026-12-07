@@ -25,12 +25,21 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.agent import financials as fin
 from backend.agent import report_facts as rf
 from backend.agent import sections
-from backend.agent.calculate import Calculation, CalculationError, Ledger, Operand
+from backend.agent.calculate import PERIOD, PERIOD_END, Calculation, CalculationError, Ledger, Operand
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.figure_map import map_figures
 from backend.agent.generate import KIND_WORDS, show_amount
 from backend.agent.resolve import resolve_company
-from backend.lean.figures import METRICS, Metric, evaluate, flow_kind, parse, resolve_metric
+from backend.lean.figures import (
+    METRICS,
+    Copied,
+    Metric,
+    evaluate,
+    flow_kind,
+    parse,
+    read_copied,
+    resolve_metric,
+)
 from backend.search.keyword import Hit, SearchFilters
 from backend.search.rerank import Reranker, rerank
 
@@ -39,6 +48,7 @@ TOP_K = 8  # passages a search returns
 MAX_PASSAGE_CHARS = 1500  # of each passage's text
 MAX_READ_CHUNKS = 20  # chunks one read_section returns
 EVENT_REPORT = "주요사항보고서"
+REPORT_TYPES = {"Q1": "분기보고서", "H1": "반기보고서", "Q3": "분기보고서", "FY": "사업보고서"}
 SEP = " > "  # between section titles, as the tools show and take them
 
 # A chunk that only says its report leaves the section out ("분기보고서에는 본 항목을 기재하지 않습니다")
@@ -93,6 +103,20 @@ def omitted(content: str) -> bool:
 
 def _period(fiscal_year: int | None, period: str | None) -> str | None:
     return f"{fiscal_year}{period}" if fiscal_year and period else None
+
+
+def _order(period: str) -> tuple[int, int]:
+    """A period label's place in time, by the quarter it ends in."""
+    m = PERIOD.match(period.strip())
+    return (int(m.group(1)), PERIOD_END[m.group(2)]) if m else (0, 0)
+
+
+def _fact_period(f: rf.ReportFact) -> str:
+    return _period(f.fiscal_year, f.period) or ""
+
+
+def _on_file(period: str) -> str:
+    return f" · latest report on file: {period}" if period else ""
 
 
 def _year_range(year: int) -> tuple[date, date]:
@@ -213,9 +237,19 @@ class Toolbox:
                 date_range=date_range,
                 rcept_nos=self._base().rcept_nos,
             )
-        head = f"{name} {item} ({period or 'latest'}): {len(facts)} facts"
+            newest = self._latest(conn, corp_code)
+        stored = "" if code in rf.DS005_ENDPOINTS else ", ".join(sorted({_fact_period(f) for f in facts}))
+        head = f"{name} {item} ({period or stored or 'latest'}): {len(facts)} facts{_on_file(newest)}"
         if not facts:
             return as_data("facts", f"{head}\nNo stored facts for this item; try search_filings.")
+        note = ""
+        if not period and stored and newest and newest not in stored:
+            # quarterly reports leave many items out of DART's structured data
+            note = (
+                f"\nThese facts are older than the latest report ({newest}), which may state the item in its "
+                f'text: search_filings(query="{item}", company="{name}", year={newest[:4]}, '
+                f'report_type="{REPORT_TYPES[newest[4:]]}")'
+            )
         facts = rf.ordered(facts)
         latest = rf.latest_filings(facts)
         lines = []
@@ -227,7 +261,7 @@ class Toolbox:
             )
             if (op := rf.operand(f, name)) is not None and op.id not in self.ledger:
                 self.ledger.add(op)  # calculate_metric may use it in an expression
-        return as_data("facts", "\n".join([head, *lines]))
+        return as_data("facts", "\n".join([head, *lines])) + note
 
     # ---- get_financials
 
@@ -259,6 +293,7 @@ class Toolbox:
                     load=self._rows,
                     cite=self.cite,
                 )
+                newest = self._latest(conn, corp_code)
         except (ValueError, CalculationError) as e:
             return as_data("figures", f"Can't fetch: {e}")
         lines = [n for n in notes if n]
@@ -266,8 +301,14 @@ class Toolbox:
         for m in result.missing:
             label = fin.ACCOUNTS[m.account].label if m.account in fin.ACCOUNTS else m.account
             lines.append(f"missing: {m.period} {label}: {m.detail}")
-        head = f"{name} figures ({basis or fin.DEFAULT_BASIS}): {len(result.figures)}"
-        return as_data("figures", "\n".join([head, *lines]))
+        head = f"{name} figures ({basis or fin.DEFAULT_BASIS}): {len(result.figures)}{_on_file(newest)}"
+        note = ""
+        if newest and all(_order(p) < _order(newest) for p in labels):
+            note = (
+                f"\nThe latest report is {newest}, newer than these periods: unless the question names a "
+                f"period, fetch {newest} and answer from it."
+            )
+        return as_data("figures", "\n".join([head, *lines])) + note
 
     # ---- calculate_metric
 
@@ -283,8 +324,9 @@ class Toolbox:
         ytd: bool = False,
     ) -> str:
         """A metric from the formula library (operating margin, debt ratio, growth, cagr, ...) or an
-        expression (`+ - * /` over account words and `[ids]`), in code, on inputs of one period, kind
-        and basis. Returns the result, its formula and each input with its id."""
+        expression (`+ - * /` over account words, `[ids]` and numbers copied as `number[id]`), in
+        code, on inputs of one period, kind and basis. Returns the result, its formula and each input with
+        its id."""
         if bool(metric and metric.strip()) == bool(expression and expression.strip()):
             return as_data("calculation", "Give one of metric or expression.")
         try:
@@ -347,11 +389,24 @@ class Toolbox:
         if unknown:
             raise ValueError(f"unknown id {unknown[0]!r}: use ids the tools returned")
         operands.update({f"[{i}]": self._operand(i) for i in parsed.ids})
-        calc = evaluate(parsed, operands)
+        calc = evaluate(parsed, operands, {c: self._copied(c) for c in parsed.copied})
         rid = f"expr:{len(self._results) + 1}"
         calc = Calculation(**{**calc.__dict__, "id": rid})
         self._results[rid] = calc.operand()
         return calc, period or "", name
+
+    def _copied(self, c: Copied) -> Operand:
+        """A number copied from a passage, checked against the text the model was shown."""
+        source = self.registry.get(c.id)
+        if source is None:
+            raise ValueError(f"unknown id {c.id!r}: use ids the tools returned")
+        if self._find(c.id) is not None:
+            raise ValueError(f"{c.text}[{c.id}]: that id is one exact figure, write [{c.id}] alone")
+        value, unit = read_copied(c, source.text)
+        # no period or kind: a table prints several periods side by side
+        return calc_figure(
+            c.id, value, unit, f"{'-' if value < 0 else ''}{c.number}{unit}", basis=source.basis
+        )
 
     # ---- figures, shared
 
@@ -460,9 +515,12 @@ class Toolbox:
         basis = f" ({calc.basis})" if calc.basis else ""
         head = f"[{calc.id}] {title}{basis} = {show_amount(calc.rounded(2), calc.unit)}"
         lines = [head, f"formula: {calc.formula}", "inputs:"]
-        for i in calc.input_ids:
+        for i in dict.fromkeys(calc.input_ids):
             src = self.registry.get(i)
-            lines.append(src.text if src else f"[{i}] {self._operand(i).label}")
+            if src and src.kind == "passage":  # never its text: the number check trusts a calc's every number
+                lines.append(f"[{i}] the numbers copied from it are in the formula")
+            else:
+                lines.append(src.text if src else f"[{i}] {self._operand(i).label}")
         text = "\n".join(lines)
         self.registry.add(Source(calc.id, "calc", company, "", "", label, text, calc.period, calc.basis))
         return text
@@ -481,6 +539,20 @@ class Toolbox:
             names = ", ".join(c.name for c in match.companies)
             return f"'{mention}' could be several companies: {names}. Name one."
         return f"'{mention}' is not one of the 30 covered companies."
+
+    def _latest(self, conn: Any, corp_code: str) -> str:
+        """The period of the company's latest regular report ("" with none), for a tool's head line: the
+        model can't know what is filed. By period, not filing date: a correction of an old report is
+        filed late."""
+        reports = [
+            f
+            for f in self.browse.filings(conn, corp_code, self._base().rcept_nos)
+            if f.fiscal_year and f.period
+        ]
+        if not reports:
+            return ""
+        f = max(reports, key=lambda f: (f.fiscal_year, PERIOD_END[f.period]))
+        return f.period_key or ""
 
     def _passage(self, h: Hit) -> str:
         sid = f"{h.rcept_no}#{h.chunk_index}"
@@ -558,14 +630,19 @@ class GetFinancialsArgs(_Strict):
 
 class CalculateMetricArgs(_Strict):
     """Calculate in code: a named metric (operating margin, debt ratio, growth, cagr, ...) or an
-    expression over account words and [ids]. Give exactly one of metric or expression."""
+    expression over account words, [ids] of figures, and numbers copied from a passage with its id.
+    Give exactly one of metric or expression."""
 
     metric: str | None = Field(None, description="Metric name, e.g. operating_margin, growth")
     company: str | None = Field(None, description="Company name")
     period: str | None = Field(None, description="Period such as 2025FY")
     account: str | None = Field(None, description="The account a growth or cagr metric is about")
     compare_to: str | None = Field(None, description="The earlier period for growth or cagr")
-    expression: str | None = Field(None, description="e.g. '영업이익 / 매출액' or '[f3] - [f7]'")
+    expression: str | None = Field(
+        None,
+        description="e.g. '영업이익 / 매출액' or '[f3] - [f7]'; a number only a passage shows is copied as "
+        "printed with the passage's id, e.g. a change: '(1,200[p1] - 1,000[p1]) / 1,000[p1]'",
+    )
     basis: str | None = Field(None, description="연결 (default) or 별도")
     ytd: bool = Field(False, description="Use year-to-date figures for a quarter")
 

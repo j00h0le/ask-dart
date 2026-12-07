@@ -267,7 +267,7 @@ One agentic system (ADR 0014): a fixed shell of steps where reliability matters,
 
 ### 10.3 The agent
 
-The lean agent (`backend/lean/`, tasks L.1–L.7 in `tasks/todo.md`): one ReAct agent on LangChain `create_agent`, five tools, and a number check in code. Its final reply is structured (the provider's native structured output): the outcome (answer, partial, refuse, clarify), the cited answer text, and an ask-back's candidate companies. Step 6a's plain pipeline (`backend/agent/`, ADR 0035) stays as the baseline it must beat (A10).
+The lean agent (`backend/lean/`, tasks L.1–L.7 in `tasks/todo.md`): one ReAct agent on LangChain `create_agent`, five tools, and a number check in code. Its final reply is plain cited text; after the number check, one small model call with no tools labels the outcome (answer, partial, refuse, clarify) and names an ask-back's candidate companies. No reply format is bound while the tools are usable: it makes the model repeat tool calls instead of answering (`evals/results/README.md`, Task L.6a). Step 6a's plain pipeline (`backend/agent/`, ADR 0035) stays as the baseline it must beat (A10).
 
 ```
 question (+ thread history)
@@ -277,6 +277,7 @@ question (+ thread history)
         with tools off
   → number check (code)                      every [id] retrieved; every number in a cited source
                                              or a calculation; one repair turn, then the sentence is cut
+  → outcome label (one small call, no tools)
   → answer | partial (states what's missing) | refuse · stream every step · trace to Langfuse
 ```
 
@@ -286,8 +287,8 @@ question (+ thread history)
    - `read_section(filing, section)`: a section in order (at most 20 chunks, the rest named); a blank or unknown section lists the contents. A passage whose report leaves a section out names the earlier report that has it.
    - `get_report_facts(company, item, period?)`: DART's stored report facts (employees, shareholders, dividends, share counts, buybacks, auditors, event decisions; ADR 0072, 0073).
    - `get_financials(company, periods, accounts, basis?)`: DART structured figures from everyday account words through the term table, each labelled with period, kind (3개월, 누적, 기말) and basis (ADR 0023 for derived quarters).
-   - `calculate_metric(metric or expression, ...)`: the formula library (margins, ratios, growth, CAGR) or arithmetic over account words and ids, in `Decimal`, with inputs matched on period, kind and basis and units converted in code; returns the result, the formula and each input's id.
-3. **Number check:** code, not a model. Every [id] must be one a tool returned, and every number with a unit (원, %, %p, 원/주, 주, 명) must appear in a source its sentence cites or in a calculation result, within display rounding. A failure gets one repair turn; after that the sentence is cut and the answer says so.
+   - `calculate_metric(metric or expression, ...)`: the formula library (margins, ratios, growth, CAGR) or arithmetic over account words, ids and numbers copied from a passage with its id (`number[id]`, checked in code against that passage), in `Decimal`, with fetched inputs matched on period, kind and basis and units converted in code; returns the result, the formula and each input's id.
+3. **Number check:** code, not a model. Every [id] must be one a tool returned, and every number with a unit (원, %, %p, 원/주, 주, 명) must appear in a source its sentence cites or in a calculation result, within display rounding. A failure gets one repair turn; after that the sentence is cut, the answer says so and is at most a partial.
 4. **Citations** render in code from the ids: section path and a link to the filing on DART (ADR 0007, 0021; no page, ADR 0052).
 
 **Memory:** a LangGraph checkpointer per chat thread (`thread_id`) keeps the earlier (question, answer) pairs only; filing text never enters a checkpoint, and a turn with no answer is not kept.

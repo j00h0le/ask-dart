@@ -25,6 +25,8 @@ _BRACKET = re.compile(r"\[([^\[\]\n]{1,200})\](?!\()")  # not a markdown link's 
 _SPLIT_IDS = re.compile(r"\s*[,;]\s*")
 _SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
 _ONLY_IDS = re.compile(r"^(?:\[[^\[\]\n]+\]\s*)+[.。]?$")
+_ID = r"[^\[\]\s,;]*[#:][^\[\]\s,;]*"  # as the tools write them: a # or :, no spaces ("[참고]" is a word)
+_LEADING_IDS = re.compile(rf"(?:\[{_ID}(?:\s*[,;]\s*{_ID})*\](?!\()\s*)+")
 _HANGUL = re.compile(r"[가-힣]")
 _BARE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d,])")
 _UNIT_LINE = re.compile(r"단위\s*[:：]?\s*(조원|십억원|억원|백만원|천원|원)")
@@ -52,12 +54,17 @@ class Problem:
 
 
 def sentences(line: str) -> list[str]:
-    """One line's sentences; a run of [ids] after a sentence's end belongs to that sentence."""
+    """One line's sentences; a run of [ids] after a sentence's end belongs to that sentence, also when
+    another sentence follows it ("…입니다. [id] 다음 문장…")."""
     out: list[str] = []
     for part in _SENTENCE_END.split(line.strip()):
         if out and _ONLY_IDS.match(part):
             out[-1] = f"{out[-1]} {part}"
-        elif part:
+            continue
+        if out and (lead := _LEADING_IDS.match(part)):
+            out[-1] = f"{out[-1]} {lead.group().rstrip()}"
+            part = part[lead.end() :]
+        if part:
             out.append(part)
     return out
 

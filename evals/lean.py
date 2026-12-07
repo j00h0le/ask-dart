@@ -9,7 +9,7 @@ Searches only the frozen corpus snapshot's filings (the toolbox's `base`). Never
 
 **Per question** (`record`), in the answer-run format (`evals.answer.score`'s field names, where they
 mean the same):
-- **outcome** from the agent's structured reply (answer, partial, refuse, clarify; error when no reply
+- **outcome** from the agent's label (answer, partial, refuse, clarify; error when no reply
   came), right as `evals.answer.outcome_ok` says: an ask-back must name the gold candidates (company
   names resolved to stock codes).
 - **numbers:** `evals.answer.number_check` on the answer text of an answer or partial; a refusal or
@@ -127,12 +127,14 @@ def record(q: Question, result: Result, ragas: Mapping[str, float | None] | None
         "mode": "lean",
         "stop": result.stop,
         "cut": result.cut,
+        "cut_sentences": list(result.cut_sentences),
         "cost_usd": round(result.usd, 6),
         "seconds": result.seconds,
         "steps": result.steps,
         "tool_calls": len(result.trace),
         "tool_errors": sum(not t.ok for t in result.trace),
         "tools": [t.name for t in result.trace],
+        "calls": [asdict(t) for t in result.trace],
         "sources": len(result.registry.ids()),
     }
 

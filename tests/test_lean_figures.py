@@ -7,6 +7,7 @@ underneath; only the rows and the cell map are fakes."""
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -14,8 +15,10 @@ import pytest
 from backend.agent.calculate import Operand
 from backend.agent.figure_map import FigureCitation
 from backend.agent.financials import FinancialRow
+from backend.agent.sections import Filing
+from backend.lean.check import check
 from backend.lean.figures import METRICS, ExpressionError, evaluate, flow_kind, parse, resolve_metric
-from backend.lean.tools import Toolbox
+from backend.lean.tools import Source, Toolbox
 from backend.search.keyword import SearchFilters
 
 SAMSUNG = "00126380"
@@ -102,8 +105,21 @@ class Db:
         yield object()
 
 
+class Browse:
+    """Regular reports, with a correction of an old one and an event filing filed after the latest."""
+
+    def filings(self, conn, corp_code, rcept_nos=()):
+        on_file = [
+            Filing("e1", corp_code, "증자", "주요사항보고서", date(2026, 12, 2), None, None, "증자"),
+            Filing("c24", corp_code, "정정", "사업보고서", date(2026, 12, 1), 2024, "FY", None),
+            Filing("q3", corp_code, "분기보고서", "분기보고서", date(2026, 11, 14), 2026, "Q3", None),
+            Filing("fy", corp_code, "사업보고서", "사업보고서", date(2026, 3, 10), 2025, "FY", None),
+        ]
+        return [f for f in on_file if not rcept_nos or f.rcept_no in rcept_nos]
+
+
 def toolbox(**kw) -> Toolbox:
-    return Toolbox(db=Db(), search=None, reranker=None, load_rows=load, cite=cite, **kw)
+    return Toolbox(db=Db(), search=None, reranker=None, browse=Browse(), load_rows=load, cite=cite, **kw)
 
 
 FY25_REV = f"r{SAMSUNG}2025FY#7:r1c0"
@@ -133,6 +149,19 @@ def test_get_financials_quarter_gives_quarter_alone_and_year_to_date():
     out = toolbox().get_financials("삼성전자", "매출액", "2025Q3")
     assert "2025Q3 · 매출액 (연결) · 3개월 · 80조원" in out
     assert "2025Q3 · 매출액 (연결) · 누적 · 230조원" in out
+
+
+def test_get_financials_names_the_latest_regular_report_on_file():
+    assert "latest report on file: 2026Q3" in toolbox().get_financials("삼성전자", "매출액", "2025FY")
+    snapshot = toolbox(base=SearchFilters(rcept_nos=("fy", "c24", "e1")))
+    assert "latest report on file: 2025FY" in snapshot.get_financials("삼성전자", "매출액", "2025FY")
+
+
+def test_get_financials_says_outside_the_data_when_every_period_asked_is_older_than_the_latest_report():
+    older = toolbox().get_financials("삼성전자", "매출액", ["2025Q3", "2025FY"])
+    assert "latest report is 2026Q3" in older.split("</figures>")[1]
+    for periods in (["2025FY", "2026Q3"], ["2026Q4"]):
+        assert toolbox().get_financials("삼성전자", "매출액", periods).endswith("</figures>")
 
 
 def test_get_financials_separate_basis():
@@ -170,7 +199,8 @@ def test_get_financials_derived_quarter_cites_its_inputs_through_a_calc_id():
         row("2025FY", "IS", "ifrs-full_Revenue", "매출액", ytd=300 * T, line=1),
         row("2025Q3", "IS", "ifrs-full_Revenue", "매출액", three=80 * T, ytd=230 * T, line=1),
     ]
-    tb = Toolbox(db=Db(), search=None, reranker=None, load_rows=lambda c, cs, ys: rows, cite=cite)
+    tb = toolbox()
+    tb.load_rows = lambda c, cs, ys: rows
     out = tb.get_financials("삼성전자", "매출액", "2025Q4")
     assert "[calc:1] 2025Q4 · 매출액 (연결) · 3개월 · 70조원" in out
     calc = tb.registry.get("calc:1")
@@ -315,6 +345,91 @@ def test_metric_or_expression_not_both():
     tb = toolbox()
     assert "one of" in tb.calculate_metric()
     assert "one of" in tb.calculate_metric("부채비율", expression="1/2")
+
+
+# ---- calculate_metric: numbers copied with their id (task L.6a) ----------------------
+
+IS_TABLE = """연결 포괄손익계산서 (단위 : 원)
+
+|  | 2026 누적 | 2025 누적 |
+| --- | --- | --- |
+| 매출 (주5) | 1,739,988,814,451 | 2,034,565,352,256 |
+| 법인세비용차감전순이익(손실) | (9,815,892,755) | 51,956,937,421 |
+| 기타 | 300 | (300) |"""
+MIXED = "연구개발비 (단위 : 천원, %)\n\n| 계 | 217,097,516 | 153.37 |"
+PROSE = "매출은 1조 7,399억원이고 직원은 1,200명, 비용은 500억원이다. 공장은 37개다."
+
+
+def with_passages(basis="연결") -> Toolbox:
+    tb = toolbox()
+    for sid, text in (("r9#95", IS_TABLE), ("r9#73", MIXED), ("r9#5", PROSE)):
+        tb.registry.add(
+            Source(sid, "passage", "에코프로비엠", "r9", "분기보고서", "s", text, "2026Q3", basis)
+        )
+    return tb
+
+
+NOW, BEFORE = "1,739,988,814,451[r9#95]", "2,034,565,352,256[r9#95]"
+
+
+def test_a_copied_number_is_calculated_with_at_its_sources_unit():
+    out = with_passages().calculate_metric(expression=f"({NOW} - {BEFORE}) / {BEFORE}")
+    assert "[expr:1]" in out and "-14.48%" in out.replace("−", "-")
+    assert "2,034,565,352,256원 [r9#95]" in out
+
+
+def test_a_copied_number_mixes_with_a_fetched_figure_of_its_basis():
+    tb = with_passages()
+    tb.get_financials("삼성전자", "매출액", "2025FY")
+    out = tb.calculate_metric(expression=f"{BEFORE} / [{FY25_REV}]")
+    assert "= 0.68%" in out  # 2.03조 / 300조
+    assert "basis" in with_mixed_basis()
+
+
+def with_mixed_basis() -> str:
+    tb = with_passages(basis="별도")
+    tb.get_financials("삼성전자", "매출액", "2025FY")
+    return tb.calculate_metric(expression=f"{BEFORE} / [{FY25_REV}]")
+
+
+@pytest.mark.parametrize("number", ["2,034,565,352,257", "34,565,352,256", "2,034,565", "7,399억원"])
+def test_a_copied_number_its_source_lacks_is_refused_by_name(number):
+    sid = "r9#5" if "억" in number else "r9#95"  # 7,399억원 is only the tail of 1조 7,399억원
+    out = with_passages().calculate_metric(expression=f"{number}[{sid}] / 2")
+    assert "Can't calculate" in out and number in out and "expr:" not in out
+
+
+def test_a_copied_number_needs_a_source_a_tool_returned():
+    assert "unknown id" in with_passages().calculate_metric(expression="5[r1#1] / 2")
+
+
+def test_a_copied_number_takes_its_sources_sign():
+    tb = with_passages()
+    for written in ("9,815,892,755[r9#95]", "(9,815,892,755)[r9#95]"):
+        assert "division by a negative" in tb.calculate_metric(expression=f"{NOW} / {written}")
+    assert "both signs" in tb.calculate_metric(expression="300[r9#95] / 2")
+
+
+def test_a_copied_numbers_unit_is_read_from_the_source_or_asked_for():
+    tb = with_passages()
+    assert "write its unit" in tb.calculate_metric(expression="217,097,516[r9#73] / 2")
+    assert "= 1,085.5억원" in tb.calculate_metric(expression="217,097,516천원[r9#73] / 2")
+    assert "Can't calculate" in tb.calculate_metric(expression="217,097,516백만원[r9#73] / 2")
+    assert "= 250억원" in tb.calculate_metric(expression="500[r9#5] / 2")
+    assert "no unit" in tb.calculate_metric(expression="37[r9#5] / 2")
+
+
+def test_a_figure_already_held_exactly_is_used_by_its_id_alone():
+    tb = toolbox()
+    tb.get_financials("삼성전자", "매출액", "2025FY")
+    assert f"write [{FY25_REV}] alone" in tb.calculate_metric(expression=f"300조원[{FY25_REV}] / 2")
+
+
+def test_a_copied_numbers_passage_does_not_become_calculation_evidence():
+    tb = with_passages()
+    tb.calculate_metric(expression=f"{NOW} / {BEFORE}")
+    (p,) = check("법인세차감전이익은 51,956,937,421원이다.", tb.registry)  # in the passage, uncited
+    assert p.unsupported == ("51,956,937,421원",)
 
 
 # ---- the pure parts --------------------------------------------------------------

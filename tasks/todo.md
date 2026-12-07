@@ -92,15 +92,18 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals/results/README.md`, Task L.6), then measure again before L.7. General fixes only, no tuning to single questions.
 
 ### Task L.6a: Lean fixes: citation placement, outcome after the cut, period rules, sourced numbers in calculations
-- [ ] `check.sentences()`: a run of `[ids]` that starts a piece after a sentence end belongs to the sentence before it (`…입니다. [id] 다음 문장…`; reproduced on rq-002, rq-005, rq-007)
-- [ ] The prompt asks for each sentence's citation before its period; whether one citation may cover the sentences before it (qu-004's case) is the owner's call, the check unchanged until then
-- [ ] Outcome set after the check: an answer with a cut sentence is at most partial
-- [ ] Prompt: no period named means the latest filed report; a span of years means each year in it (num-007, fu-006, my-002)
-- [ ] `calculate_metric`'s expression also takes a number copied with the id it came from (`2,034,565,352,256[20261116001828#95]`), checked in code against that source, refused naming the number when it isn't there; the formula library unchanged (owner, 2026-12-07; rq-002: last year's column is printed in this year's report, but the earlier report isn't in the corpus)
-- [ ] Lean eval records keep the cut sentences and each tool call's arguments
+- [x] `check.sentences()`: a run of `[ids]` that starts a piece after a sentence end belongs to the sentence before it (`…입니다. [id] 다음 문장…`; reproduced on rq-002, rq-005, rq-007)
+- [x] The prompt asks for each sentence's citation before its period; one citation does not cover the sentences before it (qu-004's case; owner, 2026-12-07: the check stays strict)
+- [x] Outcome set after the check: an answer with a cut sentence is at most partial
+- [x] Prompt: no period named means the latest filed report; a span of years means each year in it (num-007, fu-006, my-002)
+- [x] `calculate_metric`'s expression also takes a number copied with the id it came from (`2,034,565,352,256[20261116001828#95]`), checked in code against that source, refused naming the number when it isn't there; the formula library unchanged (owner, 2026-12-07; rq-002: last year's column is printed in this year's report, but the earlier report isn't in the corpus)
+- [x] Lean eval records keep the cut sentences and each tool call's arguments
 - Verify: `uv run pytest tests/test_lean_check.py tests/test_lean_tools.py tests/test_lean_eval.py`
 - Files: `backend/lean/check.py`, `backend/lean/prompt.md`, `backend/lean/agent.py`, `backend/lean/tools.py`, `evals/lean.py`, their tests
 - Size: M (under the 600-line bound; split off the calculator item if it grows)
+- Done 2026-12-07: all six, and the repeated tool calls fixed at their cause (owner): the reply format bound beside usable tools set them off (62 of 96 sampled replies, 0 of 96 without), so the reply is now plain text and one small call labels its outcome. Live checks: no step-limit stop or repeated call (`evals/results/README.md`, Task L.6a).
+- Surprise: the model follows a tool's hint only outside the data tags, so the tools now name the latest report there; num-007, fu-006 and my-002 right in 4 of 4 runs each.
+- Known limits: a copied number's row, column and period aren't checked; the calculator can't divide 원 by 명 (num-005).
 
 ### Task L.6b: Figure scorer: unit in brackets, one rounding
 - [ ] `figure_matched` reads a number followed by a bracketed unit (`117(단위: 백만원)`, `631,573 (단위: 백만원)`; num-005, un-006)
@@ -137,12 +140,12 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Depends on: L.6b · Size: M
 
 ### Task L.9: v2 report mode
-- [ ] `answer(..., mode="report")` on the same agent: a report schema as `create_agent`'s `response_format` (title, sections of cited sentences, what couldn't be found), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
+- [ ] `answer(..., mode="report")` on the same agent: a report schema (title, sections of cited sentences, what couldn't be found) filled by a separate structured-output call after the research, never `create_agent`'s `response_format` beside usable tools (it brings back L.6a's repeated calls), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
 - [ ] `TodoListMiddleware` (LangChain's, not Deep Agents) tried on a few reports and kept only if it helps; a LangGraph fan-out per section only if one run can't finish a report within its caps
 - [ ] `python -m backend.lean --report "<request>"` prints the report, its sources and the tool trace
 - Verify: `uv run pytest tests/test_lean_report.py` (new)
 - Files: `backend/lean/agent.py`, `backend/lean/report.py` (new), `backend/lean/prompt.md` (or a report prompt beside it), `backend/lean/__main__.py`, `tests/test_lean_report.py` (new)
-- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`response_format`, `TodoListMiddleware`), `agent-skills:api-and-interface-design` (the report schema the API and UI read)
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`with_structured_output`, `TodoListMiddleware`), `agent-skills:api-and-interface-design` (the report schema the API and UI read)
 - Depends on: L.7 · Size: M
 
 ### Task L.10: Report set and its scoring

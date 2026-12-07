@@ -79,6 +79,21 @@ def test_a_turn_with_no_reply_is_an_error():
     assert rec["error"] == "model_error" and rec["outcome_ok"] is False
 
 
+def test_a_record_keeps_the_cut_sentences_and_each_tool_calls_arguments():
+    trace = (
+        ToolStep("search_filings", {"query": "부채비율"}, True),
+        ToolStep("calculate_metric", {"expression": "[x] / 2"}, False),
+    )
+    rec = lean.record(
+        QUESTIONS["num-002"], result(trace=trace, cut_sentences=("이익은 50조원이다.",)), ragas=None
+    )
+    assert rec["cut"] == 1 and rec["cut_sentences"] == ["이익은 50조원이다."]
+    assert rec["calls"] == [
+        {"name": "search_filings", "args": {"query": "부채비율"}, "ok": True},
+        {"name": "calculate_metric", "args": {"expression": "[x] / 2"}, "ok": False},
+    ]
+
+
 # ---------------------------------------------------------------- Ragas inputs and scores
 
 

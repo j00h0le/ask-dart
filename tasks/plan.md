@@ -54,7 +54,7 @@ Why this order:
 - **The docs follow the decision before more code** (L.7): one ADR, SPEC and CLAUDE.md say v1 and v2, so later tasks build to the new story.
 - **Both pipelines are scored the same way** (L.8) before the checkpoint's comparison runs.
 - **Reports are v2's own feature** (L.9–L.10), scored by their own small locked set; the locked test set is unchanged.
-- **Framework pieces first** (CLAUDE.md's first rule, owner 2026-12-07): memory is LangGraph's Postgres checkpointer shared by both pipelines, both stream through LangGraph's own `stream`, limits use LangChain's middleware, and reports are a second `response_format` of the same agent. Search stays ours (CLAUDE.md).
+- **Framework pieces first** (CLAUDE.md's first rule, owner 2026-12-07): memory is LangGraph's Postgres checkpointer shared by both pipelines, both stream through LangGraph's own `stream`, limits use LangChain's middleware, and reports are a second mode of the same agent, put into their schema by a separate structured-output call after the research (never `response_format` beside usable tools: L.6a). Search stays ours (CLAUDE.md).
 - **Serving comes last in the step**, once both pipelines are settled; one endpoint takes a `pipeline` setting, which step 7's toggle uses.
 
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.

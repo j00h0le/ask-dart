@@ -8,6 +8,11 @@
 - **Expressions** are arithmetic (`+ - * /`, parentheses, numbers) over catalog account words
   (`영업이익`, `revenue`) and ids a tool returned, written `[id]`. Nothing else parses: no calls,
   attributes, powers or names starting with `_`. Math is `Decimal` at `calculate.PRECISION` digits.
+- **Copied numbers** (task L.6a): `2,034,565,352,256[id]`, or with its unit `217,097,516천원[id]`, is a
+  number copied from the passage `id`, for a figure only a filing's text holds. `read_copied` finds it
+  there in code and takes its unit (beside it, else the passage's "(단위 : …)" line) and its sign from
+  the passage; a number the passage doesn't show is refused by name. Known limit: which row, column
+  or period it is isn't checked, so the model must pick like with like; the formula shows it.
 - **Units:** amounts convert to 원 first; `+`/`-` take two figures of one dimension; `*` and `/` take
   a plain number only to scale a figure with units (an average's `/ 2`); `/` of one dimension is a
   ratio, of two different ones refused. A ratio result is given in % (× 100 in code), so a ratio
@@ -51,6 +56,15 @@ NUMBER = re.compile(r"^\d+(\.\d+)?$")  # no 1e9, 0x10, 1_000
 SCALED_RATIO = "a ratio comes out in % already: don't scale it by a number (no × 100, / 0.01)"
 REF = re.compile(r"\[([^\[\]\s]+)\]")
 REF_NAME = "__ref{}"
+COPIED_NAME = "__ref_copied{}"
+_NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
+_UNIT = r"조원|억원|백만원|천원|원/주|원|주(?![당주식간요])|명|%p|%"
+COPIED = re.compile(
+    rf"(?<![\w.,])(?:\((?P<neg>{_NUM})\)|(?P<num>{_NUM}))\s*(?P<unit>{_UNIT})?\s*\[(?P<id>[^\[\]\s]+)\]"
+)
+_PRINTED = re.compile(rf"(?<![\w.,])(?P<num>{_NUM})(?![\d,]*\d)(?P<close>\))?\s?(?P<unit>{_UNIT})?")
+_PART_BEFORE = re.compile(r"\d\s?[조억만]\s?$")  # the 7,399억원 of 1조 7,399억원 is no number of its own
+_UNIT_LINE = re.compile(r"단위\s*[:：]?\s*([^)\n|]+)")
 
 
 class ExpressionError(CalculationError):
@@ -119,12 +133,55 @@ def flow_kind(period: str, ytd: bool = False) -> str:
 
 
 @dataclass(frozen=True)
+class Copied:
+    """A number written with the id of the passage it was copied from."""
+
+    number: str
+    unit: str | None  # as written after it
+    id: str
+
+    @property
+    def text(self) -> str:
+        return f"{self.number}{self.unit or ''}"
+
+
+def read_copied(c: Copied, source: str) -> tuple[Decimal, str]:
+    """The number's value (the source's sign) and unit as `source` shows them; refused when the source
+    doesn't show it, shows it with another unit or with both signs, or leaves its unit open."""
+    value = Decimal(c.number.replace(",", ""))
+    named = {u.strip() for line in _UNIT_LINE.findall(source) for u in re.split(r"[,、·]", line)}
+    in_lines = named & DIMENSIONS.keys()
+    shown = False
+    found: set[tuple[bool, str]] = set()
+    for m in _PRINTED.finditer(source):
+        before = source[max(0, m.start() - 4) : m.start()]
+        if Decimal(m["num"].replace(",", "")) != value or _PART_BEFORE.search(before):
+            continue
+        shown = True
+        negative = before[-1:] in ("-", "−", "△", "▲") or (before[-1:] == "(" and bool(m["close"]))
+        units = {m["unit"]} if m["unit"] else in_lines
+        found |= {(negative, u) for u in units if c.unit in (None, u)}
+    where = f"{c.text} in [{c.id}]"
+    if not shown:
+        raise ExpressionError(f"can't find {where}: copy a number exactly as that result shows it")
+    if not found:
+        raise ExpressionError(f"{where}: the source shows {'another' if c.unit else 'no'} unit for it")
+    if len({u for _, u in found}) > 1:
+        raise ExpressionError(f"{where} could be in several units: write its unit, e.g. {c.number}천원[id]")
+    if len(found) > 1:
+        raise ExpressionError(f"{where} is shown with both signs: use another figure")
+    ((negative, unit),) = found
+    return -value if negative else value, unit
+
+
+@dataclass(frozen=True)
 class Parsed:
     text: str  # as written
     tree: ast.expr
     accounts: tuple[str, ...]  # account words, in order, each once
     ids: tuple[str, ...]  # `[id]` references, in order, each once
     source: str  # the parsed text, refs replaced
+    copied: tuple[Copied, ...] = ()  # numbers copied with their id, in order, each once
 
 
 def parse(expression: str) -> Parsed:
@@ -132,13 +189,20 @@ def parse(expression: str) -> Parsed:
     if not text or len(text) > MAX_EXPRESSION_CHARS:
         raise ExpressionError(f"an expression is 1-{MAX_EXPRESSION_CHARS} characters")
     ids: list[str] = []
+    copied: list[Copied] = []
+
+    def copy(m: re.Match[str]) -> str:
+        c = Copied(m["num"] or m["neg"], m["unit"], m["id"])
+        if c not in copied:
+            copied.append(c)
+        return COPIED_NAME.format(copied.index(c))
 
     def ref(m: re.Match[str]) -> str:
         if m.group(1) not in ids:
             ids.append(m.group(1))
         return REF_NAME.format(ids.index(m.group(1)))
 
-    source = REF.sub(ref, text)
+    source = REF.sub(ref, COPIED.sub(copy, text))
     try:
         tree = ast.parse(source, mode="eval").body
     except SyntaxError:
@@ -154,11 +218,11 @@ def parse(expression: str) -> Parsed:
                 accounts.append(node.id)
         elif not _allowed(node):
             raise ExpressionError(f"{type(node).__name__} not allowed: use + - * / ( ), numbers and [ids]")
-    if not accounts and not ids:
+    if not accounts and not ids and not copied:
         raise ExpressionError("an expression needs at least one figure: an account word or an [id]")
-    if len(accounts) + len(ids) > MAX_OPERANDS:
+    if len(accounts) + len(ids) + len(copied) > MAX_OPERANDS:
         raise ExpressionError(f"at most {MAX_OPERANDS} inputs in one expression")
-    return Parsed(text, tree, tuple(accounts), tuple(ids), source)
+    return Parsed(text, tree, tuple(accounts), tuple(ids), source, tuple(copied))
 
 
 def _allowed(node: ast.AST) -> bool:
@@ -183,15 +247,20 @@ class _Value:
 SYMBOL = {ast.Add: "+", ast.Sub: "−", ast.Mult: "×", ast.Div: "/"}
 
 
-def evaluate(parsed: Parsed, operands: Mapping[str, Operand]) -> Calculation:
-    """The expression's value. `operands` maps each account word, and each id as `[id]`, to its operand."""
-    inputs = [operands[a] for a in parsed.accounts] + [operands[f"[{i}]"] for i in parsed.ids]
+def evaluate(
+    parsed: Parsed, operands: Mapping[str, Operand], copied: Mapping[Copied, Operand] | None = None
+) -> Calculation:
+    """The expression's value. `operands` maps each account word, and each id as `[id]`, to its operand;
+    `copied` each copied number to its own."""
+    copies = [(copied or {})[c] for c in parsed.copied]
+    inputs = [operands[a] for a in parsed.accounts] + [operands[f"[{i}]"] for i in parsed.ids] + copies
     _like_for_like(inputs)
     used = 1 + sum(o.ops for o in inputs)
     if used > MAX_OPS:
         raise ExpressionError(f"a figure may take at most {MAX_OPS} steps; this one would take {used}")
     names = {a: operands[a] for a in parsed.accounts}
     names.update({REF_NAME.format(n): operands[f"[{i}]"] for n, i in enumerate(parsed.ids)})
+    names.update({COPIED_NAME.format(n): o for n, o in enumerate(copies)})
 
     def walk(node: ast.expr, top: bool = False) -> _Value:
         if isinstance(node, ast.Name):
