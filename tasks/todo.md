@@ -186,13 +186,15 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: `backend/lean/report.py` and `report.md`; research ends in notes, one call with no tools writes the report, code fills the table and checks every part (one repair, then left out). Live on three requests: 22–34 s, $0.07–0.22, 2–4 model calls before the writing, nothing cut; LG asks back, 애플 refuses.
 - `TodoListMiddleware` not kept (one run each on the three: same sections, gaps equal or more, cost up on two); no fan-out, no run came near a limit. Known limits: "not found" can still list something the request didn't ask for (then `partial`); a row's name is the model's.
 
-### Task L.10: Report set and its scoring (next)
+### Task L.10: Report set and its scoring
 - [x] A handful of report requests (company and period), written once and not edited to raise scores, beside the locked test set (untouched)
 - [x] Scored with what we already have: Ragas faithfulness and relevancy, citations stored, sentences cut by the number check, key figures matched against structured data
-- [ ] One run of the set in `evals/results/` with its cost
+- [x] One run of the set in `evals/results/` with its cost
 - Verify: `uv run pytest tests/test_lean_report_eval.py`; the run in `evals/results/`
 - Files: `evals/report_set.jsonl` (new), `evals/lean_reports.py` (new), `evals/lean.py`, `tests/test_lean_report_eval.py` (new)
 - Depends on: L.9 · Size: S
+- Done 2026-12-07: 8 requests locked before the run (its own commit, so the run is on a clean one); `evals/lean_reports.py`. One run, $0.83: gold figures 40 of 40, citations 71 of 71, faithfulness 0.975, outcome 3 of 8.
+- Found by reading: complete reports labelled `partial` for gaps nobody asked about, and a Korean report for an English request that names its company in Hangul (`evals/results/README.md`). Not fixed here.
 
 ### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
 - [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept

@@ -399,6 +399,27 @@ Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python 
 - **Ragas (description only):** faithfulness 0.70 (n 58), factual correctness 0.45 (n 61), context precision 0.62, context recall 0.75, answer relevancy 0.62, agent goal accuracy 0.83 (n 63 each); 7 metric scores missing, and par-005, a refusal, isn't scored.
 - Spend: lean $1.97 + Ragas $0.84.
 
+### v2's reports on the report set (task L.10)
+
+`uv run --group embed python -m evals.lean_reports` at `26ae46b` (clean), **1 run** (`2026-12-07T150336_report_lean.json`), 8 requests locked before the run, 0 errors. Eight reports show what goes wrong, not a rate to compare on.
+
+| Measure | Result |
+|---|---|
+| Gold figures stated (and in the table) | 40 of 40 (40) |
+| Cited chunks stored | 71 of 71 |
+| Expected outcome | 3 of 8 |
+| Parts the check removed | 1 |
+| Ragas faithfulness, mean | 0.975 |
+| Ragas answer relevancy, mean | 0.575 |
+| Cost and time | $0.78 for the reports ($0.04–0.16 each), $0.04 for Ragas; 26 s a report |
+
+What reading all eight reports showed:
+- **All five outcome misses are complete reports labelled `partial`.** Their "not found" lists mostly name things the request didn't ask for (rep-002 and rep-004 the causes, rep-003 the result of one buyback, rep-007 a cost breakdown). In rep-001 one line is arguable (what drove net income) and one is a growth rate the agent could have calculated. The gap that was asked for (rep-008's 2027 target) is stated.
+- **rep-007 asked in English and got a Korean report.** The request names the company in Hangul too, and any Hangul makes the agent read a request as Korean (`text_language`, written for the reranker's cutoff); answers use the same rule. No measure here scores the language, so reading found it.
+- **rep-003's buybacks are right** (eight decisions and their amounts, checked against DART's data; no gold figure covers them), but "the rest were 1,000억원 each" cites one decision of the seven.
+- **Style:** rep-002 writes some amounts in raw 백만원, and rep-008's row names repeat 연결 and 누적.
+- **Relevancy reads low on good reports** (rep-003: 0.37 with every part covered): it compares the request with questions guessed back from the text, and a report answers many. Read it beside the reports, not alone.
+
 ### Task L.6d: uncited sentences repaired, not cut
 
 L.6c's 16 cut sentences all lacked a citation. Replaying its 9 cut answers showed why the repair turn left them: the model puts one [id] at the end of a passage, and the old note said a number was unsupported but not which result shows it, then had the whole answer rewritten, which repeated the habit and sometimes broke sentences that had passed (my-005). The note now names the results that show each number and asks for the other sentences unchanged. The check is as strict as before.
