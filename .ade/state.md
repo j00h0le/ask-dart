@@ -12,7 +12,6 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 - Before step 7: Supabase Pro ($25/month); the corpus outgrows the free tier (ADR 0018).
 - Step 6a: gold basis conventions differ between the development and probe sets (task 6a.3); fixing either needs the owner's OK through the change log.
 - A8's "first streamed step ≤ 2 s": the first event, or the first tool step (L.12's numbers: `tasks/todo.md`)?
-- SPEC's `/metrics` endpoint is in no task yet: add it or drop it?
 - Step 7: where BGE-M3 runs (CPU server or hosted endpoint); Voyage latency from the deployed region; a privacy note for questions sent to Voyage; how long saved conversations are kept (ADR 0078); the deployed database URL must be direct or session mode (L.11); behind a proxy, uvicorn must trust it or all visitors share one rate limit (L.13). Whether the hosted ingest keeps snapshot filings; a rule for event-filing corrections. A higher Voyage tier under real traffic, if pacing (ADR 0061, built 6b.5) waits too long.
 
 ## Environment
