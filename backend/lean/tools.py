@@ -250,6 +250,16 @@ class Toolbox:
                 f'text: search_filings(query="{item}", company="{name}", year={newest[:4]}, '
                 f'report_type="{REPORT_TYPES[newest[4:]]}")'
             )
+        if code == "empSttus":
+            # DART's data has 1인평균 급여액 by segment and sex only; the report's table prints the total. It
+            # isn't pay over year-end headcount (NC 2025: 109백만원 that way, 117백만원 printed)
+            at = max((_fact_period(f) for f in facts), key=_order)
+            note += (
+                "\nThe company-wide average pay (1인평균 급여액) is not in these facts; the report's "
+                "employee table prints it in its total row. If it is asked for, read it there and never "
+                'divide total pay by headcount: search_filings(query="직원 현황 1인평균 급여액 합계", '
+                f'company="{name}", year={at[:4]}, report_type="{REPORT_TYPES[at[4:]]}")'
+            )
         facts = rf.ordered(facts)
         latest = rf.latest_filings(facts)
         lines = []

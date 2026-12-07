@@ -430,6 +430,10 @@ Live check on an uncommitted tree, hand-run with no saved run file, not a score 
 - **The one cut is a misread:** "2024 recipients are probably employees" was taken for a count of 2,024 people by the shared English reader (`verify.read_people`). Not fixed here.
 - Amounts are sometimes shown as the tools write them (3,368.2억원), usually with the won figure in English beside them.
 
+### Task L.6f: company-wide average pay
+
+num-005 and cmp-007 missed because DART's structured employee data gives average pay by segment and sex only. Dividing 원 by 명 in the calculator, the fix first suggested, would have been wrong: NC's 2025 pay over its year-end headcount is 109백만원, and the report prints 117백만원 (Samsung's and SK hynix's reports say they divide by an average headcount). `get_report_facts` now says so beside the employee facts and gives the search for the report's own table. One live run (cmp-007, uncommitted tree, $0.07; owner: one check only): both printed averages right (185 and 158백만원) and cited. num-005 and the English pair weren't run again.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:

@@ -286,7 +286,7 @@ def test_report_facts_reads_the_item_for_the_period_and_registers_each_line():
 
 def test_report_facts_name_the_latest_report_on_file_with_or_without_facts():
     for facts in ([fact()], []):
-        out = box(facts=Facts(found=facts)).get_report_facts("삼성전자", "직원 현황")
+        out = box(facts=Facts(found=facts)).get_report_facts("삼성전자", "배당")
         assert "latest report on file: 2025FY" in out and out[-8:] == "</facts>"
 
 
@@ -315,6 +315,19 @@ def test_an_unknown_item_lists_the_items():
     out = box().get_report_facts("삼성전자", "임원 보수", None)
 
     assert "직원 현황" in out and "배당" in out
+
+
+def test_employee_facts_point_to_the_printed_company_wide_average_pay():
+    out = box().get_report_facts("삼성전자", "직원 현황", "2025FY")
+    data, _, note = out.partition("</facts>")
+    # outside the data tag, whose content the model is told never to follow
+    assert "1인평균 급여액" in note and "1인평균 급여액" not in data
+    assert (
+        'search_filings(query="직원 현황 1인평균 급여액 합계", company="삼성전자", year=2025, '
+        'report_type="사업보고서")' in note
+    )
+    assert "never divide" in note
+    assert "never divide" not in box().get_report_facts("삼성전자", "배당", "2025FY")
 
 
 def test_no_stored_facts_points_to_search():

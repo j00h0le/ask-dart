@@ -143,6 +143,15 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: 32 of 32 answers in English over 2 runs (6 of 13 before); details in `evals/results/README.md`, Task L.6e.
 - Known limits: a question that mixes in any Hangul counts as Korean; the English reader can take a year for a headcount ("2024 recipients are probably employees").
 
+### Task L.6f: Company-wide average pay (owner, 2026-12-07)
+- [x] `get_report_facts` points from the employee facts to the report's table that prints the company-wide 1인평균 급여액, outside the data tag
+- [x] One live check (owner: one only)
+- Verify: `uv run pytest tests/test_lean_tools.py`
+- Files: `backend/lean/tools.py`, `tests/test_lean_tools.py`
+- Size: XS
+- Done 2026-12-07: cmp-007 right in its one live run, both averages cited (`evals/results/README.md`, Task L.6f).
+- Surprise: the calculator's refusal to divide 원 by 명 was right to keep; pay over year-end headcount isn't the printed average (NC: 109 against 117백만원).
+
 ### Task L.7: Bookkeeping for v1 and v2 (owner, together)
 - [ ] One ADR for the two-pipeline framing (owner, 2026-12-07): v1 (6a pipeline mode) and v2 (the lean agent) on one foundation, compared on our evals and Ragas with no winner declared; reports v2 only; the staged agent leaves the story, its code kept. It supersedes ADR 0014 (one agentic system instead of v1 + v2) and amends ADR 0035 (6b must beat 6a) and ADR 0060 (A10's keep rule); those, ADR 0069 (lead-following set) and the 6b component ADRs change status lines only
 - [ ] SPEC (architecture, §2: A10 becomes a reported v2 − v1 comparison with intervals, not a bar; build order) and CLAUDE.md (architecture, build order, the agent rule) rewritten for v1 and v2; `docs/DECISIONS.md` lines updated
@@ -152,7 +161,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Verify: `scripts/check.sh task` (docs lint)
 - Files: `docs/adr/*` (new + status lines), `docs/DECISIONS.md`, `SPEC.md`, `CLAUDE.md`, `tasks/todo.md`, `tasks/done.md`
 - Skills: `agent-skills:documentation-and-adrs`
-- Depends on: L.6e · Size: M (docs only)
+- Depends on: L.6f · Size: M (docs only)
 
 ### Task L.8: Ragas for v1
 - [ ] `evals.answer` scores pipeline-mode (v1) answers with the same Ragas metrics and judge settings as `evals.lean` (one shared Ragas module, not two copies): v1's retrieved passages as contexts; agent goal accuracy on the question and final reply, since v1 has no tool loop
