@@ -22,7 +22,9 @@
 - **Like with like:** one basis across the inputs (report facts carry none, so they don't mix with
   statement figures); flows (anything but a balance) of one period and kind; balances at the flow's
   period end or since the year-end before it (an average). A change between periods is the `growth`
-  metric, not an expression. Companies aren't checked: the formula's labels name them.
+  metric in %, or a plain `[a] - [b]` of one figure in two periods (`subtraction`), which the toolbox
+  hands to `calculate`'s `difference` once company and account match. Elsewhere companies aren't
+  checked: the formula's labels name them.
 """
 
 from __future__ import annotations
@@ -225,6 +227,17 @@ def parse(expression: str) -> Parsed:
     return Parsed(text, tree, tuple(accounts), tuple(ids), source, tuple(copied))
 
 
+def subtraction(parsed: Parsed) -> tuple[str, str] | None:
+    """The two ids of a plain `[a] - [b]`, else None."""
+    t = parsed.tree
+    if not (isinstance(t, ast.BinOp) and isinstance(t.op, ast.Sub) and len(parsed.ids) == 2):
+        return None
+    if not (isinstance(t.left, ast.Name) and isinstance(t.right, ast.Name)):
+        return None
+    first, second = parsed.ids  # in the order written
+    return first, second
+
+
 def _allowed(node: ast.AST) -> bool:
     """Arithmetic only: + - * / on numbers and names, a sign, the operators themselves."""
     if isinstance(node, ast.BinOp):
@@ -354,7 +367,8 @@ def _like_for_like(inputs: list[Operand]) -> None:
         shown = ", ".join(f"{p} {k}" for p, k in sorted(flows, key=str))
         raise ExpressionError(
             f"flows of different periods or kinds ({shown}) don't mix in one expression; "
-            "for a change between periods use the metric growth"
+            "for a change between periods use the metric growth, or subtract one figure from the same "
+            "figure of the other period: [id] - [id]"
         )
     if flows:
         ((period, _),) = flows

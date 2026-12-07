@@ -7,6 +7,7 @@ underneath; only the rows and the cell map are fakes."""
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -326,11 +327,55 @@ def test_expression_refuses_unknown_ids_and_code():
     assert "not allowed" in tb.calculate_metric(expression="매출액 ** 2", company="삼성전자", period="2025FY")
 
 
-def test_expression_refuses_two_flows_of_different_periods():
+def change(a, b, accounts, periods):
     tb = toolbox()
-    tb.get_financials("삼성전자", "매출액", ["2024FY", "2025FY"])
-    out = tb.calculate_metric(expression=f"[{FY25_REV}] - [r{SAMSUNG}2024FY#7:r1c0]")
-    assert "growth" in out  # points to the metric for a change
+    tb.get_financials("삼성전자", accounts, periods)
+    return tb.calculate_metric(expression=f"[{a}] - [{b}]")
+
+
+FY24_REV = f"r{SAMSUNG}2024FY#7:r1c0"
+
+
+def test_a_figure_minus_the_same_figure_of_another_year_is_the_change():
+    years = ("매출액", ["2024FY", "2025FY"])
+    assert "= 50조원" in change(FY25_REV, FY24_REV, *years)
+    assert "= -50조원" in change(FY24_REV, FY25_REV, *years)
+    quarters = change(f"r{SAMSUNG}2025Q3#7:r1c1", f"r{SAMSUNG}2024Q3#7:r1c1", "매출액", ["2024Q3", "2025Q3"])
+    assert "= 16조원" in quarters
+
+
+def test_the_change_holds_when_the_report_renamed_the_account(monkeypatch):
+    renamed = [replace(r, account_name="영업수익") if r.rcept_no.endswith("2024FY") else r for r in ROWS]
+    monkeypatch.setattr(f"{__name__}.ROWS", renamed)
+    assert "= 50조원" in change(FY25_REV, FY24_REV, "매출액", ["2024FY", "2025FY"])
+
+
+def test_a_margin_minus_another_years_margin_is_in_percentage_points():
+    tb = toolbox()
+    for period in ("2025FY", "2024FY"):
+        tb.calculate_metric("영업이익률", company="삼성전자", period=period)
+    assert "= 13%p" in tb.calculate_metric(expression="[calc:1] - [calc:2]")  # 11% - (-2%)
+
+
+def test_expression_refuses_any_other_mix_of_flows_of_different_periods():
+    both = (["매출액", "영업이익"], ["2024FY", "2025FY"])
+    for out in (
+        change(FY25_OP, FY24_REV, *both),  # two accounts
+        change(FY25_REV, f"r{SAMSUNG}2025Q3#7:r1c0", "매출액", ["2025FY", "2025Q3"]),  # 12 and 9 months
+    ):
+        assert "Can't calculate" in out and "expr:" not in out
+    tb = toolbox()
+    tb.get_financials("삼성전자", *both)
+    for expression in (f"[{FY25_REV}] + [{FY24_REV}]", f"[{FY25_OP}] / [{FY24_REV}]"):
+        assert "growth" in tb.calculate_metric(expression=expression)  # points to the metric for a change
+
+
+def test_expression_refuses_one_companys_figure_minus_anothers_of_another_year():
+    tb = toolbox()
+    tb.get_financials("KB금융", "영업이익", "2025FY")
+    tb.get_financials("삼성전자", "영업이익", "2024FY")
+    out = tb.calculate_metric(expression=f"[r{KB}2025FY#7:r2c0] - [r{SAMSUNG}2024FY#7:r2c0]")
+    assert "Can't calculate" in out
 
 
 def test_expression_refuses_mixed_bases():

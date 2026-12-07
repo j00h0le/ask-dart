@@ -25,7 +25,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.agent import financials as fin
 from backend.agent import report_facts as rf
 from backend.agent import sections
-from backend.agent.calculate import PERIOD, PERIOD_END, Calculation, CalculationError, Ledger, Operand
+from backend.agent.calculate import (
+    PERIOD,
+    PERIOD_END,
+    Calculation,
+    CalculationError,
+    Ledger,
+    Operand,
+    calculate,
+)
 from backend.agent.calculate import figure as calc_figure
 from backend.agent.figure_map import map_figures
 from backend.agent.generate import KIND_WORDS, show_amount
@@ -39,6 +47,7 @@ from backend.lean.figures import (
     parse,
     read_copied,
     resolve_metric,
+    subtraction,
 )
 from backend.search.keyword import Hit, SearchFilters
 from backend.search.rerank import Reranker, rerank
@@ -142,6 +151,7 @@ class Toolbox:
     registry: Registry = field(default_factory=Registry)
     ledger: Ledger = field(default_factory=Ledger)  # figures and facts shown, and calc:N results
     _results: dict[str, Operand] = field(default_factory=dict)  # expression results, expr:N
+    _accounts: dict[str, tuple[str, str]] = field(default_factory=dict)  # figure id: (corp_code, account)
     _derived: dict[str, Calculation] = field(default_factory=dict)  # derived periods, once each
 
     # ---- search_filings
@@ -413,11 +423,24 @@ class Toolbox:
         if unknown:
             raise ValueError(f"unknown id {unknown[0]!r}: use ids the tools returned")
         operands.update({f"[{i}]": self._operand(i) for i in parsed.ids})
-        calc = evaluate(parsed, operands, {c: self._copied(c) for c in parsed.copied})
+        pair = subtraction(parsed)
+        if pair and self._one_figure_in_two_periods(*pair):
+            calc = calculate("difference", [self._operand(i) for i in pair])
+        else:
+            calc = evaluate(parsed, operands, {c: self._copied(c) for c in parsed.copied})
         rid = f"expr:{len(self._results) + 1}"
         calc = Calculation(**{**calc.__dict__, "id": rid})
         self._results[rid] = calc.operand()
         return calc, period or "", name
+
+    def _one_figure_in_two_periods(self, first: str, second: str) -> bool:
+        """The same company's same account, or a result from the same accounts (a margin). By the account
+        it was fetched as: reports rename theirs (매출액, then 영업수익)."""
+        a, b = self._operand(first), self._operand(second)
+        if not (a.period and b.period) or a.period == b.period:
+            return False
+        of_a, of_b = (tuple(dict.fromkeys(self._accounts.get(s) for s in o.sources)) for o in (a, b))
+        return None not in of_a and of_a == of_b
 
     def _copied(self, c: Copied) -> Operand:
         """A number copied from a passage, checked against the text the model was shown."""
@@ -512,6 +535,7 @@ class Toolbox:
             label = f"{company} {f.period} {f.account_name}"
             # strict: an id already held with another value is refused, never silently reused
             self.ledger.add(calc_figure(fid, f.value, unit, label, f.period, kind=f.kind, basis=f.basis))
+            self._accounts.setdefault(fid, (f.corp_code, f.account))
             line = line_of(fid)
             self.registry.add(
                 Source(
@@ -698,7 +722,8 @@ class CalculateMetricArgs(_Strict):
     compare_to: str | None = Field(None, description="The earlier period for growth or cagr")
     expression: str | None = Field(
         None,
-        description="e.g. '영업이익 / 매출액' or '[f3] - [f7]'; a number only a passage shows is copied as "
+        description="e.g. '영업이익 / 매출액' or '[f3] - [f7]' (one figure in two years, or two margins: "
+        "the change); a number only a passage shows is copied as "
         "printed with the passage's id, e.g. a change: '(1,200[p1] - 1,000[p1]) / 1,000[p1]'",
     )
     basis: str | None = Field(None, description="연결 (default) or 별도")
