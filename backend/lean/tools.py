@@ -72,6 +72,9 @@ class Source:
     text: str  # what the model was shown for it
     period: str | None = None  # e.g. 2025FY; None for an event filing
     basis: str | None = None  # 연결 | 별도, when stored
+    value: str | None = None  # the one value it states, as shown; None for a passage or a text fact
+    value_en: str | None = None  # the same value for an English report
+    measure: str | None = None  # 3개월 | 누적 | 기말 잔액, for a statement figure or a calculation on them
 
 
 @dataclass
@@ -105,7 +108,7 @@ def _period(fiscal_year: int | None, period: str | None) -> str | None:
     return f"{fiscal_year}{period}" if fiscal_year and period else None
 
 
-def _order(period: str) -> tuple[int, int]:
+def period_order(period: str) -> tuple[int, int]:
     """A period label's place in time, by the quarter it ends in."""
     m = PERIOD.match(period.strip())
     return (int(m.group(1)), PERIOD_END[m.group(2)]) if m else (0, 0)
@@ -253,7 +256,7 @@ class Toolbox:
         if code == "empSttus":
             # DART's data has 1인평균 급여액 by segment and sex only; the report's table prints the total. It
             # isn't pay over year-end headcount (NC 2025: 109백만원 that way, 117백만원 printed)
-            at = max((_fact_period(f) for f in facts), key=_order)
+            at = max((_fact_period(f) for f in facts), key=period_order)
             note += (
                 "\nThe company-wide average pay (1인평균 급여액) is not in these facts; the report's "
                 "employee table prints it in its total row. If it is asked for, read it there and never "
@@ -267,7 +270,18 @@ class Toolbox:
             line = rf.line(f, name, latest=f.rcept_no in latest)
             lines.append(line)
             self.registry.add(
-                Source(f.source_id, "fact", name, f.rcept_no, f.report_name, f.label, line, f.value_period)
+                Source(
+                    f.source_id,
+                    "fact",
+                    name,
+                    f.rcept_no,
+                    f.report_name,
+                    f.label,
+                    line,
+                    f.value_period,
+                    value=rf.show_value(f) if f.value is not None else None,
+                    value_en=rf.show_value(f, english=True) if f.value is not None else None,
+                )
             )
             if (op := rf.operand(f, name)) is not None and op.id not in self.ledger:
                 self.ledger.add(op)  # calculate_metric may use it in an expression
@@ -313,7 +327,7 @@ class Toolbox:
             lines.append(f"missing: {m.period} {label}: {m.detail}")
         head = f"{name} figures ({basis or fin.DEFAULT_BASIS}): {len(result.figures)}{_on_file(newest)}"
         note = ""
-        if newest and all(_order(p) < _order(newest) for p in labels):
+        if newest and all(period_order(p) < period_order(newest) for p in labels):
             note = (
                 f"\nThe latest report is {newest}, newer than these periods: unless the question names a "
                 f"period, fetch {newest} and answer from it."
@@ -484,8 +498,14 @@ class Toolbox:
         unit = "원/주" if f.per_share else "원"
         what = f"{f.period} · {f.account_name} ({f.basis}) · {KIND_WORDS[f.kind]}"
 
+        shown = {
+            "value": show_amount(f.value, unit),
+            "value_en": show_amount(f.value, unit, english=True),
+            "measure": KIND_WORDS[f.kind],
+        }
+
         def line_of(fid: str, tail: str = "") -> str:
-            return f"[{fid}] {what} · {show_amount(f.value, unit)}{tail}"
+            return f"[{fid}] {what} · {shown['value']}{tail}"
 
         if f.citation is not None:
             fid = f.source_id or ""
@@ -495,7 +515,16 @@ class Toolbox:
             line = line_of(fid)
             self.registry.add(
                 Source(
-                    fid, "figure", company, f.citation.rcept_no, "", f.account_name, line, f.period, f.basis
+                    fid,
+                    "figure",
+                    company,
+                    f.citation.rcept_no,
+                    "",
+                    f.account_name,
+                    line,
+                    f.period,
+                    f.basis,
+                    **shown,
                 )
             )
             return fid, line
@@ -506,7 +535,9 @@ class Toolbox:
         calc = self._derived[key]
         assert calc.id
         line = line_of(calc.id, f" | {calc.op}: [{end}] − [{prev}]")
-        self.registry.add(Source(calc.id, "calc", company, "", "", f.account_name, line, f.period, f.basis))
+        self.registry.add(
+            Source(calc.id, "calc", company, "", "", f.account_name, line, f.period, f.basis, **shown)
+        )
         return calc.id, line
 
     def _find(self, source_id: str) -> Operand | None:
@@ -523,7 +554,8 @@ class Toolbox:
         assert calc.id
         title = " ".join(x for x in (company, label) if x)
         basis = f" ({calc.basis})" if calc.basis else ""
-        head = f"[{calc.id}] {title}{basis} = {show_amount(calc.rounded(2), calc.unit)}"
+        value = show_amount(calc.rounded(2), calc.unit)
+        head = f"[{calc.id}] {title}{basis} = {value}"
         lines = [head, f"formula: {calc.formula}", "inputs:"]
         for i in dict.fromkeys(calc.input_ids):
             src = self.registry.get(i)
@@ -532,7 +564,23 @@ class Toolbox:
             else:
                 lines.append(src.text if src else f"[{i}] {self._operand(i).label}")
         text = "\n".join(lines)
-        self.registry.add(Source(calc.id, "calc", company, "", "", label, text, calc.period, calc.basis))
+        measure = KIND_WORDS.get(calc.kind) if calc.kind else None
+        self.registry.add(
+            Source(
+                calc.id,
+                "calc",
+                company,
+                "",
+                "",
+                label,
+                text,
+                calc.period,
+                calc.basis,
+                value=value,
+                value_en=show_amount(calc.rounded(2), calc.unit, english=True),
+                measure=measure,
+            )
+        )
         return text
 
     # ---- shared

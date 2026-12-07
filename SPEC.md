@@ -279,7 +279,7 @@ Two pipelines on one foundation (ADR 0078). Ingestion (10.1), the search layer (
 | Companies and periods | one model call fills a form, code resolves it | the agent works them out; its tools check them |
 | Search | one per company × period, top 5 above a cutoff | as many as it needs, top 8 each |
 | Check before answering | a model checks each claim against its sources, code checks numbers | code checks ids and numbers, with one repair turn |
-| Reports | no | yes (L.9) |
+| Reports | no | yes |
 
 The staged agent (agent mode in `backend/agent/`, ADR 0065–0067, 0070, 0075, 0077) is not part of the design; its code and runs are kept (ADR 0078).
 
@@ -327,7 +327,7 @@ question (+ thread history)
 3. **Number check:** code, not a model. Every [id] must be one a tool returned, and every number with a unit (원, %, %p, 원/주, 주, 명) must appear in a source its sentence cites or in a calculation result, within display rounding. A failure gets one repair turn, with a note naming the results that show each number; after that the sentence is cut, the answer says so and is at most a partial.
 4. **Citations** render in code from the ids: section path and a link to the filing on DART (ADR 0007, 0021; no page, ADR 0052).
 
-**Reports (v2 only, planned at L.9):** a second mode of the same agent with larger limits. The research runs first; a separate structured-output call then fills the report's sections, and the number check runs on every section.
+**Reports (v2 only):** a second mode of the same agent with larger limits. The research runs first and ends in short notes; a separate structured-output call with no tools then writes the report from the tool results: title, key-figures table, sections of cited sentences, and what wasn't found. In the table the model names the rows and picks figures by id; code fills in the values and refuses a row that mixes basis or kind. Every sentence must cite a result and pass the number check; what fails gets one repair, then is left out and the report says so. An ambiguous or uncovered company gets an ask-back or a refusal instead of a report.
 
 **Both pipelines**
 

@@ -174,16 +174,19 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Skills: `agent-skills:source-driven-development` (Ragas)
 - Depends on: L.6b · Size: M
 
-### Task L.9: v2 report mode (next)
-- [ ] `answer(..., mode="report")` on the same agent: a report schema (title, sections of cited sentences, what couldn't be found) filled by a separate structured-output call after the research, never `create_agent`'s `response_format` beside usable tools (it brings back L.6a's repeated calls), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
-- [ ] `TodoListMiddleware` (LangChain's, not Deep Agents) tried on a few reports and kept only if it helps; a LangGraph fan-out per section only if one run can't finish a report within its caps
-- [ ] `python -m backend.lean --report "<request>"` prints the report, its sources and the tool trace
+### Task L.9: v2 report mode
+- [x] `answer(..., mode="report")` on the same agent: a report schema (title, sections of cited sentences, what couldn't be found) filled by a separate structured-output call after the research, never `create_agent`'s `response_format` beside usable tools (it brings back L.6a's repeated calls), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
+- [x] A key-figures table (owner, 2026-12-07): the model names each row and picks its figures by id; code fills the values, places them by period and refuses a row that mixes basis or kind (3개월, 누적, 기말)
+- [x] `TodoListMiddleware` (LangChain's, not Deep Agents) tried on a few reports and kept only if it helps; a LangGraph fan-out per section only if one run can't finish a report within its caps
+- [x] `python -m backend.lean --report "<request>"` prints the report, its sources and the tool trace
 - Verify: `uv run pytest tests/test_lean_report.py` (new)
 - Files: `backend/lean/agent.py`, `backend/lean/report.py` (new), `backend/lean/prompt.md` (or a report prompt beside it), `backend/lean/__main__.py`, `tests/test_lean_report.py` (new)
 - Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (`with_structured_output`, `TodoListMiddleware`), `agent-skills:api-and-interface-design` (the report schema the API and UI read)
 - Depends on: L.7 · Size: M
+- Done 2026-12-07: `backend/lean/report.py` and `report.md`; research ends in notes, one call with no tools writes the report, code fills the table and checks every part (one repair, then left out). Live on three requests: 22–34 s, $0.07–0.22, 2–4 model calls before the writing, nothing cut; LG asks back, 애플 refuses.
+- `TodoListMiddleware` not kept (one run each on the three: same sections, gaps equal or more, cost up on two); no fan-out, no run came near a limit. Known limits: "not found" can still list something the request didn't ask for (then `partial`); a row's name is the model's.
 
-### Task L.10: Report set and its scoring
+### Task L.10: Report set and its scoring (next)
 - [ ] A handful of report requests (company and period), written once and not edited to raise scores, beside the locked test set (untouched)
 - [ ] Scored with what we already have: Ragas faithfulness and relevancy, citations stored, sentences cut by the number check, key figures matched against structured data
 - [ ] One run of the set in `evals/results/` with its cost
@@ -193,6 +196,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 
 ### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
 - [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
+- [ ] v2's `turn` state (this turn's messages, tool results included) kept out of checkpoints: today it is saved with the thread, against SPEC's "filing text never enters a checkpoint" (found in L.9)
 - [ ] A follow-up resumes on the same thread after a process restart, for v1 and v2 (tested)
 - Verify: `uv run pytest -m integration tests/test_memory.py`
 - Files: `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`

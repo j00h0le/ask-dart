@@ -40,6 +40,13 @@ Memory: the agent runs with `durability="exit"`, so a thread is saved once, at t
 and this (question, answer); the per-turn counters saved beside them are reset each turn. A turn with
 no finished answer (a model error, an empty, cut-off or refused reply) is not remembered.
 
+Reports (`mode="report"`, task L.9): the same agent, tools and middleware with `REPORT_CAPS` and
+`REPORT_NOTE` on the prompt. Its last reply is short notes, not the report; `after_agent` then has
+`backend.lean.report.write` write the report from this turn's tool results in a call with no tools, for the
+reason above. An ask-back or a refusal is the reply as it is. The report as markdown is the turn's answer
+(`Result.answer`, the thread's memory); `Result.report` is its structured form. Known limit: the writing
+calls (two at most) come after the limits, so they add to the spend and time.
+
 Untrusted filing text reaches the model inside the tags the tools write (`tools.as_data`), and the
 prompt says everything inside them is data.
 
@@ -90,6 +97,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from backend import tracing
+from backend.lean import report as reports
 from backend.lean.check import check, cut, repair_note
 from backend.lean.tools import Registry, lean_tools
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
@@ -108,6 +116,8 @@ MAX_SECONDS = 240.0
 MAX_TOOL_CALLS = 30  # tool calls per question
 RESULT_MAX_CHARS = 20_000  # one tool result's text, about; the rest is cut
 CALL_SECONDS = 45.0  # one model call's timeout: 3000 output tokens fit with room
+REPORT_MAX_TOKENS = 12_000  # one reply's room in report mode: the whole report is one reply
+REPORT_CALL_SECONDS = 180.0
 HISTORY_TURNS = 6  # earlier (question, answer) pairs a thread keeps
 MAX_RETRIES = 1  # the SDK's own retries on a failed request (a known limit: a retry can pass the time cap)
 
@@ -127,10 +137,29 @@ ENGLISH_NOTE = (
     "parentheses where it helps. Company names in English; numbers and their [id] stay as the rules above "
     "say."
 )
+REPORT_NOTE = (
+    "This request is for a report, which a later step writes from your tool results alone. Research every "
+    "part of it: the figures for each period it covers, what the filings say about the causes, and the "
+    "events it names. Fetch the figures with get_financials or get_report_facts and each ratio with "
+    "calculate_metric, for every period: the report's table can only use those results. When the results "
+    "cover the request, do not write the report. Reply with short notes: which parts of the request the "
+    "results cover, and what the request itself asks for that you did not find, with no figures. If the "
+    "company is not covered or its name is ambiguous, refuse or ask back as above instead."
+)
+REPORT_FINAL_NOTE = (
+    "No more tool calls: the {cap} limit is reached. Reply now with the short notes: which parts of the "
+    "request the results cover, and what you did not find."
+)
 TOOL_ERROR = "Tool error ({name}). Try another tool or answer without it."
 
 
 LABEL_NOTE = "Label the outcome of your last reply."
+REPORT_LABEL_NOTE = (
+    "Your last reply is notes on the research for a report that is written next. Label what the research "
+    "found: answer or partial when it found evidence for all or some of the request, refuse when it found "
+    "none or the company is not covered, clarify when the reply asks which company is meant."
+)
+Mode = Literal["answer", "report"]
 
 
 class Label(BaseModel):
@@ -161,6 +190,10 @@ class Caps:
             raise ValueError(f"spend and time limits must be positive: {self}")
 
 
+# A report's limits, checked on a few live reports (task L.9)
+REPORT_CAPS = Caps(max_steps=24, max_usd=1.50, max_seconds=480.0, max_tool_calls=60)
+
+
 @dataclass(frozen=True)
 class ToolStep:
     name: str
@@ -181,6 +214,7 @@ class Result:
     outcome: Outcome = "error"
     candidates: tuple[str, ...] = ()  # an ask-back's companies
     messages: tuple[AnyMessage, ...] = ()  # this turn's, the checked answer last
+    report: reports.Report | None = None  # report mode: the checked report, `answer` its markdown
 
     @property
     def cut(self) -> int:
@@ -234,6 +268,7 @@ class LeanState(AgentState):
     outcome: NotRequired[str]
     candidates: NotRequired[list[str]]
     turn: NotRequired[list[AnyMessage]]  # this turn's messages, for `Result.messages`
+    report: NotRequired[dict[str, Any] | None]  # the report as plain data: checkpoints load no own types
 
 
 class Limits(AgentMiddleware[LeanState]):
@@ -243,11 +278,22 @@ class Limits(AgentMiddleware[LeanState]):
     state_schema = LeanState
 
     def __init__(
-        self, model: Any, caps: Caps, clock: Callable[[], float], trace: list[ToolStep], registry: Registry
+        self,
+        model: Any,
+        caps: Caps,
+        clock: Callable[[], float],
+        trace: list[ToolStep],
+        registry: Registry,
+        mode: Mode = "answer",
     ):
         super().__init__()
         self.caps, self.clock, self.trace, self.registry = caps, clock, trace, registry
         self.labeller = model.with_structured_output(Label, method="json_schema", include_raw=True)
+        self.writer = (
+            model.with_structured_output(reports.Draft, method="json_schema", include_raw=True)
+            if mode == "report"
+            else None
+        )
 
     def before_agent(self, state: LeanState, runtime: Any) -> dict[str, Any]:
         return {
@@ -260,6 +306,7 @@ class Limits(AgentMiddleware[LeanState]):
             "answer": "",
             "repaired": False,
             "cut_sentences": [],
+            "report": None,
         }
 
     def before_model(self, state: LeanState, runtime: Any) -> dict[str, Any] | None:
@@ -280,8 +327,9 @@ class Limits(AgentMiddleware[LeanState]):
         settings = {**request.model_settings, "cache_control": {"type": "ephemeral"}}
         cap = request.state.get("cap")
         if cap:
+            note = REPORT_FINAL_NOTE if self.writer else FINAL_NOTE
             request = request.override(
-                messages=[*request.messages, HumanMessage(FINAL_NOTE.format(cap=cap))],
+                messages=[*request.messages, HumanMessage(note.format(cap=cap))],
                 model_settings=settings,
                 tool_choice={"type": "none"},
             )
@@ -310,11 +358,12 @@ class Limits(AgentMiddleware[LeanState]):
             update.update(repaired=True, messages=[HumanMessage(repair_note(problems))], jump_to="model")
         return update
 
-    @staticmethod
-    def _repairable(state: LeanState, reply: AnyMessage) -> bool:
-        """A finished answer (no tool calls, not cut off or refused) before its one repair turn."""
+    def _repairable(self, state: LeanState, reply: AnyMessage) -> bool:
+        """A finished answer (no tool calls, not cut off or refused) before its one repair turn;
+        a report's notes are not the answer, and the report has its own repair."""
         return (
-            isinstance(reply, AIMessage)
+            self.writer is None
+            and isinstance(reply, AIMessage)
             and not reply.tool_calls
             and not state.get("repaired")
             and reply.response_metadata.get("stop_reason") not in ("max_tokens", "refusal")
@@ -342,12 +391,41 @@ class Limits(AgentMiddleware[LeanState]):
         if not answer and stop is None:
             stop = "empty"
         english = _english({**state, "turn_start": start})
-        problems = check(answer, self.registry, english=english)
-        answer = cut(answer, problems, english=english)
-        outcome, candidates, usd = "error", [], 0.0
-        if answer:
-            earlier = [_plain(m) for m in messages[:start]]
-            outcome, candidates, usd = self._label([*earlier, HumanMessage(_text(messages[start]))], answer)
+        usd, report = state.get("usd", 0.0), None
+        outcome, candidates = "error", []
+        earlier = [_plain(m) for m in messages[:start]]
+        question = _text(messages[start])
+        evidence = [_text(m) for m in messages[start:] if isinstance(m, ToolMessage) and m.status != "error"]
+        writing = bool(self.writer and answer and evidence)
+        if writing:
+            outcome, candidates, cost = self._label(
+                [*earlier, HumanMessage(question)], answer, REPORT_LABEL_NOTE
+            )
+            usd += cost
+            writing = outcome in ("answer", "partial")
+        if writing:
+            written = reports.write(
+                self.writer,
+                question=question,
+                earlier=earlier,
+                notes=answer,
+                evidence=evidence,
+                registry=self.registry,
+                english=english,
+                language_note=ENGLISH_NOTE if english else "",
+            )
+            usd += sum(cost_usd(r) for r in written.replies)
+            report, removed = written.report, list(written.cut)
+            answer = reports.markdown(report, english=english) if report else ""
+            stop = stop if report else written.stop
+            outcome = _report_outcome(report)
+        else:
+            problems = check(answer, self.registry, english=english)
+            removed = [p.sentence for p in problems]
+            answer = cut(answer, problems, english=english)
+            if answer and outcome == "error":  # not labelled yet
+                outcome, candidates, cost = self._label([*earlier, HumanMessage(question)], answer)
+                usd += cost
             if problems and outcome == "answer":
                 outcome = "partial"
         turn = (
@@ -355,26 +433,29 @@ class Limits(AgentMiddleware[LeanState]):
             if isinstance(messages[-1], AIMessage)
             else messages[start:]
         )
-        kept: list[AnyMessage] = [_plain(m) for m in messages[:start]]
+        kept: list[AnyMessage] = list(earlier)
         if answer and stop not in NOT_REMEMBERED:
-            kept += [HumanMessage(_text(messages[start])), AIMessage(answer)]
+            kept += [HumanMessage(question), AIMessage(answer)]
         kept = kept[-2 * HISTORY_TURNS :]
         return {
             "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *kept],
             "answer": answer,
             "stop": stop,
-            "cut_sentences": [p.sentence for p in problems],
+            "cut_sentences": removed,
             "outcome": outcome,
             "candidates": candidates,
-            "usd": state.get("usd", 0.0) + usd,
+            "usd": usd,
             "turn": turn,
+            "report": report.model_dump() if report else None,
         }
 
-    def _label(self, asked: list[AnyMessage], answer: str) -> tuple[str, list[str], float]:
+    def _label(
+        self, asked: list[AnyMessage], answer: str, note: str = LABEL_NOTE
+    ) -> tuple[str, list[str], float]:
         """The checked answer's outcome and candidates, and the call's dollars; a failed label is a
         partial, so the answer is kept."""
         try:
-            out = self.labeller.invoke([*asked, AIMessage(answer), HumanMessage(LABEL_NOTE)])
+            out = self.labeller.invoke([*asked, AIMessage(answer), HumanMessage(note)])
         except anthropic.APIError as e:
             log.error("lean_label_error", extra={"fields": {"error": type(e).__name__}})
             return "partial", [], 0.0
@@ -383,6 +464,14 @@ class Limits(AgentMiddleware[LeanState]):
             log.warning("lean_label_unread", extra={"fields": {"error": type(out["parsing_error"]).__name__}})
             return "partial", [], usd
         return label.outcome, label.candidates, usd
+
+
+def _report_outcome(report: reports.Report | None) -> Outcome:
+    if report is None:
+        return "error"
+    if report.empty:
+        return "refuse"
+    return "partial" if report.missing or report.removed else "answer"
 
 
 def _text(message: AnyMessage) -> str:
@@ -406,6 +495,13 @@ def system_prompt(request: ModelRequest) -> str:
     return f"{PROMPT}\n\n{ENGLISH_NOTE}" if _english(request.state) else PROMPT
 
 
+@dynamic_prompt
+def report_system_prompt(request: ModelRequest) -> str:
+    """The same prompt for a report's research, which ends in notes."""
+    notes = [PROMPT, *([ENGLISH_NOTE] if _english(request.state) else []), REPORT_NOTE]
+    return "\n\n".join(notes)
+
+
 def build_agent(
     model: Any,
     toolbox: Any,
@@ -413,6 +509,7 @@ def build_agent(
     trace: list[ToolStep],
     clock: Callable[[], float],
     checkpointer: BaseCheckpointSaver | None,
+    mode: Mode = "answer",
 ) -> Any:
     def on_error(e: Exception, request: Any) -> str:
         log.error("lean_tool_error", exc_info=e, extra={"fields": {"tool": request.tool_call["name"]}})
@@ -422,8 +519,8 @@ def build_agent(
         model,
         lean_tools(toolbox),
         middleware=[
-            system_prompt,
-            Limits(model, caps, clock, trace, toolbox.registry),
+            report_system_prompt if mode == "report" else system_prompt,
+            Limits(model, caps, clock, trace, toolbox.registry, mode),
             ToolCallLimitMiddleware(run_limit=caps.max_tool_calls, exit_behavior="continue"),
             ToolErrorMiddleware(on_error=on_error),
         ],
@@ -441,16 +538,19 @@ def answer(
     history: Sequence[tuple[str, str]] = (),
     caps: Caps | None = None,
     clock: Callable[[], float] = time.monotonic,
+    mode: Mode = "answer",
 ) -> Result:
     """One question through the agent within its limits. With `memory` and `thread_id` the question
     joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned).
-    `history` is earlier (role, text) turns to put before the question (the eval's recorded follow-ups)."""
+    `history` is earlier (role, text) turns to put before the question (the eval's recorded follow-ups).
+    `mode="report"` returns a report (`Result.report`) within `REPORT_CAPS`; give it
+    `new_model(mode="report")`, whose replies have room for one."""
     if thread_id is not None and memory is None:
         raise ValueError("a thread_id needs memory, the checkpointer that keeps threads")
-    caps = caps or Caps()
+    caps = caps or (REPORT_CAPS if mode == "report" else Caps())
     start = clock()
     trace: list[ToolStep] = []
-    app = build_agent(model, toolbox, caps, trace, clock, memory or new_checkpointer())
+    app = build_agent(model, toolbox, caps, trace, clock, memory or new_checkpointer(), mode)
     thread = thread_id or uuid.uuid4().hex
     config: dict[str, Any] = {
         # several supersteps a model call (middleware, model, tools), and room: the step limit stops first
@@ -476,19 +576,21 @@ def answer(
         outcome=out.get("outcome", "error"),
         candidates=tuple(out.get("candidates", ())),
         messages=tuple(out.get("turn", ())),
+        report=reports.Report(**out["report"]) if out.get("report") else None,
     )
 
 
-def new_model(api_key: str | None = None) -> Any:
-    """Claude Sonnet 5.5 as `SPEC` sets it; the key comes from ANTHROPIC_API_KEY unless given."""
+def new_model(api_key: str | None = None, *, mode: Mode = "answer") -> Any:
+    """Claude Sonnet 5.5 as `SPEC` sets it, with longer replies for a report; the key comes from
+    ANTHROPIC_API_KEY unless given."""
     from langchain_anthropic import ChatAnthropic
 
     keys = {"api_key": api_key} if api_key else {}
     return ChatAnthropic(
         model=SPEC.model,
-        max_tokens=SPEC.max_tokens,
+        max_tokens=REPORT_MAX_TOKENS if mode == "report" else SPEC.max_tokens,
         effort=SPEC.effort,
-        timeout=CALL_SECONDS,
+        timeout=REPORT_CALL_SECONDS if mode == "report" else CALL_SECONDS,
         max_retries=MAX_RETRIES,
         **keys,
     )

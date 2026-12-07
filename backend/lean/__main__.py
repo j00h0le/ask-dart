@@ -1,10 +1,12 @@
-"""Ask the lean agent one question from the command line (task L.4):
+"""Ask the lean agent one question, or for a report, from the command line (tasks L.4, L.9):
 
     uv run --group embed python -m backend.lean "삼성전자의 2025년 영업이익률은?"
+    uv run --group embed python -m backend.lean --report "삼성전자의 2025년 실적을 보고서로 정리해줘"
 
 Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` in `.env`. Searches
 the whole local corpus. Prints the checked answer, the sources it cites (with DART viewer links) and the
-tool trace. With `LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse.
+tool trace; a report numbers its sources. With
+`LANGFUSE_TRACING_ENABLED=true` the question is traced to Langfuse.
 """
 
 from __future__ import annotations
@@ -21,16 +23,16 @@ from dotenv import load_dotenv
 
 from backend import tracing
 from backend.agent.citations import RCEPT_NO, dart_url
-from backend.lean.agent import Result, answer
+from backend.lean.agent import Mode, Result, answer
 from backend.lean.check import cited_ids
 
 REPO = Path(__file__).resolve().parents[2]
 
-Setup = Callable[[], AbstractContextManager[tuple[Any, Any]]]
+Setup = Callable[..., AbstractContextManager[tuple[Any, Any]]]
 
 
 @contextmanager
-def real_setup() -> Iterator[tuple[Any, Any]]:
+def real_setup(mode: Mode = "answer") -> Iterator[tuple[Any, Any]]:
     """Sonnet and a toolbox on the local database: hybrid search with BGE-M3 (loaded before the
     question, outside its time limit) and Voyage reranking, cached on disk."""
     from backend.ingest import store
@@ -48,7 +50,7 @@ def real_setup() -> Iterator[tuple[Any, Any]]:
                 return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
 
         reranker = CachedReranker(VoyageReranker.from_env())
-        yield new_model(), Toolbox(db=pool, search=search, reranker=reranker)
+        yield new_model(mode=mode), Toolbox(db=pool, search=search, reranker=reranker)
 
 
 def _args(args: dict[str, Any]) -> str:
@@ -56,17 +58,24 @@ def _args(args: dict[str, Any]) -> str:
 
 
 def render(result: Result) -> str:
-    lines = [result.answer or "(no answer)"]
+    ids = cited_ids(result.answer, result.registry)
+    # a report cites many sources: short numbers keep its table and sentences readable
+    shown = {sid: str(n) if result.report else sid for n, sid in enumerate(ids, 1)}
+    text = result.answer
+    if result.report:
+        for sid, n in shown.items():
+            text = text.replace(f"[{sid}]", f"[{n}]")
+    lines = [text or "(no answer)"]
     if result.candidates:
         lines.append(f"Candidates: {', '.join(result.candidates)}")
     lines += ["", "Sources"]
-    for sid in cited_ids(result.answer, result.registry):
+    for sid in ids:
         s = result.registry.get(sid)
         if s is None:
             continue
         where = " · ".join(x for x in (s.company, s.report, s.period, s.section, s.basis) if x)
         link = f" · {dart_url(s.rcept_no)}" if RCEPT_NO.fullmatch(s.rcept_no) else ""
-        lines.append(f"  [{sid}] {where}{link}")
+        lines.append(f"  [{shown[sid]}] {where}{link}")
     lines += ["", "Tool trace"]
     lines += [
         f"  {i}. {t.name}({_args(t.args)}){'' if t.ok else ' · error'}" for i, t in enumerate(result.trace, 1)
@@ -83,11 +92,13 @@ def render(result: Result) -> str:
 def main(argv: Sequence[str] | None = None, *, setup: Setup = real_setup) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.lean", description="Ask the lean agent.")
     parser.add_argument("question")
+    parser.add_argument("--report", action="store_true", help="write a report instead of an answer")
     args = parser.parse_args(argv)
     load_dotenv(REPO / ".env")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
-    with setup() as (model, toolbox):
-        result = answer(args.question, model=model, toolbox=toolbox)
+    mode: Mode = "report" if args.report else "answer"
+    with setup(**({"mode": mode} if args.report else {})) as (model, toolbox):
+        result = answer(args.question, model=model, toolbox=toolbox, mode=mode)
     tracing.flush()  # send the trace before the process exits
     print(render(result))
     return 0 if result.answer else 1

@@ -16,6 +16,7 @@ a sign or the word 증가/감소 is not checked; sentences are split at . ! ? be
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import islice
@@ -109,6 +110,18 @@ def check(answer: str, registry: Registry, *, english: bool | None = None) -> li
     term); by default any Hangul makes it Korean."""
     if english is None:
         english = not _HANGUL.search(answer)
+    claims = [
+        (sentence, cited_ids(sentence, registry))
+        for line in answer.splitlines()
+        for sentence in sentences(line)
+    ]
+    return [p for p in check_claims(claims, registry, english=english) if p]
+
+
+def check_claims(
+    claims: Sequence[tuple[str, Sequence[str]]], registry: Registry, *, english: bool
+) -> list[Problem | None]:
+    """Each (sentence, the ids it cites) checked on its own: its problem, or None when it passes."""
     calcs = [
         v for sid in registry.ids() if (s := registry.get(sid)) and s.kind == "calc" for v in _values(s.text)
     ]
@@ -119,24 +132,23 @@ def check(answer: str, registry: Registry, *, english: bool | None = None) -> li
             cache[i] = _values(s.text) if (s := registry.get(i)) else []
         return cache[i]
 
-    cited = [i for i in cited_ids(answer, registry) if registry.get(i)]
+    cited = [i for _, ids in claims for i in ids if registry.get(i)]
     by_use = list(dict.fromkeys([*cited, *registry.ids()]))  # the answer's own sources first
-    problems: list[Problem] = []
-    for line in answer.splitlines():
-        for sentence in sentences(line):
-            ids = cited_ids(sentence, registry)
-            unknown = tuple(i for i in ids if registry.get(i) is None)
-            values = list(calcs)
-            for i in ids:
-                values += values_of(i)
-            prose = _BRACKET.sub(" ", sentence)  # the ids' own digits are not amounts
-            missing = [a for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)]
-            if unknown or missing:
-                shown_in = tuple(
-                    tuple(islice((i for i in by_use if _supported(a, values_of(i))), SHOWN_IN))
-                    for a in missing
-                )
-                problems.append(Problem(sentence, unknown, tuple(a.text for a in missing), shown_in))
+    problems: list[Problem | None] = []
+    for sentence, ids in claims:
+        unknown = tuple(i for i in ids if registry.get(i) is None)
+        values = list(calcs)
+        for i in ids:
+            values += values_of(i)
+        prose = _BRACKET.sub(" ", sentence)  # the ids' own digits are not amounts
+        missing = [a for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)]
+        if not unknown and not missing:
+            problems.append(None)
+            continue
+        shown_in = tuple(
+            tuple(islice((i for i in by_use if _supported(a, values_of(i))), SHOWN_IN)) for a in missing
+        )
+        problems.append(Problem(sentence, unknown, tuple(a.text for a in missing), shown_in))
     return problems
 
 
@@ -144,7 +156,7 @@ def repair_note(problems: list[Problem]) -> str:
     """The repair turn's message: what failed in which sentence, and what to do."""
     lines = [
         "The number check failed on these sentences of your answer:",
-        *(_problem_line(p) for p in problems),
+        *(problem_line(p) for p in problems),
         "Write the whole answer again, changing only these sentences: copy every other sentence as it is, "
         "its [id] included. Each number needs the id of the tool result line that shows it, in its own "
         "sentence before the period, the opening sentence too: an [id] in the next sentence or at the end "
@@ -157,7 +169,8 @@ def repair_note(problems: list[Problem]) -> str:
     return "\n".join(lines)
 
 
-def _problem_line(p: Problem) -> str:
+def problem_line(p: Problem) -> str:
+    """What failed in one sentence, for a repair note."""
     parts = []
     if p.unknown_ids:
         parts.append(f"ids no tool returned: {', '.join(p.unknown_ids)}")
