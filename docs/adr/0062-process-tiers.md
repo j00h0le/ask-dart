@@ -1,6 +1,6 @@
 # ADR 0062: Process tiers: rigor scaled to what a mistake can break
 
-Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; no doubt review, by the owner's choice); amended by 0074 · Amends ADR 0010
+Date: 2026-12-02 · Status: superseded by ADR 0078 (tiers dropped) · Amends ADR 0010
 
 ## Context
 - ADR 0010 and its amendments apply one process to every task: the doubt-driven skill on anything

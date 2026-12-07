@@ -1,6 +1,6 @@
 # ADR 0075: Browsing tools: scoped to the question's filings, and a section read graded as evidence
 
-Date: 2026-12-04 · Status: accepted (owner, 2026-12-04) · Task 6b.12 · Tier 2, with the evidence rule at Tier 1 (answer/partial/refuse logic) · Builds on ADR 0035, 0042, 0060, 0065, 0067
+Date: 2026-12-04 · Status: accepted (owner, 2026-12-04); the staged agent's record (ADR 0078) · Task 6b.12 · Tier 2, with the evidence rule at Tier 1 (answer/partial/refuse logic) · Builds on ADR 0035, 0042, 0060, 0065, 0067
 
 ## Context
 - SPEC §10.3 gives the research loop `list_filings`, `list_sections` and `read_section`: see what is covered, browse a report's standard contents (I–XII), and read a section whole ("search small, read big", SPEC §15 item 4). ADR 0065 set the scope rules for the search tools; the browsing tools name filings by receipt number, which those rules didn't cover.

@@ -1,6 +1,6 @@
 # ADR 0061: Agent roles, caps and the 6b spending plan
 
-Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; task 6b.2); amended by 0070, 0071 · Amends ADR 0044 (roles, caps, A9 for the agent, the monthly limits during step 6b), ADR 0048 decision 4 (pacing), SPEC §10.3
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; task 6b.2); amended by 0070, 0071; its roles and caps are the staged agent's (ADR 0078) · Amends ADR 0044 (roles, caps, A9 for the agent, the monthly limits during step 6b), ADR 0048 decision 4 (pacing), SPEC §10.3
 
 ## Context
 - 6b adds five model roles to ADR 0044's three: the research loop (the only one that calls tools), the router's unclear cases, the planner, the evidence grader and the best-effort write-up.

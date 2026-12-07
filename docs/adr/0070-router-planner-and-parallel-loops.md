@@ -1,6 +1,6 @@
 # ADR 0070: Rules-only router, code-fixed targets with planner wording, parallel loops under one loop budget
 
-Date: 2026-12-04 · Status: accepted (owner, 2026-12-04, with the Voyage-cap rule change) · Task 6b.11 · Tier 1 (agent caps) · Builds ADR 0067; amends ADR 0061 (no router role; agent mode starts at 180 s), ADR 0066 (one loop pool; one write-up for capped loops; the Voyage cap) and SPEC §10.3 step 2
+Date: 2026-12-04 · Status: accepted (owner, 2026-12-04, with the Voyage-cap rule change); the staged agent's record (ADR 0078) · Task 6b.11 · Tier 1 (agent caps) · Builds ADR 0067; amends ADR 0061 (no router role; agent mode starts at 180 s), ADR 0066 (one loop pool; one write-up for capped loops; the Voyage cap) and SPEC §10.3 step 2
 
 ## Context
 - SPEC §10.3 step 2 routes simple | complex "rules first, LLM for unclear cases" and has the planner split only what a tool can't batch: text per company × period, figures in one `get_financials` call. ADR 0061 fixed the planner and router roles, 6 loops a question, and 150 s (simple) and 180 s (complex) time caps.

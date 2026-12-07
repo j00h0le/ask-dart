@@ -799,3 +799,102 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - [x] The owner approves; `step6a/pipeline` merged to `main`
   - Approved 2026-12-02 by the owner, with ADR 0058; merged the same day.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
+---
+
+## Build step 6b: superseded tasks (never finished; owner, 2026-12-07, ADR 0078)
+
+The staged agent's open tasks when the project turned to v1 and v2, kept as written. L.11–L.14 and the new checkpoint 6b in `tasks/todo.md` replace 6b.14, 6b.16–6b.18 and the two checkpoints; the lead-following set (6b.10a–6b.10c) and `ask_user` (6b.15) are dropped.
+
+### Task 6b.10a: Lead-following set: ADR and feasibility scan (superseded, 2026-12-07)
+A small locked set measuring pipeline vs agent where the answer sits in a source named only in another source (rules in ADR 0069; the owner approved adding it, 2026-12-03). A reported row, description not a verdict; A10, ADR 0060 and the spending plan's cut order unchanged.
+- [x] ADR fixing the draft's decisions 1–13 before any question is written: the one-sided claim with its scope limits, the one type, the gold rule and the behavioural split (k named), size 10 + 10 Korean, who writes what, reads (development half first at checkpoint 6b, held-out half at step 7 under decision 12's rule, no tuning on either), headline metric (outcome + numbers; judge correctness as a side measure under ADR 0054 as written), power stated in advance (net under 4 of 10 = no clear difference), hand-reasoned traces, the eval-code guard, cost. One doubt cycle first on v4's round-3 fixes, which no reviewer has seen; findings in the ADR
+- [ ] Feasibility scan, blind (ADR 0069 decision 7): the owner scans the frozen corpus with plain text search (no system tools) for A→B candidates and checks overlap with the held-out set; the building agent sees counts only. Gate: at least 30 candidates across at least 10 companies, else the set is dropped (a smaller one needs a new ADR); result under the ADR's `## Outcome`
+- [x] The draft note deleted once the ADR holds its content
+- Drafted 2026-12-03: ADR 0069 (proposed). One doubt cycle on it found 20 issues, all folded in: the headline is now "followed" (outcome + B cited), read on the held-out half by sign test, and the set sits outside every ADR 0060 read. Accepted by the owner 2026-12-03; cross-model review offered, not taken.
+- Verify: docs lint
+- Files: `docs/adr/*` (new), `docs/DECISIONS.md`, `research/findings/leads-set-proposal.md` (deleted)
+- Skills: `agent-skills:documentation-and-adrs`, `agent-skills:doubt-driven-development` (test set design), `agent-skills:api-and-interface-design` (test set format)
+- Tier: 1 (eval and scoring design, a locked set)
+- Depends on: checkpoint 6b-B · Size: S
+
+### Task 6b.10b: Lead-following set: write, check and lock (owner) (superseded, 2026-12-07)
+- [ ] The owner writes and freezes the templates; a fresh drafter (only the templates, format and slot sheet; never the code, the development questions or the build conversation) drafts the 10 held-out questions; the owner writes the 10 development questions from the same templates
+- [ ] A fresh reviewer checks every question against the gold rule and that its wording is as specific as the development test set's; the owner checks every answer, source and quote
+- [ ] `evals/leads.jsonl` locked, with its row in `evals/README.md`'s change log; no system run on any question before the lock
+- Verify: the quote check (`uv run pytest tests/test_testset_quotes.py`, extended to the new file by 6b.10c)
+- Files: `evals/leads.jsonl` (new), `evals/README.md`, the drafter's sheets
+- Skills: `agent-skills:doubt-driven-development` (the gold-rule review)
+- Tier: 1 (a locked set)
+- Depends on: 6b.10a; before checkpoint 6b · Size: M (owner's time)
+
+### Task 6b.10c: Lead-following set in the eval code (superseded, 2026-12-07)
+- [ ] `evals/testset.py`: the set and its type; `evals/answer.py`: a `FILES` entry with ids unique across files (tested) and `--half` on this set; held-out answer and understand paths in `evals.answer` and `evals.understand`
+- [ ] The held-out guard of ADR 0069 decision 13: keyed on (set, step 7 or 9, mode), state in a committed log, no partial saves, understand only inside such a run, `--oracle` and `--facts` refused, the main held-out guard unchanged; a test for each refusal
+- [ ] The behavioural split from the pipeline answer run's recorded passages (B among the kept passages, ADR 0069 decision 6) and the "followed" measure with its sign test (decisions 4–5)
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_evals.py tests/test_testset.py`
+- Files: `evals/testset.py`, `evals/answer.py`, `evals/understand.py`, `evals/run.py`, tests
+- Skills: `agent-skills:api-and-interface-design` (test set format)
+- Tier: 1 (eval code, held-out guard)
+- Depends on: 6b.10a; before checkpoint 6b · Size: S
+
+### Task 6b.14: Conversation memory in Postgres (ADR 0045) (superseded, 2026-12-07)
+- [ ] Our migration, with a new dependency on the owner's OK:
+  - a private schema for LangGraph's Postgres saver, RLS on, no policies;
+  - `checkpoint_migrations` seeded so the library never runs its own DDL;
+  - a pgTAP test, and a test comparing our schema with the pinned library's migrations
+- [ ] The saver wired with a pool fit for Supavisor (prepared statements off). Resume across processes and concurrent threads tested. Saved state holds source ids, not text
+- [ ] The 30-day cleanup scheduled in 6b, as ADR 0045 says (in the database, e.g. `pg_cron`); a new ADR is needed if it moves to step 7
+- Verify: `supabase test db`; `uv run pytest -m integration tests/test_memory.py`
+- Files: `supabase/migrations/*` (new), `supabase/tests/*` (new), `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`
+- Skills: `supabase`, `supabase-postgres-best-practices`, `agent-skills:source-driven-development` (LangGraph Postgres saver), `agent-skills:doubt-driven-development` (schema change, deletes data)
+- Tier: 1 (schema and migration)
+- Depends on: 6b.11 · Size: M
+
+### Task 6b.15: `ask_user` from the research loop (superseded, 2026-12-07)
+- [ ] The same `interrupt` as understand's ask-back, at most once per question (cap in code), counted as clarify. With no reply, the loop goes on with the stated default and the answer says which it used (ADR 0042)
+- [ ] Resuming mid-research, designed against ADR 0045: the turn's working state lives in untracked channels and runs use `durability="exit"`. So either the loop is rerun on resume (counted against the caps), or its state is checkpointed (amending ADR 0045). Checked against current LangGraph docs for interrupts inside `Send` branches
+- [ ] Tested with 6b.14's saver: ask, reply, no reply, the cap, a resume in a new process
+- Verify: `uv run pytest tests/test_research.py tests/test_graph.py`; `uv run pytest -m integration tests/test_memory.py`
+- Files: `backend/agent/research.py`, `backend/agent/tools.py`, `backend/agent/graph.py`, tests
+- Skills: `langchain-build-agent`, `agent-skills:source-driven-development` (interrupts in subgraphs and `Send`), `agent-skills:doubt-driven-development` (the ask-back cap)
+- Tier: 2 (uses 6b.14's saver; outcome rules unchanged)
+- Depends on: 6b.14 · Size: S
+
+### Checkpoint 6b-C: the whole agent on the development set (superseded, 2026-12-07)
+- [ ] A full development run of the agent and the same-commit pipeline, normal and oracle, with the probe tuning half only. Each component is read against its keep rule. The owner decides which components stay before the serving work
+
+### Task 6b.16: FastAPI with streaming (superseded, 2026-12-07)
+- [ ] New dependencies (FastAPI, a server) on the owner's OK. `POST` a question with a thread id: each step is streamed as server-sent events, then the answer, citations and outcome. An ask-back pauses, and a reply resumes the thread
+- [ ] The graph is cancelled when the client disconnects, with no further model calls (tested). Inputs are validated (length, thread id). Errors are sent as typed events without internals. Time to first event is measured (A8's first streamed step)
+- [ ] The event contract written down for step 7's UI; tests with the test client
+- Verify: `uv run pytest tests/test_api.py`
+- Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
+- Skills: `agent-skills:api-and-interface-design` (FastAPI endpoints), `agent-skills:source-driven-development` (FastAPI streaming, LangGraph streaming), `agent-skills:security-and-hardening` (user input), `agent-skills:observability-and-instrumentation`
+- Tier: 2 (endpoint, tests pin it)
+- Depends on: checkpoint 6b-C · Size: M
+
+### Task 6b.17: Guardrails and request logging (superseded, 2026-12-07)
+- [ ] A rate limit per client and a daily cost cap (it refuses with a clear message and resets daily), on top of the per-question caps. No route triggers ingestion. A rate-limit library, if one is used, needs the owner's OK
+- [ ] A structured log line and an error report per request. A Langfuse trace per question, with the thread as its session. No keys or internals in logs, events or traces
+- [ ] Tests: the limit hit, the cap hit, a log and a trace checked for secrets
+- Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py`
+- Files: `backend/api/guardrails.py` (new), `backend/api/app.py`, `backend/tracing.py`, `tests/test_guardrails.py` (new)
+- Skills: `agent-skills:security-and-hardening` (rate limits, input handling), `agent-skills:observability-and-instrumentation`, `agent-skills:source-driven-development` (the limiter), `langfuse`
+- Tier: 1 (security)
+- Depends on: 6b.16 · Size: S
+
+### Task 6b.18: Docker image for the API (superseded, 2026-12-07)
+- [ ] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
+- Verify: `docker build`, then the health check and one question against the local stack
+- Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
+- Skills: `agent-skills:security-and-hardening` (image contents), `agent-skills:source-driven-development` (uv in Docker), `agent-skills:observability-and-instrumentation`
+- Tier: 2 (packaging; secrets handling follows the existing rule)
+- Depends on: 6b.17 · Size: S
+
+### Checkpoint 6b, as first planned (superseded, 2026-12-07)
+- [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
+- [ ] Full eval on the development set, agent and same-commit pipeline on the same chunks, normal and oracle. The probe judging half is read here, once. The lead-following set's development half is read here first, after the binding keep reads, on the final agent (6b.10a's ADR). The A10 verdict follows 6b.1's rule, marked in-sample. One row per component. A1–A9 are reported (A8 by route, with the first streamed step). The held-out set is not run
+- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [ ] The owner approves; `step6b/agent` merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)

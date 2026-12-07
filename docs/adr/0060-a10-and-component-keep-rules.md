@@ -1,6 +1,6 @@
 # ADR 0060: A10 and the component keep rules, fixed before any 6b result is read
 
-Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; task 6b.1) · Amends ADR 0035 (A10, and "each component kept only if it beats 6a"), SPEC §2
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02; task 6b.1); amended by 0078 (A10 is a reported comparison; its pass rule and the keep rules no longer apply) · Amends ADR 0035 (A10, and "each component kept only if it beats 6a"), SPEC §2
 
 ## Context
 - ADR 0035 set A10: on comparison and multi-year questions the agent beats the 6a pipeline, paired, 95% interval above 0, and each 6b component is kept only if it beats 6a. It left open the measure, the repeats, the baseline's commit and what a miss leads to.

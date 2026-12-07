@@ -1,6 +1,6 @@
 # ADR 0069: A small lead-following question set, read as description
 
-Date: 2026-12-03 · Status: accepted (owner, 2026-12-03) · Task 6b.10a · Tier 1 · Relates to ADR 0020, 0024, 0054, 0060, 0065
+Date: 2026-12-03 · Status: superseded by ADR 0078 (the set was never written) · Task 6b.10a · Tier 1 · Relates to ADR 0020, 0024, 0054, 0060, 0065
 
 ## Context
 - A10 (ADR 0060) reads the agent on comparison and multi-year questions, which split into one search per company × period, as 6a's pipeline already does in code. No test-set type marks questions whose next step depends on what the last one found.

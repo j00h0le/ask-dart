@@ -1,6 +1,6 @@
 # ADR 0074: A leaner task process: one doubt cycle, small tasks in fresh sessions, a shorter CLAUDE.md
 
-Date: 2026-12-04 · Status: accepted (owner, 2026-12-04) · Amends ADR 0010 and 0062
+Date: 2026-12-04 · Status: accepted (owner, 2026-12-04); decisions 1 and 2 dropped by 0078 · Amends ADR 0010 and 0062
 
 ## Context
 - Task 6b.10e used about half of the owner's 5-hour usage window. Every model step re-reads the whole conversation, so the cost is about steps × conversation size: 150 steps at a median of 230k tokens (33.8M cache reads), plus 12.6M in three doubt-review subagents.
