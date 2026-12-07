@@ -102,7 +102,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Orchestration | v1: an explicit LangGraph graph. v2: LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for step, cost and time limits (ADR 0078) | in use |
 | Conversation memory | One LangGraph checkpointer for both pipelines (`thread_id`): v2's threads in LangGraph's Postgres saver, its tables made by its own `setup()` in a schema the API doesn't expose; v1's in memory until its work resumes (ADR 0045, 0078) | in use |
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
-| Backend | FastAPI with streaming, rate limiting, a cost cap and a `/metrics` endpoint, in Docker | step 6b |
+| Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; rate limiting, a cost cap and a `/metrics` endpoint, in Docker | streaming in use; the rest step 6b |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; Ragas for v1 on hold (L.8), eval gate at step 8 |
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
@@ -120,7 +120,6 @@ Planned (become real when their task lands):
 
 ```
 Evals:        a fast subset for both pipelines (step 8); v2 with one component off (step 9)
-API:          uv run fastapi dev backend/api/main.py                    # step 6b
 Frontend:     cd frontend && npm run dev                                # step 7
 Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 7
 ```
@@ -137,7 +136,7 @@ backend/            Python package (ADR 0003)
   lean/             v2: the agent, its five tools, the number check
   llm/              v1's model-call layer, models and prices
   memory/           the conversation checkpointer
-  api/              FastAPI app with streaming (step 6b)
+  api/              FastAPI app: `POST /ask` and its event contract (`events.py`)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples and recorded DART JSON
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
 supabase/migrations/  all schema changes
@@ -340,7 +339,7 @@ question (+ thread history)
 ### 10.4 Observability
 - **Langfuse:** a trace per question (`answer-question`): a span per node, a generation per model call with its model, tokens (cache reads included), cost and latency, and the run record; a thread is a session. Only our own observations are exported, and tracing runs only with `LANGFUSE_TRACING_ENABLED=true` (ADR 0045; `backend/tracing.py`)
 - **Versions on every trace and eval result:** the prompt files' version (git commit), model id per role, embedding model and reranker. A score or trace can always be tied to exactly what produced it, and runs that differ in any of these are labelled as such
-- **Streaming:** each step is sent to the UI as it happens
+- **Streaming:** each step is sent to the UI as it happens (contract: `backend/api/events.py`); the answer's text comes whole, after its check, so a figure the check cuts is never on screen
 - **Ingestion jobs and the deployed app** log progress and errors (`observability-and-instrumentation`)
 
 ### 10.5 Deliberately out of scope

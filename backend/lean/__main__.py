@@ -36,24 +36,12 @@ Setup = Callable[..., AbstractContextManager[tuple[Any, Any]]]
 
 @contextmanager
 def real_setup(mode: Mode = "answer") -> Iterator[tuple[Any, Any]]:
-    """Sonnet and a toolbox on the local database: hybrid search with BGE-M3 (loaded before the
-    question, outside its time limit) and Voyage reranking, cached on disk."""
-    from backend.ingest import store
+    """Sonnet and a toolbox on the local database (`backend.lean.live`)."""
     from backend.lean.agent import new_model
-    from backend.lean.tools import Toolbox
-    from backend.search import hybrid, vector
-    from backend.search.rerank import CachedReranker, VoyageReranker
+    from backend.lean.live import open_toolboxes
 
-    embedder = vector.default_embedder()
-    embedder.embed(["warm-up"])
-    with store.open_pool() as pool:
-
-        def search(query, filters, k):
-            with pool.connection() as conn:
-                return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
-
-        reranker = CachedReranker(VoyageReranker.from_env())
-        yield new_model(mode=mode), Toolbox(db=pool, search=search, reranker=reranker)
+    with open_toolboxes() as toolbox:
+        yield new_model(mode=mode), toolbox()
 
 
 def _args(args: dict[str, Any]) -> str:

@@ -1,0 +1,158 @@
+"""The API's contract with the UI (task L.12): what `POST /ask` takes, and the events it streams back.
+
+A stream is one `start`, then the agent's steps as they happen, then exactly one `result` or `error`:
+
+    start                              the thread id (keep it: a follow-up sends it back)
+    (tool_call · tool_result)*         a tool the agent called, and that it finished (same `id`; several calls
+                                       may be open at once; `ok` false: it failed, and the agent goes on)
+    writing                            the agent has what it needs; its answer is checked, or its report
+                                       written. More tool calls, or another `writing`, may still follow
+    result | error                     the end
+
+Each is a server-sent event whose name is also the data's `type`. A comment line (`: ...`) is a
+keep-alive. A stream that ends without `result` or `error` was cut off: ask again. `POST`, so the browser
+reads it with `fetch`, not `EventSource`, and nothing reconnects by itself.
+
+The answer's text is not streamed as the model writes it: the number check runs on the finished text, and
+a figure it cuts must never have been on screen.
+
+An ask-back is a `result` with outcome `clarify`, its `candidates` the companies to offer; the visitor's
+choice is the next question on the same thread.
+
+Refused before a stream starts: 422 for a bad request, 409 while the thread's last question is still
+running (one that was just cancelled, too, until its step in flight ends). Both are FastAPI's
+`{"detail": ...}`.
+
+Adding a field or an event is safe: the UI ignores what it doesn't know.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from backend.agent.citations import RCEPT_NO, dart_url
+from backend.lean.agent import Mode, Outcome, Result, Step, Stop
+from backend.lean.check import cited_ids
+from backend.lean.report import Report
+
+QUESTION_MAX_CHARS = 2000
+Pipeline = Literal["v2"]  # v1 joins when its work resumes (owner, 2026-12-07)
+
+
+class Ask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUESTION_MAX_CHARS)
+    ]
+    # whoever has a thread's id can read on from it, so it is a UUID, never a name someone could guess
+    thread_id: UUID | None = None  # None: a new conversation
+    pipeline: Pipeline = "v2"
+    mode: Mode = "answer"
+
+
+class Start(BaseModel):
+    type: Literal["start"] = "start"
+    thread_id: str
+    pipeline: Pipeline
+    mode: Mode
+
+
+class ToolCall(BaseModel):
+    type: Literal["tool_call"] = "tool_call"
+    id: str
+    name: str
+    args: dict[str, Any]
+
+
+class ToolResult(BaseModel):
+    type: Literal["tool_result"] = "tool_result"
+    id: str
+    name: str
+    ok: bool
+
+
+class Writing(BaseModel):
+    type: Literal["writing"] = "writing"
+
+
+class CitedSource(BaseModel):
+    """A source the answer cites as `[id]`."""
+
+    id: str
+    kind: Literal["passage", "figure", "fact", "calc"]
+    company: str
+    report: str
+    section: str
+    period: str | None
+    basis: str | None
+    value: str | None
+    text: str  # what the agent read: filing text, to show as text, never as HTML
+    url: str | None  # the filing in DART's viewer; None for a calculation
+
+
+class Final(BaseModel):
+    type: Literal["result"] = "result"
+    outcome: Outcome
+    answer: str  # markdown, citing its sources as [id]; a report's too
+    sources: list[CitedSource]  # in the order cited
+    candidates: list[str]
+    report: Report | None
+    stop: Stop | None  # the limit that ended the research early
+    cut: int  # sentences the number check removed
+    steps: int
+    seconds: float
+    usd: float
+
+
+class Error(BaseModel):
+    type: Literal["error"] = "error"
+    code: Literal["no_answer", "internal"]  # no_answer: the model failed or gave no finished reply
+    message: str = "Something went wrong. Please ask again."
+
+
+Event = Start | ToolCall | ToolResult | Writing | Final | Error
+
+
+def from_step(step: Step) -> Event:
+    if step.kind == "call":
+        return ToolCall(id=step.id, name=step.name, args=step.args)
+    if step.kind == "result":
+        return ToolResult(id=step.id, name=step.name, ok=step.ok)
+    return Writing()
+
+
+def from_result(result: Result) -> Event:
+    if result.outcome == "error":
+        return Error(code="no_answer")
+    cited = (result.registry.get(i) for i in cited_ids(result.answer, result.registry))
+    return Final(
+        outcome=result.outcome,
+        answer=result.answer,
+        sources=[
+            CitedSource(
+                id=s.id,
+                kind=s.kind,
+                company=s.company,
+                report=s.report,
+                section=s.section,
+                period=s.period,
+                basis=s.basis,
+                value=s.value,
+                text=s.text,
+                url=dart_url(s.rcept_no) if RCEPT_NO.fullmatch(s.rcept_no) else None,
+            )
+            for s in cited
+            if s
+        ],
+        candidates=list(result.candidates),
+        report=result.report,
+        stop=result.stop,
+        cut=result.cut,
+        steps=result.steps,
+        seconds=result.seconds,
+        usd=result.usd,
+    )

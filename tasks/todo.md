@@ -216,15 +216,17 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Depends on: L.7 · Size: S
 - Done 2026-12-07: v2's threads live in Postgres (schema `langgraph`); a live follow-up ("그럼 2024년은?") resumed in a second process. Surprise: LangGraph also saves a turn that crashes midway, filing text included, so `answer` now puts the thread back. Needs a direct or session-mode database URL, not a transaction-mode pooler (step 7).
 
-### Task L.12: FastAPI with streaming, one endpoint for both pipelines (replaces 6b.16)
-- [ ] FastAPI and a server. `POST` a question with a thread id, `pipeline` (`v1` or `v2`) and `mode` (`answer`, or `report` for v2 only): each step streamed as server-sent events from LangGraph's own `stream` (updates and messages) for both pipelines, then the answer or report, citations and outcome
-- [ ] Ask-back: v1 resumes its `interrupt`; v2's ask-back is its reply, and the user's answer is the next turn on the same thread
-- [ ] Cancelled when the client disconnects, with no further model calls (tested). Inputs validated (length, thread id, pipeline, mode). Errors sent as typed events without internals. Time to first event measured (A8)
-- [ ] The event contract written down for step 7's UI; tests with the test client
+### Task L.12: FastAPI with streaming, v2 first (replaces 6b.16)
+- Scope (owner, 2026-12-07): v2 only for now; v1 joins the same endpoint (`pipeline: "v1"`, its `interrupt` resumed for an ask-back) when its work resumes
+- [x] FastAPI and a server. `POST` a question with a thread id, `pipeline` (`v2`) and `mode` (`answer` or `report`): each step streamed as server-sent events from LangGraph's own `stream` (updates; not messages, so no figure is on screen before the number check), then the answer or report, citations and outcome
+- [x] Ask-back: v2's ask-back is its reply, and the user's answer is the next turn on the same thread
+- [x] Cancelled when the client disconnects, with no further model calls (tested). Inputs validated (length, thread id, pipeline, mode). Errors sent as typed events without internals. Time to first event measured (A8)
+- [x] The event contract written down for step 7's UI; tests with the test client
 - Verify: `uv run pytest tests/test_api.py` (new)
-- Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
+- Files: `backend/api/app.py` (new), `backend/api/events.py` (new), `backend/lean/agent.py` (`stream_answer`), `backend/lean/live.py` (new), `pyproject.toml`, `tests/test_api.py` (new)
 - Skills: `agent-skills:api-and-interface-design` (FastAPI endpoints), `agent-skills:source-driven-development` (FastAPI streaming, LangGraph streaming), `agent-skills:security-and-hardening` (user input), `agent-skills:observability-and-instrumentation`
 - Depends on: L.11 · Size: M
+- Done 2026-12-07: `POST /ask` streams v2's steps, then one `result` or `error`; a client that leaves stops the agent before its next step. Live (3 questions, local): first event under 0.1 s, first tool step 1.9 and 2.2 s for a figure question, 4.7 s for a report, so A8's 2 s is borderline if it means the first tool step.
 
 ### Task L.13: Guardrails and request logging (replaces 6b.17)
 - [ ] A rate limit per client and a daily cost cap across both pipelines (it refuses with a clear message and resets daily), on top of the per-question caps. No route triggers ingestion. A standard rate-limit library if one fits

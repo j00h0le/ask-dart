@@ -77,8 +77,9 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired
 
@@ -203,6 +204,18 @@ class ToolStep:
     name: str
     args: dict[str, Any]
     ok: bool
+
+
+@dataclass(frozen=True)
+class Step:
+    """One thing the agent did, as `stream_answer` reports it: a tool `call`, its `result`, or `writing`
+    (it replied with no tool call, and the reply is being checked or the report written)."""
+
+    kind: Literal["call", "result", "writing"]
+    id: str = ""
+    name: str = ""
+    args: dict[str, Any] = field(default_factory=dict)
+    ok: bool = True
 
 
 @dataclass(frozen=True)
@@ -551,7 +564,21 @@ def build_agent(
     )
 
 
-def answer(
+def _steps(update: dict[str, Any], capped: bool) -> Iterator[Step]:
+    """The steps in one `updates` part: {node: its state update, or several}."""
+    for node, change in update.items():
+        for part in change if isinstance(change, list | tuple) else [change]:
+            for m in (part or {}).get("messages", ()):
+                if isinstance(m, ToolMessage):
+                    yield Step("result", m.tool_call_id, m.name or "", ok=m.status != "error")
+                elif node == "model" and isinstance(m, AIMessage):
+                    if m.tool_calls and not capped:  # past a limit its calls never run
+                        yield from (Step("call", c["id"] or "", c["name"], c["args"]) for c in m.tool_calls)
+                    else:
+                        yield Step("writing")
+
+
+def stream_answer(
     question: str,
     *,
     model: Any,
@@ -562,12 +589,15 @@ def answer(
     caps: Caps | None = None,
     clock: Callable[[], float] = time.monotonic,
     mode: Mode = "answer",
-) -> Result:
+) -> Iterator[Step | Result]:
     """One question through the agent within its limits. With `memory` and `thread_id` the question
     joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned).
     `history` is earlier (role, text) turns to put before the question (the eval's recorded follow-ups).
     `mode="report"` returns a report (`Result.report`) within `REPORT_CAPS`; give it
-    `new_model(mode="report")`, whose replies have room for one."""
+    `new_model(mode="report")`, whose replies have room for one.
+
+    Yields each step as it happens, then the `Result`. Closing it early stops the agent before its next
+    step and leaves the thread as it was."""
     if thread_id is not None and memory is None:
         raise ValueError("a thread_id needs memory, the checkpointer that keeps threads")
     caps = caps or (REPORT_CAPS if mode == "report" else Caps())
@@ -587,15 +617,30 @@ def answer(
     }
     earlier = [AIMessage(text) if role == "assistant" else HumanMessage(text) for role, text in history]
     before = app.get_state(config).values.get("messages", []) if memory else []
+    out: dict[str, Any] = {}
     try:
-        out = app.invoke({"messages": [*earlier, HumanMessage(question)]}, config=config, durability="exit")
-    except BaseException:  # an interrupt too: LangGraph saves the unfinished turn, filing text included
+        stream = app.stream(
+            {"messages": [*earlier, HumanMessage(question)]},
+            config=config,
+            durability="exit",
+            stream_mode=["updates", "values"],
+            version="v2",
+        )
+        with closing(stream):
+            for part in stream:
+                if part["type"] == "values":
+                    out = part["data"]
+                else:
+                    yield from _steps(part["data"], capped=bool(out.get("cap")))
+    except (
+        BaseException
+    ):  # an interrupt or an early close too: LangGraph saves the unfinished turn, filing text included
         if memory:
             memory.delete_thread(thread)
             if before:
                 app.update_state(config, {"messages": before}, as_node="Limits.after_agent")
         raise
-    return Result(
+    yield Result(
         answer=out.get("answer", ""),
         stop=out.get("stop"),
         trace=tuple(trace),
@@ -609,6 +654,13 @@ def answer(
         messages=tuple(out.get("turn", ())),
         report=reports.Report(**out["report"]) if out.get("report") else None,
     )
+
+
+def answer(question: str, **kwargs: Any) -> Result:
+    """`stream_answer`'s result, without its steps; same arguments."""
+    *_, result = stream_answer(question, **kwargs)
+    assert isinstance(result, Result)
+    return result
 
 
 def new_model(api_key: str | None = None, *, mode: Mode = "answer") -> Any:
