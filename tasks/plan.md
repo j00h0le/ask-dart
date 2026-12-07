@@ -45,7 +45,7 @@ L.6a lean fixes ─┐
 L.6b figure scorer ─┴─ L.6c lean measured again ─ L.6d uncited sentences ─ L.6e English replies ─ L.6f average pay ─ L.7 v1/v2 bookkeeping (owner)
    ─ L.8 Ragas for v1 (on hold, owner 2026-12-07)
    ─ L.9 v2 report mode ─ L.10 report set and scoring
-   ─ L.11 Postgres memory (both) ─ L.12 FastAPI streaming (both, pipeline switch) ─ L.13 guardrails ─ L.14 Docker
+   ─ L.11 Postgres memory (v2 first) ─ L.12 FastAPI streaming (both, pipeline switch) ─ L.13 guardrails ─ L.14 Docker
    ─ checkpoint 6b: v1 and v2 compared
 ```
 Why this order:

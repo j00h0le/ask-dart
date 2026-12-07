@@ -108,7 +108,7 @@ class FakeModel(BaseChatModel):
         if self.clock is not None:
             self.clock.now += self.seconds_per_call
         reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):
             raise reply
         self.last = reply
         return ChatResult(generations=[ChatGeneration(message=reply)])
@@ -546,6 +546,30 @@ def test_a_thread_remembers_questions_and_answers_but_not_tool_text():
     values = saved(memory, "t1")
     assert FILING_TEXT not in repr(values)
     assert [m.content for m in values["messages"]][-2:] == ["영업이익은?", "영업이익은 ..."]
+
+
+def test_a_turns_tool_text_reaches_the_result_but_never_the_checkpoint():
+    memory = new_checkpointer()
+    model = FakeModel([tools_reply(call("search_filings", 1, query="매출")), text_reply("300조원 [p1]")])
+    result = run(model, memory=memory, thread_id="t")
+    assert FILING_TEXT in repr(result.messages)
+    values = saved(memory, "t")
+    assert "turn" not in values and FILING_TEXT not in repr(values)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("boom"), KeyboardInterrupt()])
+@pytest.mark.parametrize("earlier", [True, False])
+def test_a_turn_that_crashes_leaves_the_thread_as_it_was(error, earlier):
+    memory = new_checkpointer()
+    if earlier:
+        run(FakeModel([text_reply("A")]), question="q1", memory=memory, thread_id="t")
+    crash = FakeModel([tools_reply(call("search_filings", 1, query="매출")), error])
+    with pytest.raises(type(error)):
+        run(crash, question="q2", memory=memory, thread_id="t")
+    assert FILING_TEXT not in repr(list(memory.list({"configurable": {"thread_id": "t"}})))
+    after = FakeModel([text_reply("C")])
+    run(after, question="q3", memory=memory, thread_id="t")
+    assert [m.content for m in after.calls[0][0][1:]] == [*(["q1", "A"] if earlier else []), "q3"]
 
 
 def test_threads_are_kept_apart():

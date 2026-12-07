@@ -205,14 +205,16 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Depends on: L.10 · Size: S
 - Done 2026-12-07: both fixed; the locked eight rerun at `ee2b240`: outcome 8 of 8 (was 3), language 8 of 8, gold figures still 40 of 40 (`evals/results/README.md`). The eight had been read before the fixes, so this isn't a score on unseen requests. Known limit: a Korean question quoting a long English sentence reads as English.
 
-### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
-- [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
-- [ ] v2's `turn` state (this turn's messages, tool results included) kept out of checkpoints: today it is saved with the thread, against SPEC's "filing text never enters a checkpoint" (found in L.9)
-- [ ] A follow-up resumes on the same thread after a process restart, for v1 and v2 (tested)
+### Task L.11: Conversation memory in Postgres, v2 first (replaces 6b.14)
+- Scope (owner, 2026-12-07): v2 only for now; v1 moves to the same store when its work resumes
+- [x] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `open_checkpointer()` (`new_checkpointer()` stays the in-memory one), for v2's agent, keyed by thread id, in a store v1's graph can share later; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
+- [x] v2's `turn` state (this turn's messages, tool results included) kept out of checkpoints: today it is saved with the thread, against SPEC's "filing text never enters a checkpoint" (found in L.9)
+- [x] A follow-up resumes on the same thread after a process restart, for v2 (tested)
 - Verify: `uv run pytest -m integration tests/test_memory.py`
-- Files: `backend/memory/checkpointer.py`, `pyproject.toml`, `tests/test_memory.py`
+- Files: `backend/memory/checkpointer.py`, `backend/lean/agent.py`, `backend/lean/__main__.py` (`--thread`), `pyproject.toml`, `tests/test_memory.py`, `tests/test_lean_agent.py`
 - Skills: `agent-skills:source-driven-development` (LangGraph Postgres saver)
 - Depends on: L.7 · Size: S
+- Done 2026-12-07: v2's threads live in Postgres (schema `langgraph`); a live follow-up ("그럼 2024년은?") resumed in a second process. Surprise: LangGraph also saves a turn that crashes midway, filing text included, so `answer` now puts the thread back. Needs a direct or session-mode database URL, not a transaction-mode pooler (step 7).
 
 ### Task L.12: FastAPI with streaming, one endpoint for both pipelines (replaces 6b.16)
 - [ ] FastAPI and a server. `POST` a question with a thread id, `pipeline` (`v1` or `v2`) and `mode` (`answer`, or `report` for v2 only): each step streamed as server-sent events from LangGraph's own `stream` (updates and messages) for both pipelines, then the answer or report, citations and outcome

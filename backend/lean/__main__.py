@@ -1,8 +1,10 @@
-"""Ask the lean agent one question, or for a report, from the command line (tasks L.4, L.9):
+"""Ask the lean agent one question, or for a report, from the command line (tasks L.4, L.9, L.11):
 
     uv run --group embed python -m backend.lean "삼성전자의 2025년 영업이익률은?"
     uv run --group embed python -m backend.lean --report "삼성전자의 2025년 실적을 보고서로 정리해줘"
+    uv run --group embed python -m backend.lean --thread t1 "그럼 2024년은?"
 
+With `--thread`, questions with the same id are one conversation, kept in Postgres between runs.
 Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` in `.env`. Searches
 the whole local corpus. Prints the checked answer, the sources it cites (with DART viewer links) and the
 tool trace; a report numbers its sources. With
@@ -15,7 +17,7 @@ import argparse
 import logging
 import sys
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from backend import tracing
 from backend.agent.citations import RCEPT_NO, dart_url
 from backend.lean.agent import Mode, Result, answer
 from backend.lean.check import cited_ids
+from backend.memory.checkpointer import open_checkpointer
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -89,16 +92,27 @@ def render(result: Result) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Sequence[str] | None = None, *, setup: Setup = real_setup) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    setup: Setup = real_setup,
+    open_memory: Callable[[], AbstractContextManager[Any]] = open_checkpointer,
+) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.lean", description="Ask the lean agent.")
     parser.add_argument("question")
     parser.add_argument("--report", action="store_true", help="write a report instead of an answer")
+    parser.add_argument("--thread", help="a conversation's id: a later question with it is a follow-up")
     args = parser.parse_args(argv)
     load_dotenv(REPO / ".env")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
     mode: Mode = "report" if args.report else "answer"
-    with setup(**({"mode": mode} if args.report else {})) as (model, toolbox):
-        result = answer(args.question, model=model, toolbox=toolbox, mode=mode)
+    with (
+        open_memory() if args.thread else nullcontext() as memory,
+        setup(**({"mode": mode} if args.report else {})) as (model, toolbox),
+    ):
+        result = answer(
+            args.question, model=model, toolbox=toolbox, mode=mode, memory=memory, thread_id=args.thread
+        )
     tracing.flush()  # send the trace before the process exits
     print(render(result))
     return 0 if result.answer else 1

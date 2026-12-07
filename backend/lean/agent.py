@@ -38,7 +38,11 @@ turn's messages, the checked answer last, for the eval's agent metrics.
 Memory: the agent runs with `durability="exit"`, so a thread is saved once, at the end of a turn, after
 `Limits.after_agent` has replaced the turn's messages (filing text included) with the earlier pairs
 and this (question, answer); the per-turn counters saved beside them are reset each turn. A turn with
-no finished answer (a model error, an empty, cut-off or refused reply) is not remembered.
+no finished answer (a model error, an empty, cut-off or refused reply) is not remembered. `turn`, the
+copy of the turn's messages for `Result.messages`, is an `UntrackedValue`, never saved. LangGraph also
+saves on an exception, with the turn half done, so `answer` then puts the thread back to its earlier
+pairs (a killed process saves nothing). Known limit: if the database fails during that clean-up too, the
+thread can be lost or keep the half-done turn.
 
 Reports (`mode="report"`, task L.9): the same agent, tools and middleware with `REPORT_CAPS` and
 `REPORT_NOTE` on the prompt. Its last reply is short notes, not the report; `after_agent` then has
@@ -76,7 +80,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, NotRequired
+from typing import Annotated, Any, Literal, NotRequired
 
 import anthropic
 from langchain.agents import create_agent
@@ -91,6 +95,7 @@ from langchain.agents.middleware import (
 )
 from langchain.agents.middleware.types import ExtendedModelResponse, ModelResponse
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, ToolMessage
+from langgraph.channels import UntrackedValue
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
@@ -273,7 +278,8 @@ class LeanState(AgentState):
     cut_sentences: NotRequired[list[str]]
     outcome: NotRequired[str]
     candidates: NotRequired[list[str]]
-    turn: NotRequired[list[AnyMessage]]  # this turn's messages, for `Result.messages`
+    # this turn's messages, for `Result.messages`; never checkpointed, since they hold filing text
+    turn: NotRequired[Annotated[list[AnyMessage], UntrackedValue]]
     report: NotRequired[dict[str, Any] | None]  # the report as plain data: checkpoints load no own types
 
 
@@ -580,7 +586,15 @@ def answer(
         "metadata": {"langfuse_session_id": thread},
     }
     earlier = [AIMessage(text) if role == "assistant" else HumanMessage(text) for role, text in history]
-    out = app.invoke({"messages": [*earlier, HumanMessage(question)]}, config=config, durability="exit")
+    before = app.get_state(config).values.get("messages", []) if memory else []
+    try:
+        out = app.invoke({"messages": [*earlier, HumanMessage(question)]}, config=config, durability="exit")
+    except BaseException:  # an interrupt too: LangGraph saves the unfinished turn, filing text included
+        if memory:
+            memory.delete_thread(thread)
+            if before:
+                app.update_state(config, {"messages": before}, as_node="Limits.after_agent")
+        raise
     return Result(
         answer=out.get("answer", ""),
         stop=out.get("stop"),
