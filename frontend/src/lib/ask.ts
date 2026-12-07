@@ -2,6 +2,8 @@
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+export type Mode = "answer" | "report";
+
 export type Source = {
   id: string;
   kind: "passage" | "figure" | "fact" | "calc";
@@ -53,8 +55,7 @@ export type AskEvent =
 
 /** The question's events, the last of them always an ending: `result`, `error`, `failure` or `stopped`. */
 export async function* ask(
-  question: string,
-  threadId: string | null,
+  { question, mode, threadId }: { question: string; mode: Mode; threadId: string | null },
   signal: AbortSignal,
 ): AsyncGenerator<AskEvent> {
   let response: Response | undefined;
@@ -62,7 +63,7 @@ export async function* ask(
     response = await fetch(`${API_URL}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, thread_id: threadId }),
+      body: JSON.stringify({ question, mode, thread_id: threadId }),
       signal,
     });
     if (!response.ok || !response.body) {
@@ -118,13 +119,20 @@ export type Step = {
 export type Turn = {
   id: string;
   question: string;
+  mode: Mode;
   status: "working" | "writing" | "done" | "failed" | "stopped";
   steps: Step[];
   result?: Final;
   failure?: Failure;
 };
 
-export const newTurn = (id: string, question: string): Turn => ({ id, question, status: "working", steps: [] });
+export const newTurn = (id: string, question: string, mode: Mode): Turn => ({
+  id,
+  question,
+  mode,
+  status: "working",
+  steps: [],
+});
 
 export const isRunning = (turn?: Turn) => turn?.status === "working" || turn?.status === "writing";
 

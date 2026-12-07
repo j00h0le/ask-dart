@@ -1,22 +1,30 @@
 /** Every word the UI shows, in Korean and English. */
-import type { Failure, FailureCode, Step } from "./ask";
+import type { Failure, FailureCode, Final, Step } from "./ask";
+
+const dollars = (usd: number) => "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
 
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
+  mode: "답변 형식",
+  answer: "답변",
+  report: "보고서",
+  reportPlaceholder: "예: 삼성전자 2025년 실적 보고서를 써줘",
+  partial: "일부만 답변",
+  refuse: "근거를 찾지 못함",
+  stoppedEarly: "질문당 한도에 도달해 조사를 일찍 마쳤습니다.",
   thinking: "생각하는 중…",
-  writing: "답변을 쓰고 숫자를 확인하는 중…",
+  writing: "내용을 쓰고 숫자를 확인하는 중…",
   stopped: "중지했습니다.",
   stepFailed: "찾지 못했습니다",
   steps: (n: number) => `조사 ${n}단계`,
-  spent: (seconds: number, usd: number) => `${seconds.toFixed(1)}초 · $${usd.toFixed(2)}`,
+  spent: (seconds: number, usd: number) => `${seconds.toFixed(1)}초 · ${dollars(usd)}`,
   contents: "목차",
   source: (n: number) => `출처 ${n}`,
   openOnDart: "DART에서 공시 보기",
   resizePanel: "출처 패널 크기 조절",
   company: "회사",
-  report: "보고서",
   section: "위치",
   item: "항목",
   period: "기간",
@@ -66,18 +74,24 @@ export const en: Labels = {
   about: "Ask about Korean company filings (DART) and get answers with their sources.",
   placeholder: "e.g. What was Samsung Electronics' operating profit in 2025?",
   newChat: "New chat",
+  mode: "Reply format",
+  answer: "Answer",
+  report: "Report",
+  reportPlaceholder: "e.g. Write a report on Samsung Electronics' 2025 results",
+  partial: "Partial answer",
+  refuse: "No support found",
+  stoppedEarly: "The research ended early: it reached the limit for one question.",
   thinking: "Thinking…",
-  writing: "Writing the answer and checking its numbers…",
+  writing: "Writing and checking the numbers…",
   stopped: "Stopped.",
   stepFailed: "Nothing came back",
   steps: (n) => `${n} research ${n === 1 ? "step" : "steps"}`,
-  spent: (seconds, usd) => `${seconds.toFixed(1)} s · $${usd.toFixed(2)}`,
+  spent: (seconds, usd) => `${seconds.toFixed(1)} s · ${dollars(usd)}`,
   contents: "Contents",
   source: (n) => `Source ${n}`,
   openOnDart: "Open the filing on DART",
   resizePanel: "Resize the source panel",
   company: "Company",
-  report: "Report",
   section: "Section",
   item: "Item",
   period: "Period",
@@ -160,3 +174,6 @@ export function describeFailure({ code, retryAfter }: Failure, t: Labels) {
         : t.hours(Math.ceil(retryAfter / 3600));
   return { title: t.failures[code], description: t.retryAfter(wait) };
 }
+
+/** Whether a limit on one question ended the research before the agent was done. */
+export const endedEarly = ({ stop }: Final) => stop !== null && ["steps", "spend", "time"].includes(stop);

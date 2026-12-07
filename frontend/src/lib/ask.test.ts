@@ -35,7 +35,7 @@ function api(text: string, size = 1_000_000, init: ResponseInit = {}) {
 
 async function events(signal = new AbortController().signal, threadId: string | null = null) {
   const out: AskEvent[] = [];
-  for await (const event of ask("매출은?", threadId, signal)) out.push(event);
+  for await (const event of ask({ question: "매출은?", mode: "answer", threadId }, signal)) out.push(event);
   return out;
 }
 
@@ -49,10 +49,18 @@ test.each([1, 7, 1_000_000])("events are whole however the network cuts them (%i
 test("a follow-up sends its thread, and a first question sends none", async () => {
   const fetched = api(sse(FINAL));
   await events(undefined, "t1");
-  expect(JSON.parse(fetched.mock.calls[0][1]?.body as string)).toEqual({ question: "매출은?", thread_id: "t1" });
+  expect(JSON.parse(fetched.mock.calls[0][1]?.body as string)).toEqual({
+    question: "매출은?",
+    mode: "answer",
+    thread_id: "t1",
+  });
   api(sse(FINAL));
   await events();
-  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({ question: "매출은?", thread_id: null });
+  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({
+    question: "매출은?",
+    mode: "answer",
+    thread_id: null,
+  });
 });
 
 test("a stream that ends without a result was cut off", async () => {
@@ -104,7 +112,7 @@ test("a question the visitor stopped ends as stopped, not as a failure", async (
   expect(await events(stop.signal)).toEqual([{ type: "stopped" }]);
 });
 
-const after = (...list: AskEvent[]) => list.reduce(advance, newTurn("1", "매출은?"));
+const after = (...list: AskEvent[]) => list.reduce(advance, newTurn("1", "매출은?", "answer"));
 
 test("tool calls run side by side and end by their own id", () => {
   const call = (id: string) => ({ type: "tool_call", id, name: "search_filings", args: { query: id } }) as const;

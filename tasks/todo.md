@@ -46,15 +46,17 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Done 2026-12-07: checked live on one answer with 12 sources: a figure, a calculation and a passage with its table opened beside the chat, a figure in the phone's drawer. Filing text is escaped so only its tables keep their markup. Grouped ids are tested, not seen live. Left for U.6: where keyboard focus goes when the desktop panel closes.
 
 ### Checkpoint 7-A: the main path
-- [ ] The owner asks a few questions in the browser and says what to change before the rest is built
+- [x] The owner asks a few questions in the browser and says what to change before the rest is built
+- Passed 2026-12-07: the owner said to go on to U.4, with no changes asked for.
 
 ### Task U.4: Reports and the other outcomes
-- [ ] An answer / report switch by the question box; a report shows in the chat, its key-figures table and citations included, through the same `Markdown` as an answer (the API already sends it as markdown)
-- [ ] `clarify` shows its companies as buttons, and a click asks the next question on the same thread; `partial` and `refuse` are labelled; a short note when a limit ended the research early or the number check removed sentences
+- [x] An answer / report switch by the question box; a report shows in the chat, its key-figures table and citations included, through the same `Markdown` as an answer (the API already sends it as markdown)
+- [x] `clarify` shows its companies as buttons, and a click asks the next question on the same thread; `partial` and `refuse` are labelled; a short note when a limit ended the research early or the number check removed sentences
 - Verify: `npm test` (each outcome), then a report, "LG 매출?" and a refusal in the browser
 - Files: `frontend/src/app/page.tsx`, `frontend/src/components/answer.tsx`, `frontend/src/lib/ask.ts` and its test, `frontend/src/lib/labels.ts`
 - Skills: `astryx`, `agent-skills:frontend-ui-engineering`
 - Depends on: U.3 · Size: S
+- Done 2026-12-07: checked live: "LG 2025년 매출?" offers two companies and a click answers on the same thread, 애플 is refused, and a 네이버 report (19.3 s, $0.07) shows its table and citations. The partial label and the limit note are built, not seen live. The note on removed sentences is the API's own text, so the UI adds none.
 
 ### Task U.5: What's covered: filings list, example questions, footer
 - [ ] `GET /filings`: every stored filing's company, report name, date and DART link, read from the database (no filing text); the left column lists them by company
