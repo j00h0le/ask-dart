@@ -58,6 +58,7 @@ LOCKED_EVAL = {
     "evals/corpus_snapshot.json",
     "evals/probes.jsonl",  # task 6a.2a
     "evals/notes_set.jsonl",  # task 6a.2b
+    "evals/report_set.jsonl",  # task L.10
 }
 EXCEPTION_ROW = re.compile(r"^\|\s*[WE]\d+\s*\|")
 APPROVED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floor_guard_approved.txt")

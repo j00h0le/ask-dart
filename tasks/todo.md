@@ -187,11 +187,11 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - `TodoListMiddleware` not kept (one run each on the three: same sections, gaps equal or more, cost up on two); no fan-out, no run came near a limit. Known limits: "not found" can still list something the request didn't ask for (then `partial`); a row's name is the model's.
 
 ### Task L.10: Report set and its scoring (next)
-- [ ] A handful of report requests (company and period), written once and not edited to raise scores, beside the locked test set (untouched)
-- [ ] Scored with what we already have: Ragas faithfulness and relevancy, citations stored, sentences cut by the number check, key figures matched against structured data
+- [x] A handful of report requests (company and period), written once and not edited to raise scores, beside the locked test set (untouched)
+- [x] Scored with what we already have: Ragas faithfulness and relevancy, citations stored, sentences cut by the number check, key figures matched against structured data
 - [ ] One run of the set in `evals/results/` with its cost
-- Verify: `uv run pytest tests/test_lean_eval.py`; the run in `evals/results/`
-- Files: `evals/report_set.jsonl` (new), `evals/lean.py`, `tests/test_lean_eval.py`
+- Verify: `uv run pytest tests/test_lean_report_eval.py`; the run in `evals/results/`
+- Files: `evals/report_set.jsonl` (new), `evals/lean_reports.py` (new), `evals/lean.py`, `tests/test_lean_report_eval.py` (new)
 - Depends on: L.9 · Size: S
 
 ### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)

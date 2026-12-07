@@ -63,7 +63,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
 from backend.agent.resolve import resolve_company
-from backend.lean.agent import SPEC, Caps, Result
+from backend.lean.agent import SPEC, Caps, Mode, Result
 from backend.lean.tools import Registry
 from backend.llm.settings import HAIKU, HAIKU_PRICE
 from evals.answer import CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
@@ -213,7 +213,7 @@ class Meter:
         self.calls += 1
 
 
-def real_metrics(meter: Meter) -> dict[str, Any]:
+def real_metrics(meter: Meter, max_tokens: int = RAGAS_MAX_TOKENS) -> dict[str, Any]:
     import anthropic
     from openai import AsyncOpenAI
     from ragas.embeddings import OpenAIEmbeddings
@@ -228,7 +228,7 @@ def real_metrics(meter: Meter) -> dict[str, Any]:
     client = anthropic.AsyncAnthropic(
         http_client=anthropic.DefaultAsyncHttpxClient(event_hooks={"response": [on_response]})
     )
-    llm = llm_factory(HAIKU, provider="anthropic", client=client, max_tokens=RAGAS_MAX_TOKENS)
+    llm = llm_factory(HAIKU, provider="anthropic", client=client, max_tokens=max_tokens)
     embeddings = OpenAIEmbeddings(client=AsyncOpenAI(), model=EMBEDDINGS)
     return {
         "faithfulness": rc.Faithfulness(llm=llm),
@@ -250,6 +250,7 @@ def run(
     *,
     max_spend: float,
     spent: Callable[[], float] = lambda: 0.0,  # Ragas's spend so far
+    make: Callable[..., dict[str, Any]] = record,
 ) -> tuple[list[dict[str, Any]], str | None]:
     records: list[dict[str, Any]] = []
     for i, q in enumerate(questions, 1):
@@ -260,9 +261,9 @@ def run(
             result = ask(q)
         except Exception as e:  # one question's crash is recorded; the run goes on
             log.error("lean_question_failed", exc_info=e, extra={"fields": {"id": q.id}})
-            records.append(record(q, Result("", None, (), Registry()), None, error=type(e).__name__))
+            records.append(make(q, Result("", None, (), Registry()), None, error=type(e).__name__))
             continue
-        rec = record(q, result, scorer(q, result))
+        rec = make(q, result, scorer(q, result))
         records.append(rec)
         print(
             f"[{i}/{len(questions)}] {q.id} {rec['outcome']} ok={rec['outcome_ok']} "
@@ -346,7 +347,7 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
 
 
 @contextlib.contextmanager
-def real_ask() -> Iterator[Ask]:
+def real_ask(mode: Mode = "answer") -> Iterator[Ask]:
     """The lean agent as `backend.lean`'s CLI builds it, a fresh toolbox each question, narrowed to the
     corpus snapshot; a follow-up's recorded turns go in as history."""
     from backend.ingest import store
@@ -361,7 +362,7 @@ def real_ask() -> Iterator[Ask]:
     embedder = vector.default_embedder()
     embedder.embed(["warm-up"])
     reranker = CachedReranker(VoyageReranker.from_env())
-    model = new_model()
+    model = new_model(mode=mode)
     with store.open_pool() as pool:
 
         def search(query, filters, k):
@@ -371,7 +372,7 @@ def real_ask() -> Iterator[Ask]:
         def ask(q: Question) -> Result:
             toolbox = Toolbox(db=pool, search=search, reranker=reranker, base=base)
             history = tuple((t.role, t.text) for t in q.turns)
-            return answer(q.question, model=model, toolbox=toolbox, history=history)
+            return answer(q.question, model=model, toolbox=toolbox, history=history, mode=mode)
 
         yield ask
 
