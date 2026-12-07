@@ -116,10 +116,12 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Surprise: `rescore` never re-read answers, and today's agent's saved text includes its source list, so it now reads the claims only. un-006 stays a miss: its second gold figure isn't in the answer.
 
 ### Task L.6c: Lean measured again
-- [ ] Lean on the same 64 questions after L.6a–L.6b, paired with L.6's three runs of today's agent (rescored at L.6b); cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
-- [ ] A short section in `evals/results/README.md` under L.6's
+- [x] Lean on the same 64 questions after L.6a–L.6b, paired with L.6's three runs of today's agent (rescored at L.6b); cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
+- [x] A short section in `evals/results/README.md` under L.6's
 - Verify: the run in `evals/results/`
 - Size: S
+- Done 2026-12-07: `number` 0.875 vs today's 0.870, +0.005 [−0.089, +0.089]; `outcome` 0.812 vs 0.859, −0.047 [−0.156, +0.057]; no step-limit stop (max 7 steps), so 12 stays; $0.031 a question, was $0.049 (`evals/results/README.md`, Task L.6c).
+- Surprise: all 16 cut sentences simply lack a citation, and they account for 9 of the 12 outcome misses. Not fixed here.
 
 ### Task L.7: Bookkeeping for v1 and v2 (owner, together)
 - [ ] One ADR for the two-pipeline framing (owner, 2026-12-07): v1 (6a pipeline mode) and v2 (the lean agent) on one foundation, compared on our evals and Ragas with no winner declared; reports v2 only; the staged agent leaves the story, its code kept. It supersedes ADR 0014 (one agentic system instead of v1 + v2) and amends ADR 0035 (6b must beat 6a) and ADR 0060 (A10's keep rule); those, ADR 0069 (lead-following set) and the 6b component ADRs change status lines only

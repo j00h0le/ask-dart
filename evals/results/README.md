@@ -379,6 +379,26 @@ The figure scorer now reads a unit in brackets after its number (`117(단위: �
 - **Check on the rescore:** a saved answer of today's agent also holds its notes and source list, which were never scored, so only its claims are read. Under the old scorer that text gives the recorded number check on all 256 answers.
 - Other saved runs keep the old scorer's figures: rescore one before pairing its `number` with a run made after this task.
 
+### Task L.6c: the lean agent measured again
+
+Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7` at `4b522c3` (clean), **1 run** (`2026-12-07T132818_answer_lean_development.json`), 0 errors. Today's agent is L.6's three runs, rescored (Task L.6b), not run again. Held-out set closed. L.6a's fixes were made from misses on these same questions, so this shows the fixes work here, not how lean does on new questions.
+
+| | Today's agent (3 runs, rescored) | Lean, L.6 (rescored) | Lean, L.6c | Paired, L.6c − today |
+|---|---|---|---|---|
+| `number` (A5) | 0.870 (0.922, 0.828, 0.859) | 0.812 | 0.875 (56/64) | +0.005 [−0.089, +0.089] (13 better, 6 worse) |
+| `outcome` | 0.859 (0.891, 0.844, 0.844) | 0.953 | 0.812 (52/64) | −0.047 [−0.156, +0.057] (11 better, 11 worse) |
+| Cost a question (model) | $0.0033 | $0.049 | $0.031 (p50 $0.026, max $0.092) | about 9× |
+| Seconds a question, mean | 18.7 | 13.6 | 11.3 (p95 21) | |
+| Steps a question, mean (max) | | 5.7 (12) | 3.5 (7) | |
+
+- **No clear difference from today's agent** on either score. Against L.6's lean run `number` is +0.062 [−0.047, +0.172] (9 better, 5 worse), also within noise.
+- **`outcome` fell against L.6's lean run (−0.141 [−0.250, −0.047]) because the label got stricter:** since L.6a an answer with a cut sentence is at most partial. With that rule applied to L.6's saved answers, L.6 scores 0.719 (46/64) against 0.812 now.
+- **Step limit: 12 stays.** No question stopped at it (12 did in L.6) and none took more than 7 steps, so moving it would change nothing here.
+- **Cut sentences: 16 in 9 answers** (36 in 18 in L.6). All 16 carry no citation at all. All 9 answers were expected to be `answer` and became `partial`: 9 of the 12 outcome misses. In cmp-004 and cmp-017 the cut sentence is an opening summary whose numbers stand cited further down; in my-005 and fu-003 the cut took the gold figures.
+- **The 8 figure misses:** my-005 and fu-003 (cut, above); num-005 and cmp-007 (average pay: the calculator can't divide 원 by 명, and this time the agent didn't search for the table that prints it); qu-004 (별도 instead of 연결); text-004 (the 2024 lawsuit total, not the latest); un-006 (the second gold figure never given); par-005 (states the gold figure, but was labelled a refusal, which scores no figures).
+- **Ragas (description only):** faithfulness 0.70 (n 58), factual correctness 0.45 (n 61), context precision 0.62, context recall 0.75, answer relevancy 0.62, agent goal accuracy 0.83 (n 63 each); 7 metric scores missing, and par-005, a refusal, isn't scored.
+- Spend: lean $1.97 + Ragas $0.84.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
