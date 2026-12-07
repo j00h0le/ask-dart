@@ -8,6 +8,8 @@ import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Heading } from "@astryxdesign/core/Text";
 
+import { useEffect, useRef } from "react";
+
 import { agentRead } from "@/lib/citations";
 import type { Labels } from "@/lib/labels";
 
@@ -19,6 +21,8 @@ type Props = { cited: Cited | null; onClose: () => void; t: Labels };
 export function SourcePanel({ cited, onClose, t }: Props) {
   const isNarrow = useMediaQuery("(max-width: 768px)");
   const resizable = useResizable({ defaultSize: 440, minSize: 320, maxSize: 800, autoSaveId: "source-panel" });
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => panel.current?.focus(), [cited]); // the drawer moves the focus itself
   const title = cited ? t.source(cited.number) : "";
   const body = cited && (
     <Layout
@@ -41,7 +45,15 @@ export function SourcePanel({ cited, onClose, t }: Props) {
   return (
     <>
       <ResizeHandle resizable={resizable.props} isReversed hasDivider label={t.resizePanel} />
-      <LayoutPanel resizable={resizable.props} padding={0} role="complementary" label={title}>
+      <LayoutPanel
+        ref={panel}
+        tabIndex={-1}
+        onKeyDown={(event) => event.key === "Escape" && onClose()}
+        resizable={resizable.props}
+        padding={0}
+        role="complementary"
+        label={title}
+      >
         {body}
       </LayoutPanel>
     </>

@@ -69,13 +69,14 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Done 2026-12-07: `GET /filings` (486 filings, 83 KB, 17 ms) fills the left column by company, a drawer on a phone; each opens on DART in a new tab. Checked live: the event example answered (19.3 s, $0.05), the report example asked as a report (then stopped), and the list's message with the API down. Known limit: the longest event names are cut until the column is widened.
 
 ### Task U.6: Finish: typing effect, language switch, phone and accessibility
-- [ ] The finished answer is revealed with Astryx's `useStreamingText`; a click shows it all; off for visitors who prefer reduced motion
-- [ ] A Korean / English switch for the labels, remembered in the browser
-- [ ] The page works on a phone and by keyboard alone (focus returns to the citation when the source panel closes), and an axe check of it finds nothing serious
+- [x] The finished answer is revealed with Astryx's `useStreamingText`; a click shows it all; off for visitors who prefer reduced motion
+- [x] A Korean / English switch for the labels, remembered in the browser
+- [x] The page works on a phone and by keyboard alone (focus returns to the citation when the source panel closes), and an axe check of it finds nothing serious
 - Verify: `npm test`, then the page in the browser at phone and desktop width, light and dark
 - Files: `frontend/src/components/answer.tsx`, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts`, `frontend/src/app/providers.tsx`
 - Skills: `astryx`, `accessibility-engineering`, `agent-skills:browser-testing-with-devtools`
 - Depends on: U.4, U.5 · Size: S
+- Done 2026-12-07: an answer is typed at 10 characters a frame (about 600 a second at 60 Hz); a click or any key shows the rest. The language switch keeps the conversation. Citation to source and back by keyboard works at both widths; axe finds nothing serious in dark or light (left: Astryx's sidebar resize handle is outside a landmark, moderate). Not tried with a screen reader. Known limit: a long answer leaves the chat at its end, not its start.
 
 ### Checkpoint 7a: v2's UI, on the local API
 - [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean

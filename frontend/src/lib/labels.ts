@@ -22,6 +22,7 @@ export const ko = {
     "자료: 금융감독원 전자공시시스템(DART). 답변의 정확성을 보장하지 않으며, 투자 조언이 아닙니다.",
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
+  otherLanguage: "English",
   mode: "답변 형식",
   answer: "답변",
   report: "보고서",
@@ -99,12 +100,13 @@ export const en: Labels = {
   filingsFailed: "The list of filings couldn't be loaded.",
   footer:
     "Data: DART, the Financial Supervisory Service's filing system. Accuracy is not guaranteed, and nothing here is investment advice.",
-  placeholder: "e.g. What was Samsung Electronics' operating profit in 2025?",
+  placeholder: "e.g. LG Chem's profit in 2025?", // one line on a phone
   newChat: "New chat",
+  otherLanguage: "한국어",
   mode: "Reply format",
   answer: "Answer",
   report: "Report",
-  reportPlaceholder: "e.g. Write a report on Samsung Electronics' 2025 results",
+  reportPlaceholder: "e.g. A report on LG Chem's 2025",
   partial: "Partial answer",
   refuse: "No support found",
   stoppedEarly: "The research ended early: it reached the limit for one question.",
@@ -161,6 +163,9 @@ export const en: Labels = {
   minutes: (n) => `${n} min`,
   hours: (n) => `${n} h`,
 };
+
+export const labels = { ko, en };
+export type Language = keyof typeof labels;
 
 /** A tool call in plain words: what was done, and to what. */
 export function describeStep({ name, args }: Pick<Step, "name" | "args">, t: Labels) {

@@ -9,7 +9,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Text } from "@astryxdesign/core/Text";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { OpenSource, type Cited } from "@/components/answer";
 import { Examples } from "@/components/examples";
@@ -17,13 +17,33 @@ import { Filings } from "@/components/filings";
 import { SourcePanel } from "@/components/source-panel";
 import { TurnView } from "@/components/turn";
 import type { Mode } from "@/lib/ask";
-import { ko as t } from "@/lib/labels";
+import { labels } from "@/lib/labels";
+import { setLanguage, useLanguage } from "@/lib/language";
 import { useConversation } from "@/lib/use-conversation";
 
 export default function Home() {
   const { turns, isRunning, send, stop, startOver } = useConversation();
   const [mode, setMode] = useState<Mode>("answer");
   const [cited, setCited] = useState<Cited | null>(null);
+  const opener = useRef<HTMLElement>(null);
+  const language = useLanguage();
+  const t = labels[language];
+
+  const last = turns.at(-1);
+  const [typedId, setTypedId] = useState<string>(); // the last turn whose answer was typed to its end
+  const isTyping = last?.status === "done" && last.id !== typedId;
+  const lastId = last?.id;
+  const onTyped = useCallback(() => setTypedId(lastId), [lastId]);
+
+  const openSource = useCallback((source: Cited, button: HTMLElement) => {
+    opener.current = button;
+    setCited(source);
+  }, []);
+
+  function closeSource() {
+    setCited(null);
+    opener.current?.focus();
+  }
 
   function newChat() {
     startOver();
@@ -62,13 +82,15 @@ export default function Home() {
       }
     >
       {turns.length > 0 && (
-        <ChatMessageList isStreaming={isRunning}>
+        <ChatMessageList isStreaming={isRunning || isTyping}>
           {turns.map((turn) => (
             <TurnView
               key={turn.id}
               turn={turn}
               t={t}
-              onChoose={turn === turns.at(-1) && !isRunning ? (company) => send(company, turn.mode) : undefined}
+              isTyping={turn === last && isTyping}
+              onTyped={onTyped}
+              onChoose={turn === last && !isRunning ? (company) => send(company, turn.mode) : undefined}
             />
           ))}
         </ChatMessageList>
@@ -81,23 +103,32 @@ export default function Home() {
       topNav={
         <TopNav
           heading={<TopNavHeading heading="Ask DART" />}
-          endContent={<Button label={t.newChat} variant="ghost" onClick={newChat} isDisabled={!turns.length} />}
+          endContent={
+            <>
+              <Button
+                label={t.otherLanguage}
+                variant="ghost"
+                onClick={() => setLanguage(language === "ko" ? "en" : "ko")}
+              />
+              <Button label={t.newChat} variant="ghost" onClick={newChat} isDisabled={!turns.length} />
+            </>
+          }
         />
       }
       sideNav={<Filings t={t} />}
     >
       <VisuallyHidden as="h1">Ask DART</VisuallyHidden>
-      <OpenSource value={setCited}>
+      <OpenSource value={openSource}>
         <Layout
           content={<LayoutContent padding={0}>{chat}</LayoutContent>}
           footer={
-            <LayoutFooter padding={2} role="contentinfo">
+            <LayoutFooter padding={2}>
               <Text type="supporting" justify="center" display="block">
                 {t.footer}
               </Text>
             </LayoutFooter>
           }
-          end={<SourcePanel cited={cited} onClose={() => setCited(null)} t={t} />}
+          end={<SourcePanel cited={cited} onClose={closeSource} t={t} />}
         />
       </OpenSource>
     </AppShell>
