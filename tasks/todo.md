@@ -249,7 +249,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: the API runs in Docker as a non-root user, 647 MB compressed (2.9 GB on disk) with no keys or weights inside; a live v2 question took 13 s and $0.04, with 2.2 GB of memory in use. Surprise: PyPI's Linux torch brings CUDA, so Linux now gets the CPU build. BGE-M3 loads in the API's process from a mounted volume; a hosted endpoint would need code (step 7).
 
 ### Quick v2 check before the UI (owner, 2026-12-07; not checkpoint 6b, which waits for v1)
-- Done 2026-12-07 on `6fa7723`: 2,897 unit and 75 database tests pass; five live questions through the Docker image (figure, follow-up, refusal, English, report) ended as they should. `scripts/check.sh full` fails on one thing: `diskcache` (through Ragas) has a known vulnerability with no fix; an Exceptions row needs the owner's OK.
+- Done 2026-12-07 on `6fa7723`: 2,897 unit and 75 database tests pass; five live questions through the Docker image (figure, follow-up, refusal, English, report) ended as they should. `scripts/check.sh full` failed only on `diskcache` (through Ragas), a known vulnerability with no fix; the owner OK'd a 90-day exception (`CONSTRAINTS.md` E1).
 - Found: `calculate_metric` refuses a plain difference between two years (97.15조 − 66.19조, or two margins), by a rule in `_like_for_like` (`backend/lean/figures.py`), so answers said they couldn't compute it. Fixed the same day (owner): `[a] - [b]` of one company's same figure in two periods, or of two margins (in %p), runs on `calculate`'s `difference`; every other mix of periods is still refused. Checked live on three questions; the eval sets not run again.
 
 ### Checkpoint 6b: v1 and v2 compared

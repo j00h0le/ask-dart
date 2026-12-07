@@ -75,3 +75,4 @@ the floor guard so it gets discussed.
 
 | ID | Rule | Path | Reason | Owner | Expires |
 |----|------|------|--------|-------|---------|
+| E1 | Security: dependencies | `uv.lock` (`diskcache` 5.6.3, through Ragas); `osv-scanner.toml` | GHSA-w8v5-vhqr-4h9v, medium, no fixed version. It needs write access to a diskcache folder, and nothing here opens one (Ragas's disk cache is off) | Project owner | 2027-03-07 |

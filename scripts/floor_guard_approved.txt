@@ -6,3 +6,5 @@ threshold-removed CONSTRAINTS.md
 threshold-loosened CONSTRAINTS.md
 threshold-changed CONSTRAINTS.md
 assertion-removed tests/test_docs_lint.py
+# Owner, 2026-12-07: the 90-day diskcache exception (E1).
+new-exception CONSTRAINTS.md
