@@ -110,10 +110,19 @@ def test_the_limits_come_from_the_environment(monkeypatch):
             Guardrails.from_env()
 
 
-def test_asking_is_the_only_thing_the_api_can_do():
+def test_asking_is_the_only_thing_the_api_can_do_besides_saying_it_is_up():
     with client(FakeModel([])) as c:
         paths = c.get("/openapi.json").json()["paths"]
-    assert {p: list(ops) for p, ops in paths.items()} == {"/ask": ["post"]}
+    assert {p: list(ops) for p, ops in paths.items()} == {"/ask": ["post"], "/health": ["get"]}
+
+
+def test_the_health_check_is_never_rate_limited_and_stays_out_of_the_logs(lines):
+    with client(FakeModel([]), guardrails=Guardrails(rate="1/day")) as c:
+        replies = [c.get("/health") for _ in range(3)]
+        c.post("/health")
+    assert [(r.status_code, r.json()) for r in replies] == [(200, {"status": "ok"})] * 3
+    # a probe every few seconds would bury the real requests; one that fails is still logged
+    assert [line["status"] for line in lines() if line["event"] == "api_request"] == [405]
 
 
 # ---------------------------------------------------------------- logs

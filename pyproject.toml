@@ -31,7 +31,18 @@ dev = [
 ]
 embed = [
     "sentence-transformers>=6.3.0",
+    "torch>=2.15.0",  # named only so its Linux source below applies
 ]
+
+# On Linux (the Docker image) the CPU build: PyPI's brings several GB of CUDA libraries.
+# https://docs.astral.sh/uv/guides/integration/pytorch/
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

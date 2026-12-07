@@ -1,6 +1,6 @@
 """The API's logs (task L.13): JSON lines on stderr, each with the id of the request it belongs to.
 
-    api_request    every request: method, path, status, seconds
+    api_request    every request but a passed health check: method, path, status, seconds
     api_answer     a finished question: mode, outcome, stop, steps, usd, first_step_seconds, seconds
     api_left       the client left before the end
     api_error      an unexpected failure: its type and place
@@ -97,5 +97,6 @@ class RequestLog:
                 "status": status,
                 "seconds": round(time.monotonic() - start, 3),
             }
-            log.info("api_request", extra={"fields": fields})
+            if (scope["path"], status) != ("/health", 200):
+                log.info("api_request", extra={"fields": fields})
             request_id.reset(token)

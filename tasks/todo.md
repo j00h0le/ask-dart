@@ -239,12 +239,14 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Depends on: L.12 · Size: S
 - Done 2026-12-07: 5 questions a minute and 50 a day per visitor, $3 a day in all (both settings); the cap's count matched the agent's own cost on a live answer and report ($0.101). Surprise: Langfuse's LangChain handler sent errors' full text to its cloud; it now gets the type name only. Counts reset when the process restarts.
 
-### Task L.14: Docker image for the API (replaces 6b.18)
-- [ ] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
-- Verify: `docker build`, then the health check and one question per pipeline against the local stack
-- Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route)
+### Task L.14: Docker image for the API, v2 first (replaces 6b.18)
+- Scope (owner, 2026-12-07): v2 only for now; v1's question is checked in the image when it joins the endpoint
+- [x] A Dockerfile (uv, a non-root user, no secrets in the image, `.dockerignore`) that serves the API against the local stack, with a health check. Where BGE-M3 runs stays a setting, decided at step 7
+- Verify: `docker build`, then the health check and one v2 question against the local stack
+- Files: `Dockerfile`, `.dockerignore`, `backend/api/app.py` (health route), `backend/api/logs.py`, `pyproject.toml` (CPU torch on Linux), `tests/test_guardrails.py`
 - Skills: `agent-skills:security-and-hardening` (image contents), `agent-skills:source-driven-development` (uv in Docker), `agent-skills:observability-and-instrumentation`
 - Depends on: L.13 · Size: S
+- Done 2026-12-07: the API runs in Docker as a non-root user, 647 MB compressed (2.9 GB on disk) with no keys or weights inside; a live v2 question took 13 s and $0.04, with 2.2 GB of memory in use. Surprise: PyPI's Linux torch brings CUDA, so Linux now gets the CPU build. BGE-M3 loads in the API's process from a mounted volume; a hosted endpoint would need code (step 7).
 
 ### Checkpoint 6b: v1 and v2 compared
 - [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)

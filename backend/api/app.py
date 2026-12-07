@@ -1,5 +1,6 @@
 """The API (task L.12): `POST /ask` runs one question through v2 and streams its steps as server-sent
-events. The contract with the UI is `backend/api/events.py`.
+events. The contract with the UI is `backend/api/events.py`. `GET /health` is the image's health check
+(`Dockerfile`, task L.14).
 
     uv run --group embed uvicorn backend.api.app:app
 
@@ -152,6 +153,12 @@ def create_app(runtime: Callable[[], AbstractContextManager[Runtime]] = open_run
     def ask(events: Annotated[Iterator[Event], Depends(running_turn)]) -> Iterator[ServerSentEvent]:
         for event in events:
             yield ServerSentEvent(event=event.type, data=event)
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        """Up: the server takes requests only once `open_runtime` has loaded the model and reached the
+        database. It asks neither again, so a database outage later doesn't restart the API."""
+        return {"status": "ok"}
 
     return app
 
