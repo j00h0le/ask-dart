@@ -3,8 +3,11 @@
 A stream is one `start`, then the agent's steps as they happen, then exactly one `result` or `error`:
 
     start                              the thread id (keep it: a follow-up sends it back)
-    (tool_call · tool_result)*         a tool the agent called, and that it finished (same `id`; several calls
+    (tool_call · search · tool_result)*
+                                       a tool the agent called, and that it finished (same `id`; several calls
                                        may be open at once; `ok` false: it failed, and the agent goes on)
+                                       `search`: a filing search, whole, each time it moves on; the newest
+                                       with the same `number` replaces the earlier ones
     writing                            the agent has what it needs; its answer is checked, or its report
                                        written. More tool calls, or another `writing`, may still follow
     result | error                     the end
@@ -47,6 +50,7 @@ from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Outcome, Result, Step, Stop
 from backend.lean.check import cited_ids
 from backend.lean.report import Report
+from backend.lean.trace import RankedPassage, SearchTrace, Stage
 
 QUESTION_MAX_CHARS = 2000
 Pipeline = Literal["v2"]  # v1 joins when its work resumes (owner, 2026-12-07)
@@ -84,6 +88,18 @@ class ToolResult(BaseModel):
     id: str
     name: str
     ok: bool
+
+
+class Search(BaseModel):
+    """A filing search's retrieval trace (`backend/lean/trace.py`); none of the filings' text."""
+
+    type: Literal["search"] = "search"
+    number: int
+    query: str
+    filters: dict[str, str]
+    widened: bool
+    stages: list[Stage]
+    passages: list[RankedPassage]
 
 
 class Writing(BaseModel):
@@ -125,10 +141,12 @@ class Error(BaseModel):
     message: str = "Something went wrong. Please ask again."
 
 
-Event = Start | ToolCall | ToolResult | Writing | Final | Error
+Event = Start | ToolCall | Search | ToolResult | Writing | Final | Error
 
 
-def from_step(step: Step) -> Event:
+def from_step(step: Step | SearchTrace) -> Event:
+    if isinstance(step, SearchTrace):
+        return Search(**vars(step))
     if step.kind == "call":
         return ToolCall(id=step.id, name=step.name, args=step.args)
     if step.kind == "result":

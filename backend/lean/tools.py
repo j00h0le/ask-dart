@@ -38,6 +38,7 @@ from backend.agent.calculate import figure as calc_figure
 from backend.agent.figure_map import map_figures
 from backend.agent.generate import KIND_WORDS, show_amount
 from backend.agent.resolve import resolve_company
+from backend.lean import trace
 from backend.lean.figures import (
     METRICS,
     Copied,
@@ -150,6 +151,8 @@ class Toolbox:
     cite: fin.Citer = map_figures  # figure → statement cell
     registry: Registry = field(default_factory=Registry)
     ledger: Ledger = field(default_factory=Ledger)  # figures and facts shown, and calc:N results
+    on_search: Callable[[trace.SearchTrace], None] = trace.stream  # told each time a search moves on
+    _searches: int = 0
     _results: dict[str, Operand] = field(default_factory=dict)  # expression results, expr:N
     _accounts: dict[str, tuple[str, str]] = field(default_factory=dict)  # figure id: (corp_code, account)
     _derived: dict[str, Calculation] = field(default_factory=dict)  # derived periods, once each
@@ -167,11 +170,13 @@ class Toolbox:
         """Hybrid search (meaning + keywords, RRF), reranked against `query`; the top passages."""
         query = query.strip()
         corp_codes: tuple[str, ...] = ()
+        within: dict[str, str] = {}  # the filters, as the trace shows them
         if company:
             found = self._company(company)
             if isinstance(found, str):
                 return as_data("passages", found)
             corp_codes = (found[0],)
+            within = {"company": found[1]}
         filters = replace(self._base(), corp_codes=corp_codes)
         wanted = replace(filters)
         if report_type:
@@ -182,22 +187,40 @@ class Toolbox:
             wanted = replace(wanted, fiscal_years=(year,))
         if section:
             wanted = replace(wanted, section_prefix=tuple(t.strip() for t in section.split(SEP)))
-        hits = list(self.search(query, wanted, POOL))
+        hints = {
+            k: str(v) for k, v in (("year", year), ("report_type", report_type), ("section", section)) if v
+        }
+        hits, seen = self._candidates(query, wanted, within | hints)
         head = ""
         if not hits and wanted != filters:
-            asked = ", ".join(
-                f"{k}={v}"
-                for k, v in (("year", year), ("report_type", report_type), ("section", section))
-                if v
-            )
+            asked = ", ".join(f"{k}={v}" for k, v in hints.items())
             head = f"nothing matched {asked}; results without those filters:\n\n"
-            hits = list(self.search(query, filters, POOL))
+            hits, seen = self._candidates(query, filters, within, widened=True)
         if not hits:
             return as_data("passages", "No passages found. Try other terms, or another tool.")
         ranked = rerank(query, hits, TOP_K, reranker=self.reranker)
+        self.on_search(trace.reranked(seen, ranked, SEP))
         note = " (reranker unavailable: search order)" if ranked.fallback else ""
         blocks = [self._passage(r.hit) for r in ranked.hits]
         return as_data("passages", f"{head}{len(blocks)} passages{note}\n\n" + "\n\n".join(blocks))
+
+    def _candidates(
+        self, query: str, filters: SearchFilters, within: dict[str, str], widened: bool = False
+    ) -> tuple[list[Hit], trace.SearchTrace]:
+        """The pool for the reranker, and the search's trace so far."""
+        self._searches += 1
+        seen = trace.started(
+            self._searches, query, within, widened, pool=POOL, top_k=TOP_K, reranker=self.reranker.id
+        )
+        self.on_search(seen)
+        try:
+            hits = self.search(query, filters, POOL)
+        except Exception:
+            self.on_search(trace.broken(seen))
+            raise
+        seen = trace.searched(seen, hits)
+        self.on_search(seen)
+        return list(hits), seen
 
     # ---- read_section
 

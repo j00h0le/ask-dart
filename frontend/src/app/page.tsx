@@ -7,16 +7,19 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useRef, useState } from "react";
 
 import { OpenSource, type Cited } from "@/components/answer";
 import { Examples } from "@/components/examples";
 import { Filings } from "@/components/filings";
-import { SourcePanel } from "@/components/source-panel";
+import { SidePanel } from "@/components/side-panel";
 import { TurnView } from "@/components/turn";
 import type { Mode } from "@/lib/ask";
+import { setDebug, useDebug } from "@/lib/debug";
 import { labels } from "@/lib/labels";
 import { setLanguage, useLanguage } from "@/lib/language";
 import { useConversation } from "@/lib/use-conversation";
@@ -28,6 +31,8 @@ export default function Home() {
   const opener = useRef<HTMLElement>(null);
   const language = useLanguage();
   const t = labels[language];
+  const isNarrow = useMediaQuery("(max-width: 768px)");
+  const isDebug = useDebug() === "on" && !isNarrow; // no room for it on a phone
 
   const last = turns.at(-1);
   const [typedId, setTypedId] = useState<string>(); // the last turn whose answer was typed to its end
@@ -105,6 +110,13 @@ export default function Home() {
           heading={<TopNavHeading heading="Ask DART" />}
           endContent={
             <>
+              {!isNarrow && (
+                <ToggleButton
+                  label={t.debug}
+                  isPressed={isDebug}
+                  onPressedChange={(isPressed) => setDebug(isPressed ? "on" : "off")}
+                />
+              )}
               <Button
                 label={t.otherLanguage}
                 variant="ghost"
@@ -128,7 +140,17 @@ export default function Home() {
               </Text>
             </LayoutFooter>
           }
-          end={<SourcePanel cited={cited} onClose={closeSource} t={t} />}
+          end={
+            <SidePanel
+              turn={last}
+              isDebug={isDebug}
+              onCloseDebug={() => setDebug("off")}
+              cited={cited}
+              onClose={closeSource}
+              isNarrow={isNarrow}
+              t={t}
+            />
+          }
         />
       </OpenSource>
     </AppShell>

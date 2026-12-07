@@ -20,7 +20,7 @@ Middleware, outermost first:
 
 Known limits: the final call overshoots the spend and time limits by up to one call's cost and time, and
 the last tool turn by its tools' time; an SDK retry adds to that; Voyage reranking is outside the spend
-limit; a turn's tool calls run one after another, not in parallel (`max_concurrency` 1: the
+limit; a turn's tool calls run one after another, not in parallel (`wrap_tool_call` sees to it: the
 toolbox's id counters are not thread-safe); two turns at once on one thread lose one of them
 (callers run a thread's turns in turn).
 
@@ -76,6 +76,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
@@ -108,6 +109,7 @@ from backend import tracing
 from backend.lean import report as reports
 from backend.lean.check import check, cut, repair_note
 from backend.lean.tools import Registry, lean_tools
+from backend.lean.trace import SearchTrace
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
 
@@ -314,6 +316,11 @@ class Limits(AgentMiddleware[LeanState]):
         mode: Mode = "answer",
     ):
         super().__init__()
+        # one turn's tool calls run one at a time, in the model's order: the toolbox numbers new ids as it
+        # goes (`expr:N`), so parallel calls could share one. Not `max_concurrency` 1: LangGraph's live
+        # `custom` stream holds a worker while it waits, and with only one no tool would ever start
+        self.one_tool = threading.Condition()
+        self.finished: set[str | None] = set()  # tool call ids
         self.caps, self.clock, self.trace, self.registry = caps, clock, trace, registry
         self.labeller = model.with_structured_output(Label, method="json_schema", include_raw=True)
         self.writer = (
@@ -398,7 +405,16 @@ class Limits(AgentMiddleware[LeanState]):
 
     def wrap_tool_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
         call = request.tool_call
-        result = handler(request)
+        reply = next(m for m in reversed(request.state["messages"]) if isinstance(m, AIMessage))
+        ids = [c["id"] for c in reply.tool_calls]
+        earlier = set(ids[: ids.index(call["id"])])
+        with self.one_tool:
+            self.one_tool.wait_for(lambda: earlier <= self.finished)
+            try:
+                result = handler(request)
+            finally:
+                self.finished.add(call["id"])
+                self.one_tool.notify_all()
         if isinstance(result, ToolMessage):
             ok = result.status != "error"
             if ok and isinstance(result.content, str):
@@ -592,14 +608,15 @@ def stream_answer(
     clock: Callable[[], float] = time.monotonic,
     mode: Mode = "answer",
     callbacks: Sequence[BaseCallbackHandler] = (),
-) -> Iterator[Step | Result]:
+) -> Iterator[Step | SearchTrace | Result]:
     """One question through the agent within its limits. With `memory` and `thread_id` the question
     joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned).
     `history` is earlier (role, text) turns to put before the question (the eval's recorded follow-ups).
     `mode="report"` returns a report (`Result.report`) within `REPORT_CAPS`; give it
     `new_model(mode="report")`, whose replies have room for one.
 
-    Yields each step as it happens, then the `Result`. Closing it early stops the agent before its next
+    Yields each step as it happens (between a filing search's call and its result, its `SearchTrace` each
+    time it moves on), then the `Result`. Closing it early stops the agent before its next
     step and leaves the thread as it was."""
     if thread_id is not None and memory is None:
         raise ValueError("a thread_id needs memory, the checkpointer that keeps threads")
@@ -612,9 +629,6 @@ def stream_answer(
         # several supersteps a model call (middleware, model, tools), and room: the step limit stops first
         "recursion_limit": 8 * caps.max_steps + 10,
         "configurable": {"thread_id": thread},
-        # one turn's tool calls run one at a time: the toolbox's registry and ledger number new ids
-        # as they go (`expr:N`), so parallel calls could share one
-        "max_concurrency": 1,
         "callbacks": [*tracing.langchain_callbacks(), *callbacks],
         "metadata": {"langfuse_session_id": thread, "langfuse_tags": ["v2", mode]},
     }
@@ -626,13 +640,15 @@ def stream_answer(
             {"messages": [*earlier, HumanMessage(question)]},
             config=config,
             durability="exit",
-            stream_mode=["updates", "values"],
+            stream_mode=["updates", "values", "custom"],
             version="v2",
         )
         with closing(stream):
             for part in stream:
                 if part["type"] == "values":
                     out = part["data"]
+                elif part["type"] == "custom":
+                    yield part["data"]  # only `trace.stream` writes there
                 else:
                     yield from _steps(part["data"], capped=bool(out.get("cap")))
     except (

@@ -78,6 +78,17 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Depends on: U.4, U.5 · Size: S
 - Done 2026-12-07: an answer is typed at 10 characters a frame (about 600 a second at 60 Hz); a click or any key shows the rest. The language switch keeps the conversation. Citation to source and back by keyboard works at both widths; axe finds nothing serious in dark or light (left: Astryx's sidebar resize handle is outside a landmark, moderate). Not tried with a screen reader. Known limit: a long answer leaves the chat at its end, not its start.
 
+### Task U.7: Retrieval trace: a debug panel for each filing search
+Asked for by the owner on 2026-12-07, after trying the UI; built from a prototype the owner approved.
+- [x] While a filing search runs, the API streams its stages (dense @100, BM25 @100, RRF @50, rerank @8) with settings, counts and times, then each kept passage's rank at every stage; no filing text, and search results don't change
+- [x] A Debug button left of the language button opens the trace in the right panel, above the source, with a movable divider; remembered in the browser; not on phones
+- [x] The panel follows the newest search, earlier ones can be chosen, and it says so when a question had none; technical terms stay in English in both languages
+- Verify: `uv run pytest tests/test_lean_trace.py`, `npm test`, then a question with two searches in the browser
+- Files: `backend/lean/trace.py`, `backend/lean/tools.py`, `backend/lean/agent.py`, `backend/search/hybrid.py`, `backend/api/events.py`, `frontend/src/components/retrieval-trace.tsx`, `frontend/src/components/side-panel.tsx`
+- Skills: `astryx`, `agent-skills:api-and-interface-design`
+- Depends on: U.6 · Size: M
+- Done 2026-12-07: checked live on a question with two searches (dense 247–551 ms, BM25 33–60 ms, rerank about 0.5 s; the first search after a start is slower). Surprise: LangGraph's live `custom` stream deadlocks with `max_concurrency` 1, so `wrap_tool_call` now keeps tool calls one at a time and in order. Known limit: dense, BM25 and RRF are one call, so they finish together on screen.
+
 ### Checkpoint 7a: v2's UI, on the local API
 - [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
 - [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards

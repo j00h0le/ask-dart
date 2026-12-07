@@ -198,3 +198,12 @@ def test_a_failed_keyword_search_still_raises(monkeypatch):
     monkeypatch.setattr(hybrid, "search_keyword", broken)
     with pytest.raises(RuntimeError, match="keyword down"):
         search_hybrid(None, "매출액", k=2)
+
+
+def test_the_hits_say_how_many_each_stage_found_and_how_long_it_took(monkeypatch):
+    _layers(monkeypatch, lambda *a, **kw: [hit(2, 0.9), hit(3, 0.8), hit(4, 0.7)])
+
+    hits = search_hybrid(None, "매출액", k=2)
+
+    assert {name: found for name, (found, _) in hits.stages.items()} == {"dense": 3, "bm25": 2, "fusion": 2}
+    assert all(ms >= 0 for _, ms in hits.stages.values())

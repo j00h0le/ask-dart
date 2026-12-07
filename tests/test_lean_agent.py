@@ -5,6 +5,7 @@ A fake chat model (scripted replies) and a fake toolbox: no network, no database
 from __future__ import annotations
 
 import ast
+import time
 from pathlib import Path
 from typing import Any
 
@@ -343,6 +344,23 @@ def assert_final_call(model, i, cap):
     assert options["tool_choice"] == {"type": "none"}
     assert options["tools"] == TOOL_NAMES  # tools stay bound: the API refuses tool_use without them
     assert isinstance(messages[-1], HumanMessage) and f"{cap} limit" in messages[-1].content
+
+
+def test_one_turns_tool_calls_run_one_at_a_time_in_order():
+    class Slow(FakeToolbox):
+        running = most = 0
+
+        def _tool(self, name, args):
+            self.running += 1
+            self.most = max(self.most, self.running)
+            time.sleep(0.02)
+            self.running -= 1
+            return super()._tool(name, args)
+
+    box = Slow()
+    calls = [call("search_filings", n, query=f"q{n}") for n in range(4)]
+    run(FakeModel([tools_reply(*calls), text_reply("답")]), toolbox=box)
+    assert [args["query"] for _, args in box.calls] == ["q0", "q1", "q2", "q3"] and box.most == 1
 
 
 def test_step_limit_makes_the_last_call_answer_without_tools():

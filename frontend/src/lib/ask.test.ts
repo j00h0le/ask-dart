@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { advance, ask, newTurn, type AskEvent, type Final } from "@/lib/ask";
+import { advance, ask, newTurn, type AskEvent, type Final, type SearchStage } from "@/lib/ask";
 
 const FINAL: Final = {
   type: "result",
@@ -146,4 +146,37 @@ test.each([
 test("an event this UI doesn't know changes nothing", () => {
   const turn = after({ type: "writing" });
   expect(advance(turn, { type: "new_event" } as unknown as AskEvent)).toBe(turn);
+});
+
+const stage = (name: SearchStage["name"], status: SearchStage["status"]): SearchStage => ({
+  name,
+  status,
+  detail: "",
+  k: 100,
+  found: null,
+  ms: null,
+  cached: false,
+});
+const search = (number: number, ...stages: SearchStage[]): AskEvent => ({
+  type: "search",
+  number,
+  query: "매출",
+  filters: {},
+  widened: false,
+  stages,
+  passages: [],
+});
+
+test("a search's newest state replaces its earlier one, and another search comes after it", () => {
+  const { searches } = after(
+    search(1, stage("dense", "running")),
+    search(1, stage("dense", "done")),
+    search(2, stage("dense", "running")),
+  );
+  expect(searches.map((s) => [s.number, s.stages[0].status])).toEqual([[1, "done"], [2, "running"]]);
+});
+
+test("no search is left running when a question ends early", () => {
+  const { searches } = after(search(1, stage("dense", "done"), stage("rerank", "running")), { type: "stopped" });
+  expect(searches[0].stages.map((s) => s.status)).toEqual(["done", "skipped"]);
 });

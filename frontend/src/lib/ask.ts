@@ -42,10 +42,42 @@ export type FailureCode =
   | "unreachable";
 export type Failure = { code: FailureCode; retryAfter?: number };
 
+/** One part of a filing search (`backend/lean/trace.py`). */
+export type SearchStage = {
+  name: "dense" | "bm25" | "fusion" | "rerank";
+  detail: string;
+  k: number;
+  status: "waiting" | "running" | "done" | "failed" | "skipped";
+  found: number | null;
+  ms: number | null;
+  cached: boolean;
+};
+
+/** A passage the agent was given, and its rank after each stage (null: not in that stage's top k). */
+export type RankedPassage = {
+  company: string;
+  report: string;
+  section: string;
+  dense: number | null;
+  bm25: number | null;
+  fusion: number;
+  score: number | null;
+};
+
+export type Search = {
+  number: number;
+  query: string;
+  filters: Record<string, string>;
+  widened: boolean;
+  stages: SearchStage[];
+  passages: RankedPassage[];
+};
+
 export type AskEvent =
   | { type: "start"; thread_id: string; pipeline: string; mode: string; request_id: string }
   | { type: "tool_call"; id: string; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; id: string; name: string; ok: boolean }
+  | ({ type: "search" } & Search)
   | { type: "writing" }
   | Final
   | { type: "error"; code: "no_answer" | "internal"; message: string }
@@ -122,6 +154,7 @@ export type Turn = {
   mode: Mode;
   status: "working" | "writing" | "done" | "failed" | "stopped";
   steps: Step[];
+  searches: Search[];
   result?: Final;
   failure?: Failure;
 };
@@ -132,12 +165,19 @@ export const newTurn = (id: string, question: string, mode: Mode): Turn => ({
   mode,
   status: "working",
   steps: [],
+  searches: [],
 });
 
 export const isRunning = (turn?: Turn) => turn?.status === "working" || turn?.status === "writing";
 
+const cutShort = (stage: SearchStage): SearchStage =>
+  stage.status === "running" || stage.status === "waiting" ? { ...stage, status: "skipped" } : stage;
+
 export function advance(turn: Turn, event: AskEvent): Turn {
-  const finished = turn.steps.filter((s) => s.status !== "running");
+  const endedEarly = () => ({
+    steps: turn.steps.filter((s) => s.status !== "running"),
+    searches: turn.searches.map((search) => ({ ...search, stages: search.stages.map(cutShort) })),
+  });
   switch (event.type) {
     case "tool_call": {
       const { id, name, args } = event;
@@ -147,16 +187,23 @@ export function advance(turn: Turn, event: AskEvent): Turn {
       const status = event.ok ? "complete" : "error";
       return { ...turn, steps: turn.steps.map((s) => (s.id === event.id ? { ...s, status } : s)) };
     }
+    case "search":
+      return { ...turn, searches: [...turn.searches.filter((s) => s.number !== event.number), event] };
     case "writing":
       return { ...turn, status: "writing" };
     case "result":
       return { ...turn, status: "done", result: event };
     case "error":
-      return { ...turn, status: "failed", steps: finished, failure: { code: event.code } };
+      return { ...turn, status: "failed", ...endedEarly(), failure: { code: event.code } };
     case "failure":
-      return { ...turn, status: "failed", steps: finished, failure: { code: event.code, retryAfter: event.retryAfter } };
+      return {
+        ...turn,
+        status: "failed",
+        ...endedEarly(),
+        failure: { code: event.code, retryAfter: event.retryAfter },
+      };
     case "stopped":
-      return { ...turn, status: "stopped", steps: finished };
+      return { ...turn, status: "stopped", ...endedEarly() };
     default:
       return turn;
   }

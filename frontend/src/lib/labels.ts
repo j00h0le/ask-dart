@@ -1,5 +1,5 @@
 /** Every word the UI shows, in Korean and English. */
-import type { Failure, FailureCode, Final, Mode, Step } from "./ask";
+import type { Failure, FailureCode, Final, Mode, SearchStage, Step } from "./ask";
 
 const dollars = (usd: number) => "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
 
@@ -39,7 +39,26 @@ export const ko = {
   contents: "목차",
   source: (n: number) => `출처 ${n}`,
   openOnDart: "DART에서 공시 보기",
-  resizePanel: "출처 패널 크기 조절",
+  resizePanel: "오른쪽 패널 크기 조절",
+  resizeTrace: "검색 과정과 출처의 높이 조절",
+  debug: "디버그",
+  trace: {
+    title: "검색 과정",
+    searches: "검색 선택",
+    search: (n: number, of: number) => `검색 ${n} / ${of}`,
+    movedUp: "순위 상승",
+    noQuestion: "질문하면 공시 검색 과정이 여기에 표시됩니다.",
+    noneYet: "아직 공시 검색이 없습니다.",
+    none: "이 질문에는 공시 검색을 하지 않았습니다.",
+    noPassages: "찾은 본문이 없습니다.",
+    widened: "필터로 찾지 못해 더 넓게 다시 검색했습니다.",
+    passages: (n: number) => `에이전트에게 전달한 본문 ${n}개`,
+    passage: "본문",
+    ranks: "단계별 순위입니다. —는 상위 100위 밖입니다.",
+    found: (n: number) => `${n}개`,
+    cached: "캐시",
+    status: { waiting: "대기", running: "진행 중", done: "완료", failed: "실패", skipped: "실행 안 함" },
+  },
   company: "회사",
   section: "위치",
   item: "항목",
@@ -119,7 +138,26 @@ export const en: Labels = {
   contents: "Contents",
   source: (n) => `Source ${n}`,
   openOnDart: "Open the filing on DART",
-  resizePanel: "Resize the source panel",
+  resizePanel: "Resize the right panel",
+  resizeTrace: "Resize the retrieval trace and the source",
+  debug: "Debug",
+  trace: {
+    title: "Retrieval trace",
+    searches: "Choose a search",
+    search: (n, of) => `Search ${n} of ${of}`,
+    movedUp: "Moved up",
+    noQuestion: "Ask a question to see its filing searches here.",
+    noneYet: "No filing search yet.",
+    none: "No filing search for this question.",
+    noPassages: "No passages found.",
+    widened: "The filters found nothing, so this search runs without them.",
+    passages: (n) => (n === 1 ? "1 passage given to the agent" : `Top ${n} passages given to the agent`),
+    passage: "Passage",
+    ranks: "Ranks at each stage. — means outside the top 100.",
+    found: (n) => `${n} kept`,
+    cached: "cached",
+    status: { waiting: "Waiting", running: "Running", done: "Done", failed: "Failed", skipped: "Not run" },
+  },
   company: "Company",
   section: "Section",
   item: "Item",
@@ -162,6 +200,14 @@ export const en: Labels = {
   seconds: (n) => `${n} s`,
   minutes: (n) => `${n} min`,
   hours: (n) => `${n} h`,
+};
+
+/** A search's stages, by their technical names in both languages. */
+export const stageNames: Record<SearchStage["name"], string> = {
+  dense: "Dense retrieval",
+  bm25: "Sparse retrieval (BM25)",
+  fusion: "Reciprocal rank fusion",
+  rerank: "Reranking",
 };
 
 export const labels = { ko, en };

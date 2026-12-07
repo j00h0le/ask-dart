@@ -361,7 +361,7 @@ Three-column web app:
   - Answers carry numbered citation buttons and source chips (section), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
-- **Right:** source viewer with the highlighted passage and the parsed table, plus a retrieval trace (top passages with hybrid and rerank scores; v1's passages below the cutoff greyed out)
+- **Right:** source viewer with the highlighted passage and the parsed table, and above it, behind a Debug button (not on phones), a live retrieval trace: each filing search's stages with their top k, settings and times, and the kept passages with their rank at every stage and rerank score (v1's passages below the cutoff greyed out)
 - **Pipelines page:** both pipelines as diagrams, the shared foundation and where they split
 - **Footer:** data from DART (금융감독원 전자공시시스템), accuracy not guaranteed, not investment advice; excerpts stay short and always link to the filing (`research/findings/opendart-terms.md`)
 

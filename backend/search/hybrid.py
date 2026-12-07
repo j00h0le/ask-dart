@@ -28,6 +28,7 @@ in autocommit mode (`store.connect()`), so a failed vector query leaves it usabl
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
 
@@ -57,9 +58,14 @@ _HIT_FIELDS = tuple(f.name for f in fields(Hit))
 
 
 class HybridHits(list):
-    """The fused hits; `vector_error` is set when vector search failed and these are keyword only."""
+    """The fused hits; `vector_error` is set when vector search failed and these are keyword only.
+    `stages` is how many hits each stage found and its milliseconds (the question's embedding included)."""
 
     vector_error: str | None = None
+
+    def __init__(self, hits=()):
+        super().__init__(hits)
+        self.stages: dict[str, tuple[int, float]] = {}
 
 
 # What a failed vector search raises: the database (psycopg), the model (torch raises RuntimeError,
@@ -103,6 +109,7 @@ def search_hybrid(
         return HybridHits()
     filters = filters or SearchFilters()
     error = None
+    times = [time.perf_counter()]
     try:
         vector_hits = search_vector(conn, query, filters, DEPTH, embedder=embedder, scan=scan, spec=spec)
     except VECTOR_ERRORS as exc:
@@ -113,7 +120,16 @@ def search_hybrid(
                 "fields": {"error_type": type(exc).__name__, "error": str(exc)[:300], "embedding": spec.name}
             },
         )
+    times.append(time.perf_counter())
     keyword_hits = search_keyword(conn, query, filters, DEPTH)
+    times.append(time.perf_counter())
     hits = HybridHits(fuse(keyword_hits, vector_hits, k))
+    times.append(time.perf_counter())
     hits.vector_error = error
+    hits.stages = {
+        name: (len(found), round((end - start) * 1000, 1))
+        for name, found, start, end in zip(
+            ("dense", "bm25", "fusion"), (vector_hits, keyword_hits, hits), times, times[1:], strict=False
+        )
+    }
     return hits
