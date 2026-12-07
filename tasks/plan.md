@@ -43,14 +43,14 @@ Inputs gathered earlier: `research/findings/agentic-rag-references.md` (citation
 First planned as the staged agent (tasks 6b.0–6b.13, 6b.3a and 6b.10d–e done on `step6b/agent`, 6b.3b deferred; ADR 0035, 0059–0077; `lean/agent` holds that branch). The owner then built a simpler agent beside it (the lean track, L.1–L.6, 2026-12-06) and reframed the project around two pipelines (2026-12-07). Tasks in `tasks/todo.md`; the staged agent's open tasks (6b.10a–c, 6b.14–6b.18, checkpoints 6b-C and 6b) are superseded.
 ```
 L.6a lean fixes ─┐
-L.6b figure scorer ─┴─ L.6c lean measured again ─ L.7 v1/v2 bookkeeping (owner)
+L.6b figure scorer ─┴─ L.6c lean measured again ─ L.6d uncited sentences ─ L.6e English replies ─ L.7 v1/v2 bookkeeping (owner)
    ─ L.8 Ragas for v1 (after L.6b)
    ─ L.9 v2 report mode ─ L.10 report set and scoring
    ─ L.11 Postgres memory (both) ─ L.12 FastAPI streaming (both, pipeline switch) ─ L.13 guardrails ─ L.14 Docker
    ─ checkpoint 6b: v1 and v2 compared
 ```
 Why this order:
-- **v2's known bugs first** (L.6a–L.6c): L.6 traced most of v2's misses to its number check, the figure scorer, missing period rules and the calculator, so the comparison waits for those fixes.
+- **v2's known bugs first** (L.6a–L.6e): L.6 traced most of v2's misses to its number check, the figure scorer, missing period rules and the calculator, so the comparison waits for those fixes.
 - **The docs follow the decision before more code** (L.7): one ADR, SPEC and CLAUDE.md say v1 and v2, so later tasks build to the new story.
 - **Both pipelines are scored the same way** (L.8) before the checkpoint's comparison runs.
 - **Reports are v2's own feature** (L.9–L.10), scored by their own small locked set; the locked test set is unchanged.

@@ -184,6 +184,24 @@ def test_first_call_has_the_prompt_the_question_the_five_tools_and_prompt_cachin
     assert options.get("tool_choice") is None
 
 
+def test_an_english_question_is_told_to_answer_in_english_on_every_call():
+    model = FakeModel([tools_reply(call("search_filings", query="매출")), text_reply("Not found.")])
+    run(model, question="What was Samsung's revenue?")
+    assert len(model.calls) == 2
+    for messages, _ in model.calls:
+        assert messages[0].content == f"{agent.PROMPT}\n\n{agent.ENGLISH_NOTE}"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "question", "english"),
+    [("삼성전자 매출은?", "And LG?", True), ("What was Samsung's revenue?", "LG전자는?", False)],
+)
+def test_the_reply_language_follows_this_turns_question_not_the_earlier_ones(earlier, question, english):
+    model = FakeModel([text_reply("답")])
+    run(model, question=question, history=(("user", earlier), ("assistant", "답")))
+    assert (agent.ENGLISH_NOTE in model.calls[0][0][0].content) is english
+
+
 def test_prompt_is_about_300_words_and_marks_filing_text_as_data():
     words = len(agent.PROMPT.split())
     assert 220 <= words <= 380, words

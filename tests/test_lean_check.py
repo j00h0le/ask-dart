@@ -144,6 +144,21 @@ def test_repair_note_names_each_problem():
     assert "250조원" in note and "r9#1" in note
 
 
+def test_repair_note_names_the_results_that_show_an_uncited_number():
+    problems = check("매출액은 300.87조원이다. 직원은 125,000명이고 이익은 99조원이다.", REG)
+    first, second = [line for line in repair_note(problems).splitlines() if line.startswith('- "')]
+    assert "300.87조원 (shown in [r1#fin3:flow] [r1#12])" in first
+    assert "125,000명 (shown in [r1#20])" in second
+    assert "99조원 (in no tool result)" in second
+
+
+def test_the_results_the_answer_already_cites_are_named_first_and_at_most_three():
+    reg = registry(*(src(f"r{i}#1", "직원 수는 125,000명이다.") for i in range(6)))
+    (p,) = check("직원은 125,000명이다. 기준일은 연말이다 [r5#1].", reg)
+    assert p.unsupported == ("125,000명",)  # a later sentence's citation still doesn't cover it
+    assert p.shown_in == (("r5#1", "r0#1", "r1#1"),)
+
+
 def test_cut_drops_failing_sentences_and_says_so_in_korean():
     text = "매출액은 300.87조원이다 [r1#fin3:flow]. 직원은 130,000명이다 [r1#20].\n- 이익은 99조원 [r1#12]."
     out = cut(text, check(text, REG))
@@ -156,6 +171,21 @@ def test_cut_says_so_in_english_for_an_english_answer():
     text = "Revenue was KRW 300.87 trillion [r9#1]."
     out = cut(text, check(text, REG))
     assert "300.87" not in out and "removed" in out
+
+
+def test_an_english_answer_that_quotes_a_korean_term_is_still_read_as_english():
+    text = "The dividend (주당배당금) was 995 won."
+    assert check(text, REG) == []  # by the answer alone it passes for Korean, and "995 won" isn't read
+    (p,) = check(text, REG, english=True)
+    assert p.unsupported == ("995 won",)
+    assert "removed" in cut(text, [p], english=True)
+
+
+def test_the_agent_checks_an_english_questions_answer_as_english():
+    bad = "Sales are on a 연결 basis. The dividend was 995 won."
+    result = run(FakeModel([text_reply(bad), text_reply(bad)]), question="What was the dividend?")
+    assert result.cut_sentences == ("The dividend was 995 won.",)
+    assert "removed" in result.answer
 
 
 def test_cut_with_nothing_wrong_keeps_the_answer():

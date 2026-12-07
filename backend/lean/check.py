@@ -3,7 +3,8 @@ was returned by a tool this turn, and every number with a unit is in a source it
 a calculation result (any `calc` source). Display rounding is allowed: an amount matches a source value
 as `backend.agent.verify.matches` reads it (rounded or truncated to its last shown digit, within 0.5 %
 for amounts and 0.05 %p for percentages). The agent gives a failing answer one repair turn
-(`repair_note`); sentences still failing are cut and the answer says so (`cut`).
+(`repair_note`, which names the results that show each uncited number); sentences still failing are cut
+and the answer says so (`cut`).
 
 What counts as a number: an amount with a unit (원 and its scales, %, %p, 원/주, 주, 명, English won
 amounts), read by 6a's `verify` readers. Known limits: a number without a unit (a year, a count of
@@ -17,6 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from itertools import islice
 
 from backend.agent.verify import Amount, _claim_amounts, matches
 from backend.lean.tools import Registry
@@ -40,17 +42,21 @@ _KIN = {
     "people": "people",
 }
 
+SHOWN_IN = 3  # results named for one number in the repair note
+
 # a source value: its magnitude, and its kind ("won", "pct", ...) or None for a bare number
 Value = tuple[Decimal, str | None]
 
 
 @dataclass(frozen=True)
 class Problem:
-    """One sentence that failed: the ids no tool returned, the numbers no cited source shows."""
+    """One sentence that failed: the ids no tool returned, the numbers no cited source shows, and for
+    each of those numbers the results that do show it (a hint for the repair turn, never a pass)."""
 
     sentence: str
     unknown_ids: tuple[str, ...] = ()
     unsupported: tuple[str, ...] = ()
+    shown_in: tuple[tuple[str, ...], ...] = ()  # beside `unsupported`, at most SHOWN_IN ids each
 
 
 def sentences(line: str) -> list[str]:
@@ -97,13 +103,24 @@ def _supported(amount: Amount, values: list[Value]) -> bool:
     return any((k is None or k == kin) and matches(amount, v) for v, k in values)
 
 
-def check(answer: str, registry: Registry) -> list[Problem]:
-    """The answer's failing sentences, in order; [] when every id and number traces to a source."""
-    english = not _HANGUL.search(answer)
+def check(answer: str, registry: Registry, *, english: bool | None = None) -> list[Problem]:
+    """The answer's failing sentences, in order; [] when every id and number traces to a source.
+    `english`: the answer's language where the caller knows it (an English answer may quote a Korean
+    term); by default any Hangul makes it Korean."""
+    if english is None:
+        english = not _HANGUL.search(answer)
     calcs = [
         v for sid in registry.ids() if (s := registry.get(sid)) and s.kind == "calc" for v in _values(s.text)
     ]
     cache: dict[str, list[Value]] = {}
+
+    def values_of(i: str) -> list[Value]:
+        if i not in cache:
+            cache[i] = _values(s.text) if (s := registry.get(i)) else []
+        return cache[i]
+
+    cited = [i for i in cited_ids(answer, registry) if registry.get(i)]
+    by_use = list(dict.fromkeys([*cited, *registry.ids()]))  # the answer's own sources first
     problems: list[Problem] = []
     for line in answer.splitlines():
         for sentence in sentences(line):
@@ -111,14 +128,15 @@ def check(answer: str, registry: Registry) -> list[Problem]:
             unknown = tuple(i for i in ids if registry.get(i) is None)
             values = list(calcs)
             for i in ids:
-                if (s := registry.get(i)) is not None:
-                    values += cache.setdefault(i, _values(s.text))
+                values += values_of(i)
             prose = _BRACKET.sub(" ", sentence)  # the ids' own digits are not amounts
-            missing = tuple(
-                a.text for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)
-            )
+            missing = [a for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)]
             if unknown or missing:
-                problems.append(Problem(sentence, unknown, missing))
+                shown_in = tuple(
+                    tuple(islice((i for i in by_use if _supported(a, values_of(i))), SHOWN_IN))
+                    for a in missing
+                )
+                problems.append(Problem(sentence, unknown, tuple(a.text for a in missing), shown_in))
     return problems
 
 
@@ -127,9 +145,12 @@ def repair_note(problems: list[Problem]) -> str:
     lines = [
         "The number check failed on these sentences of your answer:",
         *(_problem_line(p) for p in problems),
-        "Write the whole answer again. Each number needs the id of the tool result line that shows it, "
-        "in its own sentence (numbers from two lines: cite both ids); use only ids the tools returned, and "
-        "take every computed number from calculate_metric. "
+        "Write the whole answer again, changing only these sentences: copy every other sentence as it is, "
+        "its [id] included. Each number needs the id of the tool result line that shows it, in its own "
+        "sentence before the period, the opening sentence too: an [id] in the next sentence or at the end "
+        "of the paragraph does not count (numbers from two lines: cite both ids). Where results are named "
+        "above, cite the one your number came from. Use only ids the tools returned, and take every "
+        "computed number from calculate_metric. "
         "The tool results above are still citable: call a tool only for a number none of them shows. "
         "A sentence that still fails will be cut from the answer.",
     ]
@@ -141,14 +162,21 @@ def _problem_line(p: Problem) -> str:
     if p.unknown_ids:
         parts.append(f"ids no tool returned: {', '.join(p.unknown_ids)}")
     if p.unsupported:
-        parts.append(f"numbers not in a cited source or a calculation: {', '.join(p.unsupported)}")
+        numbers = (
+            f"{n} ({'shown in ' + ' '.join(f'[{i}]' for i in ids) if ids else 'in no tool result'})"
+            for n, ids in zip(p.unsupported, p.shown_in, strict=True)
+        )
+        parts.append(f"numbers not in a source this sentence cites or a calculation: {', '.join(numbers)}")
     return f'- "{p.sentence}": {"; ".join(parts)}'
 
 
-def cut(answer: str, problems: list[Problem]) -> str:
-    """The answer without its failing sentences, and a closing line saying how many were cut."""
+def cut(answer: str, problems: list[Problem], *, english: bool | None = None) -> str:
+    """The answer without its failing sentences, and a closing line saying how many were cut, in the
+    answer's language (`english` as in `check`)."""
     if not problems:
         return answer
+    if english is None:
+        english = not _HANGUL.search(answer)
     bad = {p.sentence for p in problems}
     kept_lines: list[str] = []
     for line in answer.splitlines():
@@ -160,7 +188,7 @@ def cut(answer: str, problems: list[Problem]) -> str:
     n = len(problems)
     note = (
         f"({n} sentence(s) removed: a number or id in them could not be traced to a tool result.)"
-        if not _HANGUL.search(answer)
+        if english
         else f"(출처에서 확인되지 않는 숫자나 id가 있는 문장 {n}개를 뺐습니다.)"
     )
     body = "\n".join(kept_lines).strip()

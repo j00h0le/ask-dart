@@ -123,6 +123,26 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: `number` 0.875 vs today's 0.870, +0.005 [−0.089, +0.089]; `outcome` 0.812 vs 0.859, −0.047 [−0.156, +0.057]; no step-limit stop (max 7 steps), so 12 stays; $0.031 a question, was $0.049 (`evals/results/README.md`, Task L.6c).
 - Surprise: all 16 cut sentences simply lack a citation, and they account for 9 of the 12 outcome misses. Not fixed here.
 
+### Task L.6d: Uncited sentences repaired, not cut (owner, 2026-12-07)
+- [x] The repair note names, for each failing number, the tool results that show it (at most three, the answer's own sources first), says an [id] in a later sentence doesn't count, and asks for every other sentence to be copied as it is
+- [x] The check itself stays as strict: a sentence's numbers need their own citation, and a test pins it
+- [x] Live check before and after on L.6c's 9 cut answers, and after on questions outside the 64
+- Verify: `uv run pytest tests/test_lean_check.py`
+- Files: `backend/lean/check.py`, `tests/test_lean_check.py`
+- Size: S
+- Done 2026-12-07: on the 9 questions, 2 runs each, answers with a cut went from 10 of 18 to 1 of 18; 0 cuts on 13 questions outside the 64 (`evals/results/README.md`, Task L.6d). The 64 not run again.
+- Surprise: the old repair turn could break sentences that had passed (my-005), since it rewrote the whole answer.
+
+### Task L.6e: English questions answered in English (owner, 2026-12-07)
+- [x] An English question (no Hangul in this turn's question) gets a closing system-prompt line to answer in English, through LangChain's `dynamic_prompt`; a Korean question's prompt is unchanged
+- [x] The number check and its "removed" line use the question's language, not any Hangul in the answer
+- [x] Live check on the 16 English development questions
+- Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_check.py`
+- Files: `backend/lean/agent.py`, `backend/lean/check.py`, their tests
+- Size: S
+- Done 2026-12-07: 32 of 32 answers in English over 2 runs (6 of 13 before); details in `evals/results/README.md`, Task L.6e.
+- Known limits: a question that mixes in any Hangul counts as Korean; the English reader can take a year for a headcount ("2024 recipients are probably employees").
+
 ### Task L.7: Bookkeeping for v1 and v2 (owner, together)
 - [ ] One ADR for the two-pipeline framing (owner, 2026-12-07): v1 (6a pipeline mode) and v2 (the lean agent) on one foundation, compared on our evals and Ragas with no winner declared; reports v2 only; the staged agent leaves the story, its code kept. It supersedes ADR 0014 (one agentic system instead of v1 + v2) and amends ADR 0035 (6b must beat 6a) and ADR 0060 (A10's keep rule); those, ADR 0069 (lead-following set) and the 6b component ADRs change status lines only
 - [ ] SPEC (architecture, §2: A10 becomes a reported v2 − v1 comparison with intervals, not a bar; build order) and CLAUDE.md (architecture, build order, the agent rule) rewritten for v1 and v2; `docs/DECISIONS.md` lines updated
@@ -132,7 +152,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Verify: `scripts/check.sh task` (docs lint)
 - Files: `docs/adr/*` (new + status lines), `docs/DECISIONS.md`, `SPEC.md`, `CLAUDE.md`, `tasks/todo.md`, `tasks/done.md`
 - Skills: `agent-skills:documentation-and-adrs`
-- Depends on: L.6c · Size: M (docs only)
+- Depends on: L.6e · Size: M (docs only)
 
 ### Task L.8: Ragas for v1
 - [ ] `evals.answer` scores pipeline-mode (v1) answers with the same Ragas metrics and judge settings as `evals.lean` (one shared Ragas module, not two copies): v1's retrieved passages as contexts; agent goal accuracy on the question and final reply, since v1 has no tool loop

@@ -3,6 +3,8 @@ the five tools of `backend.lean.tools` and `prompt.md`. Its limits are middlewar
 the prompt (CLAUDE.md); they are bounds, not exact guarantees (owner, 2026-12-06).
 
 Middleware, outermost first:
+- `system_prompt` (LangChain's `dynamic_prompt`): `prompt.md`, plus a line to answer in English when this
+  turn's question is in English.
 - `Limits` (ours): before each model call it checks the steps taken (`Caps.max_steps`, the final call
   included), the dollars spent (from each reply's `usage_metadata`) and the seconds elapsed (tool time
   included). Once one is reached it makes one final call with `tool_choice` none (tools stay bound: the
@@ -77,6 +79,7 @@ from langchain.agents.middleware import (
     ModelRequest,
     ToolCallLimitMiddleware,
     ToolErrorMiddleware,
+    dynamic_prompt,
     hook_config,
 )
 from langchain.agents.middleware.types import ExtendedModelResponse, ModelResponse
@@ -91,6 +94,7 @@ from backend.lean.check import check, cut, repair_note
 from backend.lean.tools import Registry, lean_tools
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
+from backend.search.rerank import text_language
 
 log = logging.getLogger(__name__)
 
@@ -114,6 +118,14 @@ Outcome = Literal["answer", "partial", "refuse", "clarify", "error"]  # error: n
 FINAL_NOTE = (
     "No more tool calls: the {cap} limit is reached. Answer now from what the tools returned, cite "
     "their ids, and say plainly what you could not find."
+)
+# An English question's reply language, said at the end of the system prompt: the prompt's own line loses to
+# the Korean filing text the tools return (7 of 13 English questions answered in Korean, task L.6d)
+ENGLISH_NOTE = (
+    "This question is in English: write the whole answer in English, the first word to the last, although "
+    "the tool results are in Korean. Translate what you take from them; a Korean term may follow in "
+    "parentheses where it helps. Company names in English; numbers and their [id] stay as the rules above "
+    "say."
 )
 TOOL_ERROR = "Tool error ({name}). Try another tool or answer without it."
 
@@ -291,7 +303,9 @@ class Limits(AgentMiddleware[LeanState]):
         update: dict[str, Any] = {"steps": state.get("steps", 0) + 1, "usd": usd}
         if state.get("cap") or state.get("stop"):
             update["jump_to"] = "end"
-        elif self._repairable(state, reply) and (problems := check(reply.text, self.registry)):
+        elif self._repairable(state, reply) and (
+            problems := check(reply.text, self.registry, english=_english(state))
+        ):
             log.info("lean_repair", extra={"fields": {"sentences": len(problems)}})
             update.update(repaired=True, messages=[HumanMessage(repair_note(problems))], jump_to="model")
         return update
@@ -327,8 +341,9 @@ class Limits(AgentMiddleware[LeanState]):
         answer = "" if stop in NOT_REMEMBERED else reply.text.strip()
         if not answer and stop is None:
             stop = "empty"
-        problems = check(answer, self.registry)
-        answer = cut(answer, problems)
+        english = _english({**state, "turn_start": start})
+        problems = check(answer, self.registry, english=english)
+        answer = cut(answer, problems, english=english)
         outcome, candidates, usd = "error", [], 0.0
         if answer:
             earlier = [_plain(m) for m in messages[:start]]
@@ -380,6 +395,17 @@ def _plain(message: AnyMessage) -> AnyMessage:
     return cls(_text(message))
 
 
+def _english(state: Any) -> bool:
+    """Whether this turn's question is in English (no Hangul), whatever the earlier turns were."""
+    return text_language(_text(state["messages"][state["turn_start"]])) == "en"
+
+
+@dynamic_prompt
+def system_prompt(request: ModelRequest) -> str:
+    """The prompt, with the reply language spelled out for an English question."""
+    return f"{PROMPT}\n\n{ENGLISH_NOTE}" if _english(request.state) else PROMPT
+
+
 def build_agent(
     model: Any,
     toolbox: Any,
@@ -395,8 +421,8 @@ def build_agent(
     return create_agent(
         model,
         lean_tools(toolbox),
-        system_prompt=PROMPT,
         middleware=[
+            system_prompt,
             Limits(model, caps, clock, trace, toolbox.registry),
             ToolCallLimitMiddleware(run_limit=caps.max_tool_calls, exit_behavior="continue"),
             ToolErrorMiddleware(on_error=on_error),

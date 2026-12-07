@@ -399,6 +399,37 @@ Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python 
 - **Ragas (description only):** faithfulness 0.70 (n 58), factual correctness 0.45 (n 61), context precision 0.62, context recall 0.75, answer relevancy 0.62, agent goal accuracy 0.83 (n 63 each); 7 metric scores missing, and par-005, a refusal, isn't scored.
 - Spend: lean $1.97 + Ragas $0.84.
 
+### Task L.6d: uncited sentences repaired, not cut
+
+L.6c's 16 cut sentences all lacked a citation. Replaying its 9 cut answers showed why the repair turn left them: the model puts one [id] at the end of a passage, and the old note said a number was unsupported but not which result shows it, then had the whole answer rewritten, which repeated the habit and sometimes broke sentences that had passed (my-005). The note now names the results that show each number and asks for the other sentences unchanged. The check is as strict as before.
+
+Live check on an uncommitted tree, hand-run with no saved run file, not a score (Sonnet 5.5, 2026-12-07, $1.77 in all):
+
+| The 9 questions, 2 runs each | Before | After |
+|---|---|---|
+| Answers with a cut sentence | 10 / 18 | 1 / 18 |
+| Sentences cut | 20 | 1 |
+| `outcome` right | 7 / 18 | 15 / 18 |
+| `number` right | 12 / 18 | 13 / 18 |
+| Cost a question | $0.037 | $0.036 |
+
+- **The added citations hold up:** read by hand against their sources in all 18 "after" answers, the numbers in the rewritten sentences are in the rows cited.
+- **Outside the 64:** 13 English development questions, one run each: 5 answers took the repair turn, none had a cut, all 13 outcomes right.
+- **What this doesn't fix:** qu-004 still gives the 별도 figure, now kept and labelled an answer (2 of the 15 right outcomes); num-005 still can't divide 원 by 명.
+- **Found on the way, fixed in L.6e:** 7 of those 13 English questions were answered in Korean, some with no repair turn, so this change isn't the cause of those. Neither `outcome` nor `number` sees it.
+
+### Task L.6e: English questions answered in English
+
+L.6d's check found 7 of 13 English questions answered in Korean: the prompt's one line on language loses to the Korean filing text. For a question with no Hangul the system prompt now ends with a line to answer in English (LangChain's `dynamic_prompt`); a Korean question's prompt is unchanged, so L.6c's Korean scores still describe it. The number check also takes the question's language: an English answer quoting one Korean term used to be read as Korean, which left amounts like "995 won" unchecked.
+
+Live check on an uncommitted tree, hand-run with no saved run file, not a score (Sonnet 5.5, 2026-12-07, $0.90): all 16 English development questions, 2 runs each.
+
+- **Language:** 32 of 32 answers in English (before: 6 of 13, one run each).
+- `outcome` right in 28 of 32, `number` in 20 of 26. The misses are num-005-en and cmp-007-en (average pay, as in Korean), my-001-en (below) and one cut in ev-003-en.
+- **my-001-en is right but scored as a miss**, before this change too: its table gives all three headcounts, and the scorer wants a people word after an English number ("2,390 employees"). A scorer gap, not fixed here.
+- **The one cut is a misread:** "2024 recipients are probably employees" was taken for a count of 2,024 people by the shared English reader (`verify.read_people`). Not fixed here.
+- Amounts are sometimes shown as the tools write them (3,368.2억원), usually with the won figure in English beside them.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
