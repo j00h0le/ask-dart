@@ -59,6 +59,13 @@ Why this order:
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
+**Astryx setup, done by Claude as part of the scaffold task** (owner, 2026-12-07; checked that day in a throwaway Next.js 16.5 app with Astryx 0.7.19, which built cleanly). Inside `frontend/`, after the Next.js scaffold:
+1. `npm install --save-exact @astryxdesign/core @astryxdesign/theme-neutral @stylexjs/stylex`, then `npm install --save-dev --save-exact @astryxdesign/cli`: the three Astryx packages on the same exact version (ADR 0008); recheck the current version and README first.
+2. `package.json` script: `"astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"`.
+3. `npm run astryx -- init` once; read what it writes to `AGENTS.md` or `CLAUDE.md` before committing.
+4. The core README's "Next.js (simplest)" setup: the four CSS imports in order, and the `Theme` and `LinkProvider` wrapper.
+5. `npm run astryx -- doctor` and `npm run build` both pass.
+
 Frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with **v1 and v2 as separate spaces** (a switch brings one to the front; a conversation never changes pipeline), live steps for either pipeline, v2's report view, citations with DART links, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → a page that shows both pipelines as diagrams (the shared foundation and where they split) → footer (DART source, no accuracy guarantee, not investment advice) and the OpenDART must-dos (`research/findings/opendart-terms.md`: key server-side, no DART proxy, short cited excerpts, non-commercial) → scheduled rolling ingest for the hosted database, report facts included (never triggered by visitors) + the event-correction rule → one-page README with results so far → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with a full eval run of both pipelines against the deployed system, including the held-out set (ADR 0020): v1 and v2 compared out of sample. Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `accessibility-engineering`, `security-and-hardening`, `shipping-and-launch` (via `/ship`), `browser-testing-with-devtools` (`/test` before `/review`), `observability-and-instrumentation`, `doubt-driven-development` (offered to the owner for the security pass and the hosted ingest that deletes filings).
 
 ### Phase 7 = Build step 8: Eval gate
