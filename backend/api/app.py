@@ -9,7 +9,7 @@ step and puts the thread back as it was. Known limits: the step in flight finish
 at the end the label and a report's writing calls, which are one step); "one question at a time per
 thread" is kept in this process, so the API runs as one process.
 
-No rate limit or daily cost cap yet (L.13): not for a public address.
+Guardrails (a rate per client, a daily cost cap) are in `guardrails.py`, the logs in `logs.py`.
 
 Sources (fastapi 0.165.2, starlette 1.10.0, checked against the installed source): `EventSourceResponse`
 and `ServerSentEvent`, with its own keep-alive every 15 s,
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import logging
 import time
-import traceback
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractContextManager, asynccontextmanager, closing, contextmanager
@@ -33,10 +32,13 @@ from threading import Lock
 from typing import Annotated, Any
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from backend import tracing
+from backend.api import logs
 from backend.api.events import Ask, Error, Event, Start, from_result, from_step
+from backend.api.guardrails import Guardrails, refusal
 from backend.lean.agent import Mode, Result, new_model, stream_answer
 from backend.lean.live import REPO, open_toolboxes
 from backend.memory.checkpointer import open_checkpointer
@@ -51,6 +53,7 @@ class Runtime:
     models: dict[Mode, Any]
     toolbox: Callable[[], Any]  # a new one each question
     memory: Any
+    guardrails: Guardrails
     _busy: set[str] = field(default_factory=set)
     _lock: Lock = field(default_factory=Lock)
 
@@ -59,7 +62,7 @@ class Runtime:
         """Two turns at once on a thread would lose one of them."""
         with self._lock:
             if thread in self._busy:
-                raise HTTPException(409, "This conversation's last question is still running.")
+                raise refusal(409, "thread_busy", "This conversation's last question is still running.")
             self._busy.add(thread)
         try:
             yield
@@ -68,17 +71,29 @@ class Runtime:
                 self._busy.discard(thread)
 
 
+def check_tracing() -> None:
+    """The command line goes on without traces it can't send; the API must not run unobserved by mistake."""
+    if tracing.enabled() and tracing.client() is None:
+        raise RuntimeError("LANGFUSE_TRACING_ENABLED is true, but Langfuse can't start: check its keys")
+
+
 @contextmanager
 def open_runtime() -> Iterator[Runtime]:
     load_dotenv(REPO / ".env")
+    logs.configure()
+    check_tracing()
+    guardrails = Guardrails.from_env()
     with open_checkpointer() as memory, open_toolboxes() as toolbox:
         models: dict[Mode, Any] = {"answer": new_model(), "report": new_model(mode="report")}
-        yield Runtime(models, toolbox, memory)
+        yield Runtime(models, toolbox, memory, guardrails)
+        tracing.flush()
 
 
 def answer_events(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Event]:
     start, first_step = time.monotonic(), None
-    yield Start(thread_id=thread, pipeline=ask.pipeline, mode=ask.mode)
+    yield Start(
+        thread_id=thread, pipeline=ask.pipeline, mode=ask.mode, request_id=logs.request_id.get() or ""
+    )
     try:
         steps = stream_answer(
             ask.question,
@@ -87,6 +102,7 @@ def answer_events(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Event]:
             memory=runtime.memory,
             thread_id=thread,
             mode=ask.mode,
+            callbacks=[runtime.guardrails],
         )
         with closing(steps):
             for item in steps:
@@ -107,16 +123,17 @@ def answer_events(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Event]:
                 else:
                     yield from_step(item)
     except Exception as e:
-        # the type and the place only: an error's text can carry a password or key
-        at = traceback.extract_tb(e.__traceback__)[-1]
-        fields = {"mode": ask.mode, "error": type(e).__name__, "at": f"{at.filename}:{at.lineno}"}
-        log.error("api_error", extra={"fields": fields})
+        log.error("api_error", extra={"fields": {"mode": ask.mode, **logs.error_fields(e)}})
         yield Error(code="internal")
+    except GeneratorExit:
+        log.info("api_left", extra={"fields": {"mode": ask.mode}})
+        raise
 
 
 def running_turn(ask: Ask, request: Request) -> Iterator[Iterator[Event]]:
     """The question's events, its thread held until they are closed."""
     runtime: Runtime = request.app.state.runtime
+    runtime.guardrails.admit(request.client.host if request.client else "")
     thread = str(ask.thread_id or uuid.uuid4())
     with runtime.turn(thread), closing(answer_events(ask, thread, runtime)) as events:
         yield events
@@ -129,6 +146,7 @@ def create_app(runtime: Callable[[], AbstractContextManager[Runtime]] = open_run
             yield
 
     app = FastAPI(title="Ask DART", lifespan=lifespan)
+    app.add_middleware(logs.RequestLog)
 
     @app.post("/ask", response_class=EventSourceResponse)
     def ask(events: Annotated[Iterator[Event], Depends(running_turn)]) -> Iterator[ServerSentEvent]:

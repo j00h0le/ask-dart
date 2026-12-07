@@ -55,7 +55,8 @@ Untrusted filing text reaches the model inside the tags the tools write (`tools.
 prompt says everything inside them is data.
 
 Tracing: Langfuse's LangChain callback handler, from `backend.tracing.langchain_callbacks` (empty while
-the tracing flag is off); the thread id is the Langfuse session.
+the tracing flag is off); the thread id is the Langfuse session, the pipeline and mode its tags. `callbacks`
+adds the caller's own (the API's daily cost cap).
 
 Sources (langchain 1.5.2, langchain-core 1.9.1, langchain-anthropic 1.9.0, langgraph 1.2.24, langfuse
 5.2.0; checked against the installed source 2026-12-06): `create_agent(model, tools, system_prompt,
@@ -95,6 +96,7 @@ from langchain.agents.middleware import (
     hook_config,
 )
 from langchain.agents.middleware.types import ExtendedModelResponse, ModelResponse
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, ToolMessage
 from langgraph.channels import UntrackedValue
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -589,6 +591,7 @@ def stream_answer(
     caps: Caps | None = None,
     clock: Callable[[], float] = time.monotonic,
     mode: Mode = "answer",
+    callbacks: Sequence[BaseCallbackHandler] = (),
 ) -> Iterator[Step | Result]:
     """One question through the agent within its limits. With `memory` and `thread_id` the question
     joins that conversation; the toolbox is this turn's (its registry holds every id the tools returned).
@@ -612,8 +615,8 @@ def stream_answer(
         # one turn's tool calls run one at a time: the toolbox's registry and ledger number new ids
         # as they go (`expr:N`), so parallel calls could share one
         "max_concurrency": 1,
-        "callbacks": tracing.langchain_callbacks(),
-        "metadata": {"langfuse_session_id": thread},
+        "callbacks": [*tracing.langchain_callbacks(), *callbacks],
+        "metadata": {"langfuse_session_id": thread, "langfuse_tags": ["v2", mode]},
     }
     earlier = [AIMessage(text) if role == "assistant" else HumanMessage(text) for role, text in history]
     before = app.get_state(config).values.get("messages", []) if memory else []

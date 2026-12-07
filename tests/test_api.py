@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import Runtime, create_app
 from backend.api.events import QUESTION_MAX_CHARS
+from backend.api.guardrails import Guardrails
 from backend.memory.checkpointer import new_checkpointer
 from tests.test_lean_agent import FILING_TEXT, FakeModel, FakeToolbox, call, text_reply, tools_reply
 from tests.test_lean_report import FETCH, NOTES, Box, ReportModel, draft
@@ -27,9 +28,12 @@ SEARCH = tools_reply(call("search_filings", 1, query="매출"))
 THREAD = str(uuid.uuid4())
 
 
-def runtime(model, toolbox=FakeToolbox, memory=None):
+def runtime(model, toolbox=FakeToolbox, memory=None, guardrails=None):
     return Runtime(
-        models={"answer": model, "report": model}, toolbox=toolbox, memory=memory or new_checkpointer()
+        models={"answer": model, "report": model},
+        toolbox=toolbox,
+        memory=memory or new_checkpointer(),
+        guardrails=guardrails or Guardrails(rate="1000/minute"),
     )
 
 
@@ -72,6 +76,7 @@ def test_a_question_streams_its_steps_then_the_checked_answer_with_its_sources()
     assert [e for e, _ in events] == ["start", "tool_call", "tool_result", "writing", "result"]
     assert all(data["type"] == e for e, data in events)
     start, tool, done, _, result = (data for _, data in events)
+    assert start.pop("request_id")
     assert start == {"type": "start", "thread_id": THREAD, "pipeline": "v2", "mode": "answer"}
     assert tool == {
         "type": "tool_call",
@@ -273,7 +278,8 @@ def test_a_second_question_on_a_busy_thread_is_refused_until_the_first_ends():
         body = {"question": "q1", "thread_id": THREAD}
         with httpx.stream("POST", f"{url}/ask", json=body) as response:
             assert gate.started.wait(10)
-            assert httpx.post(f"{url}/ask", json=body).status_code == 409
+            busy = httpx.post(f"{url}/ask", json=body)
+            assert (busy.status_code, busy.json()["detail"]["code"]) == (409, "thread_busy")
             gate.release.set()
             assert parse(response.read().decode())[-1][0] == "result"
         assert httpx.post(f"{url}/ask", json=body).status_code == 200

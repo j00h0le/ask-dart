@@ -19,15 +19,16 @@ A question's trace (`backend.agent.graph.answer_question`):
 
 The lean agent (`backend.lean.agent`, task L.3a) is traced by Langfuse's LangChain callback handler
 instead (`langchain_callbacks`): a span per graph node and middleware hook, a generation per model call
-with its cost, a tool observation per call; only the on/off switch below is shared.
+with its cost, a tool observation per call; only the on/off switch below is shared, and the rule that an
+error is its type name.
 
 A thread is a Langfuse session (`session_id` = the thread id). Cache hits on the fixed prompt part show
 as `cache_read_input_tokens` on each generation.
 
 **The switch.** Tracing runs only with `LANGFUSE_TRACING_ENABLED=true` written out (the SDK's own
 default is on; ours is off) and both keys set. The test suite forces it off (`tests/conftest.py`). With
-the flag on and a key missing, a warning is logged and nothing is traced: the deployed app's startup
-check that fails instead comes with the app (6b, step 7).
+the flag on and a key missing, a warning is logged and nothing is traced; the API refuses to start
+instead (`backend.api.app.check_tracing`).
 
 **What a trace holds** (ADR 0045 decision 3): the question, the prompts and passages each model saw
 (public filings and our own prompt files), its structured reply, source ids, model ids, prompt hashes,
@@ -185,10 +186,30 @@ def _close(stack: ExitStack, name: str) -> None:
         log.warning("trace_failed", extra={"fields": {"step": name, "error": type(exc).__name__}})
 
 
-def _callback_handler() -> Any:
+def _callback_handler(**kwargs: Any) -> Any:
     from langfuse.langchain import CallbackHandler
 
-    return CallbackHandler()  # uses the client `client()` made (the SDK keeps one per key)
+    class TypeNameOnly(CallbackHandler):
+        """Langfuse's handler records an error's text, which can carry a password or key: it is given the
+        type's name instead."""
+
+        def on_chain_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_chain_error(_type_name(error), **kw)
+
+        def on_tool_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_tool_error(_type_name(error), **kw)
+
+        def on_llm_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_llm_error(_type_name(error), **kw)
+
+        def on_retriever_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_retriever_error(_type_name(error), **kw)
+
+    return TypeNameOnly(**kwargs)  # uses the client `client()` made (the SDK keeps one per key)
+
+
+def _type_name(error: BaseException) -> BaseException:
+    return error if _is_pause(error) else RuntimeError(type(error).__name__)
 
 
 def langchain_callbacks() -> list[Any]:

@@ -102,7 +102,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Orchestration | v1: an explicit LangGraph graph. v2: LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for step, cost and time limits (ADR 0078) | in use |
 | Conversation memory | One LangGraph checkpointer for both pipelines (`thread_id`): v2's threads in LangGraph's Postgres saver, its tables made by its own `setup()` in a schema the API doesn't expose; v1's in memory until its work resumes (ADR 0045, 0078) | in use |
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
-| Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; rate limiting, a cost cap and a `/metrics` endpoint, in Docker | streaming in use; the rest step 6b |
+| Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; a rate limit per client (`limits`) and a daily cost cap; a `/metrics` endpoint, in Docker | in use; `/metrics` and Docker to come |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; Ragas for v1 on hold (L.8), eval gate at step 8 |
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
@@ -332,7 +332,7 @@ question (+ thread history)
 
 **Memory:** a LangGraph checkpointer per chat thread (`thread_id`) keeps the conversation's questions and answers (v1 also its pending ask-back); filing text never enters a checkpoint, and a turn with no answer is not kept. No scheduled cleanup for now (ADR 0078).
 
-**Guardrails:** rate limiting per client, a daily cost cap, per-question limits, refusal outside the corpus, no ingestion from the public app.
+**Guardrails:** rate limiting per client and a daily cost cap (`backend/api/guardrails.py`; kept in the API's one process), per-question limits, refusal outside the corpus, no ingestion from the public app.
 
 **Model calls:** v1's go through our model-call layer (ADR 0029, 0046), v2's through LangChain. Fixed parts first for prompt caching (system prompt, tool definitions); a timeout shorter than the question's time limit and limited retries on errors that can pass; filing text and user input marked as data, never instructions; tool inputs validated in code before they run; the graph stops when the client disconnects.
 
@@ -359,6 +359,7 @@ Three-column web app:
 - **Center:** chat
   - **v1 and v2 are separate:** a switch brings one or the other to the front, each with its own conversations; a conversation never changes pipeline. A **report view** shows v2's reports (sections, citations, what's missing)
   - The chosen pipeline's steps stream live as it works (v2, e.g.: "searched 영업이익 증감 원인 → read IV. 이사의 경영진단 → calculated 영업이익률 → checked 4 numbers"), collapsing into a one-line trace when the answer arrives, plus time and cost
+  - The checked answer is revealed with a typing effect, in the UI only: the API sends it whole, after its check (owner, 2026-12-07). Quick, skippable, and off for visitors who prefer reduced motion
   - Answers carry numbered citation buttons and source chips (section), each with a link to the filing on DART
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages

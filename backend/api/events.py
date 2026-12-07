@@ -19,9 +19,14 @@ a figure it cuts must never have been on screen.
 An ask-back is a `result` with outcome `clarify`, its `candidates` the companies to offer; the visitor's
 choice is the next question on the same thread.
 
-Refused before a stream starts: 422 for a bad request, 409 while the thread's last question is still
-running (one that was just cancelled, too, until its step in flight ends). Both are FastAPI's
-`{"detail": ...}`.
+Refused before a stream starts, as `{"detail": {"code", "message"}}`:
+
+    409 thread_busy    the thread's last question is still running (one that was just cancelled, too,
+                       until its step in flight ends)
+    429 rate_limit     too many questions from this visitor; `Retry-After` says how many seconds to wait
+    429 daily_limit    the day's budget is used up; `Retry-After` runs to midnight in Korea
+
+and 422 for a bad request, in FastAPI's own form (`detail` is a list of what is wrong).
 
 Adding a field or an event is safe: the UI ignores what it doesn't know.
 """
@@ -59,6 +64,7 @@ class Start(BaseModel):
     thread_id: str
     pipeline: Pipeline
     mode: Mode
+    request_id: str  # names this question in the server's logs
 
 
 class ToolCall(BaseModel):
