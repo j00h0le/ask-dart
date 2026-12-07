@@ -102,7 +102,6 @@ from backend.lean.check import check, cut, repair_note
 from backend.lean.tools import Registry, lean_tools
 from backend.llm.settings import SONNET, SONNET_PRICE, ModelSpec
 from backend.memory.checkpointer import new_checkpointer
-from backend.search.rerank import text_language
 
 log = logging.getLogger(__name__)
 
@@ -241,6 +240,13 @@ def cost_usd(reply: AIMessage) -> float:
     ) / 1e6
 
 
+_KOREAN_WORD = re.compile(r"[가-힣]+")
+_ENGLISH_WORD = re.compile(r"[A-Za-z]+")
+_SMALL_WORD = re.compile(
+    r"\b(?:an?|and|are|about|between|by|compare|did|do|does|for|from|give|had|has|have|how|in|is|it|its|me|of|on"
+    r"|or|show|tell|than|that|the|their|to|was|were|what|when|which|who|why|with|write)\b",
+    re.IGNORECASE | re.ASCII,
+)
 _TAG = re.compile(r"<(\w+)>")
 CUT_NOTE = "\n[cut: the tool output limit; read a narrower section or search more precisely]"
 
@@ -485,8 +491,19 @@ def _plain(message: AnyMessage) -> AnyMessage:
 
 
 def _english(state: Any) -> bool:
-    """Whether this turn's question is in English (no Hangul), whatever the earlier turns were."""
-    return text_language(_text(state["messages"][state["turn_start"]])) == "en"
+    """Whether this turn's question is in English, whatever the earlier turns were."""
+    return in_english(_text(state["messages"][state["turn_start"]]))
+
+
+def in_english(text: str) -> bool:
+    """Whether a question's sentence is English: no Hangul, or Hangul names and terms inside an English
+    sentence (two of its small words, and no fewer English words than Korean ones). The reranker's
+    `text_language` calls any Hangul Korean, which its cutoffs need (ADR 0055). Known limit: a Korean
+    question quoting a long English sentence reads as English."""
+    korean = _KOREAN_WORD.findall(text)
+    if not korean:
+        return True
+    return len(_SMALL_WORD.findall(text)) >= 2 and len(_ENGLISH_WORD.findall(text)) >= len(korean)
 
 
 @dynamic_prompt

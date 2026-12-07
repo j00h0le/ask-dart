@@ -202,6 +202,36 @@ def test_the_reply_language_follows_this_turns_question_not_the_earlier_ones(ear
     assert (agent.ENGLISH_NOTE in model.calls[0][0][0].content) is english
 
 
+@pytest.mark.parametrize(
+    ("question", "english"),
+    [
+        ("What was Samsung's revenue?", True),
+        ("Write a report on APR (에이피알): revenue in 2024 and 2025", True),
+        ("What was 삼성전자's 매출액 in 2025?", True),
+        ("에이피알 revenue and operating profit in 2025?", True),
+        ("삼성전자의 2025년 매출은?", False),
+        ("SK하이닉스 HBM capex 알려줘", False),
+        ("JYP Ent. ROE, EBITDA margin 비교해줘", False),
+        ("NAVER Cloud Platform 매출과 AI Data Center CAPEX 계획을 알려줘", False),
+    ],
+)
+def test_the_reply_language_is_the_sentences_not_the_names_in_it(question, english):
+    assert agent.in_english(question) is english
+
+
+def test_every_locked_question_is_read_in_its_own_language():
+    from evals.answer import FILES
+    from evals.testset import load_testset
+
+    wrong = [
+        q.id
+        for name in ("development", "probe")
+        for q in load_testset(FILES[name])
+        if agent.in_english(q.question) is not (q.language == "en")
+    ]
+    assert wrong == []
+
+
 def test_prompt_is_about_300_words_and_marks_filing_text_as_data():
     words = len(agent.PROMPT.split())
     assert 220 <= words <= 380, words

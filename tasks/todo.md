@@ -196,6 +196,14 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: 8 requests locked before the run (its own commit, so the run is on a clean one); `evals/lean_reports.py`. One run, $0.83: gold figures 40 of 40, citations 71 of 71, faithfulness 0.975, outcome 3 of 8.
 - Found by reading: complete reports labelled `partial` for gaps nobody asked about, and a Korean report for an English request that names its company in Hangul (`evals/results/README.md`). Not fixed here.
 
+### Task L.10a: The two report problems L.10 found (owner, 2026-12-07)
+- [ ] The reply language follows the request's sentence, not any Hangul in it (an English request may name its company in Korean), for answers and reports; `text_language` stays as it is for the reranker's cutoffs
+- [ ] "Not found" holds only what the request asks for: each item quotes the request's words and code checks the quote; a failing item gets the report's one repair, then is removed and counted, so the report stays a partial
+- [ ] The report eval scores the language; tuned on new requests, then the locked eight run once more, unchanged
+- Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_report.py tests/test_lean_report_eval.py`; the run in `evals/results/`
+- Files: `backend/lean/agent.py`, `backend/lean/report.py`, `backend/lean/report.md`, `evals/lean_reports.py`, their tests
+- Depends on: L.10 · Size: S
+
 ### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
 - [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
 - [ ] v2's `turn` state (this turn's messages, tool results included) kept out of checkpoints: today it is saved with the thread, against SPEC's "filing text never enters a checkpoint" (found in L.9)

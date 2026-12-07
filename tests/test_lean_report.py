@@ -61,6 +61,10 @@ def draft(**kw) -> dict[str, Any]:
     return {**base, **kw}
 
 
+def gap(text, asked="실적"):
+    return {"asked": asked, "text": text}
+
+
 def settled(reg=None, **kw):
     return settle(Draft(**draft(**kw)), reg or registry(), question="보고서", english=False)
 
@@ -218,11 +222,39 @@ def test_an_untraced_number_never_stays_in_a_title_heading_label_or_missing_line
         title="매출 999조원 보고서",
         sections=sections,
         figures=[{"label": "매출 888조원", "ids": ["b#1"]}],
-        missing=["목표 777조원은 찾지 못했습니다."],
+        missing=[{"asked": "보고서", "text": "목표 777조원은 찾지 못했습니다."}],
     )
     assert report.title == "보고서" and report.sections[0].heading == ""
     assert report.table is None and report.missing == []
     assert len(notes) == 4
+
+
+def gaps(question, *items, earlier=()):
+    d = Draft(**draft(missing=[gap(text, asked) for asked, text in items]))
+    return settle(d, registry(), question=question, earlier=earlier, english=False)
+
+
+def test_a_gap_must_quote_the_request():
+    question = "하이브의 2025년 매출액과 2027년 매출\n목표를 알려줘"
+    report, notes, cut = gaps(
+        question, ("2027년 매출 목표", "목표는 없습니다."), ("실적 차이의 원인", "원인은 없습니다.")
+    )
+    assert report.missing == ["목표는 없습니다."]  # line breaks and spacing don't matter
+    assert len(notes) == 1 and "실적 차이의 원인" in notes[0]
+    assert cut == ["원인은 없습니다."] and report.removed == 1
+
+
+@pytest.mark.parametrize("asked", ["", " ", "의"])
+def test_an_empty_or_one_letter_quote_is_no_quote(asked):
+    report, notes, _ = gaps("하이브의 실적", (asked, "원인은 없습니다."))
+    assert report.missing == [] and len(notes) == 1
+
+
+def test_a_follow_ups_gap_may_quote_an_earlier_question():
+    report, notes, _ = gaps(
+        "그걸 보고서로 써줘", ("매출 목표", "목표는 없습니다."), earlier=["하이브의 매출 목표는?"]
+    )
+    assert report.missing == ["목표는 없습니다."] and notes == []
 
 
 # ---------------------------------------------------------------- the run
@@ -315,10 +347,25 @@ def test_a_failed_repair_keeps_the_first_draft_without_its_failing_parts():
 
 
 def test_what_is_missing_makes_the_report_partial_and_nothing_found_a_refusal():
-    _, result = report_run([draft(missing=["2026년 목표는 찾지 못했습니다."])])
+    _, result = report_run([draft(missing=[gap("2026년 목표는 찾지 못했습니다.")])])
     assert result.outcome == "partial" and "2026년 목표는 찾지 못했습니다." in result.answer
-    _, result = report_run([draft(figures=[], sections=[], missing=["실적을 찾지 못했습니다."])])
+    _, result = report_run([draft(figures=[], sections=[], missing=[gap("실적을 찾지 못했습니다.")])])
     assert result.outcome == "refuse"
+
+
+def test_a_gap_nobody_asked_about_is_repaired_away_or_keeps_the_report_partial():
+    extra = draft(missing=[gap("원인은 없습니다.", "차이의 원인")])
+    _, result = report_run([extra, draft()])
+    assert result.outcome == "answer" and result.report.missing == []
+    _, result = report_run([extra, extra])
+    assert result.outcome == "partial" and result.report.missing == [] and result.cut == 1
+
+
+def test_an_english_request_with_a_korean_name_gets_an_english_report():
+    model = ReportModel([tools_reply(FETCH), text_reply(NOTES)], [draft(missing=[])])
+    result = run(model, "Write a report on APR (에이피알): revenue in 2025", toolbox=Box(), mode="report")
+    assert agent.ENGLISH_NOTE in model.calls[0][0][0].content
+    assert agent.ENGLISH_NOTE in model.written[0][0].content and "## Key figures" in result.answer
 
 
 @pytest.mark.parametrize("outcome", ["clarify", "refuse"])

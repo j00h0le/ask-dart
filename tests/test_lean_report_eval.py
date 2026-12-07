@@ -82,6 +82,15 @@ def test_a_figure_the_report_does_not_state_is_missed_by_name():
     assert rec["figures"]["found"] == 1 and rec["figures"]["missed"] == ["한미반도체 2025FY 영업이익"]
 
 
+def test_a_report_in_the_other_language_is_marked():
+    assert scored(report())["language_ok"] is True
+    assert scored(report(), rid="rep-007")["language_ok"] is False
+    english = report((("Revenue of 한미반도체 (매출액) was KRW 576.68 billion in 2025.", [REV]),))
+    assert scored(english, rid="rep-007")["language_ok"] is True
+    assert scored(None, outcome="error")["language_ok"] is None
+    assert summarise([scored(report()), scored(report(), rid="rep-007")])["language"] == 1
+
+
 def test_no_report_finds_nothing_and_is_not_right():
     rec = scored(None, outcome="error")
     assert rec["figures"]["found"] == 0 and rec["outcome_ok"] is False and rec["citations"] is None

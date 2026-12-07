@@ -8,6 +8,8 @@ turns a draft into the `Report` the API and the UI read:
   kind (3개월, 누적, 기말), or when two figures fall in one cell.
 - **Sentences:** each must cite an id a tool returned and pass the number check (`backend.lean.check`).
 - **Title, headings, row names and the missing lines** carry no number that no calculation shows.
+- **Missing lines** quote the words of the request that ask for them, so a report isn't called partial for
+  what nobody asked; one without a real quote counts as a failing part.
 What fails gets one repair call; what still fails is left out and counted in `Report.removed`.
 
 Known limits: the check's own (`backend.lean.check`); and a row's name is the model's, so a figure of
@@ -77,15 +79,19 @@ class FigureRow(BaseModel):
     ids: list[str] = Field(description="The ids of its figures, one per period")
 
 
+class Gap(BaseModel):
+    asked: str = Field(description="The words of the request that ask for it, copied exactly")
+    text: str = Field(description="One sentence saying it was not found")
+
+
 class Draft(BaseModel):
     """A report as the model writes it."""
 
     title: str
     figures: list[FigureRow] = Field(description="The key-figures table's rows; empty if none fit")
     sections: list[Section]
-    missing: list[str] = Field(
-        description="Only what the request names in its own words and the results don't show, one sentence "
-        "each; usually empty"
+    missing: list[Gap] = Field(
+        description="Only what the request's own words ask for and the results don't show; usually empty"
     )
 
 
@@ -121,9 +127,10 @@ class Report(BaseModel):
 
 
 def settle(
-    draft: Draft, registry: Registry, *, question: str, english: bool
+    draft: Draft, registry: Registry, *, question: str, english: bool, earlier: Sequence[str] = ()
 ) -> tuple[Report, list[str], list[str]]:
-    """The draft's checked report, a line on each failing part (for the repair), and the failing parts."""
+    """The draft's checked report, a line on each failing part (for the repair), and the failing parts.
+    `earlier`: the conversation's earlier questions, which a follow-up's gap may quote."""
     notes: list[str] = []
     cut: list[str] = []
 
@@ -156,11 +163,28 @@ def settle(
         if kept:
             heading = "" if fails(section.heading) else section.heading
             sections.append(Section(heading=heading, sentences=kept))
-    missing = [m for m in draft.missing if not fails(m)]
+    asked = [_squeezed(q) for q in (question, *earlier)]
+    missing = []
+    for gap in draft.missing:
+        if fails(gap.text):
+            continue
+        quote = _squeezed(gap.asked)
+        if len(quote) > 1 and any(quote in q for q in asked):
+            missing.append(gap.text)
+            continue
+        notes.append(
+            f'- missing "{gap.text}": the request does not say "{gap.asked}". Quote the words that ask for '
+            "it, or leave it out if none do"
+        )
+        cut.append(gap.text)
     report = Report(
         title=title, table=_table(rows, english), sections=sections, missing=missing, removed=len(cut)
     )
     return report, notes, cut
+
+
+def _squeezed(text: str) -> str:
+    return "".join(text.split()).lower()
 
 
 def _ids_apart(sentence: Sentence, registry: Registry) -> Sentence:
@@ -304,18 +328,19 @@ def write(
             ]
         ),
     ]
+    asked = [m.text for m in earlier if isinstance(m, HumanMessage)]
     draft, reply, stop = _call(writer, messages)
     replies = [reply] if reply else []
     if draft is None:
         return Written(None, replies=tuple(replies), stop=stop)
-    report, problems, cut = settle(draft, registry, question=question, english=english)
+    report, problems, cut = settle(draft, registry, question=question, english=english, earlier=asked)
     if problems:
         log.info("lean_report_repair", extra={"fields": {"parts": len(problems)}})
         again = HumanMessage(REPAIR_NOTE.format(problems="\n".join(problems)))
         second, reply, _ = _call(writer, [*messages, AIMessage(draft.model_dump_json()), again])
         replies += [reply] if reply else []
         if second is not None:
-            report, _, cut = settle(second, registry, question=question, english=english)
+            report, _, cut = settle(second, registry, question=question, english=english, earlier=asked)
     return Written(report, tuple(cut), tuple(replies))
 
 

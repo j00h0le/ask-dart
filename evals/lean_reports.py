@@ -8,6 +8,7 @@ set-up, the run loop, Ragas and its metered spend).
 
 **Per report** (`record`):
 - **outcome** against the expected one (a request with a part the filings don't answer expects a partial).
+- **language:** the sentences are in the request's language (added in L.10a: L.10's run missed one).
 - **figures:** each gold figure stated anywhere in the report (`evals.answer.figure_matched`: display
   rounding allowed, magnitudes only), and how many of them the key-figures table holds.
 - **citations:** cited chunks stored in the snapshot, a calculation's inputs in its place; DART's structured
@@ -104,6 +105,13 @@ def figure_check(request: Request, report: Report | None) -> dict[str, Any]:
     }
 
 
+def language_ok(request: Request, report: Report) -> bool:
+    """The sentences are mostly in the request's language, by letters: names and terms may be in the other."""
+    text = _sentences(report)
+    korean = sum("가" <= c <= "힣" for c in text) > sum(c.isascii() and c.isalpha() for c in text)
+    return korean is (request.language == "ko")
+
+
 def citation_check(report: Report, registry: Registry, stored: Stored) -> dict[str, Any]:
     todo = [i for section in report.sections for s in section.sentences for i in s.ids]
     todo += [c.id for row in (report.table.rows if report.table else []) for c in row.cells if c]
@@ -152,6 +160,7 @@ def record(
         "outcome": result.outcome,
         "outcome_ok": error is None and report is not None and result.outcome == request.outcome,
         "error": error,
+        "language_ok": language_ok(request, report) if report else None,
         "figures": figure_check(request, report),
         "citations": citation_check(report, result.registry, stored) if report else None,
         "removed": report.removed if report else 0,
@@ -194,6 +203,7 @@ def summarise(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return {
         "n": len(records),
         "outcome": sum(r["outcome_ok"] for r in records),
+        "language": sum(r["language_ok"] is True for r in records),
         "errors": sum(r["error"] is not None for r in records),
         "figures": {**figures, "rate": _rate(figures["found"], figures["gold"])},
         "citations": {"chunks": chunks, "stored": stored, "rate": _rate(stored, chunks)},
