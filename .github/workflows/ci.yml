@@ -1,5 +1,6 @@
 # The full quality check from CONSTRAINTS.md on every push: lint, format, tests with coverage,
-# changed-line coverage, floor guard, semgrep, osv-scanner and gitleaks (scripts/check.sh full).
+# changed-line coverage, floor guard, semgrep, osv-scanner, gitleaks, and the frontend's lint, types,
+# tests and build (scripts/check.sh full).
 # Tool versions match the ones used locally so CI and the laptop judge code the same way.
 # Actions are pinned by commit ID (setup-uv publishes no floating major tag).
 name: CI
@@ -38,6 +39,15 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
 
       - name: Install scanners (pinned, checksums verified)
         run: |

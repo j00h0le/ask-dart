@@ -8,6 +8,77 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
+## Build step 7, first part: v2's UI (branch `step7/v2-ui`, from `lean/agent`)
+
+v2's UI on the local API, built from Astryx's own parts. Order, choices and what waits: `tasks/plan.md`, Phase 6. Deployment is planned after checkpoint 7a. Still open below and on hold until v1 resumes (owner, 2026-12-07): L.8 and checkpoint 6b.
+
+Kept light: unit tests for the code with logic (reading the stream, turning events into what's on screen), a look in the browser for the rest. No coverage, page-speed or visual-test gates on the frontend.
+
+### Task U.1: Frontend scaffold and its checks
+- [x] Next.js + TypeScript in `frontend/` with Astryx set up the way its README says for Next.js; one page renders with the theme
+- [x] `scripts/check.sh task` also runs the frontend's lint, type check and tests (Vitest, Next.js's documented choice) when a file in `frontend/` changed; CI also runs its build
+- [x] The frontend commands in `docs/COMMANDS.md` and the new checks in `CONSTRAINTS.md`, whose accessibility and page-speed line becomes "looked at by hand at the checkpoint, no gate"
+- Verify: `npm run astryx -- doctor`, `npm run build`, `scripts/check.sh task`
+- Files: `frontend/` (generated), `scripts/check.sh`, `.github/workflows/` (the CI file), `CONSTRAINTS.md`, `docs/COMMANDS.md`
+- Skills: `astryx`, `agent-skills:source-driven-development` (Next.js, Vitest), `agent-skills:ci-cd-and-automation`
+- Depends on: none · Size: S
+- Done 2026-12-07: Next.js 16.5 and Astryx 0.7.19 in `frontend/`, one themed page; `scripts/check.sh task` takes 38 s with the frontend in it. Surprise: Next.js's guide adds jsdom, which needs Node 24.15 (this Mac has 24.14), so tests run in plain Node. The CI change runs for the first time at the next push.
+
+### Task U.2: Ask a question, watch the steps, read the answer
+- [ ] The chat page, from Astryx's `ai-chat` template: a question goes to `POST /ask`, each tool call shows live in plain words (`ChatToolCalls`), then folds into one line with time and cost above the answer (`Markdown`)
+- [ ] A follow-up stays on the same thread; "new chat" starts another; a stop button ends the request
+- [ ] Every ending in `backend/api/events.py` has its own message: `error`, a stream cut off, 409, both 429s, 422, the API not running
+- Verify: `npm test` (events split across network chunks; events to screen state), `uv run pytest tests/test_api.py` (allowed origin), then a figure question, a follow-up and a stop in the browser
+- Files: `backend/api/app.py` (FastAPI's `CORSMiddleware`, origins from a setting), `frontend/src/lib/ask.ts` (event types, reading the stream, state) and its test, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts` (Korean and English from the start)
+- Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `agent-skills:source-driven-development` (FastAPI CORS), `agent-skills:security-and-hardening` (allowed origins)
+- Depends on: U.1 · Size: M
+
+### Task U.3: Citations open their source
+- [ ] `[id]` markers, grouped ones (`[a, b]`) too, show as numbered buttons through `Markdown`'s `sources` and its `citation` component; the same source keeps its number
+- [ ] A click opens the source in the side panel (a dialog on a phone): company, report, section, period, basis, value, what the agent read, and a link to the filing on DART (none for a calculation)
+- [ ] Filing text is shown as text, never as HTML
+- Verify: `npm test` (grouped ids, numbering), then a passage, a figure and a calculation opened in the browser
+- Files: `frontend/src/components/answer.tsx`, `frontend/src/components/source-panel.tsx`, `frontend/src/lib/citations.ts` and its test, `frontend/src/app/page.tsx`
+- Skills: `astryx`, `agent-skills:frontend-ui-engineering`
+- Depends on: U.2 · Size: M
+
+### Checkpoint 7-A: the main path
+- [ ] The owner asks a few questions in the browser and says what to change before the rest is built
+
+### Task U.4: Reports and the other outcomes
+- [ ] An answer / report switch by the question box; a report shows in the chat, its key-figures table and citations included, through the same `Markdown` as an answer (the API already sends it as markdown)
+- [ ] `clarify` shows its companies as buttons, and a click asks the next question on the same thread; `partial` and `refuse` are labelled; a short note when a limit ended the research early or the number check removed sentences
+- Verify: `npm test` (each outcome), then a report, "LG 매출?" and a refusal in the browser
+- Files: `frontend/src/app/page.tsx`, `frontend/src/components/answer.tsx`, `frontend/src/lib/ask.ts` and its test, `frontend/src/lib/labels.ts`
+- Skills: `astryx`, `agent-skills:frontend-ui-engineering`
+- Depends on: U.3 · Size: S
+
+### Task U.5: What's covered: filings list, example questions, footer
+- [ ] `GET /filings`: every stored filing's company, report name, date and DART link, read from the database (no filing text); the left column lists them by company
+- [ ] An empty chat offers a few example questions (a figure, a comparison, an event, a report); they aren't taken from the locked test sets
+- [ ] The footer from `SPEC.md` §11: DART as the source, accuracy not guaranteed, not investment advice
+- Verify: `uv run pytest tests/test_api.py`, then the list and an example question in the browser
+- Files: `backend/api/app.py`, `tests/test_api.py`, `frontend/src/components/filings.tsx`, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts`
+- Skills: `astryx`, `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices`
+- Depends on: U.2 · Size: M
+
+### Task U.6: Finish: typing effect, language switch, phone and accessibility
+- [ ] The finished answer is revealed with Astryx's `useStreamingText`; a click shows it all; off for visitors who prefer reduced motion
+- [ ] A Korean / English switch for the labels, remembered in the browser
+- [ ] The page works on a phone and by keyboard alone, and an axe check of it finds nothing serious
+- Verify: `npm test`, then the page in the browser at phone and desktop width, light and dark
+- Files: `frontend/src/components/answer.tsx`, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts`, `frontend/src/app/providers.tsx`
+- Skills: `astryx`, `accessibility-engineering`, `agent-skills:browser-testing-with-devtools`
+- Depends on: U.4, U.5 · Size: S
+
+### Checkpoint 7a: v2's UI, on the local API
+- [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
+- [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards
+- [ ] The owner approves, and decides what comes next: deploying v2 or resuming v1
+- Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
+---
+
 ## Lean track: one ReAct agent, five tools, one number check (branch `lean/agent`, owner 2026-12-06)
 
 A simpler agent beside today's (`backend/lean/`, nothing in `backend/agent/` changes): LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for its limits, five tools that carry the domain knowledge, and a code check on ids and numbers. Corpus, search, RRF and rerank are reused. The decision record is ADR 0078.

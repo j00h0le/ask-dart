@@ -59,7 +59,7 @@ The user drives: never move past a checkpoint without the owner's approval. Comm
 ### What every plan includes
 
 When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as tasks, in this order:
-- **Scaffold first**, so build, test and lint commands exist. (Backend scaffold exists: uv project; the frontend scaffold comes in build step 7.)
+- **Scaffold first**, so build, test and lint commands exist. (Both exist: the uv project, and Next.js in `frontend/`.)
 - **"User runs `/constraints`"** right after the scaffold. When it's done, check that its fast check runs as a post-edit hook in `.claude/settings.json` and its task check at the end of every `/build` task. Add whichever is missing.
 - **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 8 later adds the eval gate to this same workflow.
 - **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6a, 6b, 7 and 9 it includes the full eval run on the corpus snapshot, with scores saved to `evals/results/` (layer-by-layer and, from 6b, the v1–v2 comparison).
@@ -166,6 +166,6 @@ Plugin (pinned, `.claude/settings.json`): `agent-skills@ade` (addyosmani skills,
 - Never run the unscoped `npx astryx`: it resolves to an unrelated package. Use the project script or `npx @astryxdesign/cli`.
 - Override styles with `className`. Don't fork component source.
 - After UI changes, run `npm run astryx -- doctor` and fix what it reports.
-- Scaffold (build step 7): Next.js + TypeScript in `frontend/` (the spec picks Next.js over the add-on's default Vite), then the add-on's Astryx install steps.
+- The app is Next.js + TypeScript in `frontend/` (the spec picks Next.js over the add-on's default Vite).
 <!-- /addon:web-app -->
 <!-- ade:addons:end -->

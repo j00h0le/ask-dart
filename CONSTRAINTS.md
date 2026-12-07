@@ -26,7 +26,7 @@ files). CI compares with `origin/main` (`CHECK_BASE=origin/main`).
 Checked by `scripts/floor_guard.py` on the diff, at task end and in CI. Every move below lowers
 the bar, so each one fails the check.
 
-- No new suppression comments: `# noqa`, `# type: ignore`, `# pragma: no cover`, `# nosemgrep`, `# gitleaks:allow` (and the TypeScript/ESLint forms once the frontend exists)
+- No new suppression comments: `# noqa`, `# type: ignore`, `# pragma: no cover`, `# nosemgrep`, `# gitleaks:allow`, and the TypeScript and ESLint forms (`@ts-ignore`, `eslint-disable`, ...)
 - No unfinished work: `raise NotImplementedError`, an `except` that only passes, `TODO`/`FIXME` in code
 - No skipped tests: `pytest.mark.skip`, `skipif`, `xfail`, `pytest.skip()`
 - No deleted test files, and no assertions removed from tests that stay. Replacing an assertion with an equal or stricter one is fine: say so in the commit message. The guard pairs an assertion removed with one added in the same diff hunk and lists the pair instead of failing (no script can tell stricter from weaker), so review checks each listed replacement; an assertion with nothing in its place still fails (guard refined 2026-11-26, owner's OK)
@@ -44,7 +44,9 @@ the bar, so each one fails the check.
 | Coverage: changed lines | At least 80% of changed lines run by a test | `uv run diff-cover .coverage.xml --compare-branch=main --include-untracked --fail-under=80` | task end, CI | Forces a test for new code; 80% leaves room for an untestable line or two |
 | Security: code | Nothing at high or above (`ERROR`, `HIGH`, `CRITICAL`) | `semgrep scan --config p/python --json --metrics=off` then `scripts/semgrep_gate.py` | changed files at task end; whole repo in CI | External rules for risky patterns (`shell=True`, `eval`, unsafe XML). Below high is mostly noise |
 | Security: secrets | No findings | `gitleaks dir <file> --redact --verbose` (edited/changed files); `gitleaks git --redact --verbose` (full history, CI) | every edit, task end, CI | A leaked DART or Supabase key is the most likely real incident. `--redact` keeps the value out of logs and transcripts |
-| Security: dependencies | No known vulnerability in `uv.lock` | `osv-scanner scan source -r .` | CI | External vulnerability database. Stricter than "high or above" because osv-scanner has no severity filter; noise goes to an Exceptions row with an expiry |
+| Security: dependencies | No known vulnerability in `uv.lock` or `frontend/package-lock.json` | `osv-scanner scan source -r .` | CI | External vulnerability database. Stricter than "high or above" because osv-scanner has no severity filter; noise goes to an Exceptions row with an expiry |
+| Frontend: lint, types, tests | All pass | `npm run lint`, `npm run typecheck`, `npm test` in `frontend/` | task end (when a file in `frontend/` changed), CI | Next.js's own lint rules, the compiler, and tests for the code with logic; no coverage number (owner, 2026-12-07) |
+| Frontend: build | Builds | `npm run build` in `frontend/` | CI | Some Next.js errors only show in a production build |
 | Results table | The layer table in `evals/results/README.md` equals what `evals.report` renders from the saved runs | `uv run python -m evals.report --check` | task end, CI | Scores are generated, never typed, so they can't drift from the runs |
 | Docs | No problems: `.ade/state.md` ≤ 25 lines, every ADR indexed, relative links resolve | `uv run python scripts/docs_lint.py` | task end, CI | Keeps the index and state file usable; format rules dropped 2026-12-07 (owner, CLAUDE.md's framework-first rule) |
 
@@ -64,7 +66,7 @@ feed each check a deliberate violation and a clean control.
 Coverage is measured on `backend/` and `evals/` (`[tool.coverage.run] source` in `pyproject.toml`).
 
 Not set up, and why:
-- **Accessibility and page speed**: need a running website (build step 7). Add axe-core and Lighthouse rows then.
+- **Accessibility and page speed**: looked at by hand at the UI's checkpoints (an axe check in the browser), no gate (owner, 2026-12-07).
 - **Architecture boundaries**: not picked. The retrieval layer stays as built (CLAUDE.md); framework pieces are welcome elsewhere.
 - **Type checking (mypy)**: not picked; revisit when the agent code (step 6a) adds typed state.
 

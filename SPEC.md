@@ -108,7 +108,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
-Exact versions live in `pyproject.toml` / `uv.lock` (and later `frontend/package.json`). A dependency outside the frameworks in this table needs the owner's OK; a framework's own standard package doesn't (ADR 0078). A meaningful choice gets an ADR.
+Exact versions live in `pyproject.toml` / `uv.lock` and `frontend/package.json`. A dependency outside the frameworks in this table needs the owner's OK; a framework's own standard package doesn't (ADR 0078). A meaningful choice gets an ADR.
 
 ---
 
@@ -120,8 +120,6 @@ Planned (become real when their task lands):
 
 ```
 Evals:        a fast subset for both pipelines (step 8); v2 with one component off (step 9)
-Frontend:     cd frontend && npm run dev                                # step 7
-Astryx:       cd frontend && npm run astryx -- <search|component|doctor>  # step 7
 ```
 
 ---
@@ -193,7 +191,7 @@ class DartClient:
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
 - **Integration tests:** against the local Supabase stack (`supabase start`), marked `integration` and deselected by default, so CI runs them only when asked (`uv run pytest -m integration`). Deselecting is not skipping: `CONSTRAINTS.md` forbids skip markers. Schema and access rules are tested with pgTAP (`supabase test db`). After any parser or chunker change, `tests/test_testset_quotes.py` checks every test-set quote is still in its stored filing (ADR 0034).
 - **Evals (`evals/`):** the locked 123-question test set (development + held-out, ADR 0020) and the refusal and clarify probe set (from step 6a, ADR 0034) on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6a, 6b, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
-- **Frontend (step 7):** component checks plus accessibility checks (`accessibility-engineering`), and `npm run astryx -- doctor`.
+- **Frontend (step 7):** Vitest for the code with logic; pages looked at in a real browser, with accessibility checks (`accessibility-engineering`); `npm run astryx -- doctor`.
 - **Coverage and other thresholds:** set in `CONSTRAINTS.md` by `/constraints`; never lowered to make a change pass.
 
 ---

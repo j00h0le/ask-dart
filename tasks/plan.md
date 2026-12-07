@@ -59,14 +59,25 @@ Why this order:
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
-**Astryx setup, done by Claude as part of the scaffold task** (owner, 2026-12-07; checked that day in a throwaway Next.js 16.5 app with Astryx 0.7.19, which built cleanly). Inside `frontend/`, after the Next.js scaffold:
-1. `npm install --save-exact @astryxdesign/core @astryxdesign/theme-neutral @stylexjs/stylex`, then `npm install --save-dev --save-exact @astryxdesign/cli`: the three Astryx packages on the same exact version (ADR 0008); recheck the current version and README first.
-2. `package.json` script: `"astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"`.
-3. `npm run astryx -- init` once; read what it writes to `AGENTS.md` or `CLAUDE.md` before committing.
-4. The core README's "Next.js (simplest)" setup: the four CSS imports in order, and the `Theme` and `LinkProvider` wrapper.
-5. `npm run astryx -- doctor` and `npm run build` both pass.
+**First part: v2's UI on the local API** (tasks U.1–U.6, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). The rest of the step is planned after checkpoint 7a.
+```
+U.1 scaffold and checks ─ U.2 ask, steps, answer ─┬─ U.3 citations and sources ─ checkpoint 7-A (owner tries it) ─ U.4 reports and outcomes ─┬─ U.6 finish ─ checkpoint 7a
+                                                  └─ U.5 filings list, examples, footer ──────────────────────────────────────────────────────┘
+```
+Choices:
+- **Astryx's `ai-chat` template is the page**, and its parts do the work (looked up in 0.7.19, not run yet): `ChatToolCalls` for the steps, `Markdown` for answers and reports (`sources` turns `[id]` into a citation), `useStreamingText` for the typing effect, its resizable side panel for the source.
+- **The browser calls FastAPI directly** (`CORSMiddleware`), with no Next.js proxy between them: nothing can hold the stream back, leaving the page still stops the agent, and the rate limit sees each visitor's own address.
+- **No chat or state library.** React state, and a small reader for the event stream, the one part with real logic, so it gets the tests.
+- **A report is shown in the chat**, not in a view of its own: the side panel stays free for its sources.
+- **One conversation at a time.** A reload starts a new one; a list of past conversations would need the sources stored too, and checkpoints leave filing text out on purpose.
 
-Frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with **v1 and v2 as separate spaces** (a switch brings one to the front; a conversation never changes pipeline), live steps for either pipeline, v2's report view, citations with DART links, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → a page that shows both pipelines as diagrams (the shared foundation and where they split) → footer (DART source, no accuracy guarantee, not investment advice) and the OpenDART must-dos (`research/findings/opendart-terms.md`: key server-side, no DART proxy, short cited excerpts, non-commercial) → scheduled rolling ingest for the hosted database, report facts included (never triggered by visitors) + the event-correction rule → one-page README with results so far → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with a full eval run of both pipelines against the deployed system, including the held-out set (ADR 0020): v1 and v2 compared out of sample. Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `accessibility-engineering`, `security-and-hardening`, `shipping-and-launch` (via `/ship`), `browser-testing-with-devtools` (`/test` before `/review`), `observability-and-instrumentation`, `doubt-driven-development` (offered to the owner for the security pass and the hosted ingest that deletes filings).
+Waits: the v1 / v2 switch and the pipelines page (with v1); the eval score card (step 9's numbers); the retrieval trace with scores (the API doesn't send them; the live steps show what was searched); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
+
+Later in this step, before anything is public: hosting, the scheduled ingest, the security pass, `/ship`, and the full eval with the held-out set at checkpoint 7.
+
+Astryx's setup is done (U.1); its three packages stay on the same exact version (ADR 0008).
+
+**The whole step, as outlined before the split:** frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with **v1 and v2 as separate spaces** (a switch brings one to the front; a conversation never changes pipeline), live steps for either pipeline, v2's report view, citations with DART links, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → a page that shows both pipelines as diagrams (the shared foundation and where they split) → footer (DART source, no accuracy guarantee, not investment advice) and the OpenDART must-dos (`research/findings/opendart-terms.md`: key server-side, no DART proxy, short cited excerpts, non-commercial) → scheduled rolling ingest for the hosted database, report facts included (never triggered by visitors) + the event-correction rule → one-page README with results so far → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with a full eval run of both pipelines against the deployed system, including the held-out set (ADR 0020): v1 and v2 compared out of sample. Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `accessibility-engineering`, `security-and-hardening`, `shipping-and-launch` (via `/ship`), `browser-testing-with-devtools` (`/test` before `/review`), `observability-and-instrumentation`, `doubt-driven-development` (offered to the owner for the security pass and the hosted ingest that deletes filings).
 
 ### Phase 7 = Build step 8: Eval gate
 Fast eval subset for both pipelines → add it to the CI workflow, failing the build when either drops below its saved baseline → **checkpoint 8**. Skills: `ci-cd-and-automation`.
@@ -94,5 +105,6 @@ Open risks only; settled ones are in `tasks/done.md` and the ADRs.
 | The v1–v2 comparison is read on few runs and one question set, so run-to-run noise or tuning to the 81 Korean questions can pass for a difference | High | Paired intervals, both pipelines scored by the same evals and Ragas settings, the held-out read at step 7, and no winner declared, so the write-up reports differences with their intervals |
 | Reports have no gold answers, so their scores are softer than the test set's | Med | A small report set written once (L.10); claim-level checks (citations stored, numbers traced, key figures from structured data) and Ragas carry the read |
 | Full eval runs cost money; v2 and Ragas cost far more per run than v1, and parallel work hits Voyage's rate limit | High | Spend fixed with the owner before each checkpoint's runs; rerank, judge and Ragas costs recorded per run; caches on disk; Voyage pacing in process (6b.5); full runs only at checkpoints |
+| Astryx is young and its `ai-chat` template is a demo: a part may not behave as its docs say | Low | U.2 and U.3 use the risky parts first, and checkpoint 7-A comes right after; exact versions pinned (ADR 0008) |
 
 Open questions live in `.ade/state.md`.
