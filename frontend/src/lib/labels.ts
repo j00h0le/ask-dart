@@ -1,10 +1,25 @@
 /** Every word the UI shows, in Korean and English. */
-import type { Failure, FailureCode, Final, Step } from "./ask";
+import type { Failure, FailureCode, Final, Mode, Step } from "./ask";
 
 const dollars = (usd: number) => "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
 
+type Example = { kind: string; question: string; mode: Mode };
+
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
+  // not from the locked test sets (`evals/`)
+  examples: [
+    { kind: "수치", question: "LG화학의 2025년 영업이익은?", mode: "answer" },
+    { kind: "비교", question: "삼성전자와 SK하이닉스의 2025년 영업이익을 비교해줘", mode: "answer" },
+    { kind: "주요 사건", question: "NAVER가 2026년에 결정한 유상증자의 목적과 규모는?", mode: "answer" },
+    { kind: "보고서", question: "삼성전자의 2025년 실적을 2024년과 비교하는 보고서를 써줘", mode: "report" },
+  ] as Example[],
+  filings: "수록 공시",
+  filingsCount: (companies: number, filings: number) => `${companies}개 회사 · ${filings}건`,
+  filingsLoading: "불러오는 중…",
+  filingsFailed: "공시 목록을 불러오지 못했습니다.",
+  footer:
+    "자료: 금융감독원 전자공시시스템(DART). 답변의 정확성을 보장하지 않으며, 투자 조언이 아닙니다.",
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
   mode: "답변 형식",
@@ -72,6 +87,18 @@ export type Labels = typeof ko;
 
 export const en: Labels = {
   about: "Ask about Korean company filings (DART) and get answers with their sources.",
+  examples: [
+    { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },
+    { kind: "Comparison", question: "Compare Samsung Electronics' and SK Hynix's 2025 operating profit", mode: "answer" },
+    { kind: "Event", question: "Why did NAVER decide to issue new shares in 2026, and how much will it raise?", mode: "answer" },
+    { kind: "Report", question: "Write a report comparing Samsung Electronics' 2025 results with 2024", mode: "report" },
+  ],
+  filings: "Covered filings",
+  filingsCount: (companies, filings) => `${companies} companies · ${filings} filings`,
+  filingsLoading: "Loading…",
+  filingsFailed: "The list of filings couldn't be loaded.",
+  footer:
+    "Data: DART, the Financial Supervisory Service's filing system. Accuracy is not guaranteed, and nothing here is investment advice.",
   placeholder: "e.g. What was Samsung Electronics' operating profit in 2025?",
   newChat: "New chat",
   mode: "Reply format",

@@ -28,17 +28,22 @@ Refused before a stream starts, as `{"detail": {"code", "message"}}`:
 
 and 422 for a bad request, in FastAPI's own form (`detail` is a list of what is wrong).
 
+`GET /filings` answers with every stored filing as a JSON list of `CoveredFiling`, by company, newest first.
+It is whole, not paged: the corpus is 30 companies.
+
 Adding a field or an event is safe: the UI ignores what it doesn't know.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.agent.citations import RCEPT_NO, dart_url
+from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Outcome, Result, Step, Stop
 from backend.lean.check import cited_ids
 from backend.lean.report import Report
@@ -162,3 +167,20 @@ def from_result(result: Result) -> Event:
         seconds=result.seconds,
         usd=result.usd,
     )
+
+
+class CoveredFiling(BaseModel):
+    """A filing the answers can draw on; none of its text."""
+
+    company: str
+    report: str  # as DART names it
+    date: str  # YYYY-MM-DD, when it was filed
+    url: str  # in DART's viewer
+
+
+def from_filings(filings: Iterable[Filing]) -> list[CoveredFiling]:
+    newest_first = sorted(filings, key=lambda f: (f.filing_date, f.rcept_no), reverse=True)
+    return [
+        CoveredFiling(company=f.corp_name, report=f.report_name, date=f.filing_date, url=dart_url(f.rcept_no))
+        for f in sorted(newest_first, key=lambda f: f.corp_name)
+    ]

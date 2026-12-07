@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from backend.api.app import Runtime, create_app
 from backend.api.events import QUESTION_MAX_CHARS
 from backend.api.guardrails import Guardrails
+from backend.ingest.dart_client import Filing
 from backend.memory.checkpointer import new_checkpointer
 from tests.test_lean_agent import FILING_TEXT, FakeModel, FakeToolbox, call, text_reply, tools_reply
 from tests.test_lean_report import FETCH, NOTES, Box, ReportModel, draft
@@ -28,12 +29,13 @@ SEARCH = tools_reply(call("search_filings", 1, query="매출"))
 THREAD = str(uuid.uuid4())
 
 
-def runtime(model, toolbox=FakeToolbox, memory=None, guardrails=None):
+def runtime(model, toolbox=FakeToolbox, memory=None, guardrails=None, filings=list):
     return Runtime(
         models={"answer": model, "report": model},
         toolbox=toolbox,
         memory=memory or new_checkpointer(),
         guardrails=guardrails or Guardrails(rate="1000/minute"),
+        filings=filings,
     )
 
 
@@ -169,6 +171,35 @@ def test_a_bad_request_is_refused_before_any_model_call(body):
     with client(model) as c:
         assert c.post("/ask", json=body).status_code == 422
     assert model.calls == []
+
+
+# ---------------------------------------------------------------- the covered filings
+
+
+def filing(rcept_no, company, name, date):
+    return Filing(rcept_no, name, date, 2025, "00000000", company, "사업보고서", "FY")
+
+
+def test_the_covered_filings_are_listed_by_company_newest_first_with_their_dart_links():
+    stored = [
+        filing("20250311000001", "카카오", "사업보고서 (2024.12)", "2025-03-11"),
+        filing("20250311000002", "삼성전자", "사업보고서 (2024.12)", "2025-03-11"),
+        filing("20260310000003", "삼성전자", "사업보고서 (2025.12)", "2026-03-10"),
+    ]
+    with client(FakeModel([]), filings=lambda: stored) as c:
+        response = c.get("/filings")
+    assert response.status_code == 200
+    listed = response.json()
+    assert listed[0] == {
+        "company": "삼성전자",
+        "report": "사업보고서 (2025.12)",
+        "date": "2026-03-10",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260310000003",
+    }
+    assert [(f["company"], f["date"]) for f in listed[1:]] == [
+        ("삼성전자", "2025-03-11"),
+        ("카카오", "2025-03-11"),
+    ]
 
 
 def preflight(c, origin):

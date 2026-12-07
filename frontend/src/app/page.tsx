@@ -4,13 +4,16 @@ import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatLayout, ChatMessageList } from "@astryxdesign/core/Chat";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useState } from "react";
 
 import { OpenSource, type Cited } from "@/components/answer";
+import { Examples } from "@/components/examples";
+import { Filings } from "@/components/filings";
 import { SourcePanel } from "@/components/source-panel";
 import { TurnView } from "@/components/turn";
 import type { Mode } from "@/lib/ask";
@@ -25,6 +28,11 @@ export default function Home() {
   function newChat() {
     startOver();
     setCited(null);
+  }
+
+  function askExample(question: string, itsMode: Mode) {
+    setMode(itsMode); // a follow-up is in the same form
+    send(question, itsMode);
   }
 
   const chat = (
@@ -44,7 +52,14 @@ export default function Home() {
           }
         />
       }
-      emptyState={<EmptyState headingLevel={2} title="Ask DART" description={t.about} />}
+      emptyState={
+        <EmptyState
+          headingLevel={2}
+          title="Ask DART"
+          description={t.about}
+          actions={<Examples onAsk={askExample} t={t} />}
+        />
+      }
     >
       {turns.length > 0 && (
         <ChatMessageList isStreaming={isRunning}>
@@ -69,11 +84,19 @@ export default function Home() {
           endContent={<Button label={t.newChat} variant="ghost" onClick={newChat} isDisabled={!turns.length} />}
         />
       }
+      sideNav={<Filings t={t} />}
     >
       <VisuallyHidden as="h1">Ask DART</VisuallyHidden>
       <OpenSource value={setCited}>
         <Layout
           content={<LayoutContent padding={0}>{chat}</LayoutContent>}
+          footer={
+            <LayoutFooter padding={2} role="contentinfo">
+              <Text type="supporting" justify="center" display="block">
+                {t.footer}
+              </Text>
+            </LayoutFooter>
+          }
           end={<SourcePanel cited={cited} onClose={() => setCited(null)} t={t} />}
         />
       </OpenSource>

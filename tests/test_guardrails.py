@@ -110,10 +110,14 @@ def test_the_limits_come_from_the_environment(monkeypatch):
             Guardrails.from_env()
 
 
-def test_asking_is_the_only_thing_the_api_can_do_besides_saying_it_is_up():
+def test_the_api_can_only_take_a_question_list_the_filings_and_say_it_is_up():
     with client(FakeModel([])) as c:
         paths = c.get("/openapi.json").json()["paths"]
-    assert {p: list(ops) for p, ops in paths.items()} == {"/ask": ["post"], "/health": ["get"]}
+    assert {p: list(ops) for p, ops in paths.items()} == {
+        "/ask": ["post"],
+        "/filings": ["get"],
+        "/health": ["get"],
+    }
 
 
 def test_the_health_check_is_never_rate_limited_and_stays_out_of_the_logs(lines):

@@ -1,6 +1,6 @@
 """The API (task L.12): `POST /ask` runs one question through v2 and streams its steps as server-sent
-events. The contract with the UI is `backend/api/events.py`. `GET /health` is the image's health check
-(`Dockerfile`, task L.14).
+events. `GET /filings` lists what the corpus covers (task U.5). The contract with the UI is
+`backend/api/events.py`. `GET /health` is the image's health check (`Dockerfile`, task L.14).
 
     uv run --group embed uvicorn backend.api.app:app
 
@@ -45,8 +45,10 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from backend import tracing
 from backend.api import logs
-from backend.api.events import Ask, Error, Event, Start, from_result, from_step
+from backend.api.events import Ask, CoveredFiling, Error, Event, Start, from_filings, from_result, from_step
 from backend.api.guardrails import Guardrails, refusal
+from backend.ingest import store
+from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Result, new_model, stream_answer
 from backend.lean.live import REPO, open_toolboxes
 from backend.memory.checkpointer import open_checkpointer
@@ -64,6 +66,7 @@ class Runtime:
     toolbox: Callable[[], Any]  # a new one each question
     memory: Any
     guardrails: Guardrails
+    filings: Callable[[], list[Filing]]  # every stored filing
     _busy: set[str] = field(default_factory=set)
     _lock: Lock = field(default_factory=Lock)
 
@@ -95,7 +98,12 @@ def open_runtime() -> Iterator[Runtime]:
     guardrails = Guardrails.from_env()
     with open_checkpointer() as memory, open_toolboxes() as toolbox:
         models: dict[Mode, Any] = {"answer": new_model(), "report": new_model(mode="report")}
-        yield Runtime(models, toolbox, memory, guardrails)
+
+        def filings() -> list[Filing]:
+            with toolbox().db.connection() as conn:
+                return store.stored_filings(conn)
+
+        yield Runtime(models, toolbox, memory, guardrails, filings)
         tracing.flush()
 
 
@@ -170,6 +178,10 @@ def create_app(runtime: Callable[[], AbstractContextManager[Runtime]] = open_run
     def ask(events: Annotated[Iterator[Event], Depends(running_turn)]) -> Iterator[ServerSentEvent]:
         for event in events:
             yield ServerSentEvent(event=event.type, data=event)
+
+    @app.get("/filings")
+    def filings(request: Request) -> list[CoveredFiling]:
+        return from_filings(request.app.state.runtime.filings())
 
     @app.get("/health")
     async def health() -> dict[str, str]:

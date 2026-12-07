@@ -59,13 +59,14 @@ Kept light: unit tests for the code with logic (reading the stream, turning even
 - Done 2026-12-07: checked live: "LG 2025년 매출?" offers two companies and a click answers on the same thread, 애플 is refused, and a 네이버 report (19.3 s, $0.07) shows its table and citations. The partial label and the limit note are built, not seen live. The note on removed sentences is the API's own text, so the UI adds none.
 
 ### Task U.5: What's covered: filings list, example questions, footer
-- [ ] `GET /filings`: every stored filing's company, report name, date and DART link, read from the database (no filing text); the left column lists them by company
-- [ ] An empty chat offers a few example questions (a figure, a comparison, an event, a report); they aren't taken from the locked test sets
-- [ ] The footer from `SPEC.md` §11: DART as the source, accuracy not guaranteed, not investment advice
+- [x] `GET /filings`: every stored filing's company, report name, date and DART link, read from the database (no filing text); the left column lists them by company
+- [x] An empty chat offers a few example questions (a figure, a comparison, an event, a report); they aren't taken from the locked test sets
+- [x] The footer from `SPEC.md` §11: DART as the source, accuracy not guaranteed, not investment advice
 - Verify: `uv run pytest tests/test_api.py`, then the list and an example question in the browser
 - Files: `backend/api/app.py`, `tests/test_api.py`, `frontend/src/components/filings.tsx`, `frontend/src/app/page.tsx`, `frontend/src/lib/labels.ts`
 - Skills: `astryx`, `agent-skills:api-and-interface-design`, `supabase-postgres-best-practices`
 - Depends on: U.2 · Size: M
+- Done 2026-12-07: `GET /filings` (486 filings, 83 KB, 17 ms) fills the left column by company, a drawer on a phone; each opens on DART in a new tab. Checked live: the event example answered (19.3 s, $0.05), the report example asked as a report (then stopped), and the list's message with the API down. Known limit: the longest event names are cut until the column is widened.
 
 ### Task U.6: Finish: typing effect, language switch, phone and accessibility
 - [ ] The finished answer is revealed with Astryx's `useStreamingText`; a click shows it all; off for visitors who prefer reduced motion

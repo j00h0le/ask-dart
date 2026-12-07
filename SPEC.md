@@ -134,7 +134,7 @@ backend/            Python package (ADR 0003)
   lean/             v2: the agent, its five tools, the number check
   llm/              v1's model-call layer, models and prices
   memory/           the conversation checkpointer
-  api/              FastAPI app: `POST /ask` and its event contract (`events.py`)
+  api/              FastAPI app: `POST /ask`, `GET /filings` and their contract (`events.py`)
 tests/              pytest unit/integration tests; tests/fixtures/ holds small XML samples and recorded DART JSON
 evals/              test set, corpus snapshot, scoring scripts; evals/results/ score snapshots
 supabase/migrations/  all schema changes
