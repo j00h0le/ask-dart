@@ -88,10 +88,11 @@ export default function Home() {
     >
       {turns.length > 0 && (
         <ChatMessageList isStreaming={isRunning || isTyping}>
-          {turns.map((turn) => (
+          {turns.map((turn, i) => (
             <TurnView
               key={turn.id}
               turn={turn}
+              number={i + 1}
               t={t}
               isTyping={turn === last && isTyping}
               onTyped={onTyped}

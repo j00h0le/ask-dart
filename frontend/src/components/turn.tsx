@@ -17,6 +17,8 @@ import { Answer } from "./answer";
 
 type Props = {
   turn: Turn;
+  /** Its place in the conversation, from 1. */
+  number: number;
   t: Labels;
   isTyping: boolean;
   onTyped: () => void;
@@ -26,7 +28,7 @@ type Props = {
 };
 
 /** A question, the agent's steps, and how it ended. */
-export function TurnView({ turn, t, isTyping, onTyped, onChoose }: Props) {
+export function TurnView({ turn, number, t, isTyping, onTyped, onChoose }: Props) {
   const running = isRunning(turn);
   const status = { working: t.thinking, writing: t.writing, stopped: t.stopped, done: null, failed: null }[turn.status];
   const { result, failure } = turn;
@@ -63,7 +65,7 @@ export function TurnView({ turn, t, isTyping, onTyped, onChoose }: Props) {
             <VStack gap={2}>
               {result.outcome === "partial" && <Badge variant="warning" label={t.partial} />}
               {result.outcome === "refuse" && <Badge label={t.refuse} />}
-              <Answer result={result} isTyping={isTyping} onTyped={onTyped} />
+              <Answer result={result} turn={number} isTyping={isTyping} onTyped={onTyped} />
               {result.outcome === "clarify" && result.candidates.length > 0 && (
                 <HStack gap={2} wrap="wrap">
                   {result.candidates.map((company) => (

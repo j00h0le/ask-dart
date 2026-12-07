@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import type { Source } from "@/lib/ask";
-import { agentRead, splitGroups } from "@/lib/citations";
+import { agentRead, citationLabel, lastOfEachRun, splitGroups } from "@/lib/citations";
 import { ko } from "@/lib/labels";
 
 const source = (id: string, kind: Source["kind"], text = ""): Source => ({
@@ -20,6 +20,28 @@ test.each([
   ["[calc:1, calc:1](https://x.test)", "[calc:1, calc:1](https://x.test)"],
 ])("ids cited together become a citation each: %s", (markdown, expected) => {
   expect(splitGroups(markdown, [A, B])).toBe(expected);
+});
+
+test("a citation is named by its question and its place in the answer", () => {
+  expect([citationLabel(1, 0), citationLabel(1, 2), citationLabel(2, 0)]).toEqual(["1a", "1c", "2a"]);
+  expect([citationLabel(3, 25), citationLabel(3, 26), citationLabel(3, 52)]).toEqual(["3z", "3aa", "3ba"]);
+});
+
+const P = "[20260310002820#694]";
+const C = "[calc:1]";
+test.each([
+  ["a source cited twice in a row", `**43.6조원**${C}입니다. 누적 기준입니다. ${C}`, `**43.6조원**입니다. 누적 기준입니다.${C}`],
+  ["three times, after a space", `가 ${C}. 나 ${C}. 다 ${C}.`, `가. 나. 다${C}.`],
+  ["another source in between", `가 ${C}. 나 ${P}. 다 ${C}.`, `가${C}. 나${P}. 다${C}.`],
+  ["the same two sources together", `가 ${C}${P}. 나 ${P}${C}.`, `가. 나${P}${C}.`],
+  ["one of two sources again", `가 ${C}${P}. 나 ${C}.`, `가${C}${P}. 나${C}.`],
+  ["one source twice in one place", `가 ${C}${C}.`, `가${C}.`],
+  ["bullets keep their own", `- 가 ${C}\n- 나 ${C}`, `- 가${C}\n- 나${C}`],
+  ["table cells keep their own", `| 가 ${C} | 나 ${C} |`, `| 가${C} | 나${C} |`],
+  ["brackets that cite nothing", `[참고] 가 [참고] ${C}`, `[참고] 가 [참고]${C}`],
+  ["a list item that starts with one", `- ${C} 가`, `- ${C} 가`],
+])("only the last of a source's citations in a row shows: %s", (_, markdown, expected) => {
+  expect(lastOfEachRun(markdown, [A, B])).toBe(expected);
 });
 
 test("a calculation reads in words, without ids", () => {

@@ -358,7 +358,7 @@ Three-column web app:
   - **v1 and v2 are separate:** a switch brings one or the other to the front, each with its own conversations; a conversation never changes pipeline. A **report view** shows v2's reports (sections, citations, what's missing)
   - The chosen pipeline's steps stream live as it works (v2, e.g.: "searched 영업이익 증감 원인 → read IV. 이사의 경영진단 → calculated 영업이익률 → checked 4 numbers"), collapsing into a one-line trace when the answer arrives, plus time and cost
   - The checked answer is revealed with a typing effect, in the UI only: the API sends it whole, after its check (owner, 2026-12-07). Quick, skippable, and off for visitors who prefer reduced motion
-  - Answers carry numbered citation buttons and source chips (section), each with a link to the filing on DART
+  - Answers carry small citation marks named by question and source (1a, 1b, then 2a), each opening its source with a link to the filing on DART; where a paragraph, bullet or table cell cites one source several times in a row, only the last mark shows
   - Partial answers state what's missing; refusals are clear ("문서에서 충분한 근거를 찾지 못했습니다"); ambiguous questions get a clarifying question with clickable options
   - Korean and English questions both work; UI labels in both languages
 - **Right:** source viewer with the highlighted passage and the parsed table, and above it, behind a Debug button (not on phones), a live retrieval trace: each filing search's stages with their top k, settings and times, and the kept passages with their rank at every stage and rerank score (v1's passages below the cutoff greyed out)

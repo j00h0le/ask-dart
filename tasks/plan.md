@@ -59,9 +59,9 @@ Why this order:
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
-**First part: v2's UI on the local API** (tasks U.1–U.7, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). The rest of the step is planned after checkpoint 7a.
+**First part: v2's UI on the local API** (tasks U.1–U.8, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). The rest of the step is planned after checkpoint 7a.
 ```
-U.1 scaffold and checks ─ U.2 ask, steps, answer ─┬─ U.3 citations and sources ─ checkpoint 7-A (owner tries it) ─ U.4 reports and outcomes ─┬─ U.6 finish ─ U.7 retrieval trace ─ checkpoint 7a
+U.1 scaffold and checks ─ U.2 ask, steps, answer ─┬─ U.3 citations and sources ─ checkpoint 7-A (owner tries it) ─ U.4 reports and outcomes ─┬─ U.6 finish ─ U.7 retrieval trace ─ U.8 citation marks ─ checkpoint 7a
                                                   └─ U.5 filings list, examples, footer ──────────────────────────────────────────────────────┘
 ```
 Choices:

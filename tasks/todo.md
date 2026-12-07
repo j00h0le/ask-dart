@@ -89,6 +89,17 @@ Asked for by the owner on 2026-12-07, after trying the UI; built from a prototyp
 - Depends on: U.6 · Size: M
 - Done 2026-12-07: checked live on a question with two searches (dense 247–551 ms, BM25 33–60 ms, rerank about 0.5 s; the first search after a start is slower). Surprise: LangGraph's live `custom` stream deadlocks with `max_concurrency` 1, so `wrap_tool_call` now keeps tool calls one at a time and in order. Known limit: dense, BM25 and RRF are one call, so they finish together on screen.
 
+### Task U.8: Quieter citations, and a trace for questions without a search
+The owner's changes after trying U.7 (2026-12-07); UI only.
+- [x] Citations are named by question (1a, 1b, then 2a), so no two answers in a chat share a label; the source panel uses the same name
+- [x] A citation is a small raised mark, not a badge; where a paragraph, bullet or table cell cites one source several times in a row, only the last shows
+- [x] Without a filing search, the debug panel lists what the agent looked up instead; the filter row is as small as the stages' settings
+- Verify: `npm test`, then a figure question and a follow-up that searches, in the browser
+- Files: `frontend/src/lib/citations.ts`, `frontend/src/components/answer.tsx`, `frontend/src/components/retrieval-trace.tsx`, `frontend/src/app/globals.css`
+- Skills: `astryx`
+- Depends on: U.7 · Size: S
+- Done 2026-12-07: checked live on two questions (1a, then 2a–2d). The repeat rule is tested on the owner's example, not seen live. Known limit: the last mark also seems to cover an uncited sentence between two citations of one source (accepted by the owner).
+
 ### Checkpoint 7a: v2's UI, on the local API
 - [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
 - [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards

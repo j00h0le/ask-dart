@@ -39,7 +39,7 @@ export function SidePanel({ turn, isDebug, onCloseDebug, cited, onClose, isNarro
   });
   const panel = useRef<HTMLElement>(null);
   useEffect(() => panel.current?.focus(), [cited]); // the drawer moves the focus itself
-  const title = cited ? t.source(cited.number) : "";
+  const title = cited ? t.source(cited.label) : "";
   const source = cited && (
     <Layout
       header={<DrawerHeader title={title} onOpenChange={onClose} hasDivider />}

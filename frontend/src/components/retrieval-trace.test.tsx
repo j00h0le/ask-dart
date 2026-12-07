@@ -42,7 +42,15 @@ test("the newest search shows its stages, their top k, and each passage's rank a
 test("without a search it says why there is nothing to show", () => {
   expect(render(undefined)).toContain(en.trace.noQuestion);
   expect(render(turn({}))).toContain(en.trace.noneYet);
-  expect(render(turn({ status: "done" }))).toContain(en.trace.none);
+  expect(render(turn({ status: "done" }))).toContain(en.trace.answeredWithout);
+  expect(render(turn({ status: "stopped" }))).toContain(en.trace.none);
+});
+
+test("without a search it lists what the agent looked up instead", () => {
+  const args = { company: "삼성전자", accounts: ["영업이익"], periods: ["2025FY"] };
+  const html = render(turn({ status: "done", steps: [{ id: "a", name: "get_financials", args, status: "complete" }] }), ko);
+
+  for (const text of [ko.trace.answeredWithout, "재무제표 조회", "삼성전자 · 영업이익 · 2025FY"]) expect(html).toContain(text);
 });
 
 test("the technical terms stay in English on the Korean page", () => {

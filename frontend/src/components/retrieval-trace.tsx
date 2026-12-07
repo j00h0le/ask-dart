@@ -9,18 +9,16 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 
 import { isRunning, type RankedPassage, type Search, type SearchStage, type Turn } from "@/lib/ask";
-import { stageNames, type Labels } from "@/lib/labels";
+import { describeStep, stageNames, type Labels } from "@/lib/labels";
 
 /** What the latest question's filing searches did, stage by stage: the newest one, or the one chosen. */
 export function RetrievalTrace({ turn, t }: { turn?: Turn; t: Labels }) {
   const [chosen, setChosen] = useState<{ turn?: string; page: number }>();
   const searches = turn?.searches ?? [];
-  if (!searches.length) {
-    const why = !turn ? t.trace.noQuestion : isRunning(turn) ? t.trace.noneYet : t.trace.none;
-    return <EmptyState isCompact title={why} />;
-  }
+  if (!turn) return <EmptyState isCompact title={t.trace.noQuestion} />;
+  if (!searches.length) return <NoSearch turn={turn} t={t} />;
   const newest = searches.length;
-  const page = chosen && chosen.turn === turn?.id ? chosen.page : newest;
+  const page = chosen && chosen.turn === turn.id ? chosen.page : newest;
   return (
     <VStack gap={4}>
       {newest > 1 && (
@@ -33,7 +31,7 @@ export function RetrievalTrace({ turn, t }: { turn?: Turn; t: Labels }) {
             page={page}
             totalPages={newest}
             // back on the newest, the panel follows the agent again
-            onChange={(next) => setChosen(next === newest ? undefined : { turn: turn?.id, page: next })}
+            onChange={(next) => setChosen(next === newest ? undefined : { turn: turn.id, page: next })}
           />
         </HStack>
       )}
@@ -42,6 +40,32 @@ export function RetrievalTrace({ turn, t }: { turn?: Turn; t: Labels }) {
   );
 }
 
+/** A question answered from structured data: what the agent did in place of a search. */
+function NoSearch({ turn, t }: { turn: Turn; t: Labels }) {
+  const why = isRunning(turn) ? t.trace.noneYet : turn.status === "done" ? t.trace.answeredWithout : t.trace.none;
+  // a search step without a trace never searched: its company isn't covered
+  const steps = turn.steps.filter((step) => step.name !== "search_filings");
+  return (
+    <VStack gap={3}>
+      <Text weight="semibold">{why}</Text>
+      {steps.map((step) => {
+        const { name, target } = describeStep(step, t);
+        return (
+          <HStack key={step.id} gap={2} vAlign="start">
+            <StatusIcon status={STEP_STATUS[step.status]} t={t} />
+            <VStack>
+              <Text weight="medium">{name}</Text>
+              {target && <Text type="supporting">{target}</Text>}
+            </VStack>
+          </HStack>
+        );
+      })}
+    </VStack>
+  );
+}
+
+const STEP_STATUS = { running: "running", complete: "done", error: "failed" } as const;
+
 function SearchView({ search, t }: { search: Search; t: Labels }) {
   const isDone = search.stages.every((s) => s.status !== "running" && s.status !== "waiting");
   const filters = Object.entries(search.filters).map(([name, value]) => `${name}=${value}`);
@@ -49,11 +73,7 @@ function SearchView({ search, t }: { search: Search; t: Labels }) {
     <>
       <VStack gap={1}>
         <Text weight="semibold">{search.query}</Text>
-        {filters.length > 0 && (
-          <Text type="code" color="secondary">
-            {filters.join(" · ")}
-          </Text>
-        )}
+        {filters.length > 0 && <Text type="supporting">{filters.join(" · ")}</Text>}
         {search.widened && <Text type="supporting">{t.trace.widened}</Text>}
       </VStack>
       <VStack as="ol" gap={3} style={{ listStyle: "none", margin: 0, padding: 0 }}>
