@@ -420,6 +420,25 @@ What reading all eight reports showed:
 - **Style:** rep-002 writes some amounts in raw 백만원, and rep-008's row names repeat 연결 and 누적.
 - **Relevancy reads low on good reports** (rep-003: 0.37 with every part covered): it compares the request with questions guessed back from the text, and a report answers many. Read it beside the reports, not alone.
 
+#### The same eight after the two fixes (task L.10a)
+
+Two changes: the reply language now follows the request's sentence, not any Hangul in it, and each "not found" line must quote the request's words, checked in code. Tuned on six new requests (all six as expected, hand-run, no saved file), then the locked eight unchanged at `ee2b240` (clean), **1 run** (`2026-12-07T151801_report_lean.json`), 0 errors. L.10's reports had been read before the fixes, so this shows that the two problems are gone on these requests, not how v2 does on unseen ones.
+
+| Measure | L.10 | L.10a |
+|---|---|---|
+| Expected outcome | 3 of 8 | 8 of 8 |
+| In the request's language | 7 of 8 (read by hand) | 8 of 8 |
+| Gold figures stated (and in the table) | 40 of 40 (40) | 40 of 40 (40) |
+| Cited chunks stored | 71 of 71 | 72 of 72 |
+| Parts the check removed | 1 | 0 |
+| Ragas faithfulness, mean | 0.975 | 1.0 |
+| Ragas answer relevancy, mean | 0.575 | 0.603 |
+| Cost and time | $0.78, 26 s a report | $0.73 ($0.04–0.15 each), 21 s a report; $0.04 for Ragas |
+
+- **The one real gap is still stated** (rep-008's 2027 target), and it is the only "not found" line in the eight.
+- **The small moves in Ragas, cost and time are within what one run can't tell apart;** only outcome and language were targeted.
+- **Still there:** rep-003 says what "all" the buyback decisions had in common but cites one of the eight, as in L.10. The statement is true, and so are the eight amounts and share counts (checked against the filings).
+
 ### Task L.6d: uncited sentences repaired, not cut
 
 L.6c's 16 cut sentences all lacked a citation. Replaying its 9 cut answers showed why the repair turn left them: the model puts one [id] at the end of a passage, and the old note said a number was unsupported but not which result shows it, then had the whole answer rewritten, which repeated the habit and sometimes broke sentences that had passed (my-005). The note now names the results that show each number and asks for the other sentences unchanged. The check is as strict as before.

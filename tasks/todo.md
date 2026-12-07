@@ -141,7 +141,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Files: `backend/lean/agent.py`, `backend/lean/check.py`, their tests
 - Size: S
 - Done 2026-12-07: 32 of 32 answers in English over 2 runs (6 of 13 before); details in `evals/results/README.md`, Task L.6e.
-- Known limits: a question that mixes in any Hangul counts as Korean; the English reader can take a year for a headcount ("2024 recipients are probably employees").
+- Known limits: a question that mixes in any Hangul counts as Korean (fixed in L.10a); the English reader can take a year for a headcount ("2024 recipients are probably employees").
 
 ### Task L.6f: Company-wide average pay (owner, 2026-12-07)
 - [x] `get_report_facts` points from the employee facts to the report's table that prints the company-wide 1인평균 급여액, outside the data tag
@@ -197,12 +197,13 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Found by reading: complete reports labelled `partial` for gaps nobody asked about, and a Korean report for an English request that names its company in Hangul (`evals/results/README.md`). Not fixed here.
 
 ### Task L.10a: The two report problems L.10 found (owner, 2026-12-07)
-- [ ] The reply language follows the request's sentence, not any Hangul in it (an English request may name its company in Korean), for answers and reports; `text_language` stays as it is for the reranker's cutoffs
-- [ ] "Not found" holds only what the request asks for: each item quotes the request's words and code checks the quote; a failing item gets the report's one repair, then is removed and counted, so the report stays a partial
-- [ ] The report eval scores the language; tuned on new requests, then the locked eight run once more, unchanged
+- [x] The reply language follows the request's sentence, not any Hangul in it (an English request may name its company in Korean), for answers and reports; `text_language` stays as it is for the reranker's cutoffs
+- [x] "Not found" holds only what the request asks for: each item quotes the request's words and code checks the quote; a failing item gets the report's one repair, then is removed and counted, so the report stays a partial
+- [x] The report eval scores the language; tuned on new requests, then the locked eight run once more, unchanged
 - Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_report.py tests/test_lean_report_eval.py`; the run in `evals/results/`
 - Files: `backend/lean/agent.py`, `backend/lean/report.py`, `backend/lean/report.md`, `evals/lean_reports.py`, their tests
 - Depends on: L.10 · Size: S
+- Done 2026-12-07: both fixed; the locked eight rerun at `ee2b240`: outcome 8 of 8 (was 3), language 8 of 8, gold figures still 40 of 40 (`evals/results/README.md`). The eight had been read before the fixes, so this isn't a score on unseen requests. Known limit: a Korean question quoting a long English sentence reads as English.
 
 ### Task L.11: Conversation memory in Postgres, for both pipelines (replaces 6b.14)
 - [ ] `langgraph-checkpoint-postgres`'s `PostgresSaver` behind `new_checkpointer()`, so v1's graph and v2's agent share one store keyed by thread id; its tables made by its own `setup()` in a schema the API doesn't expose; the serializer allowlist kept
