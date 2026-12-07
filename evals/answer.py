@@ -16,11 +16,12 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   drafted) or verify (every claim dropped).
 - **numbers (A5):** each gold figure the question asked for must appear in the published claims (figures
   it didn't ask for are listed in `context_figures.json`, ADR 0057; `numbers_all` still counts every gold
-  figure, reported beside A5, and `rescore` recomputes a saved run's A5 from its recorded misses), read
-  with verify's amount reader
+  figure, reported beside A5, and `rescore` recomputes a saved run's A5, reading its recorded misses
+  again), read with verify's amount reader
   (`read_amounts`) after unit normalisation and matched within display rounding (`matches`), of its
   dimension (money, or money too when the label says per share, shares, percent or %p); an answer
-  more precise than its gold figure (48.59% against 48.6%) matches at the gold's last digit, and the
+  more precise than its gold figure (48.59% against 48.6%) matches within half a unit of the gold's last
+  digit, a unit in brackets after its number (117(단위: 백만원)) is that number's unit, and the
   pipeline's own display rounding (-7.5억원 for -754 백만원) within 5 %. Units the reader skips (명,
   배, 사, US$/MT) match a number followed by that unit word (or, with none, any number not a date),
   citation markers removed first. A refusal or an error matches nothing. **Not checked** (the judge's
@@ -138,6 +139,7 @@ _PER_SHARE_LABEL = re.compile(r"주당|per share", re.IGNORECASE)
 _NUMBER = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _PLAIN = re.compile(rf"(?<![\d.,]){_NUMBER}")
 _MARKER = re.compile(r"\[\d+\]")  # a citation number in the published text
+_BRACKET_UNIT = re.compile(r"(?<=[\d)])\s?\(단위\s?:?\s?([^\s(),]+)\)")  # "117(단위: 백만원)" is 117백만원
 # a plain figure's unit word must follow it; a unit with none (US$/MT) takes any number but a date's
 PLAIN_UNIT_WORDS = {"명": r"\s?명", "배": r"\s?배", "사": r"\s?(?:개\s?)?사"}
 _NOT_A_DATE = r"(?!\s?(?:년|월|일|분기))"
@@ -159,12 +161,17 @@ _EN_PEOPLE = (
 )
 
 
+def _last_digit(written: Decimal) -> Decimal:
+    """The value of a written number's last digit (47.2 → 0.1)."""
+    exponent = written.as_tuple().exponent
+    return Decimal(1).scaleb(exponent if isinstance(exponent, int) else 0)
+
+
 def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
     """A gold figure's magnitude in verify's base units, the value of its last written digit in those
     units, and the dimensions it may be written in; None for a unit the amount reader doesn't read."""
     written = abs(Decimal(str(f.value)))
-    exponent = written.as_tuple().exponent
-    last_digit = Decimal(1).scaleb(exponent if isinstance(exponent, int) else 0)
+    last_digit = _last_digit(written)
     if f.unit in MONEY_UNITS:
         # a per-share label: the reader marks 주당 only within 12 characters, so money counts too
         dims = {"per_share", "money"} if _PER_SHARE_LABEL.search(f.label) else {"money"}
@@ -179,8 +186,8 @@ def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
 
 def _plain_match(value: Decimal, unit: str, text: str, english: bool = False) -> bool:
     """A number followed by its unit word (or, for a unit without one, any number that isn't a date)
-    that shows `value` rounded half up at its own precision; in English answers, people may be named
-    with a word ("2,083 employees")."""
+    that shows `value` rounded half up at its own precision, or is within half a unit of
+    its last digit; in English answers, people may be named with a word ("2,083 employees")."""
     shown = [
         m.group("n")
         for m in re.finditer(f"(?P<n>{_PLAIN.pattern}){PLAIN_UNIT_WORDS.get(unit, _NOT_A_DATE)}", text)
@@ -190,7 +197,9 @@ def _plain_match(value: Decimal, unit: str, text: str, english: bool = False) ->
     for written in shown:
         raw = written.lstrip("-").replace(",", "")
         step = Decimal(1).scaleb(-(len(raw.split(".")[1]) if "." in raw else 0))
-        if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP):
+        if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP) or _at_gold_precision(
+            Decimal(raw), value, _last_digit(value)
+        ):
             return True
     return False
 
@@ -203,9 +212,9 @@ def _display_rounding(shown: Decimal, step: Decimal, value: Decimal) -> bool:
 
 
 def _at_gold_precision(shown: Decimal, value: Decimal, last_digit: Decimal) -> bool:
-    """An answer more precise than its gold figure (48.59% against gold 48.6%): the shown amount rounded
-    half up to the gold's last written digit."""
-    return (shown / last_digit).quantize(Decimal(1), rounding=ROUND_HALF_UP) * last_digit == value
+    """An answer more precise than its gold figure (48.59% against gold 48.6%): within half a unit
+    of the gold's last written digit, both ends included (47.2468% is 47.2% in gold and 47.25% shown)."""
+    return abs(shown - value) <= last_digit / 2
 
 
 def english_amounts(text: str) -> list[Amount]:
@@ -223,7 +232,7 @@ def english_amounts(text: str) -> list[Amount]:
 
 
 def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
-    text = _MARKER.sub(" ", text)
+    text = _BRACKET_UNIT.sub(r"\1", _MARKER.sub(" ", text))
     if f.unit == "배":  # a ratio in times may be written as a percentage (1.145배 is 114.5%)
         percent = Figure(f.label, float(Decimal(str(f.value)) * 100), "%")
         if figure_matched(percent, text, english):
@@ -1217,17 +1226,35 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
 
 
 def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
-    """A saved run's A5 on asked figures (task 6a.20), from the gold figures each answer was recorded
-    missing: no answer text is read again, so the matching is the run's own."""
+    """A saved run's A5 under today's rules: the asked figures (task 6a.20), and each gold figure the
+    answer was recorded missing read again in its published claims (task L.6b). A recorded match stays
+    one, so this suits a matcher that got looser, not one that got stricter."""
     questions = {q.id: q for path in FILES.values() for q in load_testset(path)}
+    lean = run.get("mode") == "lean"
     records = []
     for r in run["questions"]:
         if r.get("numbers"):
-            r = r | {"numbers": numbers_record(questions[r["id"]], r["numbers"]["unmatched"])}
+            q = questions[r["id"]]
+            text = (r.get("text") or "") if r["outcome"] in ANSWERED and not r["error"] else ""
+            if (
+                not lean
+            ):  # the claims come first in `Answer.markdown`; its notes and sources were never scored
+                text = text.split("\n\n", 1)[0]
+            missed = set(r["numbers"]["unmatched"])
+            unmatched = [
+                f.label
+                for f in q.figures
+                if f.label in missed and not figure_matched(f, text, english=q.language == "en")
+            ]
+            r = r | {"numbers": numbers_record(q, unmatched)}
         records.append(r)
+    if lean:
+        from evals.lean import summarise as summary_of  # evals.lean imports this module
+    else:
+        summary_of = summarise
     return run | {
         "rescored": {"from": name, "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])}},
-        "summary": summarise(records),
+        "summary": summary_of(records),
         "questions": records,
     }
 
@@ -1236,8 +1263,8 @@ def rescore_main(path: Path) -> int:
     out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
     target = path.with_name(f"{path.stem}_rescored.json")
     target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    s = out["summary"]["all"]
-    asked, every = s["numbers"], s["numbers_all"]
+    checks = [r["numbers"] for r in out["questions"] if r.get("numbers")]
+    asked, every = (rate([c[key] for c in checks]) for key in ("ok", "all_ok"))
     print(
         f"{target.name}: A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
         f" all figures {every['rate']} ({every['k']}/{every['n']})"

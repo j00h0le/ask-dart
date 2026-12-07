@@ -93,6 +93,28 @@ def test_an_answer_more_precise_than_its_gold_figure_matches_at_the_golds_precis
     assert ae.number_check(q_with(figures=q.figures[:1]), "영업이익률은 48.49%입니다.")["ok"] is False
 
 
+def test_a_shown_value_matches_up_to_half_a_unit_of_the_golds_last_digit():
+    margin = q_with(figures=(Figure("휴젤 영업이익률(계산)", 47.2, "%"),))  # cmp-015
+    assert ae.number_check(margin, "휴젤은 47.25%입니다.")["ok"] is True
+    assert ae.number_check(margin, "휴젤은 47.15%입니다.")["ok"] is True
+    for wrong in ("47.26%", "47.14%", "47.3%", "47.1%", "50.65%"):
+        assert ae.number_check(margin, f"휴젤은 {wrong}입니다.")["ok"] is False, wrong
+    ratio = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"),))  # a unit the amount reader skips
+    assert ae.number_check(ratio, "부채비율은 1.1455배입니다.")["ok"] is True
+    assert ae.number_check(ratio, "부채비율은 1.1456배입니다.")["ok"] is False
+
+
+def test_a_number_followed_by_its_unit_in_brackets_is_read_with_that_unit():
+    pay = q_with(figures=(Figure("1인평균급여액", 117, "백만원"),))  # num-005
+    assert ae.number_check(pay, "합계 행에 117(단위: 백만원)로 나와 있습니다.")["ok"] is True
+    assert ae.number_check(pay, "합계 행에 118(단위: 백만원)로 나와 있습니다.")["ok"] is False
+    assert ae.number_check(pay, "합계 행에 117(단위: 천원)로 나와 있습니다.")["ok"] is False
+    sales = q_with(figures=(Figure("북미 매출액", 631573, "백만원"),))  # un-006
+    assert ae.number_check(sales, "북미 매출은 631,573 (단위: 백만원)입니다 [1].")["ok"] is True
+    staff = q_with(figures=(Figure("직원 수", 2083, "명"),))
+    assert ae.number_check(staff, "직원은 2,083 (단위: 명)입니다.")["ok"] is True
+
+
 def test_a_money_figure_is_normalised_from_its_unit():
     q = q_with(figures=(Figure("매출액", 3336059, "억원"),))
     assert ae.number_check(q, "매출액은 333조 6,059억원입니다.")["ok"] is True
@@ -157,7 +179,7 @@ def test_a_bad_context_file_is_refused(tmp_path, context, error):
         ae.load_context(path)
 
 
-def test_rescore_reads_the_recorded_misses_not_the_text(tmp_path, capsys):
+def test_rescore_keeps_the_recorded_matches_and_applies_todays_asked_figures(tmp_path, capsys):
     old = {"figures": 2, "matched": 1, "ok": False, "unmatched": ["영업이익 누적"]}  # an old record
     run = {"kind": "answer", "questions": [record(id="rq-003", numbers=old, text="no figures")]}
     out = ae.rescore(run, "run.json")
@@ -172,6 +194,41 @@ def test_rescore_reads_the_recorded_misses_not_the_text(tmp_path, capsys):
     assert saved["questions"][0]["numbers"]["ok"] is True
     assert "A5 asked 1.0 (1/1), all figures 0.0 (0/1)" in capsys.readouterr().out
     assert ae.main(["rescore"]) == 2
+
+
+MISSED = {
+    "figures": 1,
+    "matched": 0,
+    "asked": 1,
+    "ok": False,
+    "all_ok": False,
+    "unmatched": ["1인평균급여액"],
+}
+PAY = "합계 행에 117(단위: 백만원)로 나와 있습니다."
+
+
+def rescored_ok(**changes):
+    run = {"kind": "answer", "questions": [record(id="num-005", numbers=MISSED, **changes)]}
+    return ae.rescore(run, "run.json")["questions"][0]["numbers"]["ok"]
+
+
+def test_rescore_reads_a_recorded_miss_again_in_the_published_claims():
+    assert rescored_ok(text=f"{PAY}[1]\n\n출처:\n[1] 한 회사") is True
+    # the source list and notes were never scored, nor was a refusal's or an error's text
+    assert rescored_ok(text=f"급여는 공시되어 있습니다.[1]\n\n출처:\n[1] {PAY}") is False
+    assert rescored_ok(text=PAY, outcome="refuse") is False
+    assert rescored_ok(text=PAY, error="timeout") is False
+
+
+def test_rescore_reads_a_lean_answer_whole_and_keeps_its_own_summary(tmp_path, capsys):
+    lean = record(id="num-005", numbers=MISSED, text=f"요약입니다.\n\n{PAY}", mode="lean", ragas=None)
+    path = tmp_path / "lean.json"
+    path.write_text(json.dumps({"kind": "answer", "mode": "lean", "questions": [lean]}), encoding="utf-8")
+    assert ae.main(["rescore", str(path)]) == 0
+    saved = json.loads((tmp_path / "lean_rescored.json").read_text(encoding="utf-8"))
+    assert saved["questions"][0]["numbers"]["ok"] is True
+    assert saved["summary"]["all"]["numbers"] == 1.0 and "ragas" in saved["summary"]["all"]
+    assert "A5 asked 1.0 (1/1), all figures 1.0 (1/1)" in capsys.readouterr().out
 
 
 def test_a_question_without_figures_has_no_number_check():

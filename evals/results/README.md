@@ -166,7 +166,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Targets confirmed: A5 on asked figures, A6 basis where gold states one (task 6a.20, ADR 0057)
 
-`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read, no model call): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
+`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read at the time, no model call; since task L.6b `evals.answer rescore` reads the recorded misses again): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
 
 | Run | A5, asked figures | All figures |
 |---|---|---|
@@ -361,6 +361,23 @@ The step-limit stops in Task L.6 were mostly not research: with its evidence com
 - **Live check** (`evals.lean --no-ragas`, uncommitted tree, development and tuning probes only; not a score): 27 questions, then 17 and 8 after later period-rule edits: no step-limit stop and no repeated call in any. The 12 questions that stopped at 12 steps in L.6 took 2–7. The 10 refusal and ask-back tuning probes were all labelled right. L.6c measures the 64 properly.
 - **Period rules**, 4 runs each on the final code: num-007, fu-006, my-002, rq-005 and rq-007 all use the right periods. A tool's hint had to sit outside the data tags, whose content the prompt says never to follow.
 - **Still missing in these checks:** num-005 (the calculator can't divide 원 by 명), text-004, and key sentences cut for having no citation of their own in some runs (num-008, my-006, ev-006, fu-004).
+
+### Task L.6b: L.6's figures rescored
+
+The figure scorer now reads a unit in brackets after its number (`117(단위: 백만원)`) and accepts a shown value within half a unit of the gold's last digit (47.25% against 47.2%). All four L.6 runs rescored the same way with `uv run python -m evals.answer rescore <run>` (no model call; `*_rescored.json` beside each run; the test set untouched).
+
+| `number` (A5) | Before | After | Questions now right |
+|---|---|---|---|
+| Today's agent, `213727` | 0.906 (58/64) | 0.922 (59/64) | cmp-015 |
+| Today's agent, `220128` | 0.812 (52/64) | 0.828 (53/64) | cmp-015 |
+| Today's agent, `222411` | 0.844 (54/64) | 0.859 (55/64) | cmp-015 |
+| Lean, `235856` | 0.781 (50/64) | 0.812 (52/64) | cmp-015, num-005 |
+| Paired, lean − today | −0.073 [−0.193, +0.031] | −0.057 [−0.172, +0.042] (12 better, 10 worse) | |
+
+- **L.6's read doesn't change:** lean's `number` mean is still below today's agent's, and still not clearly worse.
+- **un-006 stays a miss for lean:** its North America figure now matches, but the answer never gives the second gold figure (Hyundai-Wia Alabama's sales).
+- **Check on the rescore:** a saved answer of today's agent also holds its notes and source list, which were never scored, so only its claims are read. Under the old scorer that text gives the recorded number check on all 256 answers.
+- Other saved runs keep the old scorer's figures: rescore one before pairing its `number` with a run made after this task.
 
 ### Final score cutoff (task 6a.14, ADR 0055)
 

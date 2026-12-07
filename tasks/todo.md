@@ -106,12 +106,14 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Known limits: a copied number's row, column and period aren't checked; the calculator can't divide 원 by 명 (num-005).
 
 ### Task L.6b: Figure scorer: unit in brackets, one rounding
-- [ ] `figure_matched` reads a number followed by a bracketed unit (`117(단위: 백만원)`, `631,573 (단위: 백만원)`; num-005, un-006)
-- [ ] A shown value matches when it is within half a unit of the gold value at the gold's precision (47.25% against 47.2%: cmp-015, missed by both agents); a test pins that a wrong value still fails
-- [ ] Every saved answer run L.6 reads (today's agent's three, lean's one) rescored the same way, before and after listed; the test set untouched
+- [x] `figure_matched` reads a number followed by a bracketed unit (`117(단위: 백만원)`, `631,573 (단위: 백만원)`; num-005, un-006)
+- [x] A shown value matches when it is within half a unit of the gold value at the gold's precision (47.25% against 47.2%: cmp-015, missed by both agents); a test pins that a wrong value still fails
+- [x] Every saved answer run L.6 reads (today's agent's three, lean's one) rescored the same way, before and after listed; the test set untouched
 - Verify: `uv run pytest tests/test_answer_eval.py`; the rescored runs in `evals/results/`
 - Files: `evals/answer.py`, `evals/lean.py` (if its rescore needs it), `tests/test_answer_eval.py`
 - Size: S
+- Done 2026-12-07: both scorer fixes; L.6's four runs rescored: today's agent 0.854 → 0.870 (mean of 3), lean 0.781 → 0.812, paired −0.057 [−0.172, +0.042]; L.6's read unchanged (`evals/results/README.md`, Task L.6b).
+- Surprise: `rescore` never re-read answers, and today's agent's saved text includes its source list, so it now reads the claims only. un-006 stays a miss: its second gold figure isn't in the answer.
 
 ### Task L.6c: Lean measured again
 - [ ] Lean on the same 64 questions after L.6a–L.6b, paired with L.6's three runs of today's agent (rescored at L.6b); cut sentences and step-limit stops read from the new records; whether the 12-step limit should move, from that read
