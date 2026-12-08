@@ -8,11 +8,13 @@ import time
 import tomllib
 import uuid
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
+from backend.agent import __main__ as agent_cli
 from backend.agent.graph import answer_question
 from backend.agent.understand import MAX_TURNS, QueryForm, Turn
 from backend.agent.verify import ClaimVerdict, Verdicts
@@ -23,6 +25,7 @@ from backend.memory.checkpointer import ALLOWED_TYPES, SCHEMA, new_checkpointer,
 from evals.testset import load_testset
 from tests.test_graph import DRAFT, deps
 from tests.test_lean_agent import FILING_TEXT, FakeModel, FakeToolbox, call, run, text_reply, tools_reply
+from tests.test_retrieve import Search
 from tests.test_understand import form
 
 TESTSET = Path(__file__).resolve().parents[1] / "evals" / "testset.jsonl"
@@ -64,8 +67,12 @@ def memory_deps(provider):
     return d
 
 
+def stored(d, thread: str):
+    return d.memory.get_tuple({"configurable": {"thread_id": f"v1:{thread}"}})
+
+
 def saved(d, thread: str) -> dict:
-    return d.memory.get_tuple({"configurable": {"thread_id": thread}}).checkpoint["channel_values"]
+    return stored(d, thread).checkpoint["channel_values"]
 
 
 # ---- the store ------------------------------------------------------------------------------
@@ -221,8 +228,7 @@ def test_an_ask_back_pauses_the_thread_with_the_development_sets_options():
     result = answer_question(CLARIFY.question, deps=d, thread_id="t")
     assert result.outcome == "clarify"
     assert set(result.options) == set(CLARIFY.clarify_options)
-    config = {"configurable": {"thread_id": "t"}}
-    pending = d.memory.get_tuple(config).pending_writes
+    pending = stored(d, "t").pending_writes
     assert any(channel == "__interrupt__" for _, channel, _ in pending)
     assert p.schemas == [QueryForm]  # nothing ran past the pause: no generate, no verify
 
@@ -244,7 +250,7 @@ def test_the_next_message_resumes_the_paused_thread_with_the_visitors_choice():
         Turn("user", CHOICE.question),
         Turn("assistant", result.answer.text),
     ]
-    assert not d.memory.get_tuple({"configurable": {"thread_id": "t"}}).pending_writes
+    assert not stored(d, "t").pending_writes
 
 
 def test_a_choice_that_is_still_unclear_asks_again_and_waits():
@@ -282,7 +288,74 @@ def test_a_turn_past_the_time_cap_is_not_remembered_when_its_worker_finishes_lat
     assert len(saved(d, "t")["turns"]) == 2
 
 
-# ---- v2's threads in Postgres (task L.11) ---------------------------------------------------
+# ---- a turn that doesn't finish (task L.15) -------------------------------------------------
+
+
+@pytest.mark.parametrize("how", ["model error", "time cap", "spend cap", "stopped"])
+def test_an_unfinished_reply_to_an_ask_back_leaves_it_waiting_as_it_was(how):
+    resumed = form(standalone_question="LG화학 매출 알려줘", companies=["LG화학"], period_words=[])
+    p = Scripted(_ask_form(), resumed, resumed)
+    d = memory_deps(p)
+    answer_question(CLARIFY.question, deps=d, thread_id="t")
+    before = stored(d, "t")
+    caps = {}
+    if how == "model error":
+        p.fail = BadRequest("bad request")
+    elif how == "time cap":
+        p.delay, caps = 0.3, {"max_seconds": 0.1}
+    elif how == "spend cap":
+        caps = {"max_usd": 0.0}
+
+    def stop(node, summary):
+        raise KeyboardInterrupt
+
+    if how == "stopped":
+        with pytest.raises(KeyboardInterrupt):
+            answer_question(CHOICE.question, deps=d, thread_id="t", on_step=stop)
+    else:
+        assert answer_question(CHOICE.question, deps=d, thread_id="t", **caps).outcome == "error"
+    time.sleep(0.5 if how == "time cap" else 0)  # the abandoned worker ends without saving
+    assert stored(d, "t") == before
+    p.delay, p.forms = 0.0, [resumed]
+    again = answer_question(CHOICE.question, deps=d, thread_id="t")
+    assert again.answer is not None
+    assert [t.text for t in saved(d, "t")["turns"]][::2] == [CLARIFY.question, CHOICE.question]
+
+
+def test_a_first_turn_that_fails_leaves_no_thread():
+    p = Scripted(form())
+    p.fail = BadRequest("bad request")
+    d = memory_deps(p)
+    answer_question("삼성전자의 2025년 매출액은?", deps=d, thread_id="t")
+    assert stored(d, "t") is None
+
+
+# ---- one store for both pipelines (tasks L.11, L.15) ----------------------------------------
+
+
+def test_the_same_id_is_a_different_conversation_in_each_pipeline():
+    p = Scripted(form(), form())
+    d = memory_deps(p)
+    lean = FakeModel([text_reply("v2's answer")])
+    run(lean, question="v2's question", memory=d.memory, thread_id="t")
+    answer_question("삼성전자의 2025년 매출액은?", deps=d, thread_id="t")
+    assert "<history>" not in p.sent[0]
+    second = FakeModel([text_reply("B")])
+    run(second, question="q2", memory=d.memory, thread_id="t")
+    assert [m.content for m in second.calls[0][0][1:]] == ["v2's question", "v2's answer", "q2"]
+    answer_question("그럼 영업이익은?", deps=d, thread_id="t")
+    assert "삼성전자의 2025년 매출액은?" in p.sent[1] and "v2's" not in p.sent[1]
+
+
+def test_v1s_command_joins_the_thread_it_is_given(monkeypatch, capsys):
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
+    memory = new_checkpointer()
+    p = Scripted(form(), form())
+    for question in ("삼성전자의 2025년 매출액은?", "그럼 영업이익은?"):
+        agent_cli.main(
+            [question, "--thread", "t"], deps=lambda db: deps(p), open_memory=lambda: nullcontext(memory)
+        )
+    assert "삼성전자의 2025년 매출액은?" in p.sent[1] and "<history>" in p.sent[1]
 
 
 def test_the_memory_schema_is_not_one_the_api_exposes():
@@ -339,6 +412,34 @@ def test_no_filing_text_is_stored_in_any_memory_table(schema, crash):
         writes = conn.execute(f"select blob from {schema}.checkpoint_writes").fetchall()
         rows = conn.execute(f"select checkpoint::text, metadata::text from {schema}.checkpoints").fetchall()
     assert any(b"q1" in bytes(b) for (b,) in blobs if b)  # the conversation itself is there
+    assert not any(FILING_TEXT.encode() in bytes(b) for (b,) in blobs + writes if b)
+    assert FILING_TEXT not in repr(rows)
+
+
+@pytest.mark.integration
+def test_v1_resumes_an_ask_back_and_a_follow_up_after_a_restart_with_no_filing_text_stored(schema):
+    resumed = form(standalone_question="LG화학 매출 알려줘", companies=["LG화학"], period_words=[])
+    p = Scripted(_ask_form(), resumed, resumed)
+
+    def filing_search(query, filters, k):
+        return [replace(h, header=f"[{FILING_TEXT}]") for h in Search()(query, filters, k)]
+
+    results = []
+    for question in (CLARIFY.question, CHOICE.question, "그럼 영업이익은?"):
+        with open_checkpointer(schema=schema) as memory:  # a new pool and saver for every question
+            d = deps(p, search=filing_search)
+            d.memory = memory
+            results.append(answer_question(question, deps=d, thread_id="t"))
+    asked, chosen, _ = results
+    assert asked.outcome == "clarify" and chosen.answer is not None
+    assert asked.options[0] in p.sent[1] and CHOICE.question in p.sent[1]  # the reply to the ask-back
+    assert chosen.answer.text in p.sent[2]  # the follow-up's history
+    assert FILING_TEXT in repr(chosen.retrieval)  # the turn did read it
+    with store.connect() as conn:
+        blobs = conn.execute(f"select blob from {schema}.checkpoint_blobs").fetchall()
+        writes = conn.execute(f"select blob from {schema}.checkpoint_writes").fetchall()
+        rows = conn.execute(f"select checkpoint::text, metadata::text from {schema}.checkpoints").fetchall()
+    assert any(CLARIFY.question.encode() in bytes(b) for (b,) in blobs if b)  # the conversation is there
     assert not any(FILING_TEXT.encode() in bytes(b) for (b,) in blobs + writes if b)
     assert FILING_TEXT not in repr(rows)
 

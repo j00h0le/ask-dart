@@ -1,6 +1,11 @@
-"""Ask one question from the command line (task 6a.8):
+"""Ask one question from the command line (tasks 6a.8, L.15):
 
     uv run --group embed python -m backend.agent "삼성전자의 2025년 영업이익률은?"
+    uv run --group embed python -m backend.agent --thread t1 "LG 매출 알려줘"
+    uv run --group embed python -m backend.agent --thread t1 "화학 쪽"
+
+With `--thread`, questions with the same id are one conversation, kept in Postgres between runs (apart
+from v2's); a question after an ask-back is the reply to it.
 
 Needs the local stack (`SUPABASE_DB_URL`), `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for the fallback)
 and `VOYAGE_API_KEY` in `.env`. Searches the whole local corpus; relative periods resolve against the
@@ -17,6 +22,7 @@ import argparse
 import logging
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +30,7 @@ from dotenv import load_dotenv
 
 from backend import tracing
 from backend.agent.graph import Deps, Result, answer_question
+from backend.memory.checkpointer import open_checkpointer
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -63,10 +70,16 @@ def render(result: Result) -> str:
     return f"{result.text}\n\n— {result.outcome} · {result.seconds:.1f} s · ${cost:.4f}"
 
 
-def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = real_deps) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    deps: Callable[[Any], Deps] = real_deps,
+    open_memory: Callable[[], AbstractContextManager[Any]] = open_checkpointer,
+) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.agent", description="Ask one question.")
     parser.add_argument("question")
     parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
+    parser.add_argument("--thread", help="a conversation's id: a later question with it is a follow-up")
     args = parser.parse_args(argv)
     load_dotenv(REPO / ".env")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
@@ -76,13 +89,14 @@ def main(argv: Sequence[str] | None = None, *, deps: Callable[[Any], Deps] = rea
 
     from backend.ingest import store
 
-    with store.open_pool() as pool:
+    with open_memory() if args.thread else nullcontext() as memory, store.open_pool() as pool:
         mode = "agent" if args.agent else "pipeline"
         built = deps(pool)
         if args.agent and built.research is None:
             print("agent mode needs the research loop (task 6b.8); nothing was asked", file=sys.stderr)
             return 2
-        result = answer_question(args.question, deps=built, on_step=step, mode=mode)
+        built.memory = memory
+        result = answer_question(args.question, deps=built, on_step=step, mode=mode, thread_id=args.thread)
     tracing.flush()  # with LANGFUSE_TRACING_ENABLED=true: send the trace before the process exits
     print(render(result))
     return 1 if result.outcome == "error" else 0

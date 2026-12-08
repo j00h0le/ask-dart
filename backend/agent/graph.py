@@ -40,10 +40,12 @@ A checkpoint holds only `question`, `turns` and the pending `ask`. A turn's work
 (understanding, passages, evidence, answer) sit in `UntrackedValue` channels, which LangGraph never
 checkpoints: they hold plain classes (the evidence's registry and ledger) and filing text, and they are
 needed only within the turn. Nothing reads them after a resume: `ask` reads only checkpointed fields.
-Checkpoints are saved when a run ends or pauses (`durability="exit"`). A failed turn (an error, a cap)
-adds no reply to the thread, with one exception: when the turn that resumes an ask-back fails, the
-ask-back and its reply stay in the thread (`ask` had already run), so the visitor's retry reads them as
-history. Without a `thread_id` a question stands alone in a throwaway store.
+Each turn runs on an in-memory copy of its thread, saved to `deps.memory` once the turn has ended or
+paused (task L.15). LangGraph also saves a run that fails, so this is what leaves the thread as it was,
+a waiting ask-back included, when a turn fails, passes a cap or is stopped, even if its worker finishes
+later. The store is shared with v2, so v1's threads are kept under `v1:<thread_id>`. Two turns at once on
+one thread lose one of them (callers run a thread's turns in turn). Without a `thread_id` a question
+stands alone.
 
 Caps live in code (SPEC §10.3, ADR 0044, 0046):
 - **Spend and time:** each question gets its own `Budget` (its mode's caps, `MODE_CAPS`: pipeline
@@ -114,7 +116,7 @@ from backend.llm.settings import (
     QUESTION_MAX_USD,
     QUESTION_MAX_VOYAGE_TOKENS,
 )
-from backend.memory.checkpointer import new_checkpointer
+from backend.memory.checkpointer import copy_latest, new_checkpointer
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search
 from backend.search.rerank import Reranker
@@ -176,7 +178,7 @@ class Deps:
     db: Any  # lends connections to get_financials and facts: `store.open_pool()` or `store.OneConnection`
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
-    memory: BaseCheckpointSaver | None = None  # conversation threads (`new_checkpointer()`); None: none kept
+    memory: BaseCheckpointSaver | None = None  # conversation threads (`open_checkpointer()`); None: none kept
     # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
     # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
@@ -670,22 +672,25 @@ def answer_question(
     max_seconds = seconds_cap if max_seconds is None else max_seconds
     budget = Budget("question", max_usd, max_seconds, max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS)
     cancel = threading.Event()
-    memory = deps.memory if thread_id is not None else new_checkpointer()
+    memory = deps.memory if thread_id is not None else None
+    working = new_checkpointer()  # this turn's copy of the thread
     partial: list[ResearchOutcome | None] = [None]  # the research step's latest report
 
     def keep(out: ResearchOutcome) -> None:
         partial[0] = out
 
-    app = build_graph(deps, budget, cancel, memory, mode, on_research=keep)
+    app = build_graph(deps, budget, cancel, working, mode, on_research=keep)
     config = {
         "recursion_limit": RECURSION_LIMIT,
-        "configurable": {"thread_id": thread_id or uuid.uuid4().hex},
+        "configurable": {"thread_id": f"v1:{thread_id or uuid.uuid4().hex}"},
     }
     state: State = {}
     steps: list[str] = []
     english = [False]
 
     def work() -> None:
+        if memory:
+            copy_latest(memory, working, config)
         saved = app.get_state(config)
         inputs: State | Command
         if saved.interrupts:
@@ -749,6 +754,8 @@ def answer_question(
                     return failed("time_cap")
                 wait([future], timeout=HARD_STOP_SLICE_S if left is None else min(left, HARD_STOP_SLICE_S))
             future.result()  # the worker's own outcome, its error included
+            if memory:  # only a turn that ended or paused gets here
+                copy_latest(working, memory, config)
         except Cancelled:
             return failed("time_cap")
         except BudgetExceeded as exc:

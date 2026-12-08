@@ -100,7 +100,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Database / search | Supabase: metadata filters → pgvector + keyword search (BM25 in SQL, in use since task 3.2), merged with RRF (written by us, not LangChain) | steps 2–4 |
 | Reranking | Voyage rerank-3 over the API, with a fixed instruction (ADR 0043; keep rule ADR 0041) | step 5 |
 | Orchestration | v1: an explicit LangGraph graph. v2: LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for step, cost and time limits (ADR 0078) | in use |
-| Conversation memory | One LangGraph checkpointer for both pipelines (`thread_id`): v2's threads in LangGraph's Postgres saver, its tables made by its own `setup()` in a schema the API doesn't expose; v1's in memory until its work resumes (ADR 0045, 0078) | in use |
+| Conversation memory | One LangGraph checkpointer for both pipelines (`thread_id`): LangGraph's Postgres saver, its tables made by its own `setup()` in a schema the API doesn't expose; each pipeline's threads are kept apart (ADR 0045, 0078) | in use |
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
 | Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; a rate limit per client (`limits`) and a daily cost cap; in Docker | in use |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |

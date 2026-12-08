@@ -24,13 +24,14 @@ Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answe
 - Surprise: faithfulness failed on v2's longest answers at 4,096 reply tokens, so the limit is now 16,000 (`evals/results/README.md`).
 
 ### Task L.15: v1's conversations in Postgres
-- [ ] v1 uses the same store as v2 (`open_checkpointer()`), its threads kept apart from v2's, so an id from one pipeline never opens the other's conversation
-- [ ] A follow-up, and the reply to an ask-back, resume after a process restart; no filing text in a checkpoint
-- [ ] A turn that fails, runs out of time or is stopped leaves the conversation as it was before it
+- [x] v1 uses the same store as v2 (`open_checkpointer()`), its threads kept apart from v2's, so an id from one pipeline never opens the other's conversation
+- [x] A follow-up, and the reply to an ask-back, resume after a process restart; no filing text in a checkpoint
+- [x] A turn that fails, runs out of time or is stopped leaves the conversation as it was before it
 - Verify: `uv run pytest -m integration tests/test_memory.py`, `uv run pytest tests/test_graph.py`
 - Files: `backend/agent/graph.py` (the thread handling only), `backend/agent/__main__.py` (`--thread`), `backend/memory/checkpointer.py`, `tests/test_memory.py`, `tests/test_graph.py`
 - Skills: `agent-skills:source-driven-development` (LangGraph persistence and `interrupt`)
 - Depends on: none · Size: S
+- Done 2026-12-08: each v1 turn runs on an in-memory copy of its thread, saved to Postgres (as `v1:<id>`) only when it ends or pauses, so an unfinished turn, a reply to an ask-back included, changes nothing. Checked live in three processes: an ask-back, its reply, a follow-up ($0.0034).
 
 ### Task L.16: v1 on `POST /ask`, within the same limits
 - [ ] `pipeline: "v1"` streams its four steps (understand, search, write, check) as a new `stage` event, then the same `result` event as v2: the answer citing `[id]`s, their sources, the outcome, and an ask-back's choices. A report asked of v1 is a 422
