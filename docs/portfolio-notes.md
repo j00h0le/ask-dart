@@ -58,3 +58,109 @@ Measured on v1 and the staged agent (ADR 0078), before v2; checkpoint 6b reads i
 - v2 also writes reports, which v1 can't.
 
 **Open:** the v1–v2 numbers come at checkpoint 6b; fill this section from those runs, with links.
+
+## Page outline (draft, 2026-12-08)
+
+One long web page: the business question leads, the engineering is the evidence. **[validate]** marks a
+claim about users or the market that nobody has checked yet. **{score}** is a number to fill in from
+checkpoint 6b's section of [`evals/results/README.md`](../evals/results/README.md) when the page is written.
+`[Brackets]` are visuals to make.
+
+> **When is an AI agent worth {score} times the cost?**
+> Analysts can't use a number they can't trace. I built two AI systems that answer questions about Korean
+> company filings with a source for every claim, then measured which one is worth paying for, and when.
+
+**1. Opening**
+- The headline and a two-sentence answer
+- v1 and v2 side by side: figures right {score}, correct refusals {score}, average cost per question {score}
+- `[Buttons: live demo, GitHub]` `[Screen recording: one question, both systems]`
+
+**2. Who this is for, and why** ("this would be useful for X because…")
+
+| User | Job | Why this helps |
+|---|---|---|
+| Equity and credit analysts | Pull and compare figures across companies | Each number links to its filing, so checking is quick |
+| Corporate strategy and IR teams | Track competitors' risks, buybacks and investments | Covers text and events, not just financial tables |
+| Auditors and compliance teams | Confirm what was disclosed, and where | Says when it can't find something |
+| Global investors who don't read Korean | Understand Korean filings | Ask in English, get sources in the Korean original |
+
+- Pick one main user. Suggested: analysts, whose questions match the test set **[validate]**
+- `[Before and after: finding one figure by hand vs asking]` Time a few real tasks; don't estimate.
+
+**3. Why not use what already exists?**
+
+| Alternative | Likely gap **[validate]** |
+|---|---|
+| DART's own site | You find and read the documents yourself |
+| Financial data terminals | Strong on standard figures, less so on questions about the text |
+| General AI chatbots | Sources and coverage are harder to control |
+
+- `[Same five questions asked of each, with real results]`
+
+**4. Why it's hard**
+- Long Korean documents, mixed units, consolidated vs separate statements, corrected reports
+- The business risk: a confident wrong number costs more than "I couldn't find it"
+- `[Annotated filing table with the traps marked]`
+
+**5. What I built**
+- The corpus: companies, filings and searchable passages {score}
+- `[Architecture diagram: DART → database → search → v1/v2 → UI]`
+- `[Step chart: how much each search layer added]` {score}
+
+**6. Two ways to answer**
+- `[Side-by-side diagram: v1 as an assembly line, v2 as a researcher with five tools]`
+- `[One question traced through both]`
+
+**7. Can you trust it?**
+- The test questions, the held-out set, and how the scoring works
+- `[Bar chart with error bars: results by question type]`
+- `[Table: targets met and missed]`
+
+**8. What does it cost?**
+- `[Table: AI model cost of 10,000 questions a month, all v1, all v2, and 80% v1 with 20% v2]` {score}.
+  Average cost per question × volume, without hosting or other running costs. The mix is an idea, not built.
+- `[Scatter chart: cost vs figures right]`
+- The takeaway: if v2 saves an analyst minutes, accuracy matters more than model cost **[validate]**. At
+  high volume or in a free product, v1's price matters more.
+
+**9. How it fails, and what that means for users**
+- v1 is too cautious, which wastes time. v2 is too helpful, which risks misleading someone.
+- `[Four real failures, including v2's figure 1,000 times too high]`
+- So users should open the source before relying on a number. It's a research tool, not investment advice.
+
+**10. When my evaluation was wrong**
+- Correct answers were scoring 0: how I noticed, proved why and fixed it
+- Why a business should care: bad measurement leads to buying or shipping the wrong system
+- `[Before and after chart]`
+
+**11. My recommendation**
+- `[Decision flowchart: which system for which job]`
+- High volume and predictable → v1; messy or multi-step → v2 (needs the research question set below). Which
+  one fits which job, not a winner.
+
+**12. From project to product**
+- Already built: cost and time limits, rate limits, logs, traces, tests
+- A company would also need: all listed companies, faster updates, user accounts, security and legal review
+- How it might make money: per-seat subscription, or an API for existing research tools **[validate]**
+- What to measure in a pilot: time saved per task, how often sources are opened, corrections reported,
+  weekly return use
+
+**13. Decisions, limits and next steps**
+- Three or four key trade-offs, then honest limits: one run each, small groups, few research-style questions
+
+### Questions a reader will ask
+
+| Question | Ready to answer? |
+|---|---|
+| How accurate is it, and what does it cost? | Yes, after repeat runs |
+| What happens when it's wrong? | Yes |
+| Is it better than a general chatbot? | No: needs the five-question test |
+| Does it save time? | No: needs timed tasks |
+| Would anyone use it? | No: needs user conversations |
+| Does the agent pay off on real research? | No: needs a research question set (multi-year, cross-company) |
+
+**Cheapest big improvement:** show the demo to three to five people who read filings for work, and time
+them on a few tasks.
+
+**Open:** the main reader. For AI engineering roles, shorten 2, 3 and 12 and expand 5–7 and 10; for product
+and business roles, the reverse.

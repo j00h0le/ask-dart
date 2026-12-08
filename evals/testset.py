@@ -38,6 +38,9 @@ Probe and notes sets (task 6a.2a, ADR 0047) use the same format in their own fil
   it would need, as the resolver does: a fourth quarter is the FY report (2026 Q4 → "2026FY"), and
   2021–2022 sit in the 2023 report's earlier columns, so they go in `periods` as "2023FY".
 
+The research set (`research_set.jsonl`, task L.18, ADR 0079) uses it too, with `set` "research" and its
+own four types (RESEARCH_TYPES).
+
 Loading checks every field, so a typo fails loudly instead of scoring as a miss.
 """
 
@@ -50,7 +53,8 @@ from datetime import date
 from pathlib import Path
 
 LANGUAGES = frozenset({"ko", "en"})
-TYPES = frozenset(
+RESEARCH_TYPES = frozenset({"grid", "find_explain", "what_why", "event_trace"})
+TYPES = RESEARCH_TYPES | frozenset(
     {
         "text",
         "number",
@@ -64,7 +68,7 @@ TYPES = frozenset(
         "event",
     }
 )
-SETS = frozenset({"development", "held_out", "probe", "notes"})
+SETS = frozenset({"development", "held_out", "probe", "notes", "research"})
 SPLITS = frozenset({"tuning", "judging"})
 OUTCOMES = frozenset({"answer", "partial", "refuse", "clarify"})
 ROLES = frozenset({"user", "assistant"})
@@ -317,6 +321,11 @@ def parse_question(raw: object, where: str) -> Question:
     tags = _texts(raw.get("tags", []), where, "tags")
     for tag in tags:
         _choice(tag, TAGS, where, "tag")
+    _require(
+        (raw["set"] == "research") == (raw["type"] in RESEARCH_TYPES),
+        where,
+        "the research set and its types go together",
+    )
     split = raw.get("split")
     if raw["set"] == "probe":
         _require(split is not None, where, "a probe needs split (tuning or judging)")

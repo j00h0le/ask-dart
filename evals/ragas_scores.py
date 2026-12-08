@@ -5,7 +5,7 @@
     ragas.usd, ragas.calls                                          # spent so far
 
 On answers and partials where one is expected (a refusal has nothing to grade; the outcome score counts
-it): faithfulness, factual correctness and agent goal accuracy against the gold answer, context precision
+it): faithfulness, answer accuracy and agent goal accuracy against the gold answer, context precision
 and recall over what the pipeline read, answer relevancy. `contexts` is every source's text as the pipeline
 read it, calculations included. `messages` is the conversation goal accuracy reads: v2's with its tool calls,
 v1's the question and the final reply, since it has no tool loop.
@@ -14,17 +14,18 @@ v1's the question and the final reply, since it has no tool loop.
 either pipeline's line about removed claims) as one more claim, and no source states it. v1's caveats and
 gaps are the model's, so they stay.
 
-**Factual correctness is recall** (owner, 2026-12-08): the share of the gold answer the reply covers. Ragas's
-default, F1, marks a correct reply down for true facts the gold answer lacks; whether those are supported is
-faithfulness's to say. Runs before L.8 used F1, so `evals.compare` refuses to pair them with later ones.
+**Answer accuracy, not factual correctness** (owner, 2026-12-08): two judges rate the reply against the gold
+answer with the question in view. Factual correctness never sees the question, so a right reply scored 0 when
+the gold answer left out the company the question names, and replies with more claims scored higher. The
+check on known right and wrong answers is in `evals/results/README.md` (checkpoint 6b).
 
 A metric that fails (a model or parsing error) scores None and is logged; it is never folded into a mean as
 0. Spend is Ragas's Haiku calls, metered from each reply's usage (an httpx response hook on the Anthropic
 client); OpenAI embedding calls (a few short texts a question) are not metered.
 
 Sources (ragas 0.4.4, read from the installed source): `ragas.metrics.collections`, whose metrics' `ascore`
-returns a `MetricResult`; `FactualCorrectness(mode=...)`, recall = TP / (TP + FN),
-https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/factual_correctness/;
+returns a `MetricResult`; `AnswerAccuracy`, two ratings of 0, 2 or 4 averaged to 0–1 (nan when neither judge
+gave one), https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/nvidia_metrics/;
 `ragas.llms.llm_factory(model, provider="anthropic", client=AsyncAnthropic())`;
 `ragas.embeddings.OpenAIEmbeddings(client=AsyncOpenAI(), model=...)` (`embedding_factory` warns it is
 deprecated). The `ragas.metrics` sample API is deprecated in 0.4 and removed in 1.0.
@@ -34,9 +35,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Callable, Mapping, Sequence
 from statistics import fmean
-from typing import Any, Literal
+from typing import Any
 
 from backend.llm.settings import HAIKU, HAIKU_PRICE
 from evals.testset import Question
@@ -46,19 +48,17 @@ log = logging.getLogger("ragas_scores")
 ANSWERED = ("answer", "partial")
 EMBEDDINGS = "text-embedding-3-small"
 MAX_TOKENS = 16_000  # faithfulness lists every claim in one reply; at 4,096 long answers went unscored
-FACTUAL_CORRECTNESS: Literal["recall"] = "recall"
 # saved with each run: scores compare only under the same ones
 SETTINGS = {
     "model": HAIKU,
     "embeddings": EMBEDDINGS,
     "max_tokens": MAX_TOKENS,
-    "factual_correctness": FACTUAL_CORRECTNESS,
 }
 
 # each metric's `ascore` inputs; "messages" goes in as the agent metric's `user_input`
 INPUTS: dict[str, tuple[str, ...]] = {
     "faithfulness": ("user_input", "response", "retrieved_contexts"),
-    "factual_correctness": ("response", "reference"),
+    "answer_accuracy": ("user_input", "response", "reference"),
     "context_precision": ("user_input", "reference", "retrieved_contexts"),
     "context_recall": ("user_input", "retrieved_contexts", "reference"),
     "answer_relevancy": ("user_input", "response"),
@@ -102,7 +102,7 @@ async def _one(name: str, metric: Any, inputs: Mapping[str, Any]) -> float | Non
     except Exception as e:  # a model or parsing error: unscored, never 0
         log.warning("ragas_metric_failed %s %s: %s", name, type(e).__name__, str(e)[:300])
         return None
-    return None if value is None else round(float(value), 4)
+    return None if value is None or math.isnan(value) else round(float(value), 4)
 
 
 async def score_ragas(inputs: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict[str, float | None]:
@@ -150,7 +150,7 @@ def real_metrics(meter: Meter) -> dict[str, Any]:
     embeddings = OpenAIEmbeddings(client=AsyncOpenAI(), model=EMBEDDINGS)
     return {
         "faithfulness": rc.Faithfulness(llm=llm),
-        "factual_correctness": rc.FactualCorrectness(llm=llm, mode=FACTUAL_CORRECTNESS),
+        "answer_accuracy": rc.AnswerAccuracy(llm=llm),
         "context_precision": rc.ContextPrecision(llm=llm),
         "context_recall": rc.ContextRecall(llm=llm),
         "answer_relevancy": rc.AnswerRelevancy(llm=llm, embeddings=embeddings),

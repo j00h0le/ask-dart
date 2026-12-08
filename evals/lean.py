@@ -50,7 +50,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMes
 from backend.agent.resolve import resolve_company
 from backend.lean.agent import SPEC, Caps, Mode, Result
 from backend.lean.check import without_cut_note
-from backend.lean.tools import Registry
+from backend.lean.tools import Registry, Source
 from evals import ragas_scores
 from evals.answer import ANSWERED, CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
 from evals.ragas_scores import mean as _mean
@@ -134,8 +134,14 @@ def ragas_messages(messages: Sequence[AnyMessage]) -> list[Any]:
     return out
 
 
+def _context(s: Source) -> str:
+    """A source as Ragas reads it: its text under the company and report the tool's reply named. Alone, a
+    figure's line names no company, and a right answer reads as unsupported (checkpoint 6b)."""
+    return " · ".join(p for p in (s.company, s.report, s.period, s.section, s.basis) if p) + f"\n{s.text}"
+
+
 def ragas_inputs(q: Question, result: Result) -> dict[str, Any] | None:
-    contexts = [s.text for sid in result.registry.ids() if (s := result.registry.get(sid)) is not None]
+    contexts = [_context(s) for sid in result.registry.ids() if (s := result.registry.get(sid)) is not None]
     reply = without_cut_note(result.answer)
     return ragas_scores.inputs(q, result.outcome, reply, contexts, lambda: ragas_messages(result.messages))
 

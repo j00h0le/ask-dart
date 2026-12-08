@@ -439,6 +439,67 @@ Two changes: the reply language now follows the request's sentence, not any Hang
 - **The small moves in Ragas, cost and time are within what one run can't tell apart;** only outcome and language were targeted.
 - **Still there:** rep-003 says what "all" the buyback decisions had in common but cites one of the eight, as in L.10. The statement is true, and so are the eight amounts and share counts (checked against the filings).
 
+### Checkpoint 6b: v1 and v2 compared
+
+The development set and both probe halves (143 questions), **1 run each**, both at `1653275` (clean), 0 errors, held-out set closed. v1: `evals.answer --set development probe --half both --ragas` → `2026-12-08T132126_answer_development-probe-both.json`. v2: `evals.lean --set development probe` → `2026-12-08T152259_answer_lean_development-probe.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Figures are read from the `*_rescored.json` files: after the runs the scorer learned two English formats (below), and both were rescored from their saved answers (`evals.answer rescore`, no model call).
+
+**Targets** (SPEC §2; both sets unless noted)
+
+| | v1 | v2 |
+|---|---|---|
+| A1 cited chunks stored | 231 of 231 | 302 of 302 (counted afterwards from the saved answers' ids) |
+| A2 Ragas faithfulness, mean | 0.90, missed | 0.85, missed (rescored, below) |
+| A3 refuses the unanswerable | 19 of 19 | 15 of 19 (0.79), missed |
+| A4 false refusals | 11 of 117 (0.094) | 5 of 117 (0.043) |
+| A5 asked figures right | 73 of 94 (0.78), missed | 84 of 94 (0.89) |
+| A5, every gold figure | 67 of 94 | 84 of 94 |
+| A6 asks back on ambiguous names (probes) | 6 of 6 | 5 of 6 |
+| A8 `number` lookups (16), seconds p50 / p95; not gated yet | 10.6 / 19.7 | 8.4 / 21.4 |
+| A9 cost a question, p50 / p95 | $0.0013 / $0.0031 | $0.027 / $0.069 (max $0.092) |
+
+**A10: by question type.** Questions expecting a refusal or an ask-back are a group of their own, whatever their type. Lookups are `text`, `number` and `recent_quarter`; the rest are follow-ups, partials, query understanding and the answerable ones among `unanswerable`.
+
+| Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Lookups (38) | 25 → 32 | +0.18 [+0.05, +0.32] | 24 → 28 of 30 | +0.13 [+0.03, +0.27] | 11.0 → 9.2 | $0.0014 → $0.032 |
+| Comparisons (19) | 16 → 18 | +0.11 [+0.00, +0.26] | 17 → 16 of 17 | −0.06 [−0.18, +0.00] | 14.3 → 12.3 | $0.0019 → $0.027 |
+| Multi-year (15) | 11 → 13 | +0.13 [−0.13, +0.40] | 7 → 8 of 8 | +0.12 [+0.00, +0.38] | 16.8 → 13.0 | $0.0025 → $0.043 |
+| Events (9) | 5 → 7 | +0.22 [+0.00, +0.56] | 3 → 7 of 7 | +0.57 [+0.29, +0.86] | 12.1 → 13.6 | $0.0016 → $0.044 |
+| Refusals and ask-backs (26) | 26 → 21 | −0.19 [−0.38, −0.04] | – | – | 1.3 → 6.8 | $0.0001 → $0.015 |
+| The rest (36) | 27 → 28 | +0.03 [−0.14, +0.19] | 22 → 25 of 32 | +0.09 [−0.09, +0.28] | 10.1 → 7.3 | $0.0010 → $0.019 |
+| **All (143)** | 110 → 119 | +0.06 [−0.01, +0.14] | 73 → 84 of 94 | +0.12 [+0.03, +0.20] | 11.0 → 8.9 | $0.0013 → $0.027 |
+| Development (103) | 79 → 90 | +0.11 [+0.02, +0.19] | 63 → 71 of 77 | +0.10 [+0.01, +0.19] | 12.3 → 9.3 | $0.0014 → $0.027 |
+| Probes (40) | 31 → 29 | −0.05 [−0.20, +0.10] | 10 → 13 of 17 | +0.18 [−0.06, +0.41] | 3.3 → 8.4 | $0.0001 → $0.027 |
+
+**Ragas** on the 105 questions both answered, from the `*_rescored.json` files:
+
+| Metric | v1 | v2 | Difference |
+|---|---|---|---|
+| Answer accuracy | 0.69 | 0.68 | −0.01 [−0.06, +0.04] |
+| Agent goal accuracy | 0.68 | 0.73 | +0.06 [−0.04, +0.16] |
+| Faithfulness | 0.90 | 0.86 | −0.04 [−0.09, +0.01] |
+| Context precision | 0.72 | 0.60 | −0.12 [−0.20, −0.04] |
+| Context recall | 0.87 | 0.81 | −0.05 [−0.12, +0.01] |
+| Answer relevancy (description only) | 0.69 | 0.67 | −0.02 [−0.05, +0.01] |
+
+- **Answer accuracy replaces factual correctness** (owner, 2026-12-08; `evals/ragas_scores.py`). Factual correctness never sees the question: its numerator counts the *reply's* claims that the gold text supports, so a reply naming the company scored 0 with the exact figure when the gold answer leaves the company out (num-007 and num-001-en in v1, num-009 in both), and more claims score higher. It gave v1 0.46 and v2 0.66 over the 105, and the same +0.20 gap on the 55 where both have the right outcome and every gold figure, so that gap says nothing about accuracy. The runs' original files keep it.
+- **Checked before use**, with the rule set first: 10 right answers all scored 0.75 or more (mean 0.91), and the same 10 with one digit, year, unit or name changed all scored 0.25 or less (mean 0.09). Nine of the ten are figure questions.
+- **On all scored answers** it averages 0.78 (v1) and 0.71 (v2) where the code checks pass, 0.48 and 0.47 where they don't. It rated 11 passing answers 0.25 or less. Read by hand: 1 is a real error the code checks can't see (v2 text-001-en says the company monitors "rather than hedging", but it uses currency forwards), 4 are incomplete or arguable (v2 cmp-010, my-003-en, my-010; v1 pr-c1-j), and 6 are right (v2 fu-001, fu-001-en, my-008, pr-c1-j; my-009 in both). It is harsh on follow-ups and on long answers that add facts gold lacks, which v2 writes more of.
+- **Answer relevancy doesn't tell right from wrong here:** right and wrong answers average the same (v1 0.68 and 0.70, v2 0.68 and 0.67). It compares the question with one guessed from the answer, sometimes in English for a Korean answer, and a changed year barely moves it (0.92 similar). English questions score about 0.83, Korean about 0.65.
+
+- **v2 gets more figures right; v1 is better at refusing and asking back, and costs about a twentieth.** v2's lead on outcome over all questions is within noise.
+- **v2's four missed refusals made nothing up** (un-001, un-008, pr-b1-j, pr-b2-j): each says the asked figure isn't available, then offers related ones, and is labelled `partial`. Its missed ask-back (pr-e3-t, "LG") compared two LG companies and said so.
+- **v1's misses, read the same way.** Its 33 wrong outcomes: about 10 are right answers labelled `partial`, 5 are mixed, 18 are real (11 of them refusals). Its checks cause many: the verify model slipped a unit and dropped right sentences (text-002, text-008: 412,339백만원 is 4,123.4억원), "January to September 2026" is refused as naming the year only (fu-006, fu-006-en, rq-001-en, rq-003-en), and a number quoted from the question drops the correction (pr-c2-t, pr-c2-j). v1 is frozen, so these are recorded, not fixed. Of its 21 figure misses 14 are real, 1 is near (ev-002), and 6 leave out a gold figure the question didn't plainly ask for (ev-003, ev-006, fu-006, rq-001-en, ev-001-en, pr-k2-t).
+- **v2's 10 figure misses, read by hand: 4 are right answers.** par-005 and un-005 state the gold figure but were labelled refusals, which score no figures; pr-d1-j gives gold's sum as its two parts; pr-d1-t is 1천원 off gold. The other 6 are real, among them par-003 and pr-b3-t (2021 and 2022 "not on file", though the 2023 report prints them) and pr-d2-t (sales per employee 1,000 times too high).
+- **Reading the misses changed no score.** Counting the arguable ones as right would give v1 79 and v2 88 of 94: both rise, and v2 still leads. Only misses were read, so wrong answers scored as right are not looked for here.
+- **The scorer's two formats:** an English unit in brackets ("117 (in millions of won)", num-005-en), and an English headcount whose unit is in a table's column header or in "headcount rose from … to …" (my-001-en, both pipelines). Tests hold the wrong number, unit and column as misses. As before, the scorer doesn't check which year or company a figure is given for.
+- **v2's 24 outcome misses, read by hand:** 8 are right answers with the wrong label (text-002, par-005, un-005, ev-003, pr-c1-t, pr-c2-t, pr-c3-t, pr-k2-j), 6 turn on a rule (the four refusals above; pr-d1-t and pr-d1-j calculate an EBITDA gold leaves uncalculated), 4 are mixed, 6 are real.
+- **v2's faithfulness, context precision and context recall were scored again** (owner, 2026-12-08). Ragas had read v2's figures and passages without the company and report the agent saw beside them; v1's carry both. `evals.lean` now passes the label, and the saved tool calls were replayed to rebuild the sources. Over v2's 112 scored answers: faithfulness 0.72 → 0.85, context recall 0.73 → 0.81, context precision 0.61 both times. v2's context precision is the one Ragas difference outside noise. v2's scores on these three metrics in L.6, L.6c and L.8 still lack the label.
+- **The staged agent**, from its existing run (`2026-12-04T124345`, an uncommitted tree, an older commit; figures rescored with today's scorer, `*_rescored.json`; 123 questions, not a paired read): outcome 91 of 123, asked figures 60 of 86, A3 11 of 12, A4 3 of 107, p50 15.3 s and $0.0024. On the same 123, v1 has 95, 67 of 86, 12, 9, 11.5 s and $0.0014; v2 has 104, 75 of 86, 10, 4, 9.3 s and $0.027.
+- **v2's reports** are scored on their own set: tasks L.10 and L.10a, above.
+- **Limits:** one run each, so run-to-run noise isn't measured; the groups are small, and their intervals are description only. Development questions were used to fix both pipelines. Some rerank results came from the disk cache, so times on new questions may be longer.
+- Spend: v1 $0.19 + Ragas $1.10, v2 $4.63 + Ragas $1.66, the ten rescored answers $0.04, the full rescore $1.13, answer accuracy and its checks $0.17: $8.92.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
@@ -484,7 +545,7 @@ Live check on an uncommitted tree, hand-run with no saved run file, not a score 
 
 - **Language:** 32 of 32 answers in English (before: 6 of 13, one run each).
 - `outcome` right in 28 of 32, `number` in 20 of 26. The misses are num-005-en and cmp-007-en (average pay, as in Korean), my-001-en (below) and one cut in ev-003-en.
-- **my-001-en is right but scored as a miss**, before this change too: its table gives all three headcounts, and the scorer wants a people word after an English number ("2,390 employees"). A scorer gap, not fixed here.
+- **my-001-en is right but scored as a miss**, before this change too: its table gives all three headcounts, and the scorer wants a people word after an English number ("2,390 employees"). A scorer gap, fixed at checkpoint 6b.
 - **The one cut is a misread:** "2024 recipients are probably employees" was taken for a count of 2,024 people by the shared English reader (`verify.read_people`). Not fixed here.
 - Amounts are sometimes shown as the tools write them (3,368.2억원), usually with the won figure in English beside them.
 

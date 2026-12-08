@@ -135,7 +135,7 @@ def test_compare_pairs_a_ragas_metric_on_the_questions_both_runs_scored():
     "other",
     [
         None,  # run without Ragas
-        {k: v for k, v in ragas_scores.SETTINGS.items() if k != "factual_correctness"},  # before L.8: F1
+        ragas_scores.SETTINGS | {"factual_correctness": "recall"},  # before checkpoint 6b's rescore
         ragas_scores.SETTINGS | {"model": "another"},
     ],
 )

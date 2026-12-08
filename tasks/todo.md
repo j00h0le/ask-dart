@@ -45,12 +45,36 @@ Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answe
 - Surprise: the image needed `evals/corpus_snapshot.json` (v1 reads periods against it), and v1's log lines carried error and claim text, which the API's logs now leave out.
 
 ### Checkpoint 6b: v1 and v2 compared
-- [ ] The owner agrees the spend, from L.8's small runs, before the full runs
-- [ ] v1 and v2 on the same commit: the development set and both probe halves, one run each, scored by our evals and Ragas (our own AI judge is not run: it can't score v2). The held-out set is not run
-- [ ] A comparison table by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with paired intervals, cost and latency, in `evals/results/README.md`; A1–A9 for both, A10; the staged agent as one row from its existing runs; v2's report scores from L.10. One run each, so run-to-run noise is stated as a limit
+- [x] The owner agrees the spend, from L.8's small runs, before the full runs
+- [x] v1 and v2 on the same commit: the development set and both probe halves, one run each, scored by our evals and Ragas (our own AI judge is not run: it can't score v2). The held-out set is not run
+- [x] A comparison table by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with paired intervals, cost and latency, in `evals/results/README.md`; A1–A9 for both, A10; the staged agent as one row from its existing runs; v2's report scores from L.10. One run each, so run-to-run noise is stated as a limit
 - [ ] `scripts/check.sh full` and the database tests pass; `/review`, then `/code-simplify` on flagged files if needed (full test suite afterwards)
 - [ ] The owner approves; `step7/v2-ui` (which holds `lean/agent` and `step6b/agent`) merged to `main`
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
+### Task L.17: v2's labels and number check (owner, 2026-12-08)
+Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It changes what v2 answers, so checkpoint 6b's v2 scores stop describing it.
+- [ ] The label: correcting a false premise is an `answer`; something nobody asked for and not found doesn't make an answer `partial`; a reply that gives related figures isn't a `refuse`. The owner decides what "not available, but here are related figures" counts as
+- [ ] The number check lets a sentence repeat a number from the question only when it also cites a figure that holds; everything else stays as strict. Find out why it passed pr-d2-t's figure, 1,000 times too high, and close that
+- [ ] Tuned and checked on new questions, not the development or probe questions read at the checkpoint, nor the research set (ADR 0079); the owner agrees the spend before v2 is run again in full (about $4.60, plus Ragas)
+- Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_check.py`, then the new questions live
+- Files: `backend/lean/agent.py`, `backend/lean/check.py`, their tests
+- Skills: `langchain-build-agent`
+- Depends on: checkpoint 6b · Size: M
+
+### Task L.18: The research question set (owner, 2026-12-08; ADR 0079)
+- [x] `evals/research_set.jsonl`: 24 Korean questions, six each of `grid`, `find_explain`, `what_why` and `event_trace`, one of each six `partial`, written from the filings under ADR 0079's rules
+- [x] Vetted: every quote found in its filing, every figure recomputed, every gap searched for; a vetting note in `research/findings/`
+- [x] The format, the floor guard, the quote test and both eval commands (`--set research`) know the set
+- [x] The owner checks every question and locks the set (change log in `evals/README.md`)
+- Done 2026-12-08: 24 questions, 92 figures, locked on the owner's OK before either pipeline ran on it. Vetting replaced two questions that overlapped other sets and changed one the scorer couldn't read (`research/findings/research-set-vetting.md`).
+- Verify: `uv run pytest tests/test_evals.py tests/test_floor_guard.py`, `uv run pytest -m integration tests/test_testset_quotes.py`
+- Depends on: nothing; locked before L.17's code changes · Size: M
+
+### Task L.19: v1 and v2 on the research set
+- [ ] The owner agrees the spend, priced from checkpoint 6b's cost per question
+- [ ] One run each on the same commit, after L.17; read under ADR 0079 decision 7 and written up in `evals/results/README.md`, whichever way it falls
+- Depends on: L.17, L.18 · Size: S
 
 ### Task U.9: v1's space in the UI
 - [ ] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front

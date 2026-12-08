@@ -22,7 +22,9 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   (`read_amounts`) after unit normalisation and matched within display rounding (`matches`), of its
   dimension (money, or money too when the label says per share, shares, percent or %p); an answer
   more precise than its gold figure (48.59% against 48.6%) matches within half a unit of the gold's last
-  digit, a unit in brackets after its number (117(단위: 백만원)) is that number's unit, and the
+  digit, a unit in brackets after its number (117(단위: 백만원), 117 (in millions of won)) is that
+  number's unit, an English headcount may take its unit from a table's column header or "headcount rose
+  from … to …", and the
   pipeline's own display rounding (-7.5억원 for -754 백만원) within 5 %. Units the reader skips (명,
   배, 사, US$/MT) match a number followed by that unit word (or, with none, any number not a date),
   citation markers removed first. A refusal or an error matches nothing. **Not checked** (the judge's
@@ -131,6 +133,7 @@ FILES = {
     "development": EVALS / "testset.jsonl",
     "probe": EVALS / "probes.jsonl",
     "notes": EVALS / "notes_set.jsonl",
+    "research": EVALS / "research_set.jsonl",
 }
 RESULTS_DIR = EVALS / "results"
 ANSWERED = ("answer", "partial")
@@ -163,6 +166,36 @@ _EN_PEOPLE = (
     rf"\s?(?i:(?:{_EN_PEOPLE_QUALIFIER}\s)?(?:employees|people|persons|staff|workers|members"
     r"|shareholders|directors|officers|executives)\b(?!'))"
 )
+
+# "117 (in millions of won)" is 117 million won
+_EN_BRACKET_UNIT = re.compile(
+    r"(?<=\d)\s?\(in (million|billion|trillion)s? of (?:Korean )?won\)", re.IGNORECASE
+)
+_EN_HEADCOUNT_CHANGE = re.compile(  # "headcount rose from 2,083 at December 31, 2023 to 3,025"
+    rf"\bheadcount\b[^.|\n]*?\bfrom\s{_EN_NUM.replace('<n>', '<start>')}"
+    rf"[^.|\n]*?\bto\s{_EN_NUM.replace('<n>', '<end>')}",
+    re.IGNORECASE,
+)
+_EN_PEOPLE_HEADER = re.compile(r"(?:(?:total|number of)\s)?(?:employees|headcount|staff)", re.IGNORECASE)
+_TABLE_RULE = re.compile(r"\|[\s:|-]+\|")
+_BARE_YEAR = re.compile(r"(?:19|20)\d{2}")
+
+
+def _english_headcounts(text: str) -> list[str]:
+    """Headcounts in an English answer with no people word after them: both ends of a stated change, and
+    the cells of a markdown table's column headed as a number of people."""
+    found = [m.group(g) for m in _EN_HEADCOUNT_CHANGE.finditer(text) for g in ("start", "end")]
+    lines = [[c.strip() for c in line.strip().strip("|").split("|")] for line in text.splitlines()]
+    raw = [line.strip() for line in text.splitlines()]
+    columns: list[int] = []
+    for i, cells in enumerate(lines):
+        if not raw[i].startswith("|"):
+            columns = []
+        elif _TABLE_RULE.fullmatch(raw[i]) and i:
+            columns = [k for k, head in enumerate(lines[i - 1]) if _EN_PEOPLE_HEADER.fullmatch(head)]
+        else:
+            found += [m.group() for k in columns if k < len(cells) and (m := _PLAIN.match(cells[k]))]
+    return [n for n in found if not _BARE_YEAR.fullmatch(n)]
 
 
 def _last_digit(written: Decimal) -> Decimal:
@@ -198,6 +231,7 @@ def _plain_match(value: Decimal, unit: str, text: str, english: bool = False) ->
     ]
     if english and unit == "명":
         shown += [m.group("n") for m in re.finditer(f"{_EN_NUM}{_EN_PEOPLE}", text) if not date_like(text, m)]
+        shown += _english_headcounts(text)
     for written in shown:
         raw = written.lstrip("-").replace(",", "")
         step = Decimal(1).scaleb(-(len(raw.split(".")[1]) if "." in raw else 0))
@@ -237,6 +271,8 @@ def english_amounts(text: str) -> list[Amount]:
 
 def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
     text = _BRACKET_UNIT.sub(r"\1", _MARKER.sub(" ", text))
+    if english:
+        text = _EN_BRACKET_UNIT.sub(r" \1 won", text)
     if f.unit == "배":  # a ratio in times may be written as a percentage (1.145배 is 114.5%)
         percent = Figure(f.label, float(Decimal(str(f.value)) * 100), "%")
         if figure_matched(percent, text, english):

@@ -1,7 +1,7 @@
 """Compare two saved eval runs on the same questions (paired, ADR 0024): B minus A.
 
     uv run python -m evals.compare evals/results/A.json evals/results/B.json [--k 10] [--language ko]
-        [--metric outcome|correct|number|faithfulness|factual_correctness|...]
+        [--metric outcome|correct|number|faithfulness|answer_accuracy|...]
     uv run python -m evals.compare --a A1.json A2.json ... --b B1.json B2.json ... [--metric correct]
         [--confidence 0.95|0.99] [--language ko]
 
@@ -81,7 +81,9 @@ def _check_ragas(runs: Sequence[dict], metric: str) -> None:
     if not all(settings):
         raise ValueError(f"a run that Ragas didn't score can't be read on {metric}")
     if any(s != settings[0] for s in settings):
-        raise ValueError("the runs' Ragas settings differ (factual correctness was F1 before task L.8)")
+        raise ValueError(
+            "the runs' Ragas settings differ (answer accuracy replaced factual correctness at checkpoint 6b)"
+        )
 
 
 @dataclass(frozen=True)

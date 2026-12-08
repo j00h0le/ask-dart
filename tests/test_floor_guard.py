@@ -151,6 +151,7 @@ def test_removed_rule_is_flagged():
         "evals/probes.jsonl",
         "evals/notes_set.jsonl",
         "evals/report_set.jsonl",
+        "evals/research_set.jsonl",
     ],
 )
 def test_editing_the_locked_eval_files_is_flagged(path):

@@ -309,6 +309,20 @@ def test_a_locked_set_line_still_parses_with_no_probe_fields():
     assert q.query.missing_periods == ()
 
 
+@pytest.mark.parametrize("kind", ["grid", "find_explain", "what_why", "event_trace"])
+def test_a_research_question_uses_the_test_set_format(kind):
+    q = parse_question(_line(id="rs-001", set="research", type=kind), "t")
+
+    assert (q.set, q.type) == ("research", kind)
+
+
+def test_research_types_and_the_research_set_go_together():
+    with pytest.raises(InvalidTestset, match="research"):
+        parse_question(_line(set="research"), "t")
+    with pytest.raises(InvalidTestset, match="research"):
+        parse_question(_line(type="grid"), "t")
+
+
 def test_a_notes_set_question_uses_the_test_set_format():
     q = parse_question(_line(id="nt-001", set="notes"), "t")
 

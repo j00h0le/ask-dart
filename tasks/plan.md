@@ -9,7 +9,7 @@ Ask DART answers questions over 30 companies' DART filings (486 filings: regular
 - **Spend at checkpoint 6b**, agreed before the runs, from L.8's small runs.
 - **The report set** (L.10): a handful of requests, written once.
 - **Hosting** for the API, embedding model, reranker and frontend (step 7); the database likely needs Supabase Pro (ADR 0018).
-- ~~Ragas factual correctness in recall mode for both pipelines (owner, 2026-12-08), confidently wrong left out of the comparison (owner, 2026-12-08), the two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
+- ~~Ragas answer accuracy for both pipelines, in place of factual correctness (owner, 2026-12-08), confidently wrong left out of the comparison (owner, 2026-12-08), the two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
 
 ## Phases
 
@@ -60,6 +60,8 @@ The rest of v1 (planned 2026-12-08):
 - **One result shape for both pipelines.** The API turns v1's answer into v2's `result` event, so the UI's citations, sources and outcomes work for both. v1's steps get their own small event, because they are fixed stages, not tool calls.
 - **Ragas first**, because its small run prices checkpoint 6b's runs.
 - **One run of each pipeline at checkpoint 6b**, with the noise stated; the final read is at step 9.
+- **A research question set** (L.18, L.19; ADR 0079): written and locked before L.17 changes v2, run once on each pipeline after it, and again at checkpoint 9.
+- **Few repeat runs** (ADR 0079): checkpoints 7 and 9 already run both pipelines in full, and serve as the two runs each if the answers' code hasn't changed between them.
 
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
@@ -90,7 +92,7 @@ Astryx's setup is done (U.1); its three packages stay on the same exact version 
 Fast eval subset for both pipelines → add it to the CI workflow, failing the build when either drops below its saved baseline → **checkpoint 8**. Skills: `ci-cd-and-automation`.
 
 ### Phase 8 = Build step 9: The comparison write-up
-v1 against v2 by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) on our evals and Ragas, with cost and latency, and v2's reports on their own set → a few v2 ablations where they explain the comparison (the number check off, the structured-data tools off) → the staged agent as one row (its existing runs) → judge check (~20 hand-scored answers) → held-out vs. development scores side by side (ADR 0020) → failure write-up (the worst misses of each pipeline) → the owner's reflections on what the comparison shows → README with both pipelines as diagrams, portfolio card, demo video → **checkpoint 9** with the final full eval run. Skills: `documentation-and-adrs` (write-up, README).
+v1 against v2 by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) on our evals and Ragas, with cost and latency, and v2's reports on their own set → a few v2 ablations where they explain the comparison (the number check off, the structured-data tools off) → the staged agent as one row (its existing runs) → judge check (~20 hand-scored answers) → held-out vs. development scores side by side (ADR 0020) → failure write-up (the worst misses of each pipeline) → the owner's reflections on what the comparison shows → README with both pipelines as diagrams, portfolio card, demo video → **checkpoint 9** with the final full eval run, the research set included, read together with checkpoint 7's as two runs per pipeline (ADR 0079). Skills: `documentation-and-adrs` (write-up, README).
 
 ### Phase 9 = Build step 10 (optional): Caching
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date
@@ -1065,6 +1066,17 @@ def test_a_run_without_facts_says_so(tmp_path, monkeypatch):
     assert saved["facts"] == {"on": False, "module_sha256": None}
 
 
+def test_the_research_set_holds_six_questions_of_each_type_one_of_them_partial():
+    qs = ae.select(["research"])
+    kinds = Counter(q.type for q in qs)
+    partial = Counter(q.type for q in qs if q.outcome == "partial")
+
+    assert kinds == {"grid": 6, "find_explain": 6, "what_why": 6, "event_trace": 6}
+    assert partial == dict.fromkeys(kinds, 1) and {q.outcome for q in qs} == {"answer", "partial"}
+    assert all(len({s.rcept_no for s in q.sources}) >= 2 for q in qs)
+    assert max(Counter(c for q in qs for c in q.query.companies).values()) <= 4
+
+
 def test_the_notes_set_can_be_selected():
     qs = ae.select(["notes"])
     assert qs and {q.set for q in qs} == {"notes"}
@@ -1119,6 +1131,40 @@ def test_a_won_amount_without_a_scale_word_matches():
     assert ae.number_check(q, "for a planned amount of 53,453,142,300 KRW.")["ok"] is True
     assert ae.number_check(q, "for a planned amount of 53,453,142,300 Korean won.")["ok"] is True
     assert ae.number_check(q, "for a planned amount of 53,453,142,300.[1]")["ok"] is False  # no unit
+
+
+def test_an_english_amount_with_its_unit_in_brackets_is_read_with_that_unit():
+    pay = q_with(figures=(Figure("1인평균급여액", 117, "백만원"),), language="en")  # num-005-en
+    assert ae.number_check(pay, "The average was 117 (in millions of won) [1].")["ok"] is True
+    for wrong in ("118 (in millions of won)", "117 (in billions of won)", "117 (in millions of dollars)"):
+        assert ae.number_check(pay, f"The average was {wrong} [1].")["ok"] is False, wrong
+
+
+HEADCOUNT = q_with(figures=(Figure("2024년 직원 수", 2390, "명"),), language="en")  # my-001-en
+
+
+def test_an_english_headcount_in_a_table_is_read_by_its_column_header():
+    table = "| Year-end | {} |\n|---|---|\n| 2023 | 2,083 [1#empt:sm] |\n| 2024 | {} [2#empt:sm] |"
+    assert ae.number_check(HEADCOUNT, table.format("Total employees", "2,390"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, table.format("Headcount", "2,390"))["ok"] is True
+    for header, cell in (
+        ("Total employees", "2,391"),
+        ("Revenue (KRW million)", "2,390"),
+        ("Pay per employee", "2,390"),
+        ("Average salary of employees", "2,390"),
+        ("Employees (%)", "2,390"),
+    ):
+        assert ae.number_check(HEADCOUNT, table.format(header, cell))["ok"] is False, (header, cell)
+
+
+def test_an_english_headcount_stated_as_a_change_is_read_at_both_ends():
+    said = "Samyang Foods' {} rose from {} at December 31, 2023 to {} at December 31, 2025 [1][3]."
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,083", "2,390"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,390", "3,025"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,083", "2,391"))["ok"] is False
+    assert ae.number_check(HEADCOUNT, said.format("revenue", "2,083", "2,390"))["ok"] is False
+    year = q_with(figures=(Figure("직원 수", 2025, "명"),), language="en")
+    assert ae.number_check(year, "Headcount rose from 2023 to 2025.")["ok"] is False
 
 
 def test_a_per_share_won_amount_in_english_matches():

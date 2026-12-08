@@ -397,6 +397,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - **Written (task 3.4):** 123 questions in `evals/testset.jsonl`: 103 development (87 Korean, 1 English, 15 English duplicates of Korean ones) and 20 held-out (Korean); rules in `evals/README.md`, format additions in ADR 0031. Expected outcomes: 106 answer, 10 partial, 6 refuse, 1 clarify.
 - **Probe set (ADR 0034, 0047):** the locked set has too few refusals and ask-backs to measure them, so `evals/probes.jsonl` holds 40 probes: companies outside the corpus, periods not covered (2020, 2026 Q4), false premises, near-miss metrics, ambiguous names (LG, SK, 현대), topics no filing covers, and answerable look-alikes as controls. Probes come in matched pairs split tuning / judging; every probe-driven change is made on the tuning half only. Same format and writing rules as the test set; locked.
 - **Notes set (ADR 0037, 0047):** `evals/notes_set.jsonl`, 15 questions answered only in the financial statement notes (10 numbers, 5 prose), the diagnostic for `get_facts`; locked.
+- **Research set (ADR 0079):** `evals/research_set.jsonl`, 24 multi-step Korean questions over several companies, years or filings, read apart from every other set.
 
 ### 12.3 Metrics
 - **Ask-back and refusal:** correct ask-back / refuse decisions (probe set)
@@ -412,7 +413,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
 - **Uncertainty:** layers and pipelines are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores. An answer comparison reads several runs per arm: each question scores its mean over the runs, with a 95% or 99% interval; on correctness, a verdict still missing after one re-judge scores 0; arms judged with a different judge model or prompts are refused (ADR 0060). Judge verdicts are cached on disk, keyed by what was sent (ADR 0061)
 
-**Tools:** pytest, our gold-figure check, and Ragas on Haiku 5.5 (faithfulness, factual correctness, context precision and recall, response relevancy, agent goal accuracy; `evals/ragas_scores.py`). Both pipelines get the same Ragas metrics and settings, read only on what the model wrote, not the lines code adds; factual correctness is recall, the share of the gold answer covered. Our own AI judge scores v1 only
+**Tools:** pytest, our gold-figure check, and Ragas on Haiku 5.5 (faithfulness, answer accuracy, context precision and recall, response relevancy, agent goal accuracy; `evals/ragas_scores.py`). Both pipelines get the same Ragas metrics and settings, read only on what the model wrote, not the lines code adds; factual correctness is recall, the share of the gold answer covered. Our own AI judge scores v1 only
 
 ### 12.4 When it runs
 - **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034); from step 4 also the rewrite + question pool (`-rq`), which decides step 5 (ADR 0041)
@@ -460,6 +461,8 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 - **`docs/DECISIONS.md`:** why each tool was chosen
 - **60-second demo video:** one comparison question in v1 and v2 with live steps, a partial answer, and one failure and its fix
 - **Live deployment**
+
+Framing and the portfolio page's draft outline: [`docs/portfolio-notes.md`](docs/portfolio-notes.md).
 
 Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3DabRbX5H), [architecture whiteboard](https://claude.ai/artifact/MoBTWX3W1BchVDAp2cNZkU) (both out of date: they predate the current design, ADR 0078).
 

@@ -1,4 +1,4 @@
-"""Every locked eval quote (test set, probe set, notes set) is still found in its filing's stored
+"""Every locked eval quote (test set, probe, notes and research sets) is still found in its filing's stored
 chunks (local stack with the corpus ingested). Run after any parser or chunker change: a change in
 how tables are written out can break a quote, and recall would then fall for a reason that isn't
 search (ADR 0034). The probe and notes files join once they exist (ADR 0047)."""
@@ -16,6 +16,7 @@ LOCKED_SETS = [
     TESTSET_PATH,
     TESTSET_PATH.with_name("probes.jsonl"),
     TESTSET_PATH.with_name("notes_set.jsonl"),
+    TESTSET_PATH.with_name("research_set.jsonl"),
 ]
 
 

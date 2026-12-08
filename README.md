@@ -27,11 +27,12 @@ Passage recall: the share of expected passages whose verbatim quote appears in t
 | + LLM-written queries in the filings' terms (Haiku 5.5), question searched too (step 4, measured ahead of step 6a; the pool step 5 is judged on) | 0.76 | 0.97 |
 | + reranker over the top 50 (Voyage rerank-3, step 5; kept: R@5 0.67 → 0.77, [ADR 0041](docs/adr/0041-reranker-one-model-keep-rule.md)) | 0.91 | 0.97 |
 
-Answers (v1, at step 6a): the 143 development and probe questions answered end to end, scored against the gold outcome and figures; targets in [SPEC §2](SPEC.md). v2's row joins it at checkpoint 6b.
+Answers (checkpoint 6b): the 143 development and probe questions answered end to end by each pipeline, one run each, scored against the gold outcome and figures; targets in [SPEC §2](SPEC.md), the comparison by question type in [`evals/results/`](evals/results/README.md).
 
-| Pipeline | Outcome right | Refuses when it should | False refusals | Asked figures right | Confidently wrong | Cost per question (p50) |
+| Pipeline | Outcome right | Refuses when it should | False refusals | Asked figures right | Time (p50) | Cost per question (p50) |
 |---|---|---|---|---|---|---|
-| v1 (6a plain pipeline) | 0.71 | 18/19 | 0.11 | 0.66 | 0.14 | $0.0012 |
+| v1 (fixed pipeline) | 0.77 | 19/19 | 0.09 | 0.78 | 11.0 s | $0.0013 |
+| v2 (agent) | 0.83 | 15/19 | 0.04 | 0.89 | 8.9 s | $0.027 |
 
 ## How it's built
 

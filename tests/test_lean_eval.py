@@ -104,11 +104,26 @@ def test_ragas_inputs_hold_the_answer_the_tool_texts_the_gold_answer_and_ragas_m
     inputs = lean.ragas_inputs(q, result())
     assert inputs["user_input"] == q.question and inputs["reference"] == q.answer
     assert inputs["response"].startswith("삼성전자의 부채비율") and inputs["retrieved_contexts"] == [
-        "부채비율 100.43%"
+        "삼성전자 · 사업보고서 · 재무\n부채비율 100.43%"
     ]
     kinds = [type(m) for m in inputs["messages"]]
     assert kinds == [RagasHuman, RagasAI, RagasTool, RagasAI]
     assert inputs["messages"][1].tool_calls[0].name == "search_filings"
+
+
+def test_ragas_reads_each_source_with_the_company_and_report_the_agent_saw():
+    # a figure's own line names no company, so a right answer about KB금융 scored 0 on faithfulness
+    registry = Registry()
+    figure = "[1#2:r0c0] 2025FY · 순이자이익 (연결) · 누적 · 13.07조원"
+    registry.add(Source("1#2:r0c0", "figure", "KB금융", "1", "", "순이자이익", figure, "2025FY", "연결"))
+    registry.add(
+        Source("1#3", "passage", "KB금융", "1", "사업보고서 (2025.12)", "II. 사업의 내용", "본문", "2025FY")
+    )
+    given = lean.ragas_inputs(QUESTIONS["num-002"], replace(result(), registry=registry))
+    assert given["retrieved_contexts"] == [
+        f"KB금융 · 2025FY · 순이자이익 · 연결\n{figure}",
+        "KB금융 · 사업보고서 (2025.12) · 2025FY · II. 사업의 내용\n본문",
+    ]
 
 
 @pytest.mark.parametrize("english", [False, True])
@@ -151,6 +166,13 @@ def test_each_metric_gets_only_the_inputs_it_takes_and_a_failure_scores_none():
     assert set(metrics["faithfulness"].seen) == {"user_input", "response", "retrieved_contexts"}
 
 
+def test_a_metric_that_returns_no_number_scores_none():
+    given = lean.ragas_inputs(QUESTIONS["num-002"], result())  # answer accuracy: nan when no judge rated
+    assert asyncio.run(ragas_scores.score_ragas(given, {"answer_accuracy": Metric(float("nan"))})) == {
+        "answer_accuracy": None
+    }
+
+
 def test_the_agent_metrics_read_the_messages_as_user_input():
     inputs = lean.ragas_inputs(QUESTIONS["num-002"], result())
     metric = Metric(1.0)
@@ -162,7 +184,7 @@ def test_the_metric_set_has_no_tool_call_accuracy():
     assert "tool_call_accuracy" not in ragas_scores.METRICS  # the locked set has no gold tool calls (owner)
     assert set(ragas_scores.METRICS) == {
         "faithfulness",
-        "factual_correctness",
+        "answer_accuracy",
         "context_precision",
         "context_recall",
         "answer_relevancy",
@@ -225,7 +247,7 @@ def test_the_real_metrics_take_the_inputs_this_module_gives_them(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-key")
     metrics = ragas_scores.real_metrics(ragas_scores.Meter())  # builds clients only: no request is made
     assert set(metrics) == set(ragas_scores.METRICS)
-    assert metrics["factual_correctness"].mode == "recall"  # extra facts cost nothing (owner, 2026-12-08)
+    assert ragas_scores.INPUTS["answer_accuracy"] == ("user_input", "response", "reference")
     for name, metric in metrics.items():
         params = set(inspect.signature(metric.ascore).parameters)
         want = {"user_input" if k == "messages" else k for k in ragas_scores.INPUTS[name]}
