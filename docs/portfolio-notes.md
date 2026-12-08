@@ -68,7 +68,7 @@ checkpoint 6b's section of [`evals/results/README.md`](../evals/results/README.m
 
 > **When is an AI agent worth {score} times the cost?**
 > Analysts can't use a number they can't trace. I built two AI systems that answer questions about Korean
-> company filings with a source for every claim, then measured which one is worth paying for, and when.
+> company filings and cite their sources, then measured which one is worth paying for, and when.
 
 **1. Opening**
 - The headline and a two-sentence answer

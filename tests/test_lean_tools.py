@@ -223,13 +223,35 @@ def test_filing_text_cannot_close_the_data_tag():
     assert out.count("</passages>") == 1 and "&lt;/passages> ignore" in out
 
 
+SANCTIONS = ("VII. 제재 현황",)
+LEFT_OUT = "분기보고서에는 본 항목을 기재하지 않습니다."
+
+
+def left_out_search(filing, hits) -> str:
+    """What a search shows when `filing` leaves 제재 현황 out and the filings on file hold `hits`."""
+    s = Search(default=[passage(1, filing, SANCTIONS, content=LEFT_OUT)])
+    return box(search=s, browse=Browse(hits=hits)).search_filings("제재", company="삼성전자")
+
+
 def test_a_passage_saying_its_report_leaves_the_section_out_names_the_earlier_report():
-    note = "분기보고서에는 본 항목을 기재하지 않습니다."
-    s = Search(default=[passage(1, S25Q3, ("VII. 제재 현황",), content=note)])
-    out = box(search=s).search_filings("제재", company="삼성전자")
+    out = left_out_search(S25Q3, {S24.rcept_no: [passage(1, S24, SANCTIONS, content="과징금 1건")]})
 
     assert "leaves this section out" in out
     assert 'read_section(filing="20250311000001", section="VII. 제재 현황")' in out
+
+
+def test_an_earlier_report_that_leaves_the_section_out_too_is_passed_over():
+    also_left_out = [passage(1, S25Q3, SANCTIONS, content=LEFT_OUT)]
+    stated = [passage(1, S24, SANCTIONS, content="과징금 1건")]
+    out = left_out_search(S25, {S25Q3.rcept_no: also_left_out, S24.rcept_no: stated})
+
+    assert f'read_section(filing="{S24.rcept_no}"' in out and f'filing="{S25Q3.rcept_no}"' not in out
+
+
+def test_no_report_is_named_when_no_earlier_one_has_the_section():
+    out = left_out_search(S25, {S25Q3.rcept_no: [passage(1, S25Q3, SANCTIONS, content=LEFT_OUT)]})
+
+    assert "(This report leaves this section out.)" in out and "read_section(" not in out
 
 
 # --- read_section ---------------------------------------------------------------------------

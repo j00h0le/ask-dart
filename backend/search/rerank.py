@@ -330,7 +330,9 @@ def _read_entry(path: Path, n: int) -> Scored | None:
         body = json.loads(path.read_text())
     except (OSError, ValueError):
         return None
-    scores, model = body.get("scores") if isinstance(body, dict) else None, body.get("model")
+    if not isinstance(body, dict):
+        return None
+    scores, model = body.get("scores"), body.get("model")
     if (
         not isinstance(scores, list)
         or len(scores) != n

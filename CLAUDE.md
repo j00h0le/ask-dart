@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings for 30 companies (DART 사업보고서, the current year's 분기·반기보고서, and 주요사항보고서 major-event reports). Two pipelines on one foundation (ADR 0078): **v1**, a fixed pipeline, and **v2**, an agent that plans its own research and also writes reports. Both cite every claim, state what they couldn't find, and refuse when the filings don't support an answer. A portfolio project to prove production-grade RAG, showing how the two compare, with no winner declared.
+Question answering over Korean company filings for 30 companies (DART 사업보고서, the current year's 분기·반기보고서, and 주요사항보고서 major-event reports). Two pipelines on one foundation (ADR 0078): **v1**, a fixed pipeline, and **v2**, an agent that plans its own research and also writes reports. Both cite their sources, state what they couldn't find, and refuse when the filings don't support an answer. A portfolio project to prove production-grade RAG, showing how the two compare, with no winner declared.
 
 Personal project, built with ADE on top of addyosmani/agent-skills (ADR 0010).
 
@@ -130,7 +130,7 @@ These skills load only when the work looks like their description, so use them e
 - **v2 is LangChain `create_agent`** (a ReAct loop on LangGraph) with middleware for its limits; no Deep Agents (more steps and cost, harder to cap and measure; ADR 0078). Prefer a framework's standard piece over hand-built code unless a measured result says otherwise.
 - **Agent limits live in code:** step, time and cost limits are enforced in code (middleware), never only in prompts; they are bounds, not exact guarantees.
 - **Database access is server-only (ADR 0016):** RLS on, no policies, no grants for `anon`/`authenticated`; the backend connects directly with psycopg (ADR 0022). Browser access to a table needs its own migration with a policy and a grant. A library that manages its own tables (LangGraph's Postgres saver) creates them with its own `setup()`, in a schema the API doesn't expose.
-- **Citations are mandatory:** an unsupported claim is dropped, never guessed; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); no page (ADR 0052).
+- **Citations are mandatory:** v1 and v2's reports drop a claim with no source; v2's answers are told to cite every fact, and code checks their ids and numbers, not uncited prose (`SPEC.md`, v2's number check). Never guess; partial answers say what's missing, and nothing supported means a refusal. Citation format: section path plus a link to the filing in DART's viewer (ADR 0007, 0021); no page (ADR 0052).
 - **Korean first:** test with Korean questions (English answered too); choose multilingual models (embeddings, reranker).
 - **DART limits:** 20,000 calls per key per day. Cache downloads in `data/raw/`; never re-download.
 - **The eval test set is locked.** Don't change it to make scores look better; fix the system instead and log notable failures for the write-up. Any edit to the test set or corpus snapshot needs the owner's OK, with the reason recorded.

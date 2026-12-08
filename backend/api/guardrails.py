@@ -48,12 +48,17 @@ def refusal(status: int, code: str, message: str, retry_after: float | None = No
 
 
 def client_key(host: str) -> str:
-    """Who a rate belongs to: the address, or an IPv6 address's /64, which one visitor has all of."""
+    """Who a rate belongs to: the address, or an IPv6 address's /64, which one visitor has all of. An IPv4
+    address written as IPv6 (::ffff:1.2.3.4) is the IPv4 one."""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         return host
-    return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else host
+    if address.version == 4:
+        return host
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.ip_network((address, 64), strict=False))
 
 
 class Guardrails(BaseCallbackHandler):

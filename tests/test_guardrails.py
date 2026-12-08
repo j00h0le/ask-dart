@@ -64,6 +64,11 @@ def test_an_ipv6_client_is_its_network_since_it_can_change_address_within_it():
     assert client_key("testclient") == "testclient"
 
 
+def test_an_ipv4_client_written_as_ipv6_is_its_ipv4_address():
+    assert client_key("::ffff:10.0.0.1") == client_key("10.0.0.1")
+    assert client_key("::ffff:10.0.0.1") != client_key("::ffff:10.0.0.2")
+
+
 # ---------------------------------------------------------------- the daily cost cap
 
 

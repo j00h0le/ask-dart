@@ -1,6 +1,6 @@
 # Ask DART
 
-Question answering over Korean company filings: DART 사업보고서, the current year's 분기·반기보고서 and 주요사항보고서 for 30 listed companies. Two pipelines are built on one foundation and compared, with no winner declared: **v1**, a fixed pipeline, and **v2**, an agent that plans its own research and will also write reports. Both cite every claim, say what they couldn't find, and refuse when the filings don't support an answer, and both are measured on a locked test set.
+Question answering over Korean company filings: DART 사업보고서, the current year's 분기·반기보고서 and 주요사항보고서 for 30 listed companies. Two pipelines are built on one foundation and compared, with no winner declared: **v1**, a fixed pipeline, and **v2**, an agent that plans its own research and also writes reports. Both cite their sources, say what they couldn't find, and refuse when the filings don't support an answer, and both are measured on a locked test set.
 
 A personal portfolio project, built in public steps. Data comes from DART (금융감독원 전자공시시스템) through the OpenDART API; it is not investment advice.
 

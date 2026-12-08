@@ -7,7 +7,9 @@ for amounts and 0.05 %p for percentages). The agent gives a failing answer one r
 and the answer says so (`cut`).
 
 What counts as a number: an amount with a unit (원 and its scales, %, %p, 원/주, 주, 명, English won
-amounts), read by 6a's `verify` readers. Known limits: a number without a unit (a year, a count of
+amounts), read by 6a's `verify` readers. Known limits: a sentence with no id and
+no such number passes, so an uncited fact in prose is not caught (a report requires ids itself,
+`backend.lean.report`); a number without a unit (a year, a count of
 items) is not checked; a table number under a "(단위 : 백만원)" line matches at that unit or as is, and a
 bare source number may match any kind of amount, so the check is lenient there; it reads magnitudes, so
 a sign or the word 증가/감소 is not checked; sentences are split at . ! ? before a space or line end.

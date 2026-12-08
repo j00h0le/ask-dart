@@ -243,26 +243,13 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-@contextlib.contextmanager
-def real_toolboxes() -> Iterator[Callable[[], Toolbox]]:
-    """Makes a fresh toolbox each call, as `backend.lean`'s CLI builds it, narrowed to the corpus snapshot."""
-    from backend.ingest import store
-    from backend.search import hybrid, vector
+def real_toolboxes() -> contextlib.AbstractContextManager[Callable[[], Toolbox]]:
+    """v2's own toolboxes, narrowed to the corpus snapshot."""
+    from backend.lean.live import open_toolboxes
     from backend.search.keyword import SearchFilters
-    from backend.search.rerank import CachedReranker, VoyageReranker
     from evals.snapshot import load_snapshot
 
-    base = SearchFilters(rcept_nos=load_snapshot().rcept_nos)
-    embedder = vector.default_embedder()
-    embedder.embed(["warm-up"])
-    reranker = CachedReranker(VoyageReranker.from_env())
-    with store.open_pool() as pool:
-
-        def search(query, filters, k):
-            with pool.connection() as conn:
-                return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
-
-        yield lambda: Toolbox(db=pool, search=search, reranker=reranker, base=base)
+    return open_toolboxes(SearchFilters(rcept_nos=load_snapshot().rcept_nos))
 
 
 @contextlib.contextmanager

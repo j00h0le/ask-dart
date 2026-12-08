@@ -9,15 +9,17 @@ from pathlib import Path
 from backend.ingest import store
 from backend.lean.tools import Toolbox
 from backend.search import hybrid, vector
+from backend.search.keyword import SearchFilters
 from backend.search.rerank import CachedReranker, VoyageReranker
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 @contextmanager
-def open_toolboxes() -> Iterator[Callable[[], Toolbox]]:
+def open_toolboxes(base: SearchFilters | None = None) -> Iterator[Callable[[], Toolbox]]:
     """Makes a toolbox per question, on one pool: hybrid search with BGE-M3 (loaded here, outside any
-    question's time limit) and Voyage reranking, cached on disk. Safe to use from parallel threads."""
+    question's time limit) and Voyage reranking, cached on disk. `base` narrows every tool
+    to its filings (the evals' snapshot). Safe to use from parallel threads."""
     embedder = vector.default_embedder()
     embedder.embed(["warm-up"])
     with store.open_pool() as pool:
@@ -27,4 +29,4 @@ def open_toolboxes() -> Iterator[Callable[[], Toolbox]]:
                 return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
 
         reranker = CachedReranker(VoyageReranker.from_env())
-        yield lambda: Toolbox(db=pool, search=search, reranker=reranker)
+        yield lambda: Toolbox(db=pool, search=search, reranker=reranker, base=base)

@@ -555,12 +555,13 @@ def test_a_failed_call_is_not_cached(tmp_path):
     assert list(tmp_path.rglob("*.json")) == []
 
 
-def test_an_unreadable_cache_entry_is_scored_again_and_replaced(tmp_path):
+@pytest.mark.parametrize("body", ['{"scores": [0.2, 0.5]}', "[0.2]", "null", "{"])
+def test_an_unreadable_cache_entry_is_scored_again_and_replaced(tmp_path, body):
     inner = FakeReranker({"a": 0.2})
     cached = rerank.CachedReranker(inner, tmp_path)
     cached.score("q", ["[h]\na"])
     (entry,) = tmp_path.rglob("*.json")
-    entry.write_text('{"scores": [0.2, 0.5]}')  # wrong length: never trusted
+    entry.write_text(body)  # wrong length, not an object, not JSON: never trusted
 
     out = cached.score("q", ["[h]\na"])
 

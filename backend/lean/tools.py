@@ -675,17 +675,20 @@ class Toolbox:
         return block
 
     def _elsewhere(self, h: Hit) -> str:
-        """Where a section this report leaves out is stated: the latest earlier regular report."""
+        """Where a section this report leaves out is stated: the latest earlier regular report that has it
+        (a 반기보고서 may leave out what a 분기보고서 does)."""
+        path = h.section_path
         with self.db.connection() as conn:
-            on_file = self.browse.filings(conn, h.corp_code, self._base().rcept_nos)
-        earlier = [f for f in on_file if f.period_key and f.rcept_no < h.rcept_no]
-        if not earlier:
-            return "\n(This report leaves this section out.)"
-        f, path = earlier[0], SEP.join(h.section_path)
-        return (
-            f"\n(This report leaves this section out; {f.report_name} has it: "
-            f'read_section(filing="{f.rcept_no}", section="{path}"))'
-        )
+            for f in self.browse.filings(conn, h.corp_code, self._base().rcept_nos):
+                if not f.period_key or f.rcept_no >= h.rcept_no:
+                    continue
+                got = self.browse.read(conn, f.rcept_no, path, MAX_READ_CHUNKS)
+                if any(not omitted(x.content) for x in got.hits):
+                    return (
+                        f"\n(This report leaves this section out; {f.report_name} has it: "
+                        f'read_section(filing="{f.rcept_no}", section="{SEP.join(path)}"))'
+                    )
+        return "\n(This report leaves this section out.)"
 
 
 # ---------------------------------------------------------------- the tools the model sees (task L.3a)
