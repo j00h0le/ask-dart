@@ -6,6 +6,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useState } from "react";
 
 import { isRunning, type RankedPassage, type Search, type SearchStage, type Turn } from "@/lib/ask";
@@ -40,9 +41,11 @@ export function RetrievalTrace({ turn, t }: { turn?: Turn; t: Labels }) {
   );
 }
 
-/** A question answered from structured data: what the agent did in place of a search. */
+/** A question without a filing search: why, and what was done in its place. */
 function NoSearch({ turn, t }: { turn: Turn; t: Labels }) {
-  const why = isRunning(turn) ? t.trace.noneYet : turn.status === "done" ? t.trace.answeredWithout : t.trace.none;
+  const outcome = turn.result?.outcome;
+  const isAnswered = turn.status === "done" && outcome !== "refuse" && outcome !== "clarify";
+  const why = isRunning(turn) ? t.trace.noneYet : isAnswered ? t.trace.answeredWithout : t.trace.none;
   // a search step without a trace never searched: its company isn't covered
   const steps = turn.steps.filter((step) => step.name !== "search_filings");
   return (
@@ -68,11 +71,17 @@ const STEP_STATUS = { running: "running", complete: "done", error: "failed" } as
 
 function SearchView({ search, t }: { search: Search; t: Labels }) {
   const isDone = search.stages.every((s) => s.status !== "running" && s.status !== "waiting");
+  const isMerged = search.stages.some((s) => s.name === "merge"); // v1's
+  const dropped = search.passages.filter((p) => p.dropped).length;
+  const kept = search.passages.length - dropped;
   const filters = Object.entries(search.filters).map(([name, value]) => `${name}=${value}`);
   return (
     <>
       <VStack gap={1}>
         <Text weight="semibold">{search.query}</Text>
+        {search.queries.map((query) => (
+          <Text key={query}>+ {query}</Text>
+        ))}
         {filters.length > 0 && <Text type="supporting">{filters.join(" · ")}</Text>}
         {search.widened && <Text type="supporting">{t.trace.widened}</Text>}
       </VStack>
@@ -83,14 +92,14 @@ function SearchView({ search, t }: { search: Search; t: Labels }) {
       </VStack>
       {search.passages.length > 0 ? (
         <VStack gap={2}>
-          <Heading level={3}>{t.trace.passages(search.passages.length)}</Heading>
+          <Heading level={3}>{isMerged ? t.trace.kept(kept, dropped) : t.trace.passages(kept)}</Heading>
           <Table
             density="compact"
             data={search.passages.map((passage, i) => ({ ...passage, rank: i + 1 }))}
             idKey="rank"
             columns={columns(t)}
           />
-          <Text type="supporting">{t.trace.ranks}</Text>
+          <Text type="supporting">{isMerged ? t.trace.mergedRanks : t.trace.ranks}</Text>
         </VStack>
       ) : (
         isDone && <Text color="secondary">{t.trace.noPassages}</Text>
@@ -100,7 +109,7 @@ function SearchView({ search, t }: { search: Search; t: Labels }) {
 }
 
 function StageRow({ stage, t }: { stage: SearchStage; t: Labels }) {
-  const { name, status, k, found, ms, cached } = stage;
+  const { name, status, k, found, ms, cached, queries } = stage;
   const measured = [
     found !== null && t.trace.found(found),
     ms !== null && (ms < 1 ? "<1 ms" : `${Math.round(ms)} ms`),
@@ -111,7 +120,7 @@ function StageRow({ stage, t }: { stage: SearchStage; t: Labels }) {
       <HStack gap={2} vAlign="center">
         <StatusIcon status={status} t={t} />
         <StackItem size="fill">
-          <Text weight="medium">{stageNames[name]}</Text> <Text type="code">@{k}</Text>
+          <Text weight="medium">{stageNames[name]}</Text> <Text type="code">{queries > 1 ? `@${k} × ${queries}` : `@${k}`}</Text>
         </StackItem>
         <Text type="supporting" hasTabularNumbers>
           {measured.length ? measured.join(" · ") : t.trace.status[status]}
@@ -122,7 +131,7 @@ function StageRow({ stage, t }: { stage: SearchStage; t: Labels }) {
         label={stageNames[name]}
         isLabelHidden
         isIndeterminate={status === "running"}
-        value={found ?? 0}
+        value={(found ?? 0) / queries}
         variant={status === "failed" ? "error" : "accent"}
       />
     </VStack>
@@ -139,6 +148,8 @@ function StatusIcon({ status, t }: { status: SearchStage["status"]; t: Labels })
 
 type Row = RankedPassage & { rank: number };
 
+const shade = (row: Row) => (row.dropped ? "secondary" : "primary");
+
 function columns(t: Labels): TableColumn<Row>[] {
   const number = (key: string, header: string, width: number, show: (row: Row) => React.ReactNode) =>
     ({
@@ -146,7 +157,11 @@ function columns(t: Labels): TableColumn<Row>[] {
       header,
       width: { type: "pixel", value: width },
       align: "end",
-      renderCell: (row: Row) => <Text hasTabularNumbers>{show(row) ?? "—"}</Text>,
+      renderCell: (row: Row) => (
+        <Text hasTabularNumbers color={shade(row)}>
+          {show(row) ?? "—"}
+        </Text>
+      ),
     }) as TableColumn<Row>;
   return [
     {
@@ -154,7 +169,10 @@ function columns(t: Labels): TableColumn<Row>[] {
       header: t.trace.passage,
       renderCell: (row) => (
         <VStack>
-          <Text maxLines={1}>{row.section.split(" > ").at(-1)}</Text>
+          <Text maxLines={1} color={shade(row)}>
+            {row.section.split(" > ").at(-1)}
+          </Text>
+          {row.dropped && <VisuallyHidden>{t.trace.underCutoff}</VisuallyHidden>}
           <Text type="supporting" maxLines={1}>
             {row.company} · {row.report}
           </Text>

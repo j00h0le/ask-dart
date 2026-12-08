@@ -1,0 +1,2301 @@
+{
+ "kind": "answer",
+ "mode": "lean",
+ "created": "2026-12-08T20:06:00",
+ "judged": false,
+ "sets": [
+  "research"
+ ],
+ "ids": null,
+ "limit": null,
+ "testset": {
+  "sha256": "d66120dced13d6f824869a8e9c7b0365383127dd53dc335db9cfe3718447f3e9"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "24b0e3d443bac9f796ea4638e2253da45027d5e2",
+   "dirty": false
+  },
+  "models": {
+   "agent": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 3000,
+    "price": {
+     "input": 2.0,
+     "output": 10.0,
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "long_threshold": null,
+     "long": null
+    }
+   },
+   "ragas": {
+    "model": "claude-haiku-5-5",
+    "embeddings": "text-embedding-3-small",
+    "max_tokens": 16000
+   }
+  },
+  "prompts": {
+   "files": {
+    "backend/lean/prompt.md": "6bf76a6276a217ca4b86b2f830c8c164662eae9a024675d3e9db79be71d2a9cb"
+   }
+  },
+  "caps": {
+   "max_steps": 12,
+   "max_usd": 0.5,
+   "max_seconds": 240.0,
+   "max_tool_calls": 30,
+   "result_max_chars": 20000
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 24,
+   "outcome": 0.917,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.902,
+     "n": 24
+    },
+    "answer_accuracy": {
+     "mean": 0.771,
+     "n": 24
+    },
+    "context_precision": {
+     "mean": 0.452,
+     "n": 24
+    },
+    "context_recall": {
+     "mean": 0.893,
+     "n": 24
+    },
+    "answer_relevancy": {
+     "mean": 0.644,
+     "n": 24
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.75,
+     "n": 24
+    }
+   },
+   "cost_usd": 1.2989,
+   "seconds_mean": 15.348
+  },
+  "research": {
+   "n": 24,
+   "outcome": 0.917,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.902,
+     "n": 24
+    },
+    "answer_accuracy": {
+     "mean": 0.771,
+     "n": 24
+    },
+    "context_precision": {
+     "mean": 0.452,
+     "n": 24
+    },
+    "context_recall": {
+     "mean": 0.893,
+     "n": 24
+    },
+    "answer_relevancy": {
+     "mean": 0.644,
+     "n": 24
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.75,
+     "n": 24
+    }
+   },
+   "cost_usd": 1.2989,
+   "seconds_mean": 15.348
+  }
+ },
+ "questions": [
+  {
+   "id": "rs-g1",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "Summing across years isn't supported, so I've dropped the three-year totals. The annual figures are below.\n\n연결 기준 영업활동현금흐름은 다음과 같습니다(각 연도 사업보고서 기준).\n\n| 연도 | 삼양식품 | 에이피알 | 클래시스 |\n|---|---|---|---|\n| 2023 | 1,681억원 [20240320001358#112:r0c0] | 1,078.4억원 [20240321000964#96:r0c0] | 646.3억원 [20240320000675#56:r0c0] |\n| 2024 | 3,579억원 [20250318001186#119:r0c0] | 791.2억원 [20250321001576#59:r0c0] | 1,028억원 [20250321001623#67:r0c0] |\n| 2025 | 3,092.9억원 [20260318001082#110:r0c0] | 3,410.5억원 [20260323001257#64:r0c0] | 1,639.4억원 [20260323001541#71:r0c0] |\n\n- **삼양식품**: 2024년까지 늘다가 2025년에 줄었습니다. 2023년과 2024년에는 세 회사 중 가장 컸습니다.\n- **에이피알**: 2024년에 줄었다가 2025년에 크게 늘어 3,410.5억원이 되었고 [20260323001257#64:r0c0], 2025년에는 세 회사 중 가장 컸습니다.\n- **클래시스**: 3년 연속 증가했지만 금액은 세 회사 중 가장 작았습니다.",
+   "numbers": {
+    "figures": 9,
+    "matched": 9,
+    "asked": 9,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8235,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.6111,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6982,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.044063,
+   "seconds": 16.911,
+   "steps": 6,
+   "tool_calls": 12,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "삼양식품",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에이피알",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "클래시스",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1681 + 3579 + 3092.9"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1078.4 + 791.2 + 3410.5"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "646.3 + 1028 + 1639.4"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1681[20240320001358#112:r0c0] + 3579[20250318001186#119:r0c0] + 3092.9[20260318001082#110:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1078.4[20240321000964#96:r0c0] + 791.2[20250321001576#59:r0c0] + 3410.5[20260323001257#64:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "646.3[20240320000675#56:r0c0] + 1028[20250321001623#67:r0c0] + 1639.4[20260323001541#71:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20240320001358#112:r0c0] + [20250318001186#119:r0c0] + [20260318001082#110:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20240321000964#96:r0c0] + [20250321001576#59:r0c0] + [20260323001257#64:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20240320000675#56:r0c0] + [20250321001623#67:r0c0] + [20260323001541#71:r0c0]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 9
+  },
+  {
+   "id": "rs-g2",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "연결 기준 연말 재고자산(기말 잔액)은 다음과 같습니다.\n\n| 회사 | 2023년 | 2024년 | 2025년 |\n|---|---|---|---|\n| LG에너지솔루션 | 5.4조원 [20240314001110#89:r8c0] | 4.55조원 [20250312000405#88:r8c0] | 4.35조원 [20260312000217#89:r8c0] |\n| 에코프로비엠 | 1.11조원 [20240417000540#121:r8c0] | 6,163.2억원 [20250325000761#118:r8c0] | 6,028.3억원 [20260318001622#96:r8c0] |\n| 현대위아 | 7,945.3억원 [20240329002076#576:r8c0] | 6,805.4억원 [20250313000158#109:r8c0] | 5,899.3억원 [20260317000785#105:r8c0] |\n\n세 회사 모두 2023년부터 2025년까지 재고자산이 계속 줄었습니다.\n\nLG에너지솔루션과 에코프로비엠의 2023년 수치는 조 단위로 반올림해 표시된 값입니다.",
+   "numbers": {
+    "figures": 9,
+    "matched": 9,
+    "asked": 9,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8462,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.2619,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.8085,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.01974,
+   "seconds": 10.532,
+   "steps": 2,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LG에너지솔루션",
+      "accounts": [
+       "재고자산"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에코프로비엠",
+      "accounts": [
+       "재고자산"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대위아",
+      "accounts": [
+       "재고자산"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 9
+  },
+  {
+   "id": "rs-g3",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "각 회사의 사업보고서 직원 현황에 나온 연도별 직원 수(기준일: 각 연도 12월 31일)입니다. 계약직도 포함한 수치입니다. 연결 기준이 아니라 각 회사 단독 기준이어서 자회사 직원은 들어 있지 않습니다.\n\n| 회사 | 2023년 말 | 2024년 말 | 2025년 말 |\n|---|---|---|---|\n| NAVER | 4,383명 [20240318000844#empt:sm] | 4,583명 [20250318000645#empt:sm] | 5,047명 [20260313001021#empt:sm] |\n| 카카오 | 3,880명 [20240418000375#empt:sm] | 4,028명 [20250324000901#empt:sm] | 3,922명 [20260318001423#empt:sm] |\n| 하이브 | 771명 [20240322001002#empt:sm] | 823명 [20250321001187#empt:sm] | 893명 [20260320000802#empt:sm] |\n\nNAVER와 하이브는 세 해 연속 늘었습니다. 카카오는 2024년 말에 늘었다가 2025년 말에 줄었습니다.",
+   "numbers": {
+    "figures": 9,
+    "matched": 9,
+    "asked": 9,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.7647,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.0296,
+    "context_recall": 0.8,
+    "answer_relevancy": 0.8704,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.056785,
+   "seconds": 9.215,
+   "steps": 2,
+   "tool_calls": 9,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "NAVER",
+      "item": "직원 현황",
+      "period": "2023FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "NAVER",
+      "item": "직원 현황",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "NAVER",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "카카오",
+      "item": "직원 현황",
+      "period": "2023FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "카카오",
+      "item": "직원 현황",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "카카오",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "하이브",
+      "item": "직원 현황",
+      "period": "2023FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "하이브",
+      "item": "직원 현황",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "하이브",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 127
+  },
+  {
+   "id": "rs-g4",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "보통주 1주당 현금배당금은 아래와 같습니다. 2025사업연도 보고서 기준이고 단위는 원입니다.\n\n| 회사 | 2023 | 2024 | 2025 |\n|---|---|---|---|\n| 삼성전자 | 1,444원 [20260310002820#div11:lwfr] | 1,446원 [20260310002820#div11:frmtrm] | 1,668원 [20260310002820#div11:thstrm] |\n| POSCO홀딩스 | 10,000원 [20260311004517#div11:lwfr] | 10,000원 [20260311004517#div11:frmtrm] | 10,000원 [20260311004517#div11:thstrm] |\n| LG화학 | 3,500원 [20260313001195#div11:lwfr] | 1,000원 [20260313001195#div11:frmtrm] | 2,000원 [20260313001195#div11:thstrm] |\n\n3년 동안 그대로였던 곳은 POSCO홀딩스로, 매년 10,000원이었습니다 [20260311004517#div11:lwfr] [20260311004517#div11:frmtrm] [20260311004517#div11:thstrm]. 삼성전자는 2023년 1,444원 [20260310002820#div11:lwfr]과 2024년 1,446원 [20260310002820#div11:frmtrm]으로 거의 차이가 없었지만, 2025년에 올랐습니다. LG화학은 해마다 달라졌습니다.",
+   "numbers": {
+    "figures": 9,
+    "matched": 9,
+    "asked": 9,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.0185,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.825,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.044867,
+   "seconds": 10.76,
+   "steps": 3,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "삼성전자",
+      "item": "배당",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "POSCO홀딩스",
+      "item": "배당",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "LG화학",
+      "item": "배당",
+      "period": "2025FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 82
+  },
+  {
+   "id": "rs-g5",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "연구개발비 / 매출액 비율은 세 회사 모두 사업보고서에 직접 기재돼 있습니다. 연결 기준이고, 연구개발비용 총계를 당기 매출액으로 나눈 값입니다.\n\n| 회사 | 2023년 | 2024년 | 2025년 |\n|---|---|---|---|\n| 삼성전자 | 10.9% [20260310002820#99] | 11.6% [20260310002820#99] | 11.3% [20260310002820#99] |\n| SK하이닉스 | 12.8% [20260317000635#72] | 7.5% [20260317000635#72] | 6.9% [20260317000635#72] |\n| 현대자동차 | 2.4% [20260318001394#97] | 2.6% [20260318001394#97] | 3.0% [20260318001394#97] |\n\n- **삼성전자**: 제55기(2023년)는 10.9% [20260310002820#99], 제56기(2024년)는 11.6% [20260310002820#99], 제57기(2025년)는 11.3% [20260310002820#99]입니다. 2025년 연구개발비용 총계는 37,754,815백만원입니다. [20260310002820#99]\n- **SK하이닉스**: 제76기(2023년)는 12.8% [20260317000635#72], 제77기(2024년)는 7.5% [20260317000635#72], 제78기(2025년)는 6.9% [20260317000635#72]입니다. 2025년 연구개발비용 합계는 6,732,527백만원 [20260317000635#72], 매출액은 97,146,675백만원 [20260317000635#72]입니다. 2023년 비율이 높은 것은 그해 매출액(32,765,719백만원)이 작았기 때문입니다. [20260317000635#72]\n- **현대자동차**: 2023년(제56기)은 2.4% [20260318001394#97], 2024년(제57기)은 2.6% [20260318001394#97], 2025년(제58기)은 3.0% [20260318001394#97]입니다. 2025년 연구개발비용은 5,535,385백만원입니다. [20260318001394#97]\n\n삼성전자와 현대자동차의 비율은 정부보조금을 차감하기 전 지출 총액 기준입니다. [20260310002820#99] [20260318001394#98]",
+   "numbers": {
+    "figures": 9,
+    "matched": 9,
+    "asked": 9,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.6667,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.4662,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6982,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.065297,
+   "seconds": 16.048,
+   "steps": 3,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "연구개발비 매출액 대비 비율",
+      "company": "삼성전자",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "연구개발비 매출액 대비 비율",
+      "company": "SK하이닉스",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "연구개발비 매출액 대비 비율",
+      "company": "현대자동차",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 24
+  },
+  {
+   "id": "rs-g6",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "grid",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "한섬과 현대백화점의 연결 영업이익은 아래와 같습니다. 신세계는 조회 대상 30개 사 중에 없어서 찾지 못했습니다.\n\n| 연도 | 한섬 | 현대백화점 |\n|---|---|---|\n| 2023 | [20240315000735#87:r4c0] 1,004.8억원 | [20240318000213#119:r4c0] 3,034.7억원 |\n| 2024 | [20250829000928#94:r4c0] 634.7억원 | [20250318001045#117:r4c0] 2,840.4억원 |\n| 2025 | [20260313001074#99:r4c0] 521.8억원 | [20260318001314#129:r4c0] 3,779.5억원 |\n\n- **한섬:** 영업이익이 2023년 [20240315000735#87:r4c0] 1,004.8억원에서 2024년 [20250829000928#94:r4c0] 634.7억원, 2025년 [20260313001074#99:r4c0] 521.8억원으로 계속 줄었습니다.\n- **현대백화점:** 2024년에 [20250318001045#117:r4c0] 2,840.4억원으로 줄었다가 2025년에 [20260318001314#129:r4c0] 3,779.5억원으로 늘었습니다.\n- 2025년이 세 해 중 가장 많습니다.",
+   "numbers": {
+    "figures": 6,
+    "matched": 6,
+    "asked": 6,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9231,
+    "answer_accuracy": 1.0,
+    "context_precision": 1.0,
+    "context_recall": 0.8571,
+    "answer_relevancy": 0.7903,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.027164,
+   "seconds": 10.218,
+   "steps": 3,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한섬",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대백화점",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "신세계",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 6
+  },
+  {
+   "id": "rs-f1",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**2024년에 연결 기준 영업적자를 낸 회사는 NC입니다.** 2024년 연결 영업손실은 1,092.2억원이었습니다 [20250328002285#106:r2c0]. NAVER는 영업이익 1.98조원 [20250318000645#111:r2c0], 카카오는 영업이익 4,602.1억원으로 둘 다 흑자였습니다 [20250324000901#172:r2c0]. 카카오 항목은 \"영업이익(손실)\"로 표기돼 있고 수치는 양수입니다.\n\n**NC 직원 수는 2023년 말 5,023명 [20240322000989#empt:sm]에서 2025년 말 3,262명 [20260318001448#empt:sm]으로 1,761명 [expr:2] 줄었고, 감소율은 약 35.06% [expr:1]입니다.**\n- 2023년 말(2023-12-31 기준): 5,023명 [20240322000989#empt:sm]\n- 2025년 말(2025-12-31 기준): 3,262명 [20260318001448#empt:sm]\n- 증감률은 (3,262 − 5,023) / 5,023로 계산했습니다.\n\n이 직원 수는 NC 단독 기준이며 자회사는 포함하지 않습니다. 2025년 말 수치는 2023년 말과 사업부문 분류 방식이 다르지만, 두 해 모두 회사 전체 합계를 비교했습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8571,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.1191,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5554,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.052961,
+   "seconds": 18.165,
+   "steps": 7,
+   "tool_calls": 8,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_report_facts",
+    "get_report_facts",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "NAVER",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2024FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "카카오",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2024FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "NC",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2024FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "NC",
+      "item": "직원 현황",
+      "period": "2023FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "NC",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "3262[20260318001448#empt:sm] - 5023[20240322000989#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "([20260318001448#empt:sm] - [20240322000989#empt:sm]) / [20240322000989#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20260318001448#empt:sm] - [20240322000989#empt:sm]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 67
+  },
+  {
+   "id": "rs-f2",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**에이피알**이 2025년 연결 매출 증가율이 가장 높았습니다. 2025년 매출은 1조 5,273억 원으로 전년 7,227.5억 원보다 111.32% 늘었습니다 [calc:2].\n\n비교한 다른 세 곳의 증가율은 다음과 같습니다.\n- 클래시스: 38.64% [calc:3]\n- 삼양식품: 36.1% [calc:1]\n- 휴젤: 13.96% [calc:4]\n\n에이피알의 해외(수출) 매출 비중은 사업보고서의 매출실적 표에서 수출 매출을 전체 매출로 나눠 계산했습니다.\n- **2024년: 약 55.32%.** 수출 399,798백만 원을 합계 722,754백만 원으로 나눈 값입니다 [expr:2][20260323001257#42].\n- **2025년: 약 80.25%.** 수출 1,225,759백만 원을 합계 1,527,345백만 원으로 나눈 값입니다 [expr:1][20260323001257#42].\n\n보고서가 직접 제시한 비중이 아니라 수출 매출 기준으로 제가 계산한 값입니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.2031,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6375,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.049453,
+   "seconds": 13.626,
+   "steps": 5,
+   "tool_calls": 9,
+   "tool_errors": 0,
+   "tools": [
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "search_filings",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "삼양식품",
+      "metric": "growth",
+      "account": "매출액",
+      "period": "2025FY",
+      "compare_to": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "에이피알",
+      "metric": "growth",
+      "account": "매출액",
+      "period": "2025FY",
+      "compare_to": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "클래시스",
+      "metric": "growth",
+      "account": "매출액",
+      "period": "2025FY",
+      "compare_to": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "휴젤",
+      "metric": "growth",
+      "account": "매출액",
+      "period": "2025FY",
+      "compare_to": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "지역별 매출 해외 국내 비중 수출 매출액",
+      "company": "에이피알",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1,225,759[20260323001257#42] / 1,527,345[20260323001257#42] * 100"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "399,798[20260323001257#42] / 722,754[20260323001257#42] * 100"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "1,225,759[20260323001257#42] / 1,527,345[20260323001257#42]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "399,798[20260323001257#42] / 722,754[20260323001257#42]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 22
+  },
+  {
+   "id": "rs-f3",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**LIG디펜스앤에어로스페이스**가 2025년에 연결 영업활동현금흐름이 마이너스로 돌아섰습니다. 2024년에는 9,519.5억원이었는데 2025년에는 -5,843.1억원이었습니다 [20250321002001#99:r0c0][20260323001211#97:r0c0]. 나머지 두 회사는 2025년에도 플러스를 유지했습니다.\n- 현대위아: 2024년 5,919.9억원에서 2025년 4,041.3억원 [20250313000158#112:r0c0][20260317000785#108:r0c0]\n- 세아베스틸지주: 2024년 3,180.1억원에서 2025년 1,134.8억원 [20250318000465#143:r0c0][20260316001503#179:r0c0]\n\n**LIG디펜스앤에어로스페이스의 수주잔고(연결 기준)**\n- 2024년 말: 20,053,086,101천원, 약 20조 531억원 [20260323001211#246]\n- 2025년 말: 26,252,619,354천원, 약 26조 2,526억원 [20260323001211#246]. 사업의 내용 항목에도 같은 금액이 262,526억원으로 적혀 있습니다 [20260323001211#72].\n\n2025년 한 해 동안 신규 수주와 공사규모 변동으로 10,498,148,374천원이 늘었고, 매출로 4,298,615,121천원이 차감되었습니다 [20260323001211#246]. 위 수치는 2025년 사업보고서의 계약잔액 변동내역에서 가져왔습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.3468,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.7352,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.034608,
+   "seconds": 10.376,
+   "steps": 3,
+   "tool_calls": 4,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LIG디펜스앤에어로스페이스",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대위아",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "세아베스틸지주",
+      "accounts": [
+       "영업활동현금흐름"
+      ],
+      "periods": [
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "수주잔고 총계",
+      "company": "LIG디펜스앤에어로스페이스",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "rs-f4",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2023년 연결 기준으로 영업적자를 낸 곳은 SK하이닉스뿐입니다.\n\n**2023년 영업손익(연결)**\n- SK하이닉스: 영업손실 7.73조원 [20240319000684#103:r4c0]\n- 삼성전자: 영업이익 6.57조원 [20240312000736#129:r4c0]\n- 한미반도체: 영업이익 345.7억원 [20240314001257#52:r5c0]\n\n**SK하이닉스가 밝힌 적자 이유**\n- 사업보고서는 영업손실 7조 7,303억원이 \"반도체 시황 악화에 따른 판가 하락 및 재고평가손실 영향\"이라고 설명합니다 [20240319000684#688].\n- 2023년 메모리 시장은 고금리 기조와 경기 침체 우려 속에서 극심한 다운턴을 겪었다고 합니다 [20240319000684#684]. DDR5와 HBM3 같은 고부가 제품 판매를 늘리고 비용을 줄였지만, 메모리 시장 전반의 가격 급락 때문에 연결 매출이 32.8조원으로 전년보다 11.9조원 줄었습니다 [20240319000684#684]. 영업이익률은 -23.6%였습니다 [20240319000684#684].\n\n**2025년 영업이익(연결)**\n- SK하이닉스: 47.21조원으로 흑자 전환했습니다 [20260317000635#104:r4c0].\n- 삼성전자: 43.6조원 [20260310002820#133:r4c0]\n- 한미반도체: 2,513.9억원 [20260312001230#64:r5c0]\n\n한미반도체와 삼성전자는 2023년에 적자가 아니었습니다. 두 곳의 2025년 수치는 참고용으로 함께 적었습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9412,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.6353,
+    "context_recall": 0.75,
+    "answer_relevancy": 0.4933,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.049155,
+   "seconds": 13.821,
+   "steps": 3,
+   "tool_calls": 4,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "SK하이닉스",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "삼성전자",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한미반도체",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "SK하이닉스",
+      "query": "2023년 영업손실 원인 메모리 수요 부진 재고 평가손실",
+      "year": 2023
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "rs-f5",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "answer",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "text": "**연결 매출이 가장 컸던 해는 2024년이고, 그해 말 DL이앤씨 자체 수주잔고는 약 21조 8,721억원입니다 [20250814001988#84][20260814003447#670].**\n\n- **연결 매출:** 2023년은 7.99조원 [20240328001465#779:r0c0], 2024년은 8.32조원 [20250814001988#145:r0c0], 2025년은 7.4조원 [20260814003447#170:r0c0]입니다. 세 해 중 2024년이 가장 큽니다.\n이 숫자는 DL건설을 따로 적은 지배회사 항목이라 DL건설이 빠져 있습니다.\n- **별도 재무제표 주석과의 일치:** 2025년 사업보고서에는 별도 기준 전기(2024년) 건설계약 수주잔고가 21,872,078백만 원으로 나옵니다 [20260814003447#670]. 위 수치와 일치합니다.\n연결 기준 수주잔고는 30,177,787백만 원입니다 [20260814003447#240].\n\n(출처에서 확인되지 않는 숫자나 id가 있는 문장 2개를 뺐습니다.)",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.1042,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.4685,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 2,
+   "cut_sentences": [
+    "- **자체 수주잔고:** 2024년 12월 말 기준 지배회사 DL이앤씨㈜의 수주잔고 총액은 약 21조 8,721억원입니다 [20250814001988#84].",
+    "- **참고:** 같은 시점 DL건설의 수주잔고는 약 6조 4,603억원이었습니다 [20250814001988#91]."
+   ],
+   "cost_usd": 0.049639,
+   "seconds": 16.892,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "DL이앤씨",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "DL이앤씨",
+      "query": "수주잔고 DL건설 제외 당사 수주잔고"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "DL이앤씨",
+      "query": "2024년 12월말 현재 수주잔고 총액 DL이앤씨(주) 건설 수주잔고",
+      "year": 2024,
+      "section": "매출 및 수주상황"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 17
+  },
+  {
+   "id": "rs-f6",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "find_explain",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "3년 연속 연결 순손실을 낸 회사는 **CJ CGV**입니다.\n\n**연결 당기순손익**\n- CJ CGV: 2023년 -1,233.5억원 [20240318000720#95:r14c0], 2024년 -1,754.7억원 [20250321001474#160:r14c0], 2025년 -1,433.7억원 [20260318001114#91:r13c0].\n- JYP Ent.: 3년 모두 순이익이었습니다. 2023년 1,050.2억원 [20240318000479#58:r12c0], 2024년 977.1억원 [20250317000598#69:r12c0], 2025년 1,605.6억원 [20260318001519#64:r12c0].\n- 하이브: 2023년에는 순이익 1,834.5억원이었습니다 [20240322001002#107:r13c0]. 2024년은 -34.3억원 [20250321001187#76:r13c0], 2025년은 -2,543.9억원 [20260320000802#81:r13c0]으로 손실이었습니다. 3년 연속 손실은 아닙니다.\n\n**CJ CGV 국내 스크린 수** (직영과 위탁을 합친 소계 기준)\n- 2023년: 1,382개 [20260318001114#40]. 2023년 사업보고서에도 같은 수치가 나옵니다 [20240318000720#519].\n- 2025년: 1,230개 [20260318001114#40]. 2023년 대비 152개 줄었습니다.\n\n**멤버십 회원 수**\nCJ CGV 사업보고서를 검색했지만 멤버십 회원 수를 기재한 부분은 찾지 못했습니다. 그래서 수치를 알려드릴 수 없습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9444,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.4723,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.4204,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.083327,
+   "seconds": 17.891,
+   "steps": 5,
+   "tool_calls": 8,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "CJ CGV",
+      "accounts": [
+       "당기순이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "JYP Ent.",
+      "accounts": [
+       "당기순이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "하이브",
+      "accounts": [
+       "당기순이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "CJ CGV",
+      "query": "국내 스크린 수 극장 수 현황",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "CJ CGV",
+      "query": "국내 스크린 수 극장 수 현황",
+      "year": 2023,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "CJ CGV",
+      "query": "멤버십 회원 수 CJ ONE",
+      "year": 2025
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "CJ CGV",
+      "query": "회원 수 만명 멤버십 CGV 회원 고객 데이터",
+      "section": "사업의 내용"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "CJ CGV",
+      "query": "CJ ONE 멤버십 회원수 약 만명 보유",
+      "year": 2025,
+      "report_type": "사업보고서",
+      "section": "II. 사업의 내용"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 54
+  },
+  {
+   "id": "rs-w1",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "현대자동차의 연결 매출액은 2024년과 2025년 모두 늘었지만 영업이익은 두 해 연속 줄었습니다. 아래는 연결 기준 사업보고서 수치입니다.\n\n| 연도 | 매출액 | 영업이익 | 영업이익 전년 대비 |\n|---|---|---|---|\n| 2023년 | 162.66조원 [20240313001451#122:r0c0] | 15.13조원 [20240313001451#122:r4c0] | – |\n| 2024년 | 175.23조원 [20250312001148#125:r0c0] | 14.24조원 [20250312001148#125:r4c0] | 5.9% 감소 [20250312001148#865] |\n| 2025년 | 186.25조원 [20260318001394#147:r0c0] | 11.47조원 [20260318001394#147:r4c0] | 19.5% 감소 [20260318001394#908] |\n\n2025년 영업이익률은 6.2%로 전년보다 1.9%포인트 낮아졌습니다 [20260318001394#908]. 2024년은 8.1%로 전년보다 1.2%포인트 낮아졌습니다 [20250312001148#865].\n\n**회사가 설명한 자동차(차량부문) 영업이익 감소 이유**\n- **2024년:** 차량부문 영업이익은 11조 4,115억원으로 전년보다 10.0% 감소했습니다 [20250312001148#865]. 회사는 인센티브 증가와, 기말 환율이 급등하면서 품질 충당부채에 생긴 환율 효과를 이유로 들었습니다. 같은 해 차량부문 매출은 판매물량 증가와 믹스 개선으로 5.1% 늘었습니다 [20250312001148#865].\n- **2025년:** 차량부문 영업이익은 8조 4,709억원으로 전년보다 25.8% 감소했습니다 [20260318001394#908]. 회사는 북미 관세 영향과 인센티브 증가를 이유로 들었습니다. 같은 해 차량부문 매출은 믹스 개선과 우호적인 환율 효과로 6.5% 늘었습니다 [20260318001394#908].\n\n두 해 모두 금융부문 영업이익은 늘었습니다. 기타부문은 줄었고, 회사는 2024년에는 트레일러 판매물량 감소를, 2025년에는 트레일러 수주 감소를 이유로 들었습니다 [20250312001148#865][20260318001394#908].",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.378,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.7936,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.052356,
+   "seconds": 16.301,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대자동차",
+      "accounts": [
+       "매출액",
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "영업이익 감소 원인 자동차 부문 영업이익 감소",
+      "company": "현대자동차",
+      "section": "이사의 경영진단 및 분석의견"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "rs-w2",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "answer",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "text": "세아베스틸지주의 연결 영업이익은 2023년 1,966.9억원에서 2024년 523.3억원으로 줄었다가 2025년 984.1억원으로 늘었습니다 [20240312000629#141:r4c0] [20250318000465#140:r4c0] [20260316001503#176:r4c0].\n\n**연결 영업이익과 매출액**\n\n| 연도 | 영업이익 | 매출액 |\n|---|---|---|\n| 2023 | 1,966.9억원 [20240312000629#141:r4c0] | 4.08조원 [20240312000629#141:r0c0] |\n| 2024 | 523.3억원 [20250318000465#140:r4c0] | 3.64조원 [20250318000465#140:r0c0] |\n| 2025 | 984.1억원 [20260316001503#176:r4c0] | 3.65조원 [20260316001503#176:r0c0] |\n\n**2024년 급감**\n- 매출액이 4,083,481백만원에서 3,636,063백만원으로 10.96% 줄었습니다 [20250318000465#746].\n- 매출총이익은 406,047백만원에서 258,024백만원으로 36.45% 감소했습니다. [20250318000465#746]\n- 판매비와관리비는 209,357백만원에서 205,692백만원으로 거의 그대로였습니다 [20250318000465#746]. 그래서 매출총이익이 줄어든 만큼 영업이익이 73.39% 감소했습니다. [20250318000465#746]\n- 사업보고서에서 2024년 부진의 원인을 직접 설명한 문장은 찾지 못했습니다. 위 내용은 손익계산서 수치로 확인한 것입니다.\n- 별도 기준 제품 매출은 2023년 1조 4,931억원에서 2024년 1조 3,544억원으로 줄었습니다 [20250318000465#115]. 내수 감소가 컸습니다. 이 수치는 세아베스틸지주 별도 기준 매출실적 표입니다. [20250318000465#115]\n\n**2025년 반등**\n- 매출액은 0.43% 늘어 거의 같았습니다 [20260316001503#780].\n- 매출원가가 1.23% 줄면서 매출총이익이 315,070백만원으로 22.11% 늘었습니다 [20260316001503#780]. 판매비와관리비는 5.33% 늘었는데도 영업이익은 88.05% 증가했습니다. [20260316001503#780]\n- 회사는 업황이 어려웠다고 설명합니다. 중국발 저가 물량 유입, 미국의 고율 관세, 전방산업 침체가 겹쳤습니다. 그런데도 신규 시장 확보와 고부가가치 제품 판매 비중 확대를 추진했다고 합니다. [20260316001503#777]\n- 계열사별로는 다음과 같이 설명합니다. [20260316001503#777]\n  - 세아창원특수강은 범용 제품 판매량이 줄어 매출은 소폭 감소했습니다. 하지만 스테인리스 선재·봉강 같은 고부가 제품 비중을 늘리고 탄력적 가격 정책을 쓴 덕에 영업이익이 큰 폭으로 개선됐습니다.\n  - 세아항공방산소재는 항공·방산 수요에 대응해 창사 이래 최대 영업실적을 냈습니다. 알루미늄압출 부문 영업이익은 2023년 7,771백만원, 2024년 17,738백만원, 2025년 24,649백만원으로 커졌습니다. [20260316001503#145]\n  - 세아베스틸은 판매량이 늘었지만 저가 수입재와 원부재료 가격 약세 때문에 매출과 영업이익이 소폭 감소했습니다.\n- 세아베스틸 특수강 판매량은 전년보다 5% 늘어난 162만톤이었고, 회사는 방산과 전기차 같은 전략 제품군 비중 확대가 배경이라고 밝혔습니다. [20260316001503#795]\n\n정리하면, 2025년 반등은 매출이 늘어서가 아닙니다. 원가가 줄고 제품 구성이 고부가 쪽으로 바뀌어 수익성이 좋아진 결과입니다. 특히 세아창원특수강의 이익 개선과 세아항공방산소재의 최대 실적이 컸습니다.",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.7568,
+    "answer_accuracy": 0.25,
+    "context_precision": 0.3357,
+    "context_recall": 0.75,
+    "answer_relevancy": 0.7563,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.089389,
+   "seconds": 27.549,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "세아베스틸지주",
+      "accounts": [
+       "영업이익",
+       "매출액"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "세아베스틸지주",
+      "query": "영업이익 증감 원인 수요 부진 반등 특수합금 판매량",
+      "year": 2025
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "세아베스틸지주",
+      "query": "2024년 영업이익 감소 원인 판매량 감소 수요 부진 저가 수입재",
+      "year": 2024,
+      "section": "이사의 경영진단 및 분석의견"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 21
+  },
+  {
+   "id": "rs-w3",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "롯데정밀화학의 연결 영업이익은 2023년 1,547.8억원 [20240329003375#330:r5c0]에서 2024년 503.7억원 [20250327000664#107:r5c0]으로 줄었다가, 2025년에 743.6억원 [20260814002211#90:r5c0]으로 다시 늘었습니다. 연결 기준 사업보고서의 손익계산서와 경영진단 및 분석의견 내용입니다.\n\n**영업이익 흐름 (연결)**\n\n| 연도 | 매출액 | 영업이익 | 전년 대비 영업이익 |\n|---|---|---|---|\n| 2023년 | 약 1조 7,686억원 [20250327000664#107] | 약 1,548억원 [20240329003375#330:r5c0] | – |\n| 2024년 | 1조 6,705억원 [20250327000664#582] | 504억원 [20250327000664#582] | 67.4% 감소 [20250327000664#582] |\n| 2025년 | 1조 7,527억원 [20260814002211#561] | 744억원 [20260814002211#561] | 47.6% 증가 [20260814002211#561] |\n\n- 2023년 매출액은 2024년 보고서의 비교 수치(1,768,621,115,725원)를 반올림한 값입니다 [20250327000664#107].\n- 2024년 영업이익 감소율은 경영진단 본문에 67.4%로 적혀 있고, 같은 보고서의 표에는 -67.5%로 적혀 있습니다 [20250327000664#582][20250327000664#581].\n\n**2024년에 줄어든 이유 (회사 설명)**\n- 매출액은 전년보다 5.5% 줄었습니다 [20250327000664#582]. 케미칼 부문에서 염소계열 제품 수요가 약했고 암모니아계열 제품의 국제가격이 약보합세였습니다. 그린소재 부문에서는 판매가격을 내렸습니다 [20250327000664#582].\n- 주요 제품의 전방수요가 위축되면서 국제가격이 떨어져 판매가격이 하락했습니다. 여기에 원재료 구매가와 전력비 인상이 겹쳐 영업이익이 감소했습니다 [20250327000664#582].\n- 표를 보면 매출원가는 오히려 0.4% 늘었고 매출총이익은 36.7% 줄었습니다 [20250327000664#581].\n\n**2025년에 다시 늘어난 이유 (회사 설명)**\n- 매출액은 4.9% 늘었습니다 [20260814002211#561]. 염소계열 주요 제품의 국제가격이 올랐고, 암모니아 상품과 유록스 판매가 늘었습니다 [20260814002211#561].\n- 영업이익은 염소계열 주요 제품의 국제가격 상승에 따른 판매가 인상과 판매량 확대, 암모니아계열 제품의 판매 물량 증가로 늘었습니다 [20260814002211#561].\n- 사업 개요에서는 염소계가 시장 상황에 적극 대응해 수익성을 크게 개선했다고 설명합니다. ECH는 관세정책에 대응해 가격이 높은 지역으로 판매를 늘렸고, 가성소다는 판가를 적극 인상했습니다 [20260814002211#557].\n- 부문별 영업이익은 케미칼 부문이 2024년 -46.4억원 [20260814002211#285]에서 2025년 411.7억원 [20260814002211#284]으로 흑자 전환했습니다. 그린소재 부문은 561.9억원 [20260814002211#285]에서 341.5억원 [20260814002211#284]으로 줄었습니다.\n- 즉 2025년 영업이익 증가는 케미칼 부문이 이끌었고, 그린소재 부문은 감소했습니다.\n\n**참고**\n- 2025년 순이익이 크게 늘어난 것은 영업 외 요인의 영향이 컸습니다. 2024년에는 스카이스크래퍼 롱텀 스트래티직 사모투자 합자회사 관련 금융자산 평가손실이 크게 반영됐지만, 2025년에는 그 영향이 미미했습니다 [20260814002211#561].",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9444,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.4356,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5517,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.097726,
+   "seconds": 26.261,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "롯데정밀화학",
+      "accounts": [
+       "영업이익",
+       "매출액"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "롯데정밀화학",
+      "query": "영업이익 증가 감소 원인 영업실적",
+      "year": 2025
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "롯데정밀화학",
+      "query": "2024년 영업이익 전년대비 감소 이유",
+      "year": 2024,
+      "section": "이사의 경영진단 및 분석의견"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 22
+  },
+  {
+   "id": "rs-w4",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**요약**: 카카오의 연결 당기순손익은 2023년 **-1조 8,167억원 적자**였고 [20260318001423#170], 2025년에는 **+5,180억원 흑자**였습니다 [20260318001423#1044] [20260318001423#170:r15c0]. 2023년에는 대규모 영업권 손상차손이 적자의 주된 원인이었습니다. 2025년에는 영업이익이 늘고 손상차손이 줄면서 흑자로 돌아섰습니다.\n\n**연결 순손익**\n- 2023년: 당기순손실 -1조 8,166.7억원입니다 [20260318001423#170]. 이 중 지배기업 소유주 몫은 -1조 125.5억원입니다 [20260318001423#170].\n- 2024년: 당기순손실 -1,618.7억원입니다 [20260318001423#170].\n- 2025년: 당기순이익 5,179.6억원입니다 [20260318001423#170:r15c0]. 이 중 지배기업 소유주 몫은 4,914.9억원입니다 [20260318001423#170].\n\n**2023년 적자 이유**\n- 영업이익은 약 4,830억원으로 흑자였습니다 [20260318001423#170]. 영업외 항목인 기타비용이 2조 3,138억원에 이르러 적자로 돌아섰습니다 [20260318001423#170].\n- 2023년 사업보고서 주석에서 기타비용의 대부분은 무형자산손상차손 1조 8,822억원이었습니다 [20240418000375#582]. 이 중 영업권 손상이 1조 4,834억원입니다 [20240418000375#419].\n- 관계기업(지분법) 투자주식 손상차손도 약 2,500억원 있었습니다 [20240418000375#582].\n- 2023년 사업보고서 주석(기재정정 보고서)에는 당기순손실이 -1조 6,482억원으로 따로 나옵니다 [20240418000375#593]. 위 -1조 8,167억원은 2025년 사업보고서에 재작성되어 실린 숫자입니다 [20260318001423#170]. 중단영업 손익 반영 여부가 다를 수 있다고 보지만, 이 차이의 원인은 확인하지 못했습니다.\n\n**2025년 흑자 전환 이유**\n- 영업이익은 7,320억원으로 전년보다 47.8% 늘었습니다 [20260318001423#1044]. 영업수익은 8조 991억원으로 3.0% 증가했습니다 [20260318001423#1044]. 광고·커머스의 안정적 성장과 카카오모빌리티·SM엔터테인먼트 등 종속회사의 실적 개선이 배경입니다 [20260318001423#1044].\n- 사업보고서는 영업권 손상차손이 감소한 영향도 흑자 요인으로 꼽았습니다 [20260318001423#1044].\n- 기타비용은 2023년 2조 3,138억원에서 2024년 7,120억원, 2025년 5,088억원으로 줄었습니다 [20260318001423#170].\n- 2025년 법인세차감전순이익은 6,215억원이었고, 계속영업이익은 5,268억원이었습니다 [20260318001423#170].\n- 헬스케어 사업부문 매각에 따른 중단영업손실은 -89억원이었습니다 [20260318001423#170].\n\n2024년에도 영업이익은 흑자였지만 기타비용 7,120억원 때문에 순손실이 났습니다 [20260318001423#170].",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8621,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.1929,
+    "context_recall": 0.8,
+    "answer_relevancy": 0.7886,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.095593,
+   "seconds": 23.553,
+   "steps": 3,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "카카오",
+      "accounts": [
+       "당기순이익",
+       "영업이익",
+       "매출액"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "카카오",
+      "query": "당기순손실 발생 원인 영업외손실 무형자산 손상차손 관계기업",
+      "year": 2023
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "카카오",
+      "query": "당기순이익 흑자 전환 영업이익 증가 요인",
+      "year": 2025
+     },
+     "ok": true
+    }
+   ],
+   "sources": 28
+  },
+  {
+   "id": "rs-w5",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**결론:** 2024년에는 철강 부문이, 2025년에는 인프라(특히 건설) 부문과 이차전지소재 부문이 실적을 끌어내렸습니다. 2025년에는 지주사 중심의 기타 부문도 크게 줄었습니다.\n\n**연결 영업이익:** 2023년 3.53조원 [20240322000986#514:r7c0], 2024년 2.17조원 [20250312001016#260:r6c0], 2025년 1.83조원 [20260311004517#249:r6c0]입니다.\n\n**2024년 (2023년 대비)**\n부문별 영업이익은 2025년 사업보고서의 3개년 부문 표 [20260311004517#186]에서 가져왔습니다. 부문 합계는 내부거래 제거 전 금액입니다.\n- 철강: 2,556,779백만원에서 1,636,808백만원으로 줄었습니다 [20260311004517#186].\n- 철강 감소폭은 9,199.7억원으로 가장 큰 하락 요인입니다 [expr:1].\n- 건설: 197,352백만원에서 64,804백만원으로 줄었습니다 [20260311004517#186].\n- 이차전지소재: 적자가 161,334백만원에서 277,472백만원으로 커졌습니다 [20260311004517#186].\n- 반대로 기타 부문은 1,106,332백만원에서 1,600,212백만원으로 늘었습니다 [20260311004517#186].\n\n**2025년 (2024년 대비)**\n사업보고서는 영업이익이 3,465억원 감소한 1조 8,271억원이며, 인프라와 이차전지소재 부문의 실적 악화가 원인이라고 설명합니다 [20260311004517#907]. 금액은 부문별 영업실적 표 [20260311004517#908]입니다.\n- 인프라 부문: 1,326,117백만원에서 682,029백만원으로 644,088백만원 감소했습니다 [20260311004517#908].\n  - 건설: 64,804백만원에서 (504,422)백만원 적자로 돌아섰습니다 [20260311004517#908].\n  - 건설 감소폭은 569,225백만원이며, 사고 및 공사중단에 따른 추가원가 때문입니다 [20260311004517#908][20260311004517#909].\n  - 무역: 1,113,710백만원에서 1,102,847백만원으로 소폭 줄었습니다 [20260311004517#908]. 전력 판매단가 하락 때문입니다 [20260311004517#909].\n- 이차전지소재: 적자가 277,472백만원에서 440,863백만원으로 163,391백만원 커졌습니다 [20260311004517#908]. 포스코퓨처엠의 음극재 판매량 감소 등이 원인입니다 [20260311004517#909].\n- 기타 부문: 1,600,212백만원에서 972,350백만원으로 627,862백만원 줄었습니다 [20260311004517#908]. 포스코홀딩스의 배당수익 감소가 주된 이유입니다 [20260311004517#909].\n- 철강은 1,636,808백만원에서 1,960,098백만원으로 323,291백만원 늘어 일부를 상쇄했습니다 [20260311004517#908]. 원료비 감소 덕분입니다 [20260311004517#909].\n\n참고로 2024년 부문 수치는 2025년 보고서의 비교 수치를 사용했습니다. 2023년 연결 영업이익 합계는 2023년 보고서 기준이라 부문 합계와 직접 맞추지는 않았습니다.",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8571,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.3784,
+    "context_recall": 0.5,
+    "answer_relevancy": 0.5399,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.071769,
+   "seconds": 22.891,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "POSCO홀딩스",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "POSCO홀딩스",
+      "query": "영업이익 감소 부문별 철강 이차전지소재 영업이익 전년 대비",
+      "year": 2025
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "(2,556,779[20260311004517#186] - 1,636,808[20260311004517#186])"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 12
+  },
+  {
+   "id": "rs-w6",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "what_why",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**요약**: 에코프로비엠의 연결 매출은 2023년에서 2024년 사이 약 4.13조원 [expr:1], 약 60% 줄었습니다 [20250325000761#613]. 2026년 연간 매출은 확인하지 못했습니다.\n\n**감소 규모**\n- 2023년 연결 매출은 6,900,867백만원(약 6.9조원)이었습니다. 2024년은 2,766,837백만원(약 2.77조원)입니다 [20250325000761#52].\n- 차이는 4,134,030,000,000원(약 4.13조원)입니다 [expr:1]. 회사는 이를 \"전년 대비 약 60% 감소\"라고 설명합니다 [20250325000761#613].\n\n**감소 원인** (2024년 사업보고서의 경영진단 내용)\n- **전기차 수요 부진**: 유럽 등 주요 국가에서 전기차 보조금이 줄기 시작했습니다. 초기 구매자(얼리어답터) 수요도 포화 상태에 이르렀습니다 [20250325000761#613].\n- **금속 가격 하락**: 연초부터 리튬과 니켈 등 주요 금속 가격이 떨어졌습니다. 이에 따라 원재료 가격과 연동된 양극재 판매 가격도 내려갔습니다 [20250325000761#613]. 수산화리튬 평균 가격은 2024년 1분기 $13.7에서 4분기 $9.3로 하락했습니다 [20250325000761#613].\n- **기종별 매출 변화**: EV용 매출이 5,771,630백만원에서 1,919,139백만원으로 크게 줄었습니다 [20250325000761#612]. Power Tool용도 883,293백만원에서 384,692백만원으로 감소했습니다 [20250325000761#612]. 반면 ESS용은 164,244백만원에서 426,065백만원으로 늘었습니다 [20250325000761#612].\n\n**2026년 연간 매출**\n- 2026년 연간(2026FY) 보고서는 자료에 없습니다. 가장 최근 자료는 2026년 3분기 보고서이고, 2026년 연간 매출은 확인할 수 없습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9444,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.8715,
+    "context_recall": 0.6667,
+    "answer_relevancy": 0.4722,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.053392,
+   "seconds": 15.296,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에코프로비엠",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2023FY",
+       "2024FY",
+       "2026FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "에코프로비엠",
+      "query": "매출 감소 원인 2024년 전년 대비 메탈 가격 하락 판매량",
+      "year": 2024
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "6,900,867[20250325000761#52] - 2,766,837[20250325000761#52]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 11
+  },
+  {
+   "id": "rs-e1",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "NC는 엔씨타워I을 **4,435억 원(443,500,000,000원)**에 팔았고, 매각 목적은 **신사옥(글로벌 RDI센터) 건축비용 충당**입니다. [20260318001448#66]\n\n- **거래 내용**: 이사회 결의일은 2025년 7월 24일, 계약 체결일은 7월 28일입니다. 양도기준일은 8월 11일이고, 소유권이전등기는 8월 19일에 끝났습니다. 매수자는 퍼시픽제83호부동산일반사모투자회사입니다. [20260318001448#66][20260318001448#774]\n- **장부에 남긴 이익**: 투자부동산 처분이익은 **355,278백만원**입니다. [20260318001448#172][20260318001448#424][20260318001448#171]\n- 연결 기준과 별도 기준 주석에 모두 같은 금액이 적혀 있습니다. [20260318001448#172][20260318001448#424]\n\n이 내용은 2025년 사업보고서(2025.12)에서 확인했습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.8393,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5567,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.031827,
+   "seconds": 9.101,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "엔씨타워I 양도 결정 처분금액 처분목적",
+      "company": "엔씨소프트",
+      "year": 2025
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "rs-e2",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2023년 9월 유상증자(납입일 2023-09-14)에서 CJ CGV는 시설자금 1,000억원과 운영자금 900억원을 쓰기로 계획했습니다 [20230904000025#4] [20230904000025#rights0:fdpp_fclt] [20230904000025#rights0:fdpp_op]. 2025년 말까지는 두 자금 모두 계획한 금액을 다 썼습니다.\n\n**계획**\n- 유상증자 결정 보고서에는 시설자금 1,000억원, 운영자금 900억원이 기재되어 있습니다 [20230904000025#4].\n- 채무상환자금은 2,253.3억원이었습니다 [20230904000025#rights0:fdpp_dtrp].\n\n**실제 사용**\n- **2023년 말:** 시설자금은 계획 100,000백만원 중 50,000백만원을 썼습니다 [20240318000720#487]. 운영자금은 계획 90,000백만원 중 20,000백만원을 썼습니다 [20240318000720#487]. 미사용분은 각각 투자집행 시기와 운영자금 집행시기가 오면 쓸 예정이라고 적혀 있습니다 [20240318000720#487].\n- **2024년 말(참고):** 시설자금은 85,519백만원, 운영자금은 90,000백만원을 썼습니다 [20250321001474#700].\n- **2025년 말:** 시설자금 100,000백만원, 운영자금 90,000백만원을 모두 썼고, 계획과의 차이는 없습니다 [20260318001114#655].",
+   "numbers": {
+    "figures": 6,
+    "matched": 6,
+    "asked": 6,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.2173,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6548,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.042384,
+   "seconds": 10.975,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "CJ CGV",
+      "item": "유상증자 결정",
+      "period": "2023"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "유상증자 자금 사용 내역 시설자금 운영자금 실제 사용",
+      "company": "CJ CGV",
+      "section": "공시된 자금의 사용"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 18
+  },
+  {
+   "id": "rs-e3",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "리가켐바이오는 2024년 1월 15일에 약 4,698.3억원 규모의 제3자배정 유상증자를 결정했습니다 [20240115000314#rights0:fdpp_op]. 이 증자로 최대주주가 김용주 대표이사에서 PAN ORION Corp. Limited로 바뀐 것으로 보입니다. 2024년 말 PAN ORION의 지분율은 25.58%입니다 [20250321001484#holder0:trmend_posesn_stock_qota_rt].\n\n- **증자 규모:** 조달 금액은 운영자금 4,698.3억원이고 [20240115000314#rights0:fdpp_op], 신주는 보통주 7,963,283주입니다 [20240115000314#rights0:nstk_ostk_cnt]. 증자 방식은 제3자배정증자입니다 [20240115000314#rights0:ic_mthn]. 증자 전 발행주식총수는 보통주 28,120,310주였습니다 [20240115000314#rights0:bfic_tisstk_ostk].\n- **최대주주 변경:** PAN ORION은 2023년 말에 보유 주식이 0주(0%)였습니다 [20250321001484#holder0:bsis_posesn_stock_co]. 2024년 말에는 9,363,283주를 보유한 최대주주입니다 [20250321001484#holder0:trmend_posesn_stock_co].\n- **이전 최대주주:** 보고서에 \"변경 전 최대주주\"라고 명시된 항목은 찾지 못했습니다. 다만 2023년 말 기준 특수관계인 중 김용주 대표이사의 보유분이 2,426,428주(8.54%)로 가장 컸습니다 [20250321001484#holder3:bsis_posesn_stock_co][20250321001484#holder3:bsis_posesn_stock_qota_rt]. 그래서 이전 최대주주를 김용주로 추정했습니다.\n- **2024년 말 지분율:** PAN ORION은 25.58%입니다 [20250321001484#holder0:trmend_posesn_stock_qota_rt]. 특수관계인을 모두 합친 지분율은 29.62% [20250321001484#holder11:trmend_posesn_stock_qota_rt], 보유 주식은 10,842,429주입니다 [20250321001484#holder11:trmend_posesn_stock_co]. 기준일은 2024-12-31이고 2024사업연도 보고서 기준입니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8667,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.181,
+    "context_recall": 0.5,
+    "answer_relevancy": 0.7703,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.052783,
+   "seconds": 16.1,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "리가켐바이오",
+      "item": "유상증자 결정",
+      "period": "2024"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "리가켐바이오",
+      "item": "최대주주 현황",
+      "period": "2024FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 55
+  },
+  {
+   "id": "rs-e4",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "현대위아는 2025년 3월에 **공작기계사업부문**을 매각하기로 했습니다. 이 사업은 단순·물적분할로 만든 신설회사 위아공작기계 주식회사에 담아 넘기는 방식이었습니다. 매각이 실제로 끝난 날은 **2025년 7월 14일**입니다.\n\n- **넘길 상대:** 에이치엠티테크와 에이치엠티솔루션으로 이뤄진 컨소시엄입니다. 에이치엠티테크는 릴슨프라이빗에쿼티의 종속회사이고, 에이치엠티솔루션은 ㈜스맥의 종속회사입니다. [20260317000785#68][20261113000731#510]\n- **거래금액:** 3,400억원입니다. [20260317000785#68]\n- **매매계약일:** 2025년 3월 18일입니다. [20260317000785#68]\n- **분할 절차:** 2025년 6월 2일에 분할보고총회로 완료했습니다. [20260317000785#68] 신설회사는 2025년 5월 31일에 설립했습니다. [20260317000785#767]\n- **거래종결(매각 완료):** 신설회사 발행주식 100%를 2025년 7월 14일에 매수자에게 매각했습니다. [20260317000785#68][20260317000785#767]\n\n참고로 이 건과는 별개로, 현대위아는 2026년 10월 19일에 특수사업부문을 현대로템에 영업양도하는 계약을 맺었습니다. [20261113000731#36]",
+   "numbers": null,
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 0.8,
+    "answer_relevancy": 0.5598,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.025517,
+   "seconds": 8.799,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "현대위아",
+      "query": "2025년 3월 사업 양도 결정 영업양도 종료"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "rs-e5",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "JYP Ent.는 디어유 주식 1,911,351주를 95,567,550,000원에 SM엔터테인먼트에 넘기기로 했습니다 [20250221001944#1].\n\n- **계약 내용:** 2025년 2월 21일 이사회에서 양도를 결의했습니다. 거래 상대방은 ㈜에스엠엔터테인먼트이고, 양도 예정일은 2025년 3월 24일이었습니다. 양도 후 보유 지분은 2,373,841주, 지분율 10.00%입니다 [20250221001944#1]. 양도 목적은 재무구조 개선과 현금 유동성 확보입니다 [20250221001944#1].\n- **거래 완료:** 2025년 사업보고서에 따르면 이 주식을 당기 중에 실제로 매도했습니다 [20260318001519#645].\n- **2025년 연결 처분이익:** 디어유 보통주 일부 처분으로 인식한 관계기업투자주식처분이익은 73,159,788천원(약 731.6억 원)입니다 [20260318001519#115].\n- **참고:** 별도재무제표 기준 처분이익은 85,676,309천원입니다 [20260318001519#334]. 연결 기준과 금액이 다릅니다.",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.7454,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5606,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.050555,
+   "seconds": 11.764,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "디어유 주식 처분 결정 2025년 2월",
+      "company": "JYP Ent."
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "디어유 주식 처분이익 연결",
+      "company": "JYP Ent.",
+      "year": 2025
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "rs-e6",
+   "set": "research",
+   "split": null,
+   "language": "ko",
+   "type": "event_trace",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**충무로 건물 매입가와 본사 이전 시기는 확인했지만, 새 사옥에서 일하는 직원 수는 찾지 못했습니다.**\n\n- **매입가:** 서울 중구 충무로2가 53-2 외 14필지의 토지와 건물을 양수금액 227,000,000,000원에 양수했습니다 [20260318001082#713]. 양도인은 남산피에프브이이고, 목적은 \"사옥 확보를 통한 업무 인프라 확대 및 효율성 증대\"입니다 [20260318001082#713] (2025년 사업보고서).\n- **본점 이전 시기:** 본점을 **2026년 1월** 서울 중구 퇴계로 159(충무로2가) 삼양라운드스퀘어빌딩으로 옮겼습니다. 이전 본점은 성북구 하월곡동이었습니다 [20260318001082#16]. 보고서에는 정확한 일자 없이 연월만 나옵니다.\n- **직원 수:** 새 사옥 근무 인원은 공시에 따로 나와 있지 않았습니다. 참고로 2025년 12월 31일 기준 전체 직원은 3,025명(등기임원 제외)입니다 [20260318001082#809]. 이 중 영업·관리 부문은 남 632명과 여 449명입니다 [20260318001082#809]. 다만 이 수치는 본사 근무 인원으로 볼 수 없는 회사 전체 수치입니다.\n\n(출처에서 확인되지 않는 숫자나 id가 있는 문장 1개를 뺐습니다.)",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8462,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.4413,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 1,
+   "cut_sentences": [
+    "둘을 더하면 1,081명입니다 [expr:1]."
+   ],
+   "cost_usd": 0.05851,
+   "seconds": 15.304,
+   "steps": 5,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "충무로 사옥 건물 취득 본사 이전",
+      "company": "삼양식품",
+      "year": 2025
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "삼양라운드스퀘어 신사옥 근무 직원 수 명",
+      "company": "삼양식품"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "632[20260318001082#809] + 449[20260318001082#809]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 17
+  }
+ ],
+ "spend": {
+  "agent_usd": 1.2989,
+  "ragas_usd": 0.510827,
+  "ragas_calls": 913
+ }
+}

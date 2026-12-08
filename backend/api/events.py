@@ -18,6 +18,8 @@ v1's, which always come in the same order:
     start
     stage*                             `understand`, `search`, `write`, `check`: it begins, so the one before
                                        is done. A refusal or an ask-back may end after `understand`
+    search*                            after the `search` stage: one per company and period, each sent once,
+                                       when it is done
     result | error
 
 Each is a server-sent event whose name is also the data's `type`. A comment line (`: ...`) is a
@@ -119,6 +121,7 @@ class Search(BaseModel):
     widened: bool
     stages: list[Stage]
     passages: list[RankedPassage]
+    queries: list[str]  # v1's: merged with `query` before reranking; empty from v2
 
 
 class Writing(BaseModel):

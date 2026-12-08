@@ -165,6 +165,36 @@ def test_get_financials_says_outside_the_data_when_every_period_asked_is_older_t
         assert toolbox().get_financials("삼성전자", "매출액", periods).endswith("</figures>")
 
 
+def test_a_basis_not_stored_points_to_the_reports_own_statement():
+    out = toolbox().get_financials("삼성전자", ["매출액", "영업이익"], "2025Q3", basis="별도")
+    data, _, note = out.partition("</figures>")
+    assert "missing: 2025Q3" in data
+    assert (
+        'search_filings(query="별도 재무제표 매출액 영업이익", company="삼성전자", year=2025, '
+        'report_type="분기보고서")' in note
+    )
+    assert "search_filings" not in toolbox().get_financials("삼성전자", "매출액", "2025FY")
+
+
+def test_the_default_basis_is_named_when_it_is_not_stored():
+    separate_only = Toolbox(
+        db=Db(),
+        search=None,
+        reranker=None,
+        browse=Browse(),
+        load_rows=lambda *args: [replace(r, basis="별도") for r in load(*args)],
+        cite=cite,
+    )
+    out = separate_only.get_financials("삼성전자", "매출액", "2025FY")
+    assert 'search_filings(query="연결 재무제표 매출액"' in out and "None" not in out
+
+
+@pytest.mark.parametrize("period", ["2025Q4", "2025H2"])
+def test_a_quarter_no_report_covers_alone_points_to_the_report_that_ends_with_it(period):
+    out = toolbox().get_financials("KB금융", "영업이익", period, basis="별도")
+    assert 'company="KB금융", year=2025, report_type="사업보고서"' in out
+
+
 def test_get_financials_separate_basis():
     out = toolbox().get_financials("삼성전자", "부채총계", "2025FY", basis="별도")
     assert "부채총계 (별도) · 기말 잔액 · 90조원" in out
@@ -537,16 +567,58 @@ def test_dividing_two_different_units_is_refused():
         ev("[ni] / [sh]", ni=op("ni", 2 * T), sh=op("sh", 100, unit="주", kind="balance"))
 
 
-@pytest.mark.parametrize("number", ["0x10", "1e30", "1e999999999", "1_000", "5000"])
-def test_numbers_are_plain_digits_and_small(number):
+@pytest.mark.parametrize("number", ["0x10", "1e30", "1e999999999", "1_000", "13", "1000", "1.5"])
+def test_typed_numbers_are_whole_and_at_most_12(number):
     with pytest.raises(ExpressionError, match="not allowed"):
         ev(f"[a] * {number}", a=op("a", 1))
+
+
+def headcount(id="staff", value=500, period="2025FY"):
+    return op(id, value, unit="명", kind="balance", period=period, basis=None)  # as report facts enter
+
+
+def test_a_separate_amount_divides_by_headcount_into_won():
+    calc = ev("[a] / [staff]", a=op("a", 1_000_000, basis="별도"), staff=headcount())
+    assert (calc.value, calc.unit, calc.basis) == (Decimal(2000), "원", "별도")
+
+
+def test_a_consolidated_amount_by_headcount_is_refused_and_says_which_basis_fits():
+    with pytest.raises(ExpressionError, match="headcount covers the company alone: use 별도"):
+        ev("[a] / [staff]", a=op("a", 1_000_000), staff=headcount())
+
+
+def test_total_pay_by_headcount_is_still_refused():
+    """L.6f: it isn't the average pay the report prints. Pay is a report fact, which has no basis."""
+    with pytest.raises(ExpressionError, match="basis"):
+        ev("[pay] / [staff]", pay=op("pay", 1_000_000, basis=None), staff=headcount())
+
+
+@pytest.mark.parametrize(
+    "expression", ["[a] / [staff] + [a]", "[staff] / [a]", "[a] * [staff]", "[a] + [staff]"]
+)
+def test_headcount_only_divides_a_whole_amount(expression):
+    with pytest.raises(ExpressionError, match="can't"):
+        ev(expression, a=op("a", 1_000_000, basis="별도"), staff=headcount())
+
+
+def test_headcount_of_another_year_is_refused():
+    with pytest.raises(ExpressionError, match="not at 2025FY's end"):
+        ev("[a] / [staff]", a=op("a", 1_000_000, basis="별도"), staff=headcount(period="2023FY"))
+
+
+def test_a_headcount_typed_in_thousands_cannot_pass_as_a_divisor():
+    """pr-d2-t: 1,563 people typed as 1.563 gave sales per employee 1,000 times too high."""
+    tb = toolbox()
+    tb.get_financials("삼성전자", "매출액", "2025FY")
+    out = tb.calculate_metric(expression=f"[{FY25_REV}] / 1.563")
+    assert "Can't calculate" in out and "number[id]" in out
+    assert not [i for i in tb.registry.ids() if i.startswith(("calc:", "expr:"))]
 
 
 def test_huge_results_are_refused_not_crashed():
     tb = toolbox()
     tb.get_financials("삼성전자", "매출액", "2025FY")
-    out = tb.calculate_metric(expression=f"[{FY25_REV}] * 999 * 999 * 999 * 999 * 999 * 999")
+    out = tb.calculate_metric(expression=f"[{FY25_REV}]" + " * 12" * 12)
     assert "Can't calculate" in out
 
 

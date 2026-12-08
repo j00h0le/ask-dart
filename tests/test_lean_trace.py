@@ -141,5 +141,6 @@ def test_the_api_sends_each_state_of_a_search_without_filing_text():
         "bm25": 2,
         "fusion": 1,
         "score": 0.9,
+        "dropped": False,
     }
     assert "content" not in repr(sent)

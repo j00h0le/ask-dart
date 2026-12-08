@@ -500,6 +500,49 @@ The development set and both probe halves (143 questions), **1 run each**, both 
 - **Limits:** one run each, so run-to-run noise isn't measured; the groups are small, and their intervals are description only. Development questions were used to fix both pipelines. Some rerank results came from the disk cache, so times on new questions may be longer.
 - Spend: v1 $0.19 + Ragas $1.10, v2 $4.63 + Ragas $1.66, the ten rescored answers $0.04, the full rescore $1.13, answer accuracy and its checks $0.17: $8.92.
 
+### Task L.17: v2's labels and number check
+
+A live check on 27 new questions, none from the locked sets, on L.17's uncommitted tree over `3951c13`; not a score. Checkpoint 6b's v2 scores are from before it.
+
+- **Labels:** 26 of the 27 had an expected label. The new wording gets all 26, the old wording 18 on the same replies: it called four "not available, but here are related figures" replies and three events that never happened refusals, and a fourth such event a partial. The wording was changed once, after the first 22 questions, for one of those events; those replies were then labelled three times each with no change, and the last five questions, unseen, were all right (old wording: 1 of 5).
+- **pr-d2-t, 1,000 times too high:** the calculator refuses won divided by people, so the agent typed 1,563 employees as `1.563`, and the check trusts every calculation result. A typed number is now whole and at most 12. The division it wanted now works (below).
+- **Corrections:** the question's own number no longer gets a correcting sentence cut; nothing was cut in the 27.
+- **Per employee:** won now divides by a headcount, on 별도 amounts only, since DART's employee table covers the company without its subsidiaries; total pay by headcount stays refused (L.6f). DART's stored figures are 연결 only, so `get_financials` now points a 별도 request to the report's own statements. Eight new live questions: in the first four per-employee ones the comparison of two companies reasoned from 연결 sales and gave no figure; after the pointer it and three more (one of them a plain 별도 figure) were right.
+- **Expected refusals may also be partials** (owner, 2026-12-08), for both pipelines. Gold expects `refuse` on 19 development and probe questions. v2's saved checkpoint 6b replies to them say the asked figure isn't there, most with related figures: labelled again (measured, not tuned on), about 12 are now `partial`, where the saved labels had 4. The scorer now takes a refusal or a partial there; the sets are unchanged. On checkpoint 6b's saved labels, A3 would be 19 of 19 for v1 and for v2 (15 of 19 as scored then), and v2 gains 4 right outcomes. Known limit: a partial that did state the asked figure would pass too.
+- Runs saved before this hold the strict outcome, the checkpoint 6b tables above included: don't pair one with a newer run on `outcome` without rescoring it.
+- Spend: about $1.60.
+
+### Task L.19: v1 and v2 on the research set
+
+The 24 locked research questions (ADR 0079), **1 run each**, both at `24b0e3d` (clean, after L.17), 0 errors, neither stopped by its spend limit. v1: `evals.answer --set research --ragas` → `2026-12-08T192321_answer_research.json`. v2: `evals.lean --set research` → `2026-12-08T200600_answer_lean_research.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Never merged with the development or held-out scores.
+
+| Type (n) | Outcome right, v1 → v2 | Asked figures right, v1 → v2 | Single figures found, v1 → v2 | Answer accuracy, v1 → v2 | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| `grid` (6) | 1 → 6 | 3 → 6 of 6 | 39 → 51 of 51 | 0.54 → 0.79 | 20.9 → 10.6 | $0.0032 → $0.045 |
+| `find_explain` (6) | 1 → 5 | 2 → 6 of 6 | 4 → 11 of 11 | 0.42 → 0.92 | 19.2 → 15.4 | $0.0021 → $0.050 |
+| `what_why` (6) | 1 → 5 | 4 → 6 of 6 | 13 → 16 of 16 | 0.40 (5) → 0.58 | 27.0 → 23.2 | $0.0041 → $0.081 |
+| `event_trace` (6) | 2 → 6 | 3 → 5 of 5 | 12 → 14 of 14 | 0.50 → 0.79 | 13.5 → 11.4 | $0.0020 → $0.047 |
+| **All (24)** | **5 → 22** | **12 → 23 of 23** | 68 → 92 of 92 | 0.47 (23) → 0.77 | 19.4 → 15.3 | $0.0026 → $0.052 |
+| **Difference** | **+0.71 [+0.54, +0.88]** | **+0.48 [+0.30, +0.70]** | | +0.32 [+0.21, +0.43], on the 23 both answered | | |
+
+Other Ragas metrics, on the same 23: agent goal accuracy 0.13 → 0.74 (+0.61 [+0.39, +0.83]), context recall 0.68 → 0.90 (+0.22 [+0.11, +0.33]), faithfulness 0.85 → 0.90 (+0.05 [−0.02, +0.14]), context precision 0.60 → 0.43 (−0.17 [−0.27, −0.06]), answer relevancy (description only) 0.71 → 0.65.
+
+- **v2 leads clearly on multi-step questions, at about 20 times v1's cost.** No question went to v1 on outcome or figures.
+- **`grid` is not the control ADR 0079 meant it to be.** v1 makes at most 6 searches a question (`retrieve.MAX_SEARCHES`, set when the development set needed 3), and a grid of three companies over three years needs 9. The limit cut searches on 7 questions (rs-g1, rs-g2, rs-g4, rs-g5, rs-f1, rs-f2, rs-f6). It is part of v1's design, so the scores stand, but this set can't say how v1 does on large grids without it.
+- **The limit doesn't explain the gap.** On the other 17 (a split made after the runs, so description only): outcome 4 → 15 (+0.65 [+0.41, +0.88]), asked figures 9 → 16 of 16 (+0.44 [+0.19, +0.69]).
+- **v1's 19 outcome misses, every answer read:** 18 are `partial` where an answer was expected.
+  - 8 didn't find the second half: the stated reason (rs-w2, rs-w3, rs-w4, rs-w5) or what came later (rs-f3, rs-e1, rs-e4, rs-e5).
+  - 6 hit the search limit. rs-g1 and rs-g2 still have all nine figures, from the structured data, and then say three were not searched for.
+  - 2 lost a right sentence to v1's own checks (rs-f4, a sign check; rs-e3).
+  - 1 is a right answer labelled `partial` because a subsidiary it names isn't a covered company (rs-f5); 1 left the middle year out of its periods (rs-g3); 1 refused the whole question over its one unanswerable part (rs-w6).
+- **v2's 92 of 92 was read by hand,** since the scorer doesn't check which company or year a figure is given for: each is given for the right one.
+- **v2's two outcome misses:** rs-w2 is real (it says the filing gives no reason for 2024; it does). rs-f5 is right but labelled `partial`, after the number check cut two right sentences. The filing writes "21조 8,721억" with no 원, which is probably why; not tested.
+- **What v2's scores hide:** rs-e3 infers the previous largest shareholder, and says so, where the filing states it. rs-g1's Korean answer opens with a stray English sentence about its own working.
+- **v1's are generous in places too:** rs-f6 and rs-e6 expect `partial` and got it, but rs-f6 never names the company and rs-e6 misses the moving date. Counting right answers with the wrong label (rs-g1, rs-g2, rs-f5 for v1; rs-f5 for v2) would give 8 and 23 of 24.
+- **Nothing was changed because of this run** (ADR 0079 decision 8). The set runs again at checkpoint 9.
+- **Limits:** one run each; 24 questions, six a type; the writer had read both pipelines' checkpoint 6b misses (ADR 0079).
+- Spend: v1 $0.07 + Ragas $0.30, v2 $1.30 + Ragas $0.51: $2.18 of the $4 agreed.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.

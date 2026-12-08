@@ -19,6 +19,17 @@ test("a calculation never shows source ids", () => {
   expect(target("[fin:1:x] - [fin:2:x]")).toBeUndefined();
 });
 
+test("each of v1's stages has its name in both languages", () => {
+  const names = ["understand", "search", "write", "check"];
+  expect(names.map((name) => describeStep({ name, args: {} }, ko).name)).toEqual(["질문 이해", "검색", "답변 작성", "근거 확인"]);
+  expect(names.map((name) => describeStep({ name, args: {} }, en).name)).toEqual([
+    "Understand the question",
+    "Search",
+    "Write the answer",
+    "Check the claims",
+  ]);
+});
+
 test("a tool this UI doesn't know shows by its own name", () => {
   expect(describeStep({ name: "new_tool", args: { x: 1 } }, ko)).toEqual({ name: "new_tool", target: undefined });
 });
@@ -36,4 +47,6 @@ test.each([
 test("a cost under a cent doesn't look free", () => {
   expect(ko.spent(3.94, 0.0042)).toBe("3.9초 · $0.004");
   expect(en.spent(19.6, 0.051)).toBe("19.6 s · $0.05");
+  expect(en.spent(1.8, 0.0002)).toBe("1.8 s · <$0.001");
+  expect(en.spent(0.1, 0)).toBe("0.1 s · $0");
 });

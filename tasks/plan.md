@@ -6,7 +6,6 @@ Phases = build steps from `SPEC.md` §13. Tasks with acceptance boxes live in `t
 Ask DART answers questions over 30 companies' DART filings (486 filings: regular reports and major-event reports), citing its sources and refusing when the filings don't support an answer. **The project shows two pipelines built on one foundation and how they compare** (owner, 2026-12-07): ingestion, chunking, embeddings and hybrid search with rerank are shared; what differs is everything between the question and the answer. **v1** is the non-agentic pipeline (step 6a: understand, one search per sub-question, generate, verify); **v2** is the agentic one (the lean agent: one ReAct agent, five tools, a number check). They are compared on the same questions by our evals and Ragas, from simple lookups to comparisons, multi-year and event questions and refusals, with no winner declared (ADR 0078); v2 alone also writes reports. Built layer by layer, each layer scored on a locked test set and a frozen corpus snapshot: ingestion → keyword search → vector search + RRF → reranker → v1 (6a) → v2 and serving (6b) → UI with v1 and v2 as separate spaces, and deployment → eval gate → the comparison write-up. Decisions already made are indexed in `docs/DECISIONS.md`; scores live in `evals/results/README.md`.
 
 ## Decisions still to make (each gets options + the owner's OK, and an ADR where a future reader would ask why)
-- **Spend for L.17 and L.19**, agreed before the runs.
 - **Hosting** for the API, embedding model, reranker and frontend (step 7); the database likely needs Supabase Pro (ADR 0018).
 - ~~Ragas answer accuracy for both pipelines, in place of factual correctness (owner, 2026-12-08), confidently wrong left out of the comparison (owner, 2026-12-08), the two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
 
@@ -77,7 +76,7 @@ Choices:
 - **A report is shown in the chat**, not in a view of its own: the side panel stays free for its sources.
 - **One conversation at a time.** A reload starts a new one; a list of past conversations would need the sources stored too, and checkpoints leave filing text out on purpose.
 
-**Second part: v1 in the UI** (after checkpoint 6b): U.9 v1's space ─ U.10 v1's searches in the debug panel ─ U.11 the pipelines page ─ checkpoint 7b. The page comes last, so it can show the comparison's numbers.
+**Second part: v1 in the UI** (after checkpoint 6b; done, merged 2026-12-08): U.9 v1's space ─ U.10 v1's searches in the debug panel ─ U.11 the pipelines page ─ checkpoint 7b. The page comes last, so it can show the comparison's numbers.
 
 Waits: the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
 

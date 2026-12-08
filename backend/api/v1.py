@@ -1,5 +1,5 @@
-"""v1 on the API (task L.16): its four stages as they begin, then its result as the events v2 sends
-(`backend/api/events.py`).
+"""v1 on the API (task L.16): its four stages as they begin, each search once it is done (task U.10), then
+its result as the events v2 sends (`backend/api/events.py`).
 
 `answer_question` runs whole in a thread of its own, since its trace must open and close in one context,
 and waits at the start of each stage until the stream is read on. So closing the stream (the client left)
@@ -9,8 +9,9 @@ stops v1 before that stage, and its conversation stays as it was.
 from __future__ import annotations
 
 import contextvars
+import itertools
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from queue import SimpleQueue
 from typing import Any
@@ -18,9 +19,11 @@ from typing import Any
 from backend.agent.generate import Evidence, show_amount
 from backend.agent.graph import RESUMED, Deps, Result, answer_question
 from backend.agent.resolve import Coverage
+from backend.agent.retrieve import SearchResult
 from backend.api.events import CitedSource, Error, Event, Final, PipelineStage, StageName
 from backend.ingest.corpus import EVAL_SNAPSHOT
-from backend.lean.tools import Toolbox
+from backend.lean import trace
+from backend.lean.tools import SEP, Toolbox
 from backend.llm.call import providers_from_env, require_keys
 from backend.llm.settings import ROLES
 
@@ -49,9 +52,10 @@ def new_deps(toolbox: Toolbox, memory: Any) -> Deps:
 
 def stream_answer(
     question: str, *, deps: Deps, thread_id: str, on_spend: Callable[[float], None]
-) -> Iterator[PipelineStage | Result]:
-    """Each stage as it begins, then the result. `on_spend` gets every model call's cost as it ends."""
-    items: SimpleQueue[PipelineStage | Result | BaseException] = SimpleQueue()
+) -> Iterator[PipelineStage | trace.SearchTrace | Result]:
+    """Each stage as it begins, each search once done, then the result. `on_spend` gets every model call's
+    cost as it ends."""
+    items: SimpleQueue[PipelineStage | trace.SearchTrace | Result | BaseException] = SimpleQueue()
     read_on, stop = threading.Semaphore(0), threading.Event()
 
     def begins(node: str) -> None:
@@ -59,11 +63,24 @@ def stream_answer(
             items.put(PipelineStage(name=STAGES[node]))
             read_on.acquire()
 
+    lists: list[Sequence[Any]] = []  # each query's hits in the search under way (v1 runs one at a time)
+    searches = itertools.count(1)
+
+    def search(*args: Any) -> Sequence[Any]:
+        lists.append(deps.search(*args))
+        return lists[-1]
+
+    def searched(result: SearchResult) -> None:
+        items.put(trace.merged(next(searches), result, lists, reranker=deps.reranker.id, separator=SEP))
+        lists.clear()
+
+    watched = replace(deps, search=search, on_search=searched)
+
     def run() -> None:
         try:
             items.put(
                 answer_question(
-                    question, deps=deps, thread_id=thread_id, on_start=begins, on_spend=on_spend, stop=stop
+                    question, deps=watched, thread_id=thread_id, on_start=begins, on_spend=on_spend, stop=stop
                 )
             )
         except BaseException as exc:  # raised to the reader below
@@ -79,7 +96,8 @@ def stream_answer(
             yield item
             if isinstance(item, Result):
                 return
-            read_on.release()
+            if isinstance(item, PipelineStage):  # only a stage waits to be read
+                read_on.release()
     finally:
         stop.set()
         read_on.release()

@@ -1,12 +1,69 @@
 /** Every word the UI shows, in Korean and English. */
 import type { Failure, FailureCode, Final, Mode, SearchStage, Step } from "./ask";
 
-const dollars = (usd: number) => "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
+function dollars(usd: number) {
+  if (usd === 0) return "$0";
+  return usd < 0.001 ? "<$0.001" : "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
+}
 
-type Example = { kind: string; question: string; mode: Mode };
+export type Example = { kind: string; question: string; mode: Mode };
+
+/** A box in the diagrams of how the pipelines work. */
+export type HowStep = { name: string; about: string };
 
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
+  pipeline: "답변 방식",
+  pipelines: {
+    v1: { name: "기본", about: "기본 방식은 정해진 네 단계(이해, 검색, 작성, 확인)로 답합니다." },
+    v2: { name: "에이전트", about: "에이전트 방식은 무엇을 찾아볼지 스스로 정합니다." },
+  },
+  how: {
+    title: "작동 방식",
+    back: "대화로 돌아가기",
+    intro: "두 방식은 같은 공시와 같은 검색을 씁니다. 다음에 무엇을 할지 누가 정하는지가 다릅니다.",
+    foundationTitle: "함께 쓰는 기반",
+    foundation: [
+      { name: "공시", about: "30개 회사의 사업보고서, 올해 분기·반기보고서, 주요사항보고서를 DART에서 가져옵니다." },
+      { name: "본문과 수치", about: "보고서를 목차에 따라 나누고, 조각마다 회사와 기간을 붙입니다. 재무제표 수치는 따로 저장합니다." },
+      { name: "하이브리드 검색", about: "뜻이 비슷한 본문(BGE-M3)과 단어가 일치하는 본문(BM25)을 함께 찾아 순위를 합칩니다(RRF)." },
+      { name: "재정렬", about: "다국어 모델(Voyage rerank-3)이 상위 50개를 질문과 맞는 순서로 다시 정렬합니다." },
+    ] as HowStep[],
+    splitTitle: "갈라지는 지점",
+    v1About: "코드가 순서를 정합니다. 모든 질문이 같은 네 단계를 거칩니다. 모델: Claude Haiku 5.5",
+    v1: [
+      { name: "질문 이해", about: "회사, 기간, 검색어를 정리합니다. 회사 이름이 모호하면 되묻고, 수록되지 않은 회사면 여기서 멈춥니다." },
+      { name: "검색", about: "회사와 기간마다 한 번씩, 최대 6번 검색합니다. 기준 점수를 넘은 본문을 5개까지 쓰고, 수치 질문이면 재무제표 수치도 가져옵니다." },
+      { name: "답변 작성", about: "문장마다 출처를 달고, 찾지 못한 내용을 밝힙니다." },
+      { name: "근거 확인", about: "모델이 문장을 출처와 대조하고, 코드가 숫자를 확인합니다. 근거가 없는 문장은 뺍니다." },
+    ] as HowStep[],
+    v2About: "모델이 순서를 정합니다. 질문에 따라 단계 수가 달라집니다. 모델: Claude Sonnet 5.5",
+    loopTitle: "조사 반복",
+    loop: [
+      { name: "다음 할 일 결정", about: "무엇이 더 필요한지 판단합니다." },
+      { name: "도구 사용", about: "공시 검색(본문 8개씩), 본문 읽기, 보고서 항목 조회, 재무제표 조회, 계산 중에서 고릅니다." },
+      { name: "결과 읽기", about: "찾은 내용으로 충분한지 봅니다." },
+    ] as HowStep[],
+    loopEnds: "충분할 때까지 처음으로 돌아갑니다. 단계, 비용, 시간 한도는 코드가 지킵니다.",
+    v2: [
+      { name: "답변이나 보고서 작성", about: "출처를 달아 쓰고, 찾지 못한 내용을 밝힙니다. 보고서는 이 방식만 씁니다." },
+      { name: "숫자 확인", about: "코드가 출처 표시와 단위가 있는 숫자(원, %, 주, 명)를 대조합니다. 틀리면 한 번 고칠 기회를 주고, 그래도 맞지 않는 문장은 뺍니다." },
+    ] as HowStep[],
+    endings: "끝은 같습니다. 답하거나, 일부만 답하고 빠진 것을 밝히거나, 근거가 없다고 하거나, 어느 회사인지 되묻습니다.",
+    scoresTitle: "비교 결과",
+    scoresAbout: "같은 질문 143개를 두 방식에 한 번씩 물었습니다. 질문에 따라 강점이 달라 승자를 정하지 않습니다.",
+    measure: "항목",
+    scores: {
+      outcome: "답변, 일부 답변, 거절, 되묻기를 맞게 선택",
+      figures: "질문한 수치가 정확함",
+      refusals: "답할 수 없는 질문을 거절",
+      falseRefusals: "답할 수 있는 질문을 잘못 거절",
+      seconds: "걸린 시간 (중앙값)",
+      usd: "질문당 비용 (중앙값)",
+    },
+    scoresNote: "2026년 12월 8일 측정. 에이전트 방식은 그 뒤 일부 수정했고, 이 질문들로 다시 측정하지 않았습니다. 답할 수 없는 질문 19개 중 에이전트 방식이 거절하지 않은 4개는 질문한 내용이 공시에 없다고 밝힌 일부 답변이었고, 지금 기준으로는 이것도 맞는 것으로 봅니다.",
+    fullResults: "전체 결과 보기 (영어)",
+  },
   // not from the locked test sets (`evals/`)
   examples: [
     { kind: "수치", question: "LG화학의 2025년 영업이익은?", mode: "answer" },
@@ -54,8 +111,12 @@ export const ko = {
     noPassages: "찾은 본문이 없습니다.",
     widened: "필터로 찾지 못해 더 넓게 다시 검색했습니다.",
     passages: (n: number) => `에이전트에게 전달한 본문 ${n}개`,
+    kept: (n: number, dropped: number) =>
+      `모델에게 전달한 본문 ${n}개${dropped ? ` · 기준 점수 미달 ${dropped}개` : ""}`,
+    underCutoff: "기준 점수 미달, 전달 안 함",
     passage: "본문",
     ranks: "단계별 순위입니다. —는 상위 100위 밖입니다.",
+    mergedRanks: "Dense와 BM25는 검색어별 순위 중 가장 높은 순위, RRF는 검색어를 합친 뒤의 순위입니다. —는 상위 100위 밖입니다.",
     found: (n: number) => `${n}개`,
     cached: "캐시",
     status: { waiting: "대기", running: "진행 중", done: "완료", failed: "실패", skipped: "실행 안 함" },
@@ -66,7 +127,7 @@ export const ko = {
   period: "기간",
   basis: "기준",
   value: "값",
-  agentRead: "에이전트가 읽은 내용",
+  agentRead: "모델이 읽은 내용",
   formula: "계산식",
   inputs: "입력값",
   copiedNumbers: "공시 본문에서 옮긴 숫자 (계산식에 표시)",
@@ -76,6 +137,11 @@ export const ko = {
     get_report_facts: "보고서 항목 조회",
     get_financials: "재무제표 조회",
     calculate_metric: "계산",
+    // v1's stages
+    understand: "질문 이해",
+    search: "검색",
+    write: "답변 작성",
+    check: "근거 확인",
   } as Record<string, string>,
   metrics: {
     operating_margin: "영업이익률",
@@ -108,10 +174,62 @@ export type Labels = typeof ko;
 
 export const en: Labels = {
   about: "Ask about Korean company filings (DART) and get answers with their sources.",
+  pipeline: "How it answers",
+  pipelines: {
+    v1: { name: "Standard", about: "Standard answers in four fixed steps: understand, search, write, check." },
+    v2: { name: "Agentic", about: "Agentic decides for itself what to look up." },
+  },
+  how: {
+    title: "How it works",
+    back: "Back to the chat",
+    intro: "Both use the same filings and the same search. They differ in who decides what to do next.",
+    foundationTitle: "What they share",
+    foundation: [
+      { name: "Filings", about: "Annual reports, this year's quarterly and half-year reports, and major-event reports of 30 companies, from DART." },
+      { name: "Passages and figures", about: "Reports are split by section, and each passage is labelled with its company and period. Financial statement figures are stored separately." },
+      { name: "Hybrid search", about: "Finds passages close in meaning (BGE-M3) and passages with the same words (BM25), and merges the two rankings (RRF)." },
+      { name: "Reranking", about: "A multilingual model (Voyage rerank-3) reorders the top 50 by how well they fit the question." },
+    ],
+    splitTitle: "Where they split",
+    v1About: "Code sets the order: every question goes through the same four steps. Model: Claude Haiku 5.5",
+    v1: [
+      { name: "Understand the question", about: "Works out the companies, periods and search terms. It asks back if a company name is ambiguous, and stops here if the company isn't covered." },
+      { name: "Search", about: "One search per company and period, up to 6. It keeps up to 5 passages above a score cutoff, and adds financial statement figures if the question asks for one." },
+      { name: "Write the answer", about: "Cites a source for each statement and says what it couldn't find." },
+      { name: "Check the claims", about: "A model compares each statement with its sources, and code checks the numbers. Unsupported statements are removed." },
+    ],
+    v2About: "The model sets the order: the number of steps depends on the question. Model: Claude Sonnet 5.5",
+    loopTitle: "Research loop",
+    loop: [
+      { name: "Decide what to do next", about: "Works out what is still needed." },
+      { name: "Use a tool", about: "Search filings (8 passages at a time), read a section, look up report data, look up financials, or calculate." },
+      { name: "Read the results", about: "Judges whether that is enough." },
+    ],
+    loopEnds: "Goes back to the start until it has enough. Code enforces limits on steps, cost and time.",
+    v2: [
+      { name: "Write the answer or report", about: "Cites its sources and says what it couldn't find. Only this pipeline writes reports." },
+      { name: "Check the numbers", about: "Code checks the citations and the numbers that have a unit (won, %, shares, people). A mistake gets one chance to be fixed; a sentence that still fails is removed." },
+    ],
+    endings:
+      "Both end the same way: an answer, a partial answer that says what's missing, a refusal when the filings don't support one, or a question back about which company you mean.",
+    scoresTitle: "How they compare",
+    scoresAbout: "The same 143 questions, asked once of each. Their strengths depend on the question, so there is no winner.",
+    measure: "Measure",
+    scores: {
+      outcome: "Right choice to answer, answer in part, refuse or ask back",
+      figures: "Requested figures correct",
+      refusals: "Refused unanswerable questions",
+      falseRefusals: "Wrongly refused answerable questions",
+      seconds: "Time (median)",
+      usd: "Cost per question (median)",
+    },
+    scoresNote: "Measured on 8 December 2026. Agentic has had some fixes since and has not been measured on these questions again. The 4 of 19 unanswerable questions it didn't refuse got partial answers saying that what was asked isn't in the filings; the current scoring counts those as right too.",
+    fullResults: "See the full results",
+  },
   examples: [
     { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },
     { kind: "Comparison", question: "Compare Samsung Electronics' and SK Hynix's 2025 operating profit", mode: "answer" },
-    { kind: "Event", question: "Why did NAVER decide to issue new shares in 2026, and how much will it raise?", mode: "answer" },
+    { kind: "Event", question: "What are the purpose and size of the share issue NAVER decided on in 2026?", mode: "answer" },
     { kind: "Report", question: "Write a report comparing Samsung Electronics' 2025 results with 2024", mode: "report" },
   ],
   filings: "Covered filings",
@@ -154,8 +272,13 @@ export const en: Labels = {
     noPassages: "No passages found.",
     widened: "The filters found nothing, so this search runs without them.",
     passages: (n) => (n === 1 ? "1 passage given to the agent" : `Top ${n} passages given to the agent`),
+    kept: (n, dropped) =>
+      `${n === 1 ? "1 passage" : `${n} passages`} given to the model${dropped ? ` · ${dropped} under the cutoff` : ""}`,
+    underCutoff: "Under the cutoff, not given to the model",
     passage: "Passage",
     ranks: "Ranks at each stage. — means outside the top 100.",
+    mergedRanks:
+      "Dense and BM25 show the best rank from any query; RRF is the rank once the queries are merged. — means outside the top 100.",
     found: (n) => `${n} kept`,
     cached: "cached",
     status: { waiting: "Waiting", running: "Running", done: "Done", failed: "Failed", skipped: "Not run" },
@@ -166,7 +289,7 @@ export const en: Labels = {
   period: "Period",
   basis: "Basis",
   value: "Value",
-  agentRead: "What the agent read",
+  agentRead: "What the model read",
   formula: "Formula",
   inputs: "Inputs",
   copiedNumbers: "Numbers copied from a filing's text (shown in the formula)",
@@ -176,6 +299,10 @@ export const en: Labels = {
     get_report_facts: "Look up report data",
     get_financials: "Look up financials",
     calculate_metric: "Calculate",
+    understand: "Understand the question",
+    search: "Search",
+    write: "Write the answer",
+    check: "Check the claims",
   },
   metrics: {
     operating_margin: "Operating margin",
@@ -209,13 +336,14 @@ export const stageNames: Record<SearchStage["name"], string> = {
   dense: "Dense retrieval",
   bm25: "Sparse retrieval (BM25)",
   fusion: "Reciprocal rank fusion",
+  merge: "Query merge",
   rerank: "Reranking",
 };
 
 export const labels = { ko, en };
 export type Language = keyof typeof labels;
 
-/** A tool call in plain words: what was done, and to what. */
+/** A step in plain words: what was done, and to what. */
 export function describeStep({ name, args }: Pick<Step, "name" | "args">, t: Labels) {
   const parts: Record<string, unknown[]> = {
     search_filings: [args.query, args.company, args.year, args.report_type, args.section],

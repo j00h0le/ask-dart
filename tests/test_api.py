@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import logging
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from typing import Any
 
@@ -27,13 +28,14 @@ from backend.api.logs import json_handler
 from backend.ingest.dart_client import Filing
 from backend.llm.call import MIN_TRY_S, BadRequest
 from backend.memory.checkpointer import new_checkpointer
+from backend.search.hybrid import HybridHit, HybridHits
 from tests.test_generate import REV_ID
 from tests.test_graph import PASSAGE_ID
 from tests.test_graph import deps as v1_deps
 from tests.test_lean_agent import FILING_TEXT, FakeModel, FakeToolbox, call, text_reply, tools_reply
 from tests.test_lean_report import FETCH, NOTES, Box, ReportModel, draft
 from tests.test_memory import CHOICE, CLARIFY, Scripted, _ask_form
-from tests.test_retrieve import Search
+from tests.test_retrieve import Reranker, Search
 from tests.test_understand import form
 
 SEARCH = tools_reply(call("search_filings", 1, query="매출"))
@@ -368,13 +370,13 @@ LG_CHEM = form(standalone_question="LG화학 매출 알려줘", companies=["LG�
 
 
 def names(events):
-    return [data.get("name", e) for e, data in events]
+    return [f"search {data['number']}" if e == "search" else data.get("name", e) for e, data in events]
 
 
 def test_v1_streams_its_four_stages_then_the_same_result_as_v2():
     with client(FakeModel([]), v1=v1_deps(Scripted(form()))) as c:
         events = ask(c, V1_QUESTION, thread_id=THREAD, **V1)
-    assert names(events) == ["start", "understand", "search", "write", "check", "result"]
+    assert names(events) == ["start", "understand", "search", "search 1", "write", "check", "result"]
     assert events[1] == ("stage", {"type": "stage", "name": "understand"})
     assert (events[0][1]["pipeline"], events[0][1]["thread_id"]) == ("v1", THREAD)
     result = events[-1][1]
@@ -392,6 +394,81 @@ def test_v1_streams_its_four_stages_then_the_same_result_as_v2():
     assert passage["text"] == "[h1]\nc1" and passage["report"] and passage["section"]
     assert (result["report"], result["stop"], result["cut"], result["steps"]) == (None, None, 0, 4)
     assert result["usd"] > 0
+
+
+class HybridSearch:
+    """Each query finds chunks 1 and 2, ranked by `ranks[query number]`: (chunk, dense, bm25), best first."""
+
+    def __init__(self, ranks, vector_error=None):
+        self.ranks, self.vector_error, self.calls = ranks, vector_error, 0
+
+    def __call__(self, query, filters, k):
+        ranked = self.ranks[self.calls % len(self.ranks)]
+        self.calls += 1
+        chunks = {h.chunk_index: h for h in Search()(query, filters, k)}
+        hits = HybridHits(
+            HybridHit(**vars(chunks[n]) | {"vector_rank": dense, "keyword_rank": bm25})
+            for n, dense, bm25 in ranked
+        )
+        hits.stages = {"dense": (100, 30.0), "bm25": (40, 9.0), "fusion": (len(hits), 0.5)}
+        hits.vector_error = self.vector_error
+        return hits
+
+
+TWO_QUERIES = [[(1, 1, 8), (2, 9, None)], [(2, 2, 3), (1, 7, 5)]]
+
+
+def v1_searches(question=V1_QUESTION, asked=None, **deps):
+    asked = asked or form(queries=["매출 현황"])
+    with client(FakeModel([]), v1=v1_deps(Scripted(asked), **deps)) as c:
+        return [data for e, data in ask(c, question, **V1) if e == "search"]
+
+
+def test_a_search_of_v1s_reports_its_merged_queries_and_the_passages_under_the_cutoff():
+    (sent,) = v1_searches(search=HybridSearch(TWO_QUERIES), reranker=Reranker({1: 0.01, 2: 0.95}))
+
+    assert sent["number"] == 1 and sent["queries"] == ["매출 현황"] and sent["query"] not in sent["queries"]
+    assert sent["filters"] == {"company": "삼성전자", "period": "2025FY"}
+    assert [(s["name"], s["k"], s["queries"], s["found"], s["ms"]) for s in sent["stages"][:3]] == [
+        ("dense", 100, 2, 200, 60.0),
+        ("bm25", 100, 2, 80, 18.0),
+        ("fusion", 100, 2, 4, 1.0),
+    ]
+    merge, rerank = sent["stages"][3:]
+    assert (merge["name"], merge["k"], merge["found"]) == ("merge", 50, 2) and "k = 60" in merge["detail"]
+    assert (rerank["name"], rerank["k"], rerank["found"]) == ("rerank", 5, 1) and "cutoff" in rerank["detail"]
+    assert {s["status"] for s in sent["stages"]} == {"done"}
+    # the best rank any query gave it, then its rank in the merged pool
+    assert [(p["dense"], p["bm25"], p["score"], p["dropped"]) for p in sent["passages"]] == [
+        (2, 3, 0.95, False),
+        (1, 5, 0.01, True),
+    ]
+    assert sorted(p["fusion"] for p in sent["passages"]) == [1, 2]
+    assert "content" not in repr(sent)
+
+
+def test_v1_reports_one_search_per_company():
+    both = form(
+        standalone_question="삼성전자와 SK하이닉스의 2025년 매출액은?", companies=["삼성전자", "SK하이닉스"]
+    )
+    sent = v1_searches("삼성전자와 SK하이닉스의 2025년 매출액은?", both, search=HybridSearch(TWO_QUERIES))
+
+    assert [(s["number"], s["filters"]["company"]) for s in sent] == [(1, "삼성전자"), (2, "SK하이닉스")]
+    assert [s["stages"][0]["found"] for s in sent] == [200, 200]  # each counts only its own queries
+
+
+def test_a_failed_layer_of_v1s_search_is_marked_without_its_error():
+    (no_dense,) = v1_searches(search=HybridSearch(TWO_QUERIES, vector_error="secret"))
+    assert [s["status"] for s in no_dense["stages"]] == ["failed", "done", "done", "done", "done"]
+    (unranked,) = v1_searches(reranker=Reranker(error=ValueError("secret")))
+    assert unranked["stages"][-1]["status"] == "failed"
+    assert {(p["score"], p["dropped"]) for p in unranked["passages"]} == {(None, False)}
+    assert "secret" not in repr((no_dense, unranked))
+
+
+def test_a_search_of_v1s_that_finds_nothing_has_nothing_to_rerank():
+    (sent,) = v1_searches(search=Search(default=()))
+    assert sent["stages"][-1]["status"] == "skipped" and sent["passages"] == []
 
 
 def test_a_calculation_of_v1s_is_cited_with_the_figures_behind_it():
@@ -427,7 +504,7 @@ def test_v1_asks_back_with_choices_and_the_reply_resumes_it():
         assert (result["outcome"], set(result["candidates"])) == ("clarify", set(CLARIFY.clarify_options))
         assert result["answer"] and "\n- " not in result["answer"]  # the choices are `candidates`
         resumed = ask(c, CHOICE.question, thread_id=asked[0][1]["thread_id"], **V1)
-    assert names(resumed) == ["start", "understand", "search", "write", "check", "result"]
+    assert names(resumed) == ["start", "understand", "search", "search 1", "write", "check", "result"]
     assert resumed[-1][1]["steps"] == 4
     assert CLARIFY.question in p.sent[1]
 
@@ -493,7 +570,7 @@ def test_a_v1_failure_is_charged_and_names_no_internals(error, code, caplog):
             events = ask(c, V1_QUESTION, **V1)
     finally:
         logging.getLogger().removeHandler(handler)
-    assert names(events) == ["start", "understand", "search", "write", "error"]
+    assert names(events) == ["start", "understand", "search", "search 1", "write", "error"]
     assert events[-1][1]["code"] == code
     assert g.spent_usd > 0
     lines = [json.loads(line) for line in out.getvalue().splitlines()]
@@ -513,6 +590,20 @@ def test_a_call_that_ends_after_v1s_time_cap_is_charged_too():
     late = answer_question(V1_QUESTION, deps=v1_deps(p), max_seconds=cap, on_spend=g.charge)
     assert late.reason == "time_cap" and g.spent_usd == 0
     wait_for(lambda: g.spent_usd > 0)
+
+
+def test_v1_begins_no_stage_before_the_one_is_read_whatever_searches_came_between():
+    from backend.api import v1
+
+    p = Scripted(form())
+    deps = replace(v1_deps(p), memory=new_checkpointer())
+    stream = v1.stream_answer(V1_QUESTION, deps=deps, thread_id=THREAD, on_spend=lambda usd: None)
+    with closing(stream):  # the client leaves
+        read = [getattr(item, "name", "a search") for item in itertools.islice(stream, 4)]
+        time.sleep(0.3)  # time enough for the writing call, if it didn't wait
+    time.sleep(0.3)
+    assert read == ["understand", "search", "a search", "write"]
+    assert p.schemas == [QueryForm]
 
 
 def test_a_client_that_leaves_stops_v1_before_its_next_stage():

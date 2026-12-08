@@ -251,6 +251,17 @@ def test_other_outcomes_compare_directly():
     assert ae.outcome_ok(q_with(outcome="refuse"), "refuse", set()) is True
 
 
+def test_an_expected_refusal_may_also_be_a_partial_but_nothing_else():
+    """ "Not available, but here are related figures" is a partial (owner, task L.17)."""
+    q = q_with(outcome="refuse")
+    got = {o: ae.outcome_ok(q, o, set()) for o in ("refuse", "partial", "answer", "clarify", "error")}
+    assert got == {"refuse": True, "partial": True, "answer": False, "clarify": False, "error": False}
+    records = [record(id=o, expected="refuse", outcome=o, outcome_ok=ok) for o, ok in got.items()]
+    s = ae.summarise(records)["all"]
+    assert (s["refusal"]["k"], s["refusal"]["n"]) == (2, 5)
+    assert ae.outcome_ok(q_with(outcome="partial"), "refuse", set()) is False  # not the other way round
+
+
 def test_where_a_refusal_came_from_is_recorded():
     assert ae.refused_at(result("refuse", ans=None, reason="not_covered")) == "understand"
     empty = answer("refuse", claims=())

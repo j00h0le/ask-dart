@@ -59,6 +59,7 @@ MAX_PASSAGE_CHARS = 1500  # of each passage's text
 MAX_READ_CHUNKS = 20  # chunks one read_section returns
 EVENT_REPORT = "주요사항보고서"
 REPORT_TYPES = {"Q1": "분기보고서", "H1": "반기보고서", "Q3": "분기보고서", "FY": "사업보고서"}
+REPORT_TYPES |= {"Q2": "반기보고서", "Q4": "사업보고서", "H2": "사업보고서"}  # the report that ends with it
 SEP = " > "  # between section titles, as the tools show and take them
 
 # A chunk that only says its report leaves the section out ("분기보고서에는 본 항목을 기재하지 않습니다")
@@ -295,6 +296,8 @@ class Toolbox:
                 "employee table prints it in its total row. If it is asked for, read it there and never "
                 'divide total pay by headcount: search_filings(query="직원 현황 1인평균 급여액 합계", '
                 f'company="{name}", year={at[:4]}, report_type="{REPORT_TYPES[at[4:]]}")'
+                "\nThe headcount covers the company alone, without subsidiaries. For sales or profit per "
+                "employee, divide the 별도 figure by the headcount's [id] in calculate_metric."
             )
         facts = rf.ordered(facts)
         latest = rf.latest_filings(facts)
@@ -364,6 +367,14 @@ class Toolbox:
             note = (
                 f"\nThe latest report is {newest}, newer than these periods: unless the question names a "
                 f"period, fetch {newest} and answer from it."
+            )
+        if unstored := [m.period for m in result.missing if m.reason == "basis_not_stored"]:
+            at = max(unstored, key=period_order)  # DART's stored figures are 연결 only (ADR 0023)
+            asked = basis or fin.DEFAULT_BASIS
+            note += (
+                f"\nThe report's own {asked} statements print these: "
+                f'search_filings(query="{asked} 재무제표 {" ".join(words)}", company="{name}", '
+                f'year={at[:4]}, report_type="{REPORT_TYPES[at[4:]]}"), then use the number with its id.'
             )
         return as_data("figures", "\n".join([head, *lines])) + note
 

@@ -349,6 +349,7 @@ def test_employee_facts_point_to_the_printed_company_wide_average_pay():
         'report_type="사업보고서")' in note
     )
     assert "never divide" in note
+    assert "per employee, divide the 별도 figure" in note
     assert "never divide" not in box().get_report_facts("삼성전자", "배당", "2025FY")
 
 

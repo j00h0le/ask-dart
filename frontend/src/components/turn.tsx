@@ -27,7 +27,7 @@ type Props = {
   onChoose?: (company: string) => void;
 };
 
-/** A question, the agent's steps, and how it ended. */
+/** A question, the pipeline's steps, and how it ended. */
 export function TurnView({ turn, number, t, isTyping, onTyped, onChoose }: Props) {
   const running = isRunning(turn);
   const status = { working: t.thinking, writing: t.writing, stopped: t.stopped, done: null, failed: null }[turn.status];
@@ -40,7 +40,7 @@ export function TurnView({ turn, number, t, isTyping, onTyped, onChoose }: Props
       <ChatMessage sender="assistant">
         {turn.steps.length > 0 && (
           <ChatToolCalls
-            key={String(running)} // open while the agent works, folded once it ends
+            key={String(running)} // open while it works, folded once it ends
             defaultIsExpanded={running}
             label={t.steps(turn.steps.length)}
             calls={turn.steps.map((step) => ({

@@ -4,6 +4,9 @@ nothing here changes what a search returns, and no filing text or error message 
 A search reports itself whole each time it moves on: as it starts, once hybrid search has its
 candidates, and once they are reranked. The three parts of hybrid search run as one call, a few tens
 of milliseconds, so they are reported together.
+
+v1's searches are reported once, when done (`merged`, task U.10). Each runs hybrid search for several
+queries and merges their lists before reranking, so it has one more stage, `merge`.
 """
 
 from __future__ import annotations
@@ -14,12 +17,15 @@ from typing import Any, Literal
 
 from langgraph.config import get_stream_writer
 
+from backend.agent.retrieve import RERANK_DEPTH, TOP_K, SearchResult
 from backend.search.embed import ACTIVE
 from backend.search.hybrid import DEPTH, RRF_K, WEIGHTS
 from backend.search.keyword import K1, B
+from backend.search.multi_query import SEARCH_DEPTH
 from backend.search.rerank import Reranked
+from backend.search.rrf import DEFAULT_K
 
-StageName = Literal["dense", "bm25", "fusion", "rerank"]
+StageName = Literal["dense", "bm25", "fusion", "merge", "rerank"]
 Status = Literal["waiting", "running", "done", "failed", "skipped"]
 
 
@@ -32,11 +38,13 @@ class Stage:
     found: int | None = None  # how many it kept
     ms: float | None = None
     cached: bool = False  # the reranker's scores came from the disk cache
+    queries: int = 1  # run once for each: `k` is per query, `found` and `ms` are over all of them
 
 
 @dataclass(frozen=True)
 class RankedPassage:
-    """A passage the agent was given, and its 1-based rank after each stage (None: not in its top k)."""
+    """A passage the model was given, and its 1-based rank after each stage (None: not in its top k).
+    From v1, `dense` and `bm25` are the best rank any query gave it, and `fusion` its rank once merged."""
 
     company: str
     report: str
@@ -45,6 +53,7 @@ class RankedPassage:
     bm25: int | None
     fusion: int
     score: float | None  # the reranker's; None when it failed
+    dropped: bool = False  # under v1's score cutoff, so the model never saw it
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,7 @@ class SearchTrace:
     widened: bool  # run again without the filters that found nothing
     stages: tuple[Stage, ...]
     passages: tuple[RankedPassage, ...] = ()  # best first
+    queries: tuple[str, ...] = ()  # v1's: searched beside `query` and merged with it
 
 
 def started(
@@ -115,6 +125,67 @@ def reranked(trace: SearchTrace, ranked: Reranked, separator: str) -> SearchTrac
         for r in ranked.hits
     )
     return replace(trace, stages=(*hybrid, rerank), passages=passages)
+
+
+def merged(
+    number: int, result: SearchResult, lists: Sequence[Sequence[Any]], *, reranker: str, separator: str
+) -> SearchTrace:
+    """One of v1's searches, done. `lists` is what hybrid search returned for each of its queries."""
+    question, *others = result.queries
+    t = result.target
+    filters = {}
+    if t:
+        filed = "..".join(map(str, t.date_range)) if t.date_range else None
+        shown = {"company": t.company.name, "period": t.period, "filed": filed, "basis": t.basis}
+        filters = {name: value for name, value in shown.items() if value}
+    cutoff = "" if result.cutoff is None else f" · cutoff {result.cutoff:g}"
+    trace = started(
+        number, question, filters, False, pool=SEARCH_DEPTH, top_k=TOP_K, reranker=reranker + cutoff
+    )
+
+    def over_all(stage: Stage) -> Stage:
+        counts = [c[stage.name] for hits in lists if stage.name in (c := getattr(hits, "stages", {}))]
+        return replace(
+            stage,
+            status="failed" if stage.name == "dense" and result.vector_error else "done",
+            found=sum(found for found, _ in counts) if counts else None,
+            ms=round(sum(ms for _, ms in counts), 1) if counts else None,
+            queries=len(lists),
+        )
+
+    *hybrid, rerank = trace.stages
+    merge = Stage("merge", f"RRF k = {DEFAULT_K} · equal weights", RERANK_DEPTH, "done", found=result.pool)
+    if result.pool:
+        rerank = replace(
+            rerank,
+            status="failed" if result.fallback else "done",
+            found=len(result.passages),
+            ms=result.rerank_ms,
+            cached=result.cached,
+        )
+    else:
+        rerank = replace(rerank, status="skipped")
+
+    def best(hit: Any, layer: str) -> int | None:
+        key = (hit.rcept_no, hit.chunk_index)
+        same = (h for hits in lists for h in hits if (h.rcept_no, h.chunk_index) == key)
+        return min((rank for h in same if (rank := getattr(h, layer, None))), default=None)
+
+    passages = tuple(
+        RankedPassage(
+            company=p.hit.company,
+            report=p.hit.report_name,
+            section=separator.join(p.hit.section_path),
+            dense=best(p.hit, "vector_rank"),
+            bm25=best(p.hit, "keyword_rank"),
+            fusion=p.pool_rank,
+            score=p.rerank_score,
+            dropped=p in result.dropped,
+        )
+        for p in (*result.passages, *result.dropped)
+    )
+    stages = (*map(over_all, hybrid), merge, rerank)
+    return replace(trace, stages=stages, passages=passages, queries=tuple(others))
 
 
 def broken(trace: SearchTrace) -> SearchTrace:

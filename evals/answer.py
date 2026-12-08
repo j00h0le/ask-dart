@@ -344,8 +344,14 @@ def number_check(q: Question, text: str, context: frozenset[str] | None = None) 
 # ---------------------------------------------------------------- outcome
 
 
+DECLINED = ("refuse", "partial")  # right where a refusal is expected: partial also gives related figures
+
+
 def outcome_ok(q: Question, outcome: str, candidates: set[str]) -> bool:
-    """The expected outcome; an ask-back must also offer the gold candidates."""
+    """The expected outcome (a refusal may be a partial, `DECLINED`); an ask-back must also offer the gold
+    candidates."""
+    if q.outcome == "refuse":
+        return outcome in DECLINED
     if q.outcome == "clarify":
         return outcome == "clarify" and candidates == gold_candidates(q)
     return outcome == q.outcome
@@ -739,7 +745,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "errors": len(records) - len(scored),
         "outcome": rate(r["outcome_ok"] for r in records),
         "confusion": dict(sorted(Counter(f"{r['expected']}->{r['outcome']}" for r in records).items())),
-        "refusal": rate(r["outcome"] == "refuse" for r in records if r["expected"] == "refuse"),
+        "refusal": rate(r["outcome"] in DECLINED for r in records if r["expected"] == "refuse"),
         "false_refusal": rate(r["outcome"] == "refuse" for r in answerable),
         # refused, asked back needlessly or errored: every way an answerable question went unanswered
         "unanswered": rate(r["outcome"] not in ANSWERED for r in answerable),
