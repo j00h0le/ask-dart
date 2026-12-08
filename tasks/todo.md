@@ -51,16 +51,19 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Done 2026-12-08: a report-only hook in v1's search step (`on_search`) feeds the panel; how v1 searches and answers is unchanged. Dense and BM25 show the best rank any query gave a passage, RRF its rank once the queries are merged. Checked live on v1 (a comparison, a passage under the cutoff, refusals) and v2. For both, a refusal or ask-back without a search no longer reads "answered without a filing search".
 
 ### Task U.11: The pipelines page
-- [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side (named Standard and Agentic), in Korean and English, readable on a phone and by a screen reader
-- [ ] Below them, checkpoint 6b's comparison in one small table, with no winner declared and a link to the full results
+- [x] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side (named Standard and Agentic), in Korean and English, readable on a phone and by a screen reader
+- [x] Below them, checkpoint 6b's comparison in one small table, with no winner declared and a link to the full results
 - Verify: `npm test`, `npm run build`; the page in the browser at desktop and phone width, and going there and back keeps the conversations
 - Files: `frontend/src/app/pipelines/page.tsx` (new), `frontend/src/components/` (the diagram, new), `frontend/src/lib/labels.ts`, `frontend/src/app/layout.tsx`
 - Skills: `astryx`, `accessibility-engineering`
 - Depends on: checkpoint 6b, U.9 · Size: S
+- Done 2026-12-08: `/pipelines` ("작동 방식", "How it works"), its diagrams plain ordered lists of boxes; a test holds its scores to `README.md`'s table. axe: 0 violations in both languages; conversations and an unsent draft survive the trip. Not tried with a real screen reader. The link to the full results opens for visitors only once the repo is public.
 
 ### Checkpoint 7b: both pipelines in the UI
-- [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
-- [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed
+- [x] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
+- [x] `/test` (the changed flows in a real browser)
+  - Found and fixed: v1 refused the English NAVER example (reworded; both pipelines now answer it, in part); "New chat" left the last chat's scroll button showing (the chat is now remounted, which also clears an unsent draft; browser-checked only, the tests have no DOM). Not tested: a real screen reader.
+- [ ] `/review`; `/code-simplify` on flagged files if needed
 - [ ] The owner approves; deployment is planned next (hosting, scheduled ingest, security pass, `/ship`)
 - Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`)
 

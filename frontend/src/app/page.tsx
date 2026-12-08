@@ -8,7 +8,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
+import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Activity, useCallback, useRef, useState, type SVGProps } from "react";
@@ -16,12 +16,13 @@ import { Activity, useCallback, useRef, useState, type SVGProps } from "react";
 import { OpenSource, type Cited } from "@/components/answer";
 import { Chat } from "@/components/chat";
 import { Filings } from "@/components/filings";
+import { LanguageButton } from "@/components/language-button";
 import { SidePanel } from "@/components/side-panel";
 import type { Pipeline } from "@/lib/ask";
 import { conversations, useTurns } from "@/lib/conversation";
 import { setDebug, useDebug } from "@/lib/debug";
 import { labels } from "@/lib/labels";
-import { setLanguage, useLanguage } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { setPipeline, usePipeline } from "@/lib/pipeline";
 
 const Plus = (props: SVGProps<SVGSVGElement>) => (
@@ -35,9 +36,9 @@ export default function Home() {
   const front = conversations[pipeline];
   const turns = useTurns(front);
   const [cited, setCited] = useState<Cited | null>(null);
+  const [chats, setChats] = useState({ v1: 0, v2: 0 }); // how many new chats each has had
   const opener = useRef<HTMLElement>(null);
-  const language = useLanguage();
-  const t = labels[language];
+  const t = labels[useLanguage()];
   const isNarrow = useMediaQuery("(max-width: 768px)");
   const isDebug = useDebug() === "on" && !isNarrow; // no room for it on a phone
 
@@ -58,16 +59,9 @@ export default function Home() {
 
   function newChat() {
     front.startOver();
+    setChats({ ...chats, [pipeline]: chats[pipeline] + 1 });
     setCited(null);
   }
-
-  const languageButton = (
-    <Button
-      label={t.otherLanguage}
-      variant="ghost"
-      onClick={() => setLanguage(language === "ko" ? "en" : "ko")}
-    />
-  );
 
   return (
     <AppShell
@@ -88,7 +82,13 @@ export default function Home() {
               </SegmentedControl>
             </HStack>
           }
-          startContent={isNarrow && languageButton} // a phone folds it into the menu
+          startContent={
+            // a phone folds it into the menu
+            <>
+              <TopNavItem label={t.how.title} href="/pipelines" />
+              {isNarrow && <LanguageButton />}
+            </>
+          }
           endContent={
             <>
               {!isNarrow && (
@@ -98,7 +98,7 @@ export default function Home() {
                   onPressedChange={(isPressed) => setDebug(isPressed ? "on" : "off")}
                 />
               )}
-              {!isNarrow && languageButton}
+              {!isNarrow && <LanguageButton />}
               <Button
                 label={t.newChat}
                 variant="ghost"
@@ -124,7 +124,8 @@ export default function Home() {
                     {Object.values(conversations).map((conversation) => (
                       // the one behind keeps what was typed and unfolded in it
                       <Activity key={conversation.pipeline} mode={conversation === front ? "visible" : "hidden"}>
-                        <Chat conversation={conversation} t={t} />
+                        {/* a new chat starts afresh: Astryx would keep the last one's scroll button */}
+                        <Chat key={chats[conversation.pipeline]} conversation={conversation} t={t} />
                       </Activity>
                     ))}
                   </LayoutContent>

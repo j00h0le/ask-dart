@@ -8,12 +8,61 @@ function dollars(usd: number) {
 
 export type Example = { kind: string; question: string; mode: Mode };
 
+/** A box in the diagrams of how the pipelines work. */
+export type HowStep = { name: string; about: string };
+
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
   pipeline: "답변 방식",
   pipelines: {
     v1: { name: "기본", about: "기본 방식은 정해진 네 단계(이해, 검색, 작성, 확인)로 답합니다." },
     v2: { name: "에이전트", about: "에이전트 방식은 무엇을 찾아볼지 스스로 정합니다." },
+  },
+  how: {
+    title: "작동 방식",
+    back: "대화로 돌아가기",
+    intro: "두 방식은 같은 공시와 같은 검색을 씁니다. 다음에 무엇을 할지 누가 정하는지가 다릅니다.",
+    foundationTitle: "함께 쓰는 기반",
+    foundation: [
+      { name: "공시", about: "30개 회사의 사업보고서, 올해 분기·반기보고서, 주요사항보고서를 DART에서 가져옵니다." },
+      { name: "본문과 수치", about: "보고서를 목차에 따라 나누고, 조각마다 회사와 기간을 붙입니다. 재무제표 수치는 따로 저장합니다." },
+      { name: "하이브리드 검색", about: "뜻이 비슷한 본문(BGE-M3)과 단어가 일치하는 본문(BM25)을 함께 찾아 순위를 합칩니다(RRF)." },
+      { name: "재정렬", about: "다국어 모델(Voyage rerank-3)이 상위 50개를 질문과 맞는 순서로 다시 정렬합니다." },
+    ] as HowStep[],
+    splitTitle: "갈라지는 지점",
+    v1About: "코드가 순서를 정합니다. 모든 질문이 같은 네 단계를 거칩니다. 모델: Claude Haiku 5.5",
+    v1: [
+      { name: "질문 이해", about: "회사, 기간, 검색어를 정리합니다. 회사 이름이 모호하면 되묻고, 수록되지 않은 회사면 여기서 멈춥니다." },
+      { name: "검색", about: "회사와 기간마다 한 번씩, 최대 6번 검색합니다. 기준 점수를 넘은 본문을 5개까지 쓰고, 수치 질문이면 재무제표 수치도 가져옵니다." },
+      { name: "답변 작성", about: "문장마다 출처를 달고, 찾지 못한 내용을 밝힙니다." },
+      { name: "근거 확인", about: "모델이 문장을 출처와 대조하고, 코드가 숫자를 확인합니다. 근거가 없는 문장은 뺍니다." },
+    ] as HowStep[],
+    v2About: "모델이 순서를 정합니다. 질문에 따라 단계 수가 달라집니다. 모델: Claude Sonnet 5.5",
+    loopTitle: "조사 반복",
+    loop: [
+      { name: "다음 할 일 결정", about: "무엇이 더 필요한지 판단합니다." },
+      { name: "도구 사용", about: "공시 검색(본문 8개씩), 본문 읽기, 보고서 항목 조회, 재무제표 조회, 계산 중에서 고릅니다." },
+      { name: "결과 읽기", about: "찾은 내용으로 충분한지 봅니다." },
+    ] as HowStep[],
+    loopEnds: "충분할 때까지 처음으로 돌아갑니다. 단계, 비용, 시간 한도는 코드가 지킵니다.",
+    v2: [
+      { name: "답변이나 보고서 작성", about: "출처를 달아 쓰고, 찾지 못한 내용을 밝힙니다. 보고서는 이 방식만 씁니다." },
+      { name: "숫자 확인", about: "코드가 출처 표시와 숫자를 모두 대조합니다. 틀리면 한 번 고칠 기회를 주고, 그래도 맞지 않는 문장은 뺍니다." },
+    ] as HowStep[],
+    endings: "끝은 같습니다. 답하거나, 일부만 답하고 빠진 것을 밝히거나, 근거가 없다고 하거나, 어느 회사인지 되묻습니다.",
+    scoresTitle: "비교 결과",
+    scoresAbout: "같은 질문 143개를 두 방식에 한 번씩 물었습니다. 질문에 따라 강점이 달라 승자를 정하지 않습니다.",
+    measure: "항목",
+    scores: {
+      outcome: "답변, 일부 답변, 거절, 되묻기를 맞게 선택",
+      figures: "질문한 수치가 정확함",
+      refusals: "답할 수 없는 질문을 거절",
+      falseRefusals: "답할 수 있는 질문을 잘못 거절",
+      seconds: "걸린 시간 (중앙값)",
+      usd: "질문당 비용 (중앙값)",
+    },
+    scoresNote: "2026년 12월 8일 측정. 에이전트 방식은 그 뒤 일부 수정했고, 이 질문들로 다시 측정하지 않았습니다.",
+    fullResults: "전체 결과 보기 (영어)",
   },
   // not from the locked test sets (`evals/`)
   examples: [
@@ -130,10 +179,57 @@ export const en: Labels = {
     v1: { name: "Standard", about: "Standard answers in four fixed steps: understand, search, write, check." },
     v2: { name: "Agentic", about: "Agentic decides for itself what to look up." },
   },
+  how: {
+    title: "How it works",
+    back: "Back to the chat",
+    intro: "Both use the same filings and the same search. They differ in who decides what to do next.",
+    foundationTitle: "What they share",
+    foundation: [
+      { name: "Filings", about: "Annual reports, this year's quarterly and half-year reports, and major-event reports of 30 companies, from DART." },
+      { name: "Passages and figures", about: "Reports are split by section, and each passage is labelled with its company and period. Financial statement figures are stored separately." },
+      { name: "Hybrid search", about: "Finds passages close in meaning (BGE-M3) and passages with the same words (BM25), and merges the two rankings (RRF)." },
+      { name: "Reranking", about: "A multilingual model (Voyage rerank-3) reorders the top 50 by how well they fit the question." },
+    ],
+    splitTitle: "Where they split",
+    v1About: "Code sets the order: every question goes through the same four steps. Model: Claude Haiku 5.5",
+    v1: [
+      { name: "Understand the question", about: "Works out the companies, periods and search terms. It asks back if a company name is ambiguous, and stops here if the company isn't covered." },
+      { name: "Search", about: "One search per company and period, up to 6. It keeps up to 5 passages above a score cutoff, and adds financial statement figures if the question asks for one." },
+      { name: "Write the answer", about: "Cites a source for each statement and says what it couldn't find." },
+      { name: "Check the claims", about: "A model compares each statement with its sources, and code checks the numbers. Unsupported statements are removed." },
+    ],
+    v2About: "The model sets the order: the number of steps depends on the question. Model: Claude Sonnet 5.5",
+    loopTitle: "Research loop",
+    loop: [
+      { name: "Decide what to do next", about: "Works out what is still needed." },
+      { name: "Use a tool", about: "Search filings (8 passages at a time), read a section, look up report data, look up financials, or calculate." },
+      { name: "Read the results", about: "Judges whether that is enough." },
+    ],
+    loopEnds: "Goes back to the start until it has enough. Code enforces limits on steps, cost and time.",
+    v2: [
+      { name: "Write the answer or report", about: "Cites its sources and says what it couldn't find. Only this pipeline writes reports." },
+      { name: "Check the numbers", about: "Code checks every citation and number. A mistake gets one chance to be fixed; a sentence that still fails is removed." },
+    ],
+    endings:
+      "Both end the same way: an answer, a partial answer that says what's missing, a refusal when the filings don't support one, or a question back about which company you mean.",
+    scoresTitle: "How they compare",
+    scoresAbout: "The same 143 questions, asked once of each. Their strengths depend on the question, so there is no winner.",
+    measure: "Measure",
+    scores: {
+      outcome: "Right choice to answer, answer in part, refuse or ask back",
+      figures: "Requested figures correct",
+      refusals: "Refused unanswerable questions",
+      falseRefusals: "Wrongly refused answerable questions",
+      seconds: "Time (median)",
+      usd: "Cost per question (median)",
+    },
+    scoresNote: "Measured on 8 December 2026. Agentic has had some fixes since and has not been measured on these questions again.",
+    fullResults: "See the full results",
+  },
   examples: [
     { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },
     { kind: "Comparison", question: "Compare Samsung Electronics' and SK Hynix's 2025 operating profit", mode: "answer" },
-    { kind: "Event", question: "Why did NAVER decide to issue new shares in 2026, and how much will it raise?", mode: "answer" },
+    { kind: "Event", question: "What are the purpose and size of the share issue NAVER decided on in 2026?", mode: "answer" },
     { kind: "Report", question: "Write a report comparing Samsung Electronics' 2025 results with 2024", mode: "report" },
   ],
   filings: "Covered filings",
