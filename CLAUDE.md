@@ -117,7 +117,7 @@ These skills load only when the work looks like their description, so use them e
 5. ~~Reranker → re-score~~ (done)
 6. The two pipelines (ADR 0035, 0078):
    - ~~6a. v1, the plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval~~ (done)
-   - 6b. v2 and serving: the agent (one ReAct agent, five tools, a number check; `tasks/todo.md`), Ragas for both, v2's reports, then memory, FastAPI with streaming and guardrails for both → v1 and v2 compared
+   - ~~6b. v2 and serving: the agent (one ReAct agent, five tools, a number check), Ragas for both, v2's reports, then memory, FastAPI with streaming and guardrails for both → v1 and v2 compared~~ (done)
 7. Next.js UI with v1 and v2 as separate spaces and live steps; security pass; `/ship`; deployment
 8. GitHub Actions eval gate, for both pipelines
 9. The comparison write-up (v1 vs. v2 by question type, a few v2 ablations) + judge check + failures + portfolio deliverables

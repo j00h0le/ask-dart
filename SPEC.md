@@ -444,7 +444,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 5. ~~Reranker → re-score~~ (done)
 6. The two pipelines (ADR 0035, 0078):
    - ~~**6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed~~ (done)
-   - **6b. v2 and serving:** the agent (one ReAct agent on `create_agent`, five tools, a number check), Ragas for both pipelines, v2's reports, then memory, FastAPI with streaming, guardrails and Docker for both → v1 and v2 compared (A10)
+   - ~~**6b. v2 and serving:** the agent (one ReAct agent on `create_agent`, five tools, a number check), Ragas for both pipelines, v2's reports, then memory, FastAPI with streaming, guardrails and Docker for both → v1 and v2 compared (A10)~~ (done)
 7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams; security pass; `/ship`; deployment → full eval on the deployed system
 8. Eval gate in GitHub Actions, for both pipelines
 9. The comparison write-up: v1 against v2 by question type, a few v2 ablations, judge check, failures, README and portfolio deliverables

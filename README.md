@@ -13,7 +13,7 @@ A personal portfolio project, built in public steps. Data comes from DART (금�
 | 4 | Vector search (BGE-M3) + RRF; table-text and query-rewrite rows measured | done |
 | 5 | Reranker (Voyage rerank-3 over the API, ADR 0043; keep rule fixed before any run, ADR 0041); provisional score cutoff | done |
 | 6a | v1, the plain pipeline: query understanding, one search per sub-question, generation with citations, claim and number verification (answer / partial / refuse), probe and notes sets, AI judge, answer-level eval | done |
-| 6b | v2, the agent: one ReAct agent with five tools and a number check; reports; an API for both; v1 and v2 compared | planned |
+| 6b | v2, the agent: one ReAct agent with five tools and a number check; reports; an API for both; v1 and v2 compared | done |
 | 7–9 | Web UI with v1 and v2 as separate spaces, and deployment, CI eval gate, comparison and failure write-up | in progress: v2's UI runs locally |
 
 ## Results so far
