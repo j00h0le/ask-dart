@@ -199,7 +199,7 @@ def test_the_cli_prints_the_steps_and_the_answer(monkeypatch, capsys):
     from backend.agent import __main__ as cli
     from backend.ingest import store
 
-    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
     code = cli.main([QUESTION], deps=lambda conn: deps(Provider(form(), DRAFT)))
     out, err = capsys.readouterr()
     assert code == 0
@@ -214,7 +214,7 @@ def test_the_cli_exits_1_on_an_error_result(monkeypatch, capsys):
     from backend.agent import __main__ as cli
     from backend.ingest import store
 
-    monkeypatch.setattr(store, "connect", lambda: nullcontext(None))
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
     failing = Provider(form(), error=BadRequest("x"))
     code = cli.main(
         [QUESTION], deps=lambda conn: deps(failing, providers={"anthropic": failing, "openai": failing})
