@@ -68,7 +68,8 @@ the log only.
 Sources (LangGraph 1.2.24, checked against the installed package): `StateGraph`, `add_node`,
 `add_edge`, `add_conditional_edges`, `compile`, `stream(..., stream_mode="updates")` and the
 `recursion_limit` config key, https://docs.langchain.com/oss/python/langgraph/graph-api and
-https://docs.langchain.com/oss/python/langgraph/streaming; checkpointer, `thread_id` and `get_state`,
+https://docs.langchain.com/oss/python/langgraph/streaming (`"tasks"`: each node's start and end);
+checkpointer, `thread_id` and `get_state`,
 https://docs.langchain.com/oss/python/langgraph/persistence; `interrupt` and `Command(resume=...)` (a
 resumed node runs again from its start, so `ask` does nothing before its `interrupt`),
 https://docs.langchain.com/oss/python/langgraph/interrupts; `durability`,
@@ -161,10 +162,13 @@ MESSAGES = {
 }  # fmt: skip
 PROVIDER_STOP = "provider_stop"  # billing or auth: no later question can succeed (the eval stops on it)
 MESSAGES[PROVIDER_STOP] = MESSAGES["model_error"]
+RESUMED = "resumed with the visitor's reply"  # the `ask` node's step
+STOPPED = "stopped"  # by the caller: the API's client left
+MESSAGES[STOPPED] = ("중단했습니다.", "Stopped.")
 
 
 class Cancelled(Exception):
-    """The caller stopped waiting (time cap); the worker stops at the next node."""
+    """The caller stopped waiting (the time cap, or its `stop`); the worker stops at the next node."""
 
 
 @dataclass
@@ -582,7 +586,7 @@ def _answered(a: Answer) -> dict[str, Any]:
 
 def _step_summary(node: str, update: Mapping[str, Any]) -> str:
     if node == "ask":
-        return "resumed with the visitor's reply"
+        return RESUMED
     if node == "understand":
         u: Understanding = update["understanding"]
         names = ", ".join(c.name for c in u.companies) or "-"
@@ -652,6 +656,9 @@ def answer_question(
     on_step: Callable[[str, str], None] | None = None,
     thread_id: str | None = None,
     mode: Mode = "pipeline",
+    on_start: Callable[[str], None] | None = None,
+    on_spend: Callable[[float], None] | None = None,
+    stop: threading.Event | None = None,
 ) -> Result:
     """Run one question through the graph within its caps; every failure comes back as a result.
 
@@ -659,7 +666,11 @@ def answer_question(
     ask-back resumes with it as the visitor's reply, any other thread goes on from its earlier turns.
     `turns` seed a thread that has none yet (the eval's follow-ups); a thread's own turns win.
     `mode` is "pipeline" (6a's search) or "agent" (`deps.research`); see the module docstring. The caps
-    default to the mode's (`MODE_CAPS`)."""
+    default to the mode's (`MODE_CAPS`).
+
+    `on_step` is told of each node once it is done, `on_start` before it runs, `on_spend` each model call's
+    cost as it ends, one that outlasts the time cap included. Setting `stop` ends the question before its
+    next node, its thread as it was."""
     if thread_id is not None and deps.memory is None:
         raise ValueError("a thread_id needs deps.memory, the checkpointer that keeps threads")
     if mode not in MODES:
@@ -670,8 +681,14 @@ def answer_question(
     usd_cap, seconds_cap = MODE_CAPS[mode]
     max_usd = usd_cap if max_usd is None else max_usd
     max_seconds = seconds_cap if max_seconds is None else max_seconds
-    budget = Budget("question", max_usd, max_seconds, max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS)
-    cancel = threading.Event()
+    budget = Budget(
+        "question",
+        max_usd,
+        max_seconds,
+        max_voyage_tokens=QUESTION_MAX_VOYAGE_TOKENS,
+        on_charge=on_spend,
+    )
+    cancel = stop or threading.Event()
     memory = deps.memory if thread_id is not None else None
     working = new_checkpointer()  # this turn's copy of the thread
     partial: list[ResearchOutcome | None] = [None]  # the research step's latest report
@@ -699,12 +716,16 @@ def answer_question(
             inputs = {"question": question}
             if turns and not saved.values.get("turns"):
                 inputs["turns"] = list(turns)
-        modes = ["updates", "custom"]
+        modes = ["updates", "custom", *(["tasks"] if on_start else [])]
         for kind, update in app.stream(inputs, config=config, stream_mode=modes, durability="exit"):
             if kind == "custom":  # a research tool call (agent mode)
                 steps.append(str(update["tool"]))
                 if on_step:
                     on_step("tool", steps[-1])
+                continue
+            if kind == "tasks":  # a node's start (it has its input), then its end
+                if on_start and "input" in update:
+                    on_start(update["name"])
                 continue
             for node, out in update.items():
                 if node == "__interrupt__" or node == "remember":
@@ -754,10 +775,10 @@ def answer_question(
                     return failed("time_cap")
                 wait([future], timeout=HARD_STOP_SLICE_S if left is None else min(left, HARD_STOP_SLICE_S))
             future.result()  # the worker's own outcome, its error included
-            if memory:  # only a turn that ended or paused gets here
+            if memory and not cancel.is_set():  # only a turn that ended or paused gets here
                 copy_latest(working, memory, config)
-        except Cancelled:
-            return failed("time_cap")
+        except Cancelled:  # by `stop`: the time cap returns above
+            return failed(STOPPED)
         except BudgetExceeded as exc:
             return failed("time_cap" if "time cap" in str(exc) else "spend_cap", exc)
         except LLMStop as exc:  # billing or auth (call.py): the visitor sees a model error
@@ -776,11 +797,12 @@ def answer_question(
         input={"question": question},
         session_id=thread_id,
         trace_name="answer-question",
+        tags=["v1", "answer"] if mode == "pipeline" else ["staged"],
     ) as trace:
         result = run()
         trace.update(
             output=result.text,
-            level="ERROR" if result.outcome == "error" else None,
+            level="ERROR" if result.outcome == "error" and result.reason != STOPPED else None,
             metadata={
                 "mode": mode,
                 "outcome": result.outcome,

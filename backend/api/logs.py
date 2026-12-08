@@ -1,17 +1,20 @@
-"""The API's logs (task L.13): JSON lines on stderr, each with the id of the request it belongs to.
+"""The API's logs (tasks L.13, L.16): JSON lines on stderr, each with the id of the request it belongs to.
 
     api_request    every request but a passed health check: method, path, status, seconds
-    api_answer     a finished question: mode, outcome, stop, steps, usd, first_step_seconds, seconds
+    api_answer     a finished question: pipeline, mode, outcome, stop, steps, usd, first_step_seconds, seconds
     api_left       the client left before the end
     api_error      an unexpected failure: its type and place
-    lean_*         the agent's own lines (tool calls, limits reached, model errors)
+    lean_*         v2's own lines (tool calls, limits reached, model errors)
+    llm_*, question_failed, answer_*, ...
+                   v1's own lines (model calls and retries, failures, claims dropped)
 
 What they answer: is it up and how fast (`api_request`, `first_step_seconds`), what does it cost and who
 is refused (`usd`, status 429), and why did this visitor's question fail (`request_id`, which the visitor's
 `start` event and the `X-Request-ID` header carry).
 
 Never in a line: a question, an answer, an address, a header, or an error's text, which can carry a
-password or key; a logged exception becomes its type and place.
+password or key; a logged exception becomes its type and place. v1's modules also write to the eval's logs,
+where that text helps, so `_without_text` takes it out here.
 """
 
 from __future__ import annotations
@@ -40,8 +43,24 @@ def error_fields(error: BaseException) -> dict[str, str]:
     return {"error": type(error).__name__, "at": at}
 
 
+def _without_text(value: Any) -> Any:
+    """Fields without an error's, claim's or question's text: no `detail`, an `error` as its type, and
+    how many searches were skipped, not for which companies."""
+    if isinstance(value, list):
+        return [_without_text(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out = {k: _without_text(v) for k, v in value.items() if k != "detail"}
+    if "error" in out:
+        name = str(out.pop("error_type", None) or out["error"]).split(":")[0]
+        out["error"] = name if name.isidentifier() else "unknown"
+    if isinstance(out.get("skipped"), list):
+        out["skipped"] = len(out["skipped"])
+    return out
+
+
 def _add_fields(record: logging.LogRecord) -> bool:
-    fields = dict(getattr(record, "fields", {}))
+    fields = _without_text(getattr(record, "fields", {}))
     if record.exc_info and record.exc_info[1]:
         fields |= error_fields(record.exc_info[1])
     if current := request_id.get():

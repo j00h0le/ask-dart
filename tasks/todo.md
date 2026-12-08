@@ -34,13 +34,15 @@ Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answe
 - Done 2026-12-08: each v1 turn runs on an in-memory copy of its thread, saved to Postgres (as `v1:<id>`) only when it ends or pauses, so an unfinished turn, a reply to an ask-back included, changes nothing. Checked live in three processes: an ask-back, its reply, a follow-up ($0.0034).
 
 ### Task L.16: v1 on `POST /ask`, within the same limits
-- [ ] `pipeline: "v1"` streams its four steps (understand, search, write, check) as a new `stage` event, then the same `result` event as v2: the answer citing `[id]`s, their sources, the outcome, and an ask-back's choices. A report asked of v1 is a 422
-- [ ] The rate limit and the daily cost cap cover both pipelines together; v1's spend is counted however the question ends. A client that leaves stops v1 before its next step
-- [ ] The model and connection pool are loaded once for both pipelines. Logs and traces name the pipeline. v2's requests and events stay as they are
+- [x] `pipeline: "v1"` streams its four steps (understand, search, write, check) as a new `stage` event, then the same `result` event as v2: the answer citing `[id]`s, their sources, the outcome, and an ask-back's choices. A report asked of v1 is a 422
+- [x] The rate limit and the daily cost cap cover both pipelines together; v1's spend is counted however the question ends. A client that leaves stops v1 before its next step
+- [x] The model and connection pool are loaded once for both pipelines. Logs and traces name the pipeline. v2's requests and events stay as they are
 - Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py`; then, in the Docker image, a v1 figure question, a follow-up, an ask-back with its reply, and a refusal
 - Files: `backend/api/v1.py` (new: v1's steps and result as events), `backend/api/app.py`, `backend/api/events.py`, `backend/agent/graph.py` (a way to stop from outside), `tests/test_api.py`
 - Skills: `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (limits, input), `agent-skills:observability-and-instrumentation`
 - Depends on: L.15 · Size: M
+- Done 2026-12-08: `backend/api/v1.py` runs v1 in lockstep with the stream, so a client that leaves stops it before its next stage. Checked in the Docker image (figure, follow-up, ask-back and reply, refusal, a client leaving): 7.6–18.1 s and $0.001–0.002 an answer.
+- Surprise: the image needed `evals/corpus_snapshot.json` (v1 reads periods against it), and v1's log lines carried error and claim text, which the API's logs now leave out.
 
 ### Checkpoint 6b: v1 and v2 compared
 - [ ] The owner agrees the spend, from L.8's small runs, before the full runs

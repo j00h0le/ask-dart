@@ -1,6 +1,7 @@
 # Only what the API runs on; everything else stays out (.env, data/, .git, evals' locked sets).
 *
 !backend
+!evals/corpus_snapshot.json
 !pyproject.toml
 !uv.lock
 **/__pycache__

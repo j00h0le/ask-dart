@@ -1,4 +1,4 @@
-# The API (task L.14), v2 only. Build and run commands: docs/COMMANDS.md.
+# The API (task L.14), both pipelines. Build and run commands: docs/COMMANDS.md.
 #
 # No secrets and no model weights in the image: keys come from the environment at run time, and BGE-M3
 # (~2.3 GB) is downloaded to /models at the first start, so mount a volume there to keep it.
@@ -20,6 +20,8 @@ RUN groupadd --system --gid 999 app \
 WORKDIR /app
 COPY --from=builder /app/.venv .venv
 COPY backend backend
+# what v1 reads periods and "this year" against: a list of filings, none of the test questions
+COPY evals/corpus_snapshot.json evals/
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HF_HOME=/models
 USER app
 EXPOSE 8000

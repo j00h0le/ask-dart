@@ -102,7 +102,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | Orchestration | v1: an explicit LangGraph graph. v2: LangChain `create_agent` (a ReAct loop on LangGraph) with middleware for step, cost and time limits (ADR 0078) | in use |
 | Conversation memory | One LangGraph checkpointer for both pipelines (`thread_id`): LangGraph's Postgres saver, its tables made by its own `setup()` in a schema the API doesn't expose; each pipeline's threads are kept apart (ADR 0045, 0078) | in use |
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
-| Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; a rate limit per client (`limits`) and a daily cost cap; in Docker | in use |
+| Backend | FastAPI (its own server-sent events) on uvicorn, both pipelines on `POST /ask`; a rate limit per client (`limits`) and a daily cost cap over both; in Docker | in use |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
 | Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; eval gate at step 8 |
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |

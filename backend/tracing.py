@@ -145,9 +145,10 @@ def observe(
     as_type: str = "span",
     session_id: str | None = None,
     trace_name: str | None = None,
+    tags: list[str] | None = None,
     **fields,
 ) -> Iterator[Observation]:
-    """An observation nested under the current one; `session_id` and `trace_name` (on a root) apply to
+    """An observation nested under the current one; `session_id`, `trace_name` and `tags` (on a root) apply to
     every observation beneath it. An exception is recorded by type name and raised again unchanged."""
     lf = client()
     stack = ExitStack()
@@ -160,7 +161,9 @@ def observe(
             if session_id or trace_name:
                 from langfuse import propagate_attributes
 
-                stack.enter_context(propagate_attributes(session_id=session_id, trace_name=trace_name))
+                stack.enter_context(
+                    propagate_attributes(session_id=session_id, trace_name=trace_name, tags=tags)
+                )
         except Exception as exc:
             log.warning("trace_failed", extra={"fields": {"step": name, "error": type(exc).__name__}})
             _close(stack, name)

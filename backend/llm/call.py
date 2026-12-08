@@ -226,6 +226,7 @@ class Budget:
     fallbacks: Counter[str] = field(default_factory=Counter)
     failures: Counter[str] = field(default_factory=Counter)
     invalid_tool_inputs: Counter[str] = field(default_factory=Counter)
+    on_charge: Callable[[float], None] | None = None  # told each try's cost as it ends (the API's daily cap)
     started: float = field(init=False)
 
     def __post_init__(self) -> None:
@@ -363,6 +364,9 @@ def _settle(budgets: Sequence[Budget], reserved: float, spec: ModelSpec, usage: 
                 budget.spent_usd += usd
                 budget.by_provider[spec.provider] = budget.by_provider.get(spec.provider, 0.0) + usd
         _LEDGER.notify_all()
+    for budget in budgets:
+        if usage and budget.on_charge:
+            budget.on_charge(usd)
     return usd
 
 

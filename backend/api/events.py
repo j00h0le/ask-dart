@@ -1,6 +1,7 @@
-"""The API's contract with the UI (task L.12): what `POST /ask` takes, and the events it streams back.
+"""The API's contract with the UI (tasks L.12, L.16): what `POST /ask` takes, and the events it streams back.
 
-A stream is one `start`, then the agent's steps as they happen, then exactly one `result` or `error`:
+A stream is one `start`, then the pipeline's steps as they happen, then exactly one `result` or `error`.
+v2's:
 
     start                              the thread id (keep it: a follow-up sends it back)
     (tool_call · search · tool_result)*
@@ -12,12 +13,23 @@ A stream is one `start`, then the agent's steps as they happen, then exactly one
                                        written. More tool calls, or another `writing`, may still follow
     result | error                     the end
 
+v1's, which always come in the same order:
+
+    start
+    stage*                             `understand`, `search`, `write`, `check`: it begins, so the one before
+                                       is done. A refusal or an ask-back may end after `understand`
+    result | error
+
 Each is a server-sent event whose name is also the data's `type`. A comment line (`: ...`) is a
 keep-alive. A stream that ends without `result` or `error` was cut off: ask again. `POST`, so the browser
 reads it with `fetch`, not `EventSource`, and nothing reconnects by itself.
 
 The answer's text is not streamed as the model writes it: the number check runs on the finished text, and
 a figure it cuts must never have been on screen.
+
+`result` is the same for both. From v1, `report` and `stop` are always null, `steps` counts its stages, and
+`cut` the claims its checks removed. A thread belongs to one pipeline: the same id sent to the other is
+another conversation. Reports are v2's: asking v1 for one is a 422.
 
 An ask-back is a `result` with outcome `clarify`, its `candidates` the companies to offer; the visitor's
 choice is the next question on the same thread.
@@ -43,7 +55,7 @@ from collections.abc import Iterable
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend.agent.citations import RCEPT_NO, dart_url
 from backend.ingest.dart_client import Filing
@@ -53,7 +65,8 @@ from backend.lean.report import Report
 from backend.lean.trace import RankedPassage, SearchTrace, Stage
 
 QUESTION_MAX_CHARS = 2000
-Pipeline = Literal["v2"]  # v1 joins when its work resumes (owner, 2026-12-07)
+Pipeline = Literal["v1", "v2"]
+StageName = Literal["understand", "search", "write", "check"]
 
 
 class Ask(BaseModel):
@@ -66,6 +79,12 @@ class Ask(BaseModel):
     thread_id: UUID | None = None  # None: a new conversation
     pipeline: Pipeline = "v2"
     mode: Mode = "answer"
+
+    @model_validator(mode="after")
+    def _reports_are_v2s(self) -> Ask:
+        if self.pipeline == "v1" and self.mode == "report":
+            raise ValueError("v1 writes no reports: use pipeline v2")
+        return self
 
 
 class Start(BaseModel):
@@ -106,6 +125,13 @@ class Writing(BaseModel):
     type: Literal["writing"] = "writing"
 
 
+class PipelineStage(BaseModel):
+    """One of v1's fixed stages begins."""
+
+    type: Literal["stage"] = "stage"
+    name: StageName
+
+
 class CitedSource(BaseModel):
     """A source the answer cites as `[id]`."""
 
@@ -117,7 +143,7 @@ class CitedSource(BaseModel):
     period: str | None
     basis: str | None
     value: str | None
-    text: str  # what the agent read: filing text, to show as text, never as HTML
+    text: str  # what the model read: filing text, to show as text, never as HTML
     url: str | None  # the filing in DART's viewer; None for a calculation
 
 
@@ -141,7 +167,7 @@ class Error(BaseModel):
     message: str = "Something went wrong. Please ask again."
 
 
-Event = Start | ToolCall | Search | ToolResult | Writing | Final | Error
+Event = Start | ToolCall | Search | ToolResult | Writing | PipelineStage | Final | Error
 
 
 def from_step(step: Step | SearchTrace) -> Event:

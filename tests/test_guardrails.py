@@ -22,7 +22,10 @@ from backend.api.guardrails import Guardrails, client_key
 from backend.api.logs import json_handler
 from backend.lean.agent import cost_usd
 from tests.test_api import SEARCH, THREAD, Gate, GatedToolbox, ask, client, parse, scripted, server, wait_for
+from tests.test_graph import deps as v1_deps
 from tests.test_lean_agent import FakeModel, FakeToolbox, text_reply, usage
+from tests.test_memory import Scripted
+from tests.test_understand import form
 
 SECRET = "password=hunter2"
 ONE_CALL = cost_usd(AIMessage("", usage_metadata=usage()))
@@ -210,6 +213,16 @@ def test_a_question_is_one_trace_in_its_threads_session_with_its_pipeline(spans)
     assert {s.attributes["session.id"] for s in found} == {THREAD}
     (root,) = [s for s in found if s.parent is None]
     assert set(root.attributes["langfuse.trace.tags"]) == {"v2", "answer"}
+
+
+def test_a_v1_question_is_one_trace_too_named_as_v1s(spans):
+    with client(FakeModel([]), v1=v1_deps(Scripted(form()))) as c:
+        ask(c, "삼성전자의 2025년 매출액은?", thread_id=THREAD, pipeline="v1")
+    found = spans()
+    assert len({s.context.trace_id for s in found}) == 1 and len(found) > 4
+    assert {s.attributes["session.id"] for s in found} == {THREAD}
+    (root,) = [s for s in found if s.parent is None]
+    assert set(root.attributes["langfuse.trace.tags"]) == {"v1", "answer"}
 
 
 def test_a_trace_names_an_errors_type_never_its_text(spans):

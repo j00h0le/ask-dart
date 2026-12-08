@@ -1,12 +1,13 @@
-"""The API (task L.12): `POST /ask` runs one question through v2 and streams its steps as server-sent
-events. `GET /filings` lists what the corpus covers (task U.5). The contract with the UI is
-`backend/api/events.py`. `GET /health` is the image's health check (`Dockerfile`, task L.14).
+"""The API (tasks L.12, L.16): `POST /ask` runs one question through v1 or v2 and streams its steps as
+server-sent events (v1's side: `backend/api/v1.py`). `GET /filings` lists what the corpus covers (task U.5).
+The contract with the UI is `backend/api/events.py`. `GET /health` is the image's health check
+(`Dockerfile`, task L.14).
 
     uv run --group embed uvicorn backend.api.app:app
 
-The agent is synchronous, so FastAPI runs each of its steps in a worker thread. When the client leaves,
-FastAPI cancels the stream, and `running_turn` then closes the agent's, which stops it before its next
-step and puts the thread back as it was. Known limits: the step in flight finishes first (a model call, or
+Both pipelines are synchronous, so FastAPI runs each step in a worker thread. When the client leaves,
+FastAPI cancels the stream, and `running_turn` then closes the pipeline's, which stops it before its next
+step and leaves the thread as it was. Known limits: the step in flight finishes first (a model call, or
 at the end the label and a report's writing calls, which are one step); "one question at a time per
 thread" is kept in this process, so the API runs as one process.
 
@@ -44,8 +45,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from backend import tracing
-from backend.api import logs
-from backend.api.events import Ask, CoveredFiling, Error, Event, Start, from_filings, from_result, from_step
+from backend.agent.graph import Deps
+from backend.agent.graph import Result as V1Result
+from backend.api import logs, v1
+from backend.api.events import (
+    Ask,
+    CoveredFiling,
+    Error,
+    Event,
+    PipelineStage,
+    Start,
+    from_filings,
+    from_result,
+    from_step,
+)
 from backend.api.guardrails import Guardrails, refusal
 from backend.ingest import store
 from backend.ingest.dart_client import Filing
@@ -64,6 +77,7 @@ class Runtime:
 
     models: dict[Mode, Any]
     toolbox: Callable[[], Any]  # a new one each question
+    v1: Deps
     memory: Any
     guardrails: Guardrails
     filings: Callable[[], list[Filing]]  # every stored filing
@@ -103,48 +117,58 @@ def open_runtime() -> Iterator[Runtime]:
             with toolbox().db.connection() as conn:
                 return store.stored_filings(conn)
 
-        yield Runtime(models, toolbox, memory, guardrails, filings)
+        yield Runtime(models, toolbox, v1.new_deps(toolbox(), memory), memory, guardrails, filings)
         tracing.flush()
+
+
+def pipeline_steps(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Any]:
+    if ask.pipeline == "v1":
+        return v1.stream_answer(
+            ask.question, deps=runtime.v1, thread_id=thread, on_spend=runtime.guardrails.charge
+        )
+    return stream_answer(
+        ask.question,
+        model=runtime.models[ask.mode],
+        toolbox=runtime.toolbox(),
+        memory=runtime.memory,
+        thread_id=thread,
+        mode=ask.mode,
+        callbacks=[runtime.guardrails],
+    )
 
 
 def answer_events(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Event]:
     start, first_step = time.monotonic(), None
+    asked = {"pipeline": ask.pipeline, "mode": ask.mode}
     yield Start(
         thread_id=thread, pipeline=ask.pipeline, mode=ask.mode, request_id=logs.request_id.get() or ""
     )
     try:
-        steps = stream_answer(
-            ask.question,
-            model=runtime.models[ask.mode],
-            toolbox=runtime.toolbox(),
-            memory=runtime.memory,
-            thread_id=thread,
-            mode=ask.mode,
-            callbacks=[runtime.guardrails],
-        )
-        with closing(steps):
+        with closing(pipeline_steps(ask, thread, runtime)) as steps:
             for item in steps:
                 if first_step is None:
                     first_step = round(time.monotonic() - start, 3)
-                if isinstance(item, Result):
-                    fields = {
-                        "mode": ask.mode,
-                        "outcome": item.outcome,
-                        "stop": item.stop,
-                        "steps": item.steps,
-                        "usd": item.usd,
+                if isinstance(item, Result | V1Result):
+                    if isinstance(item, V1Result):
+                        event, ended = v1.from_result(item), v1.log_fields(item)
+                    else:
+                        event = from_result(item)
+                        ended = {k: getattr(item, k) for k in ("outcome", "stop", "steps", "usd")}
+                    times = {
                         "first_step_seconds": first_step,
                         "seconds": round(time.monotonic() - start, 3),
                     }
-                    log.info("api_answer", extra={"fields": fields})
-                    yield from_result(item)
+                    log.info("api_answer", extra={"fields": asked | ended | times})
+                    yield event
+                elif isinstance(item, PipelineStage):
+                    yield item
                 else:
                     yield from_step(item)
     except Exception as e:
-        log.error("api_error", extra={"fields": {"mode": ask.mode, **logs.error_fields(e)}})
+        log.error("api_error", extra={"fields": asked | logs.error_fields(e)})
         yield Error(code="internal")
     except GeneratorExit:
-        log.info("api_left", extra={"fields": {"mode": ask.mode}})
+        log.info("api_left", extra={"fields": asked})
         raise
 
 
@@ -153,7 +177,7 @@ def running_turn(ask: Ask, request: Request) -> Iterator[Iterator[Event]]:
     runtime: Runtime = request.app.state.runtime
     runtime.guardrails.admit(request.client.host if request.client else "")
     thread = str(ask.thread_id or uuid.uuid4())
-    with runtime.turn(thread), closing(answer_events(ask, thread, runtime)) as events:
+    with runtime.turn(f"{ask.pipeline}:{thread}"), closing(answer_events(ask, thread, runtime)) as events:
         yield events
 
 
