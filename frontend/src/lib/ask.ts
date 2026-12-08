@@ -48,16 +48,17 @@ export type Failure = { code: FailureCode; retryAfter?: number };
 
 /** One part of a filing search (`backend/lean/trace.py`). */
 export type SearchStage = {
-  name: "dense" | "bm25" | "fusion" | "rerank";
+  name: "dense" | "bm25" | "fusion" | "merge" | "rerank";
   detail: string;
   k: number;
   status: "waiting" | "running" | "done" | "failed" | "skipped";
   found: number | null;
   ms: number | null;
   cached: boolean;
+  queries: number; // run once for each: `k` is per query, `found` and `ms` are over all of them
 };
 
-/** A passage the agent was given, and its rank after each stage (null: not in that stage's top k). */
+/** A passage the model was given, and its rank after each stage (null: not in that stage's top k). */
 export type RankedPassage = {
   company: string;
   report: string;
@@ -66,6 +67,7 @@ export type RankedPassage = {
   bm25: number | null;
   fusion: number;
   score: number | null;
+  dropped: boolean; // under v1's score cutoff, so the model never saw it
 };
 
 export type Search = {
@@ -75,6 +77,7 @@ export type Search = {
   widened: boolean;
   stages: SearchStage[];
   passages: RankedPassage[];
+  queries: string[]; // v1's: searched beside `query` and merged with it
 };
 
 export type AskEvent =

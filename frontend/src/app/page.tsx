@@ -39,8 +39,7 @@ export default function Home() {
   const language = useLanguage();
   const t = labels[language];
   const isNarrow = useMediaQuery("(max-width: 768px)");
-  const hasDebug = !isNarrow && pipeline === "v2"; // no room for it on a phone; v1 sends no searches yet (U.10)
-  const isDebug = useDebug() === "on" && hasDebug;
+  const isDebug = useDebug() === "on" && !isNarrow; // no room for it on a phone
 
   const openSource = useCallback((source: Cited, button: HTMLElement) => {
     opener.current = button;
@@ -92,7 +91,7 @@ export default function Home() {
           startContent={isNarrow && languageButton} // a phone folds it into the menu
           endContent={
             <>
-              {hasDebug && (
+              {!isNarrow && (
                 <ToggleButton
                   label={t.debug}
                   isPressed={isDebug}

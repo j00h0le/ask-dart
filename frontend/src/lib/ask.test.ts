@@ -182,6 +182,7 @@ const stage = (name: SearchStage["name"], status: SearchStage["status"]): Search
   found: null,
   ms: null,
   cached: false,
+  queries: 1,
 });
 const search = (number: number, ...stages: SearchStage[]): AskEvent => ({
   type: "search",
@@ -189,6 +190,7 @@ const search = (number: number, ...stages: SearchStage[]): AskEvent => ({
   query: "매출",
   filters: {},
   widened: false,
+  queries: [],
   stages,
   passages: [],
 });

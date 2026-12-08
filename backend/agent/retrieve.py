@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
@@ -267,31 +267,32 @@ def retrieve(
     k: int = TOP_K,
     cutoff: float | None | _ByLanguage = BY_LANGUAGE,
     budgets: Sequence[Budget] = (),
+    on_search: Callable[[SearchResult], None] | None = None,
 ) -> Retrieval:
     """One `search_filings` per target, with the standalone question and its report-term queries.
-    `base` narrows every search (the eval passes its corpus snapshot)."""
+    `base` narrows every search (the eval passes its corpus snapshot); `on_search` is told of each search
+    once it is done."""
     if u.decision != "proceed":
         raise ValueError(f"the search node runs only on a proceed decision, got {u.decision!r}")
     kept, skipped = plan(u)
-    results = tuple(
-        replace(
-            search_filings(
-                u.question,
-                u.queries,
-                t.filters(base),
-                search=search,
-                reranker=reranker,
-                k=k,
-                cutoff=cutoff,
-                budgets=budgets,
-            ),
-            target=t,
+    results = []
+    for t in kept:
+        found = search_filings(
+            u.question,
+            u.queries,
+            t.filters(base),
+            search=search,
+            reranker=reranker,
+            k=k,
+            cutoff=cutoff,
+            budgets=budgets,
         )
-        for t in kept
-    )
+        results.append(replace(found, target=t))
+        if on_search:
+            on_search(results[-1])
     if skipped:
         log.warning("searches_capped", extra={"fields": {"skipped": [t.label() for t in skipped]}})
-    return Retrieval(results, tuple(skipped))
+    return Retrieval(tuple(results), tuple(skipped))
 
 
 def settings(mode: str = "pipeline") -> dict:

@@ -105,7 +105,7 @@ from backend.agent.generate import REFUSE, Answer, Drop, Evidence, gather, gener
 from backend.agent.report_facts import ReportFact
 from backend.agent.report_facts import fetch as real_get_report_facts
 from backend.agent.resolve import Coverage, find_companies
-from backend.agent.retrieve import MAX_SEARCHES, Retrieval, retrieve
+from backend.agent.retrieve import MAX_SEARCHES, Retrieval, SearchResult, retrieve
 from backend.agent.tools import TABLE_RENDER, ResearchOutcome, TableRender
 from backend.agent.understand import MAX_TURNS, Turn, Understanding, understand
 from backend.agent.verify import verify
@@ -183,6 +183,9 @@ class Deps:
     base: SearchFilters | None = None  # narrows every search (the eval's corpus snapshot)
     get_financials: Callable[..., FinancialsResult] = real_get_financials
     memory: BaseCheckpointSaver | None = None  # conversation threads (`open_checkpointer()`); None: none kept
+    on_search: Callable[[SearchResult], None] | None = (
+        None  # told of each of pipeline mode's searches once done
+    )
     # notes facts (task 6a.15, ADR 0037 stage A): `backend.agent.facts.get_facts`; None: not used. Stage B
     # wasn't taken (task 6a.21), so only `evals.answer --facts` sets it, to reproduce stage A
     get_facts: Callable[..., FactsResult] | None = None
@@ -375,7 +378,12 @@ def build_graph(
             "search-filings", as_type="retriever", input={"queries": list(u.queries)}
         ) as obs:
             retrieval = retrieve(
-                u, search=deps.search, reranker=deps.reranker, base=deps.base, budgets=[budget]
+                u,
+                search=deps.search,
+                reranker=deps.reranker,
+                base=deps.base,
+                budgets=[budget],
+                on_search=deps.on_search,
             )
             guard()
             financials, facts = fetch_figures(u, deps), _facts(u)

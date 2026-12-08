@@ -42,12 +42,13 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Then (owner): visitors see v1 as Standard (기본) and v2 as Agentic (에이전트), in the UI only (`SPEC.md` §11); on a phone the language button moves into the menu.
 
 ### Task U.10: v1's searches in the debug panel
-- [ ] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out
-- [ ] The panel shows v1's own stages (several queries merged before reranking) without changing v2's
+- [x] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out
+- [x] The panel shows v1's own stages (several queries merged before reranking) without changing v2's
 - Verify: `uv run pytest tests/test_api.py`, `npm test`; then a comparison question on v1 in the browser
 - Files: `backend/api/v1.py`, `backend/lean/trace.py`, `backend/api/events.py`, `frontend/src/lib/ask.ts`, `frontend/src/components/retrieval-trace.tsx`
 - Skills: `astryx`, `agent-skills:api-and-interface-design`
 - Depends on: U.9 · Size: S
+- Done 2026-12-08: a report-only hook in v1's search step (`on_search`) feeds the panel; how v1 searches and answers is unchanged. Dense and BM25 show the best rank any query gave a passage, RRF its rank once the queries are merged. Checked live on v1 (a comparison, a passage under the cutoff, refusals) and v2. For both, a refusal or ask-back without a search no longer reads "answered without a filing search".
 
 ### Task U.11: The pipelines page
 - [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side (named Standard and Agentic), in Korean and English, readable on a phone and by a screen reader

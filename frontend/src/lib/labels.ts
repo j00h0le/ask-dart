@@ -62,8 +62,12 @@ export const ko = {
     noPassages: "찾은 본문이 없습니다.",
     widened: "필터로 찾지 못해 더 넓게 다시 검색했습니다.",
     passages: (n: number) => `에이전트에게 전달한 본문 ${n}개`,
+    kept: (n: number, dropped: number) =>
+      `모델에게 전달한 본문 ${n}개${dropped ? ` · 기준 점수 미달 ${dropped}개` : ""}`,
+    underCutoff: "기준 점수 미달, 전달 안 함",
     passage: "본문",
     ranks: "단계별 순위입니다. —는 상위 100위 밖입니다.",
+    mergedRanks: "Dense와 BM25는 검색어별 순위 중 가장 높은 순위, RRF는 검색어를 합친 뒤의 순위입니다. —는 상위 100위 밖입니다.",
     found: (n: number) => `${n}개`,
     cached: "캐시",
     status: { waiting: "대기", running: "진행 중", done: "완료", failed: "실패", skipped: "실행 안 함" },
@@ -172,8 +176,13 @@ export const en: Labels = {
     noPassages: "No passages found.",
     widened: "The filters found nothing, so this search runs without them.",
     passages: (n) => (n === 1 ? "1 passage given to the agent" : `Top ${n} passages given to the agent`),
+    kept: (n, dropped) =>
+      `${n === 1 ? "1 passage" : `${n} passages`} given to the model${dropped ? ` · ${dropped} under the cutoff` : ""}`,
+    underCutoff: "Under the cutoff, not given to the model",
     passage: "Passage",
     ranks: "Ranks at each stage. — means outside the top 100.",
+    mergedRanks:
+      "Dense and BM25 show the best rank from any query; RRF is the rank once the queries are merged. — means outside the top 100.",
     found: (n) => `${n} kept`,
     cached: "cached",
     status: { waiting: "Waiting", running: "Running", done: "Done", failed: "Failed", skipped: "Not run" },
@@ -231,6 +240,7 @@ export const stageNames: Record<SearchStage["name"], string> = {
   dense: "Dense retrieval",
   bm25: "Sparse retrieval (BM25)",
   fusion: "Reciprocal rank fusion",
+  merge: "Query merge",
   rerank: "Reranking",
 };
 
