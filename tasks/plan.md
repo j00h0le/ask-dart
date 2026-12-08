@@ -76,7 +76,7 @@ Choices:
 - **A report is shown in the chat**, not in a view of its own: the side panel stays free for its sources.
 - **One conversation at a time.** A reload starts a new one; a list of past conversations would need the sources stored too, and checkpoints leave filing text out on purpose.
 
-**Second part: v1 in the UI** (after checkpoint 6b): U.9 v1's space ─ U.10 v1's searches in the debug panel ─ U.11 the pipelines page ─ checkpoint 7b. The page comes last, so it can show the comparison's numbers.
+**Second part: v1 in the UI** (after checkpoint 6b; done, merged 2026-12-08): U.9 v1's space ─ U.10 v1's searches in the debug panel ─ U.11 the pipelines page ─ checkpoint 7b. The page comes last, so it can show the comparison's numbers.
 
 Waits: the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
 
