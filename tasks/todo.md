@@ -8,9 +8,80 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
+## The rest of v1 (branch `step7/v2-ui`, which holds `lean/agent`; merged to `main` at checkpoint 6b)
+
+Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answers stay frozen: these tasks score it, serve it and show it, and change nothing about how it searches, writes or checks. Order and choices: `tasks/plan.md`, Phase 5b and Phase 6.
+
+### Task L.8: Ragas for v1
+- [ ] One shared Ragas module, used by `evals.lean` and `evals.answer`: v1's reply is scored with the same metrics and settings as v2's, on the passages and figures v1's writing step read; goal accuracy on the question and final reply, since v1 has no tool loop
+- [ ] Factual correctness in Ragas's `recall` mode for both, so a correct answer with extra facts isn't marked down (owner, 2026-12-08; whether the extras are supported is faithfulness's job). The mode is saved with each run, and `evals.compare` refuses to compare runs with different ones
+- [ ] `evals.compare` reads the Ragas metrics, paired. A run of 10 development questions through v1 and v2 gives checkpoint 6b's cost estimate; the test set untouched
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_lean_eval.py tests/test_evals.py`; the two runs in `evals/results/`
+- Files: `evals/ragas_scores.py` (new, moved from `evals/lean.py`), `evals/lean.py`, `evals/answer.py`, `evals/compare.py`, their tests
+- Skills: `agent-skills:source-driven-development` (Ragas)
+- Depends on: none · Size: M
+
+### Task L.15: v1's conversations in Postgres
+- [ ] v1 uses the same store as v2 (`open_checkpointer()`), its threads kept apart from v2's, so an id from one pipeline never opens the other's conversation
+- [ ] A follow-up, and the reply to an ask-back, resume after a process restart; no filing text in a checkpoint
+- [ ] A turn that fails, runs out of time or is stopped leaves the conversation as it was before it
+- Verify: `uv run pytest -m integration tests/test_memory.py`, `uv run pytest tests/test_graph.py`
+- Files: `backend/agent/graph.py` (the thread handling only), `backend/agent/__main__.py` (`--thread`), `backend/memory/checkpointer.py`, `tests/test_memory.py`, `tests/test_graph.py`
+- Skills: `agent-skills:source-driven-development` (LangGraph persistence and `interrupt`)
+- Depends on: none · Size: S
+
+### Task L.16: v1 on `POST /ask`, within the same limits
+- [ ] `pipeline: "v1"` streams its four steps (understand, search, write, check) as a new `stage` event, then the same `result` event as v2: the answer citing `[id]`s, their sources, the outcome, and an ask-back's choices. A report asked of v1 is a 422
+- [ ] The rate limit and the daily cost cap cover both pipelines together; v1's spend is counted however the question ends. A client that leaves stops v1 before its next step
+- [ ] The model and connection pool are loaded once for both pipelines. Logs and traces name the pipeline. v2's requests and events stay as they are
+- Verify: `uv run pytest tests/test_api.py tests/test_guardrails.py`; then, in the Docker image, a v1 figure question, a follow-up, an ask-back with its reply, and a refusal
+- Files: `backend/api/v1.py` (new: v1's steps and result as events), `backend/api/app.py`, `backend/api/events.py`, `backend/agent/graph.py` (a way to stop from outside), `tests/test_api.py`
+- Skills: `agent-skills:api-and-interface-design`, `agent-skills:security-and-hardening` (limits, input), `agent-skills:observability-and-instrumentation`
+- Depends on: L.15 · Size: M
+
+### Checkpoint 6b: v1 and v2 compared
+- [ ] The owner agrees the spend, from L.8's small runs, before the full runs
+- [ ] v1 and v2 on the same commit: the development set and both probe halves, one run each, scored by our evals and Ragas (our own AI judge is not run: it can't score v2). The held-out set is not run
+- [ ] A comparison table by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with paired intervals, cost and latency, in `evals/results/README.md`; A1–A9 for both, A10; the staged agent as one row from its existing runs; v2's report scores from L.10. One run each, so run-to-run noise is stated as a limit
+- [ ] `scripts/check.sh full` and the database tests pass; `/review`, then `/code-simplify` on flagged files if needed (full test suite afterwards)
+- [ ] The owner approves; `step7/v2-ui` (which holds `lean/agent` and `step6b/agent`) merged to `main`
+- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
+
+### Task U.9: v1's space in the UI
+- [ ] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front
+- [ ] v1's four steps show live, then fold above the answer as v2's do. Citations, sources, outcomes, ask-back choices, time and cost work as for v2; the report choice and the report example are v2 only
+- Verify: `npm test` (`stage` events; two conversations kept apart), then in the browser: a v1 question, a follow-up, an ask-back, and a switch while a question runs, at desktop and phone width
+- Files: `frontend/src/lib/ask.ts`, `frontend/src/lib/use-conversation.ts`, `frontend/src/lib/labels.ts`, `frontend/src/components/turn.tsx`, `frontend/src/app/page.tsx`
+- Skills: `astryx`, `agent-skills:frontend-ui-engineering`
+- Depends on: checkpoint 6b · Size: M
+
+### Task U.10: v1's searches in the debug panel
+- [ ] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out
+- [ ] The panel shows v1's own stages (several queries merged before reranking) without changing v2's
+- Verify: `uv run pytest tests/test_api.py`, `npm test`; then a comparison question on v1 in the browser
+- Files: `backend/api/v1.py`, `backend/lean/trace.py`, `backend/api/events.py`, `frontend/src/lib/ask.ts`, `frontend/src/components/retrieval-trace.tsx`
+- Skills: `astryx`, `agent-skills:api-and-interface-design`
+- Depends on: U.9 · Size: S
+
+### Task U.11: The pipelines page
+- [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side, in Korean and English, readable on a phone and by a screen reader
+- [ ] Below them, checkpoint 6b's comparison in one small table, with no winner declared and a link to the full results
+- Verify: `npm test`, `npm run build`; the page in the browser at desktop and phone width, and going there and back keeps the conversations
+- Files: `frontend/src/app/pipelines/page.tsx` (new), `frontend/src/components/` (the diagram, new), `frontend/src/lib/labels.ts`, `frontend/src/app/layout.tsx`
+- Skills: `astryx`, `accessibility-engineering`
+- Depends on: checkpoint 6b, U.9 · Size: S
+
+### Checkpoint 7b: both pipelines in the UI
+- [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
+- [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed
+- [ ] The owner approves; deployment is planned next (hosting, scheduled ingest, security pass, `/ship`)
+- Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`)
+
+---
+
 ## Build step 7, first part: v2's UI (branch `step7/v2-ui`, from `lean/agent`)
 
-v2's UI on the local API, built from Astryx's own parts. Order, choices and what waits: `tasks/plan.md`, Phase 6. After checkpoint 7a v1 resumes, before deployment (owner, 2026-12-08): L.8, v1's share of L.11–L.14, checkpoint 6b, and v1 in the UI.
+v2's UI on the local API, built from Astryx's own parts. Order, choices and what waits: `tasks/plan.md`, Phase 6. Checkpoint 7a passed 2026-12-08; the rest of v1 is above.
 
 Kept light: unit tests for the code with logic (reading the stream, turning events into what's on screen), a look in the browser for the rest. No coverage, page-speed or visual-test gates on the frontend.
 
@@ -267,15 +338,6 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: ADR 0078; SPEC, CLAUDE.md, README and the plan tell the v1/v2 story; ten superseded sections moved to `tasks/done.md`. No code changed.
 - Reviewed by the owner 2026-12-07, A9's split included (v1 keeps its bar, v2 reported).
 
-### Task L.8: Ragas for v1 (next after checkpoint 7a, owner 2026-12-08)
-- [ ] `evals.answer` scores pipeline-mode (v1) answers with the same Ragas metrics and judge settings as `evals.lean` (one shared Ragas module, not two copies): v1's retrieved passages as contexts; agent goal accuracy on the question and final reply, since v1 has no tool loop
-- [ ] Factual correctness's mode (F1, or recall so a correct answer with extra claims isn't marked down; L.5's cmp-001 note) decided with the owner before the checkpoint 6b runs, the same for both pipelines
-- [ ] A small v1 run with Ragas in `evals/results/` and its cost; the test set untouched
-- Verify: `uv run pytest tests/test_answer_eval.py tests/test_lean_eval.py`; the run in `evals/results/`
-- Files: `evals/ragas_scores.py` (new, moved from `evals/lean.py`), `evals/lean.py`, `evals/answer.py`, their tests
-- Skills: `agent-skills:source-driven-development` (Ragas)
-- Depends on: L.6b · Size: M
-
 ### Task L.9: v2 report mode
 - [x] `answer(..., mode="report")` on the same agent: a report schema (title, sections of cited sentences, what couldn't be found) filled by a separate structured-output call after the research, never `create_agent`'s `response_format` beside usable tools (it brings back L.6a's repeated calls), report-mode caps in code (more steps, time and cost, still bounds), the number check on every section
 - [x] A key-figures table (owner, 2026-12-07): the model names each row and picks its figures by id; code fills the values, places them by period and refuses a row that mixes basis or kind (3개월, 누적, 기말)
@@ -353,13 +415,6 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 ### Quick v2 check before the UI (owner, 2026-12-07; not checkpoint 6b, which waits for v1)
 - Done 2026-12-07 on `6fa7723`: 2,897 unit and 75 database tests pass; five live questions through the Docker image (figure, follow-up, refusal, English, report) ended as they should. `scripts/check.sh full` failed only on `diskcache` (through Ragas), a known vulnerability with no fix; the owner OK'd a 90-day exception (`CONSTRAINTS.md` E1).
 - Found: `calculate_metric` refuses a plain difference between two years (97.15조 − 66.19조, or two margins), by a rule in `_like_for_like` (`backend/lean/figures.py`), so answers said they couldn't compute it. Fixed the same day (owner): `[a] - [b]` of one company's same figure in two periods, or of two margins (in %p), runs on `calculate`'s `difference`; every other mix of periods is still refused. Checked live on three questions; the eval sets not run again.
-
-### Checkpoint 6b: v1 and v2 compared
-- [ ] All tests, lint and `scripts/check.sh task` pass (`scripts/check.sh full` too)
-- [ ] Full eval on the same commit: v1 and v2 on the development set and the probe tuning half, scored by our evals and Ragas; both probe halves; the spend agreed with the owner before the runs. v2's report set read. A comparison table by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with paired intervals, cost and latency; A1–A9 reported for both, A10 as the reported v2 − v1 comparison. The staged agent appears as one row from its existing runs. The held-out set is not run
-- [ ] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
-- [ ] The owner approves; `lean/agent` (which holds `step6b/agent`) merged to `main`
-- Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
 

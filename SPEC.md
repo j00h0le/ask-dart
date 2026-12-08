@@ -78,9 +78,9 @@ Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4
 | A6 | Ask-back on ambiguous names (probe set); company / period / basis resolution reported for v1 only, since v2 has no understanding step | ≥ 80% |
 | A8 | First streamed step ≤ 2 s; full answer to a simple lookup p50 ≤ 8 s, p95 ≤ 15 s (other question types reported) | gated from step 7 on the deployed setup; reported before |
 | A9 | Cost per question (judge and Ragas excluded) | v1: p95 ≤ $0.01 (ADR 0057); v2: reported, under its per-question limit in code |
-| A10 | v2 minus v1 by question type: outcome, asked figures right, confidently wrong, Ragas scores, cost and latency; paired, with 95% intervals (ADR 0078) | reported, no bar; read at checkpoint 6b and step 9, and on the held-out set at step 7 |
+| A10 | v2 minus v1 by question type: outcome, asked figures right, Ragas scores, cost and latency; paired, with 95% intervals (ADR 0078) | reported, no bar; read at checkpoint 6b and step 9, and on the held-out set at step 7 |
 
-Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals; and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
+Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals, for v1 only (it needs our AI judge, which can't score v2; owner, 2026-12-08); and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
 
 A missed target is reported as a miss with its reason; a target is lowered only with the owner's OK and an amendment to ADR 0034 (last: ADR 0057).
 

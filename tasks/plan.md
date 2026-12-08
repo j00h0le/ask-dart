@@ -6,11 +6,10 @@ Phases = build steps from `SPEC.md` §13. Tasks with acceptance boxes live in `t
 Ask DART answers questions over 30 companies' DART filings (486 filings: regular reports and major-event reports), citing every claim and refusing when the filings don't support an answer. **The project shows two pipelines built on one foundation and how they compare** (owner, 2026-12-07): ingestion, chunking, embeddings and hybrid search with rerank are shared; what differs is everything between the question and the answer. **v1** is the non-agentic pipeline (step 6a: understand, one search per sub-question, generate, verify); **v2** is the agentic one (the lean agent: one ReAct agent, five tools, a number check). They are compared on the same questions by our evals and Ragas, from simple lookups to comparisons, multi-year and event questions and refusals, with no winner declared (ADR 0078); v2 alone also writes reports. Built layer by layer, each layer scored on a locked test set and a frozen corpus snapshot: ingestion → keyword search → vector search + RRF → reranker → v1 (6a) → v2 and serving (6b) → UI with v1 and v2 as separate spaces, and deployment → eval gate → the comparison write-up. Decisions already made are indexed in `docs/DECISIONS.md`; scores live in `evals/results/README.md`.
 
 ## Decisions still to make (each gets options + the owner's OK, and an ADR where a future reader would ask why)
-- **Ragas factual correctness: F1 or recall** (L.8), the same for both pipelines, before checkpoint 6b's runs.
-- **Spend at checkpoint 6b**, agreed before the runs (L.6 used 3 runs of the staged agent and 1 of v2).
+- **Spend at checkpoint 6b**, agreed before the runs, from L.8's small runs.
 - **The report set** (L.10): a handful of requests, written once.
 - **Hosting** for the API, embedding model, reranker and frontend (step 7); the database likely needs Supabase Pro (ADR 0018).
-- ~~The two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
+- ~~Ragas factual correctness in recall mode for both pipelines (owner, 2026-12-08), confidently wrong left out of the comparison (owner, 2026-12-08), the two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
 
 ## Phases
 
@@ -43,9 +42,9 @@ First planned as the staged agent (tasks 6b.0–6b.13, 6b.3a and 6b.10d–e done
 ```
 L.6a lean fixes ─┐
 L.6b figure scorer ─┴─ L.6c lean measured again ─ L.6d uncited sentences ─ L.6e English replies ─ L.6f average pay ─ L.7 v1/v2 bookkeeping (owner)
-   ─ L.8 Ragas for v1 (next after checkpoint 7a, owner 2026-12-08)
    ─ L.9 v2 report mode ─ L.10 report set and scoring
    ─ L.11 Postgres memory (v2 first) ─ L.12 FastAPI streaming (v2 first) ─ L.13 guardrails (v2 first) ─ L.14 Docker (v2 first)
+   ─ (v2's UI, Phase 6, up to checkpoint 7a) ─ L.8 Ragas for v1 ─ L.15 v1's conversations in Postgres ─ L.16 v1 on the API
    ─ checkpoint 6b: v1 and v2 compared
 ```
 Why this order:
@@ -56,10 +55,16 @@ Why this order:
 - **Framework pieces first** (CLAUDE.md's first rule, owner 2026-12-07): memory is LangGraph's Postgres checkpointer shared by both pipelines, both stream through LangGraph's own `stream`, limits use LangChain's middleware, and reports are a second mode of the same agent, put into their schema by a separate structured-output call after the research (never `response_format` beside usable tools: L.6a). Search stays ours (CLAUDE.md).
 - **Serving comes last in the step**, once both pipelines are settled; one endpoint takes a `pipeline` setting, fixed per conversation, since the UI keeps v1 and v2 separate.
 
+The rest of v1 (planned 2026-12-08):
+- **v1 stays frozen.** It gets a store, an endpoint and a screen; what it searches, writes and checks doesn't change, so its answers stay the ones measured since step 6a.
+- **One result shape for both pipelines.** The API turns v1's answer into v2's `result` event, so the UI's citations, sources and outcomes work for both. v1's steps get their own small event, because they are fixed stages, not tool calls.
+- **Ragas first**, because its small run prices checkpoint 6b's runs.
+- **One run of each pipeline at checkpoint 6b**, with the noise stated; the final read is at step 9.
+
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
-**First part: v2's UI on the local API** (tasks U.1–U.8, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). The rest of the step is planned after checkpoint 7a.
+**First part: v2's UI on the local API** (tasks U.1–U.8, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). Deployment is planned after checkpoint 7b.
 ```
 U.1 scaffold and checks ─ U.2 ask, steps, answer ─┬─ U.3 citations and sources ─ checkpoint 7-A (owner tries it) ─ U.4 reports and outcomes ─┬─ U.6 finish ─ U.7 retrieval trace ─ U.8 citation marks ─ checkpoint 7a
                                                   └─ U.5 filings list, examples, footer ──────────────────────────────────────────────────────┘
@@ -71,7 +76,9 @@ Choices:
 - **A report is shown in the chat**, not in a view of its own: the side panel stays free for its sources.
 - **One conversation at a time.** A reload starts a new one; a list of past conversations would need the sources stored too, and checkpoints leave filing text out on purpose.
 
-Waits: the v1 / v2 switch and the pipelines page (with v1); the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
+**Second part: v1 in the UI** (after checkpoint 6b): U.9 v1's space ─ U.10 v1's searches in the debug panel ─ U.11 the pipelines page ─ checkpoint 7b. The page comes last, so it can show the comparison's numbers.
+
+Waits: the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
 
 Later in this step, before anything is public: hosting, the scheduled ingest, the security pass, `/ship`, and the full eval with the held-out set at checkpoint 7.
 
