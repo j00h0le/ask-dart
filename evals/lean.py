@@ -50,7 +50,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMes
 from backend.agent.resolve import resolve_company
 from backend.lean.agent import SPEC, Caps, Mode, Result
 from backend.lean.check import without_cut_note
-from backend.lean.tools import Registry, Source
+from backend.lean.tools import Registry, Source, Toolbox
 from evals import ragas_scores
 from evals.answer import ANSWERED, CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
 from evals.ragas_scores import mean as _mean
@@ -244,12 +244,9 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
 
 
 @contextlib.contextmanager
-def real_ask(mode: Mode = "answer") -> Iterator[Ask]:
-    """The lean agent as `backend.lean`'s CLI builds it, a fresh toolbox each question, narrowed to the
-    corpus snapshot; a follow-up's recorded turns go in as history."""
+def real_toolboxes() -> Iterator[Callable[[], Toolbox]]:
+    """Makes a fresh toolbox each call, as `backend.lean`'s CLI builds it, narrowed to the corpus snapshot."""
     from backend.ingest import store
-    from backend.lean.agent import answer, new_model
-    from backend.lean.tools import Toolbox
     from backend.search import hybrid, vector
     from backend.search.keyword import SearchFilters
     from backend.search.rerank import CachedReranker, VoyageReranker
@@ -259,17 +256,26 @@ def real_ask(mode: Mode = "answer") -> Iterator[Ask]:
     embedder = vector.default_embedder()
     embedder.embed(["warm-up"])
     reranker = CachedReranker(VoyageReranker.from_env())
-    model = new_model(mode=mode)
     with store.open_pool() as pool:
 
         def search(query, filters, k):
             with pool.connection() as conn:
                 return hybrid.search_hybrid(conn, query, filters, k, embedder=embedder)
 
+        yield lambda: Toolbox(db=pool, search=search, reranker=reranker, base=base)
+
+
+@contextlib.contextmanager
+def real_ask(mode: Mode = "answer") -> Iterator[Ask]:
+    """The lean agent with a fresh toolbox each question; a follow-up's recorded turns go in as history."""
+    from backend.lean.agent import answer, new_model
+
+    model = new_model(mode=mode)
+    with real_toolboxes() as new_toolbox:
+
         def ask(q: Question) -> Result:
-            toolbox = Toolbox(db=pool, search=search, reranker=reranker, base=base)
             history = tuple((t.role, t.text) for t in q.turns)
-            return answer(q.question, model=model, toolbox=toolbox, history=history, mode=mode)
+            return answer(q.question, model=model, toolbox=new_toolbox(), history=history, mode=mode)
 
         yield ask
 

@@ -159,11 +159,12 @@ def real_metrics(meter: Meter) -> dict[str, Any]:
 
 
 class RagasScorer:
-    """Every metric on one answer at a time. One event loop: Ragas's async clients outlive each question."""
+    """The metrics (all, or `only` some) on one answer at a time. One event loop: Ragas's async clients
+    outlive each question."""
 
-    def __init__(self) -> None:
+    def __init__(self, only: Sequence[str] = METRICS) -> None:
         self._meter = Meter()
-        self._metrics = real_metrics(self._meter)
+        self._metrics = {name: m for name, m in real_metrics(self._meter).items() if name in only}
         self._loop = asyncio.new_event_loop()
 
     def __call__(self, given: Mapping[str, Any] | None) -> dict[str, float | None] | None:
