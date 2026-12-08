@@ -63,7 +63,8 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - [x] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
 - [x] `/test` (the changed flows in a real browser)
   - Found and fixed: v1 refused the English NAVER example (reworded; both pipelines now answer it, in part); "New chat" left the last chat's scroll button showing (the chat is now remounted, which also clears an unsent draft; browser-checked only, the tests have no DOM). Not tested: a real screen reader.
-- [ ] `/review`; `/code-simplify` on flagged files if needed
+- [x] `/review`; `/code-simplify` on flagged files if needed (none was)
+  - Nothing blocking; four small findings fixed: the 15/19 refusals explained in `README.md` and on the page, a 별도/연결 pointer that could say "None", a test that v1 starts no stage before the last is read, and what the number check covers.
 - [ ] The owner approves; deployment is planned next (hosting, scheduled ingest, security pass, `/ship`)
 - Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`)
 

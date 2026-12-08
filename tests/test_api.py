@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import logging
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from typing import Any
 
@@ -589,6 +590,20 @@ def test_a_call_that_ends_after_v1s_time_cap_is_charged_too():
     late = answer_question(V1_QUESTION, deps=v1_deps(p), max_seconds=cap, on_spend=g.charge)
     assert late.reason == "time_cap" and g.spent_usd == 0
     wait_for(lambda: g.spent_usd > 0)
+
+
+def test_v1_begins_no_stage_before_the_one_is_read_whatever_searches_came_between():
+    from backend.api import v1
+
+    p = Scripted(form())
+    deps = replace(v1_deps(p), memory=new_checkpointer())
+    stream = v1.stream_answer(V1_QUESTION, deps=deps, thread_id=THREAD, on_spend=lambda usd: None)
+    with closing(stream):  # the client leaves
+        read = [getattr(item, "name", "a search") for item in itertools.islice(stream, 4)]
+        time.sleep(0.3)  # time enough for the writing call, if it didn't wait
+    time.sleep(0.3)
+    assert read == ["understand", "search", "a search", "write"]
+    assert p.schemas == [QueryForm]
 
 
 def test_a_client_that_leaves_stops_v1_before_its_next_stage():

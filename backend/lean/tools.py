@@ -370,9 +370,10 @@ class Toolbox:
             )
         if unstored := [m.period for m in result.missing if m.reason == "basis_not_stored"]:
             at = max(unstored, key=period_order)  # DART's stored figures are 연결 only (ADR 0023)
+            asked = basis or fin.DEFAULT_BASIS
             note += (
-                f"\nThe report's own {basis} statements print these: "
-                f'search_filings(query="{basis} 재무제표 {" ".join(words)}", company="{name}", '
+                f"\nThe report's own {asked} statements print these: "
+                f'search_filings(query="{asked} 재무제표 {" ".join(words)}", company="{name}", '
                 f'year={at[:4]}, report_type="{REPORT_TYPES[at[4:]]}"), then use the number with its id.'
             )
         return as_data("figures", "\n".join([head, *lines])) + note

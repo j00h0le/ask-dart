@@ -176,6 +176,19 @@ def test_a_basis_not_stored_points_to_the_reports_own_statement():
     assert "search_filings" not in toolbox().get_financials("삼성전자", "매출액", "2025FY")
 
 
+def test_the_default_basis_is_named_when_it_is_not_stored():
+    separate_only = Toolbox(
+        db=Db(),
+        search=None,
+        reranker=None,
+        browse=Browse(),
+        load_rows=lambda *args: [replace(r, basis="별도") for r in load(*args)],
+        cite=cite,
+    )
+    out = separate_only.get_financials("삼성전자", "매출액", "2025FY")
+    assert 'search_filings(query="연결 재무제표 매출액"' in out and "None" not in out
+
+
 @pytest.mark.parametrize("period", ["2025Q4", "2025H2"])
 def test_a_quarter_no_report_covers_alone_points_to_the_report_that_ends_with_it(period):
     out = toolbox().get_financials("KB금융", "영업이익", period, basis="별도")

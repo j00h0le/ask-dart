@@ -34,12 +34,14 @@ Answers (checkpoint 6b): the 143 development and probe questions answered end to
 | v1 (fixed pipeline) | 0.77 | 19/19 | 0.09 | 0.78 | 11.0 s | $0.0013 |
 | v2 (agent) | 0.83 | 15/19 | 0.04 | 0.89 | 8.9 s | $0.027 |
 
+Scored before v2's later fixes (task L.17). The other 4 of v2's 19 were partial answers saying the asked figure isn't there, which the scoring has since come to accept ([`evals/results/`](evals/results/README.md), Task L.17).
+
 ## How it's built
 
 - **Ingestion:** DART XML → markdown with tables kept on a grid, units attached, section-aware chunks with a contextual header ([ADR 0017](docs/adr/0017-chunking-rules.md), [0026](docs/adr/0026-splitting-oversized-table-rows.md), [0032](docs/adr/0032-caption-only-tables-join-their-table.md)).
 - **Search:** metadata filters → keyword + vector search merged with RRF → multilingual reranker; retrieval code written by hand, no vector-store framework ([ADR 0027](docs/adr/0027-korean-keyword-search-bm25-in-postgres.md)).
 - **v1:** a LangGraph graph in a fixed order: understand → one search per company × period → generate with citations → verify claims and numbers ([ADR 0035](docs/adr/0035-agent-built-in-two-steps-and-leaner-graph.md)).
-- **v2:** one agent on LangChain `create_agent` that chooses its own searches and tools, with step, cost and time limits in code and a code check on every citation id and number ([ADR 0078](docs/adr/0078-two-pipelines-on-one-foundation.md)).
+- **v2:** one agent on LangChain `create_agent` that chooses its own searches and tools, with step, cost and time limits in code and a code check on every citation id and every number with a unit ([ADR 0078](docs/adr/0078-two-pipelines-on-one-foundation.md)).
 - **Evaluation:** a test set written blind to the system, scored by verbatim quotes, compared question by question between runs; targets in [SPEC §2](SPEC.md) ([ADR 0024](docs/adr/0024-test-set-sources-and-reading-results.md), [0034](docs/adr/0034-eval-per-sub-question-and-restated-targets.md)).
 
 Every decision has a one-page record: [`docs/DECISIONS.md`](docs/DECISIONS.md). The full design is in [`SPEC.md`](SPEC.md).

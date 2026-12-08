@@ -47,7 +47,7 @@ export const ko = {
     loopEnds: "충분할 때까지 처음으로 돌아갑니다. 단계, 비용, 시간 한도는 코드가 지킵니다.",
     v2: [
       { name: "답변이나 보고서 작성", about: "출처를 달아 쓰고, 찾지 못한 내용을 밝힙니다. 보고서는 이 방식만 씁니다." },
-      { name: "숫자 확인", about: "코드가 출처 표시와 숫자를 모두 대조합니다. 틀리면 한 번 고칠 기회를 주고, 그래도 맞지 않는 문장은 뺍니다." },
+      { name: "숫자 확인", about: "코드가 출처 표시와 단위가 있는 숫자(원, %, 주, 명)를 대조합니다. 틀리면 한 번 고칠 기회를 주고, 그래도 맞지 않는 문장은 뺍니다." },
     ] as HowStep[],
     endings: "끝은 같습니다. 답하거나, 일부만 답하고 빠진 것을 밝히거나, 근거가 없다고 하거나, 어느 회사인지 되묻습니다.",
     scoresTitle: "비교 결과",
@@ -61,7 +61,7 @@ export const ko = {
       seconds: "걸린 시간 (중앙값)",
       usd: "질문당 비용 (중앙값)",
     },
-    scoresNote: "2026년 12월 8일 측정. 에이전트 방식은 그 뒤 일부 수정했고, 이 질문들로 다시 측정하지 않았습니다.",
+    scoresNote: "2026년 12월 8일 측정. 에이전트 방식은 그 뒤 일부 수정했고, 이 질문들로 다시 측정하지 않았습니다. 답할 수 없는 질문 19개 중 에이전트 방식이 거절하지 않은 4개는 질문한 내용이 공시에 없다고 밝힌 일부 답변이었고, 지금 기준으로는 이것도 맞는 것으로 봅니다.",
     fullResults: "전체 결과 보기 (영어)",
   },
   // not from the locked test sets (`evals/`)
@@ -208,7 +208,7 @@ export const en: Labels = {
     loopEnds: "Goes back to the start until it has enough. Code enforces limits on steps, cost and time.",
     v2: [
       { name: "Write the answer or report", about: "Cites its sources and says what it couldn't find. Only this pipeline writes reports." },
-      { name: "Check the numbers", about: "Code checks every citation and number. A mistake gets one chance to be fixed; a sentence that still fails is removed." },
+      { name: "Check the numbers", about: "Code checks the citations and the numbers that have a unit (won, %, shares, people). A mistake gets one chance to be fixed; a sentence that still fails is removed." },
     ],
     endings:
       "Both end the same way: an answer, a partial answer that says what's missing, a refusal when the filings don't support one, or a question back about which company you mean.",
@@ -223,7 +223,7 @@ export const en: Labels = {
       seconds: "Time (median)",
       usd: "Cost per question (median)",
     },
-    scoresNote: "Measured on 8 December 2026. Agentic has had some fixes since and has not been measured on these questions again.",
+    scoresNote: "Measured on 8 December 2026. Agentic has had some fixes since and has not been measured on these questions again. The 4 of 19 unanswerable questions it didn't refuse got partial answers saying that what was asked isn't in the filings; the current scoring counts those as right too.",
     fullResults: "See the full results",
   },
   examples: [
