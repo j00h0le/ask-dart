@@ -43,7 +43,7 @@ First planned as the staged agent (tasks 6b.0–6b.13, 6b.3a and 6b.10d–e done
 ```
 L.6a lean fixes ─┐
 L.6b figure scorer ─┴─ L.6c lean measured again ─ L.6d uncited sentences ─ L.6e English replies ─ L.6f average pay ─ L.7 v1/v2 bookkeeping (owner)
-   ─ L.8 Ragas for v1 (on hold, owner 2026-12-07)
+   ─ L.8 Ragas for v1 (next after checkpoint 7a, owner 2026-12-08)
    ─ L.9 v2 report mode ─ L.10 report set and scoring
    ─ L.11 Postgres memory (v2 first) ─ L.12 FastAPI streaming (v2 first) ─ L.13 guardrails (v2 first) ─ L.14 Docker (v2 first)
    ─ checkpoint 6b: v1 and v2 compared
@@ -51,7 +51,7 @@ L.6b figure scorer ─┴─ L.6c lean measured again ─ L.6d uncited sentences
 Why this order:
 - **v2's known bugs first** (L.6a–L.6f): L.6 traced most of v2's misses to its number check, the figure scorer, missing period rules and the calculator, so the comparison waits for those fixes.
 - **The docs follow the decision before more code** (L.7): one ADR, SPEC and CLAUDE.md say v1 and v2, so later tasks build to the new story.
-- **Both pipelines are scored the same way** (L.8, on hold) before the comparison runs. The owner put v2's remaining work up to the UI and deployment first (2026-12-07).
+- **Both pipelines are scored the same way** (L.8) before the comparison runs. The owner put v2's UI first (2026-12-07), then v1 before deployment (2026-12-08).
 - **Reports are v2's own feature** (L.9–L.10), scored by their own small locked set; the locked test set is unchanged.
 - **Framework pieces first** (CLAUDE.md's first rule, owner 2026-12-07): memory is LangGraph's Postgres checkpointer shared by both pipelines, both stream through LangGraph's own `stream`, limits use LangChain's middleware, and reports are a second mode of the same agent, put into their schema by a separate structured-output call after the research (never `response_format` beside usable tools: L.6a). Search stays ours (CLAUDE.md).
 - **Serving comes last in the step**, once both pipelines are settled; one endpoint takes a `pipeline` setting, fixed per conversation, since the UI keeps v1 and v2 separate.

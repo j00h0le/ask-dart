@@ -10,7 +10,7 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ## Build step 7, first part: v2's UI (branch `step7/v2-ui`, from `lean/agent`)
 
-v2's UI on the local API, built from Astryx's own parts. Order, choices and what waits: `tasks/plan.md`, Phase 6. Deployment is planned after checkpoint 7a. Still open below and on hold until v1 resumes (owner, 2026-12-07): L.8 and checkpoint 6b.
+v2's UI on the local API, built from Astryx's own parts. Order, choices and what waits: `tasks/plan.md`, Phase 6. After checkpoint 7a v1 resumes, before deployment (owner, 2026-12-08): L.8, v1's share of L.11–L.14, checkpoint 6b, and v1 in the UI.
 
 Kept light: unit tests for the code with logic (reading the stream, turning events into what's on screen), a look in the browser for the rest. No coverage, page-speed or visual-test gates on the frontend.
 
@@ -101,9 +101,10 @@ The owner's changes after trying U.7 (2026-12-07); UI only.
 - Done 2026-12-07: checked live on two questions (1a, then 2a–2d). The repeat rule is tested on the owner's example, not seen live. Known limit: the last mark also seems to cover an uncited sentence between two citations of one source (accepted by the owner).
 
 ### Checkpoint 7a: v2's UI, on the local API
-- [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
+- [x] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
 - [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards
-- [ ] The owner approves, and decides what comes next: deploying v2 or resuming v1
+- [ ] The owner approves, and decides what comes next: deploying v2 or resuming v1 (decided 2026-12-08: v1)
+- Browser checks passed 2026-12-08, kept lean at the owner's request: an event question with its live trace, a follow-up, citations, a report, a stop, a refusal, Korean and phone width. One fix: a report row no longer repeats "period-end". `/review` is left.
 - Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
@@ -265,7 +266,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: ADR 0078; SPEC, CLAUDE.md, README and the plan tell the v1/v2 story; ten superseded sections moved to `tasks/done.md`. No code changed.
 - Reviewed by the owner 2026-12-07, A9's split included (v1 keeps its bar, v2 reported).
 
-### Task L.8: Ragas for v1 (on hold, owner 2026-12-07)
+### Task L.8: Ragas for v1 (next after checkpoint 7a, owner 2026-12-08)
 - [ ] `evals.answer` scores pipeline-mode (v1) answers with the same Ragas metrics and judge settings as `evals.lean` (one shared Ragas module, not two copies): v1's retrieved passages as contexts; agent goal accuracy on the question and final reply, since v1 has no tool loop
 - [ ] Factual correctness's mode (F1, or recall so a correct answer with extra claims isn't marked down; L.5's cmp-001 note) decided with the owner before the checkpoint 6b runs, the same for both pipelines
 - [ ] A small v1 run with Ragas in `evals/results/` and its cost; the test set untouched

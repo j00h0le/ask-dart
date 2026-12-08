@@ -49,7 +49,8 @@ _INLINE_IDS = re.compile(r"\s*\[([^\[\]\n]{1,200})\]")
 
 # a basis or kind the model wrote after a row's name: the table shows the sources' own
 _KIND_WORD = (
-    r"(?:연결|별도|누적|3개월|기말(?: 잔액)?|consolidated|separate|(?:full-year )?cumulative|three months)"
+    r"(?:연결|별도|누적|3개월|기말(?: 잔액)?|consolidated|separate|(?:full-year )?cumulative|three months"
+    r"|period[- ]end)"
 )
 _ROW_KIND = re.compile(
     rf"\s*[,·]\s*{_KIND_WORD}(?=\s*(?:[,·)]|$))|\s*\({_KIND_WORD}(?:\s*[,·]\s*{_KIND_WORD})*\)", re.IGNORECASE

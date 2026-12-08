@@ -86,7 +86,15 @@ def test_code_fills_the_table_from_the_sources_in_period_order():
 
 
 @pytest.mark.parametrize(
-    "label", ["매출액 (연결, 누적)", "매출액(별도)", "매출액 (3개월)", "매출액, consolidated, cumulative"]
+    "label",
+    [
+        "매출액 (연결, 누적)",
+        "매출액(별도)",
+        "매출액 (3개월)",
+        "매출액, consolidated, cumulative",
+        "매출액 (연결, period-end)",
+        "매출액 (consolidated, period end)",
+    ],
 )
 def test_the_basis_and_kind_beside_a_row_name_are_the_sources_not_the_models(label):
     report, _, _ = settled(figures=[{"label": label, "ids": ["a#1", "b#1"]}])
