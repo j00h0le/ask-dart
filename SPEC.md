@@ -355,7 +355,7 @@ question (+ thread history)
 Three-column web app:
 - **Left:** the covered filings (company × period, plus event filings by date; read-only on the public demo) and an eval score card (retrieval recall, faithfulness)
 - **Center:** chat
-  - **v1 and v2 are separate:** a switch brings one or the other to the front, each with its own conversations; a conversation never changes pipeline. A **report view** shows v2's reports (sections, citations, what's missing)
+  - **v1 and v2 are separate:** a switch brings one or the other to the front, each with its own conversations; a conversation never changes pipeline. Visitors see v1 as **Standard** (기본) and v2 as **Agentic** (에이전트); code, API, evals and docs keep v1 and v2 (owner, 2026-12-08). A **report view** shows v2's reports (sections, citations, what's missing)
   - The chosen pipeline's steps stream live as it works (v2, e.g.: "searched 영업이익 증감 원인 → read IV. 이사의 경영진단 → calculated 영업이익률 → checked 4 numbers"), collapsing into a one-line trace when the answer arrives, plus time and cost
   - The checked answer is revealed with a typing effect, in the UI only: the API sends it whole, after its check (owner, 2026-12-07). Quick, skippable, and off for visitors who prefer reduced motion
   - Answers carry small citation marks named by question and source (1a, 1b, then 2a), each opening its source with a link to the filing on DART; where a paragraph, bullet or table cell cites one source several times in a row, only the last mark shows

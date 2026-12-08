@@ -39,6 +39,7 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Skills: `astryx`, `agent-skills:frontend-ui-engineering`
 - Depends on: checkpoint 6b · Size: M
 - Done 2026-12-08: each pipeline's conversation lives outside the page's components, so a question runs on behind the other one and an unsent draft stays. Checked live at desktop and phone width. The debug panel is v2 only until U.10. Surprise: Astryx folds the top bar's `startContent` into the phone menu, so the switch sits beside the title.
+- Then (owner): visitors see v1 as Standard (기본) and v2 as Agentic (에이전트), in the UI only (`SPEC.md` §11); on a phone the language button moves into the menu.
 
 ### Task U.10: v1's searches in the debug panel
 - [ ] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out
@@ -49,7 +50,7 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Depends on: U.9 · Size: S
 
 ### Task U.11: The pipelines page
-- [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side, in Korean and English, readable on a phone and by a screen reader
+- [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side (named Standard and Agentic), in Korean and English, readable on a phone and by a screen reader
 - [ ] Below them, checkpoint 6b's comparison in one small table, with no winner declared and a link to the full results
 - Verify: `npm test`, `npm run build`; the page in the browser at desktop and phone width, and going there and back keeps the conversations
 - Files: `frontend/src/app/pipelines/page.tsx` (new), `frontend/src/components/` (the diagram, new), `frontend/src/lib/labels.ts`, `frontend/src/app/layout.tsx`

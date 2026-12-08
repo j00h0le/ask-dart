@@ -62,12 +62,19 @@ export default function Home() {
     setCited(null);
   }
 
+  const languageButton = (
+    <Button
+      label={t.otherLanguage}
+      variant="ghost"
+      onClick={() => setLanguage(language === "ko" ? "en" : "ko")}
+    />
+  );
+
   return (
     <AppShell
       topNav={
         <TopNav
           heading={
-            // not `startContent`, which a phone folds into the menu
             <HStack gap={2} vAlign="center">
               <TopNavHeading heading="Ask DART" />
               <SegmentedControl
@@ -77,11 +84,12 @@ export default function Home() {
                 onChange={bringToFront}
                 style={{ flexShrink: 0 }}
               >
-                <SegmentedControlItem value="v1" label="v1" />
-                <SegmentedControlItem value="v2" label="v2" />
+                <SegmentedControlItem value="v1" label={t.pipelines.v1.name} />
+                <SegmentedControlItem value="v2" label={t.pipelines.v2.name} />
               </SegmentedControl>
             </HStack>
           }
+          startContent={isNarrow && languageButton} // a phone folds it into the menu
           endContent={
             <>
               {hasDebug && (
@@ -91,11 +99,7 @@ export default function Home() {
                   onPressedChange={(isPressed) => setDebug(isPressed ? "on" : "off")}
                 />
               )}
-              <Button
-                label={t.otherLanguage}
-                variant="ghost"
-                onClick={() => setLanguage(language === "ko" ? "en" : "ko")}
-              />
+              {!isNarrow && languageButton}
               <Button
                 label={t.newChat}
                 variant="ghost"

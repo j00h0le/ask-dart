@@ -47,3 +47,13 @@ test("v1's space offers no report, neither as a format nor as an example", () =>
   expect(space("v1")).not.toContain(ko.mode);
   expect(space("v1")).toContain(ko.examples[0].question);
 });
+
+test("visitors see the pipelines' names, never v1 or v2", () => {
+  const text = render().replace(/<[^>]*>/g, " ");
+
+  expect(text).toContain("기본");
+  expect(text).toContain("에이전트");
+  expect(text).not.toMatch(/\bv[12]/);
+  expect(JSON.stringify([ko, en])).not.toMatch(/"[^"]*\bv[12][^"]*"(?!:)/);
+  expect([en.pipelines.v1.name, en.pipelines.v2.name]).toEqual(["Standard", "Agentic"]);
+});

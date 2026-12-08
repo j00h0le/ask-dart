@@ -10,10 +10,10 @@ export type Example = { kind: string; question: string; mode: Mode };
 
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
-  pipeline: "파이프라인",
+  pipeline: "답변 방식",
   pipelines: {
-    v1: "v1은 정해진 네 단계(이해, 검색, 작성, 확인)로 답합니다.",
-    v2: "v2는 무엇을 찾아볼지 스스로 정하는 에이전트입니다.",
+    v1: { name: "기본", about: "기본 방식은 정해진 네 단계(이해, 검색, 작성, 확인)로 답합니다." },
+    v2: { name: "에이전트", about: "에이전트 방식은 무엇을 찾아볼지 스스로 정합니다." },
   },
   // not from the locked test sets (`evals/`)
   examples: [
@@ -121,10 +121,10 @@ export type Labels = typeof ko;
 
 export const en: Labels = {
   about: "Ask about Korean company filings (DART) and get answers with their sources.",
-  pipeline: "Pipeline",
+  pipeline: "How it answers",
   pipelines: {
-    v1: "v1 answers in four fixed steps: understand, search, write, check.",
-    v2: "v2 is an agent that decides for itself what to look up.",
+    v1: { name: "Standard", about: "Standard answers in four fixed steps: understand, search, write, check." },
+    v2: { name: "Agentic", about: "Agentic decides for itself what to look up." },
   },
   examples: [
     { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },

@@ -52,7 +52,7 @@ export function Chat({ conversation, t }: { conversation: Conversation; t: Label
         <EmptyState
           headingLevel={2}
           title="Ask DART"
-          description={`${t.about} ${t.pipelines[pipeline]}`}
+          description={`${t.about} ${t.pipelines[pipeline].about}`}
           actions={
             <Examples examples={t.examples.filter((e) => hasReports || e.mode !== "report")} onAsk={askExample} />
           }
