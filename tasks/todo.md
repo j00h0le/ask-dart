@@ -26,9 +26,10 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Expected refusals also accept a `partial` (owner): the new label makes about 12 of the 19 partial, with the same replies. The sets are unchanged.
 
 ### Task L.19: v1 and v2 on the research set
-- [ ] The owner agrees the spend, priced from checkpoint 6b's cost per question
-- [ ] One run each on the same commit, after L.17; read under ADR 0079 decision 7 and written up in `evals/results/README.md`, whichever way it falls
+- [x] The owner agrees the spend, priced from checkpoint 6b's cost per question
+- [x] One run each on the same commit, after L.17; read under ADR 0079 decision 7 and written up in `evals/results/README.md`, whichever way it falls
 - Depends on: L.17, L.18 · Size: S
+- Done 2026-12-08: outcome 5 → 22 of 24, asked figures 12 → 23 of 23 (v1 → v2), $2.18 of the $4 agreed. Surprise: v1's limit of 6 searches cuts 7 of the questions, so `grid` isn't the control ADR 0079 meant; v2 leads on the other 17 too (`evals/results/README.md`).
 
 ### Task U.9: v1's space in the UI
 - [ ] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front

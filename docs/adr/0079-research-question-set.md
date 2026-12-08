@@ -24,6 +24,7 @@ Date: 2026-12-08 · Status: accepted (owner, 2026-12-08); the set was locked the
 
 ## Limits
 - The writer (Claude, in the build conversation) had read both pipelines' checkpoint 6b misses, so the set isn't blind as the held-out set is. Rules fixed first and the `grid` control limit that; they don't remove it.
+- `grid` turned out not to be a control (task L.19): v1 makes at most 6 searches a question, and most grids need 9. The set stays as locked; results: `evals/results/README.md`.
 - 24 questions show only a large difference. Two runs show roughly how far a score moves, not a precise variance.
 
 ## Alternatives
