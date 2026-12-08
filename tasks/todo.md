@@ -102,9 +102,10 @@ The owner's changes after trying U.7 (2026-12-07); UI only.
 
 ### Checkpoint 7a: v2's UI, on the local API
 - [x] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
-- [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards
-- [ ] The owner approves, and decides what comes next: deploying v2 or resuming v1 (decided 2026-12-08: v1)
-- Browser checks passed 2026-12-08, kept lean at the owner's request: an event question with its live trace, a follow-up, citations, a report, a stop, a refusal, Korean and phone width. One fix: a report row no longer repeats "period-end". `/review` is left.
+- [x] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed, with the full test suite afterwards
+- [x] The owner approves, and decides what comes next: deploying v2 or resuming v1 (decided 2026-12-08: v1)
+- Browser checks passed 2026-12-08, kept lean at the owner's request: an event question with its live trace, a follow-up, citations, a report, a stop, a refusal, Korean and phone width. One fix: a report row no longer repeats "period-end". `/review`: no required fixes.
+- Passed 2026-12-08: the owner approved. Known limit: a stop lets the turn's queued tool calls finish first (the same before this branch), so a follow-up right after one can get `thread_busy`. For the security pass: `GET /filings` has no rate limit.
 - Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
 
 ---
