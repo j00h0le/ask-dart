@@ -1,12 +1,20 @@
 /** Every word the UI shows, in Korean and English. */
 import type { Failure, FailureCode, Final, Mode, SearchStage, Step } from "./ask";
 
-const dollars = (usd: number) => "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
+function dollars(usd: number) {
+  if (usd === 0) return "$0";
+  return usd < 0.001 ? "<$0.001" : "$" + usd.toFixed(usd < 0.01 ? 3 : 2);
+}
 
-type Example = { kind: string; question: string; mode: Mode };
+export type Example = { kind: string; question: string; mode: Mode };
 
 export const ko = {
   about: "한국 기업 공시(DART)에 대해 묻고, 출처가 달린 답을 받으세요.",
+  pipeline: "파이프라인",
+  pipelines: {
+    v1: "v1은 정해진 네 단계(이해, 검색, 작성, 확인)로 답합니다.",
+    v2: "v2는 무엇을 찾아볼지 스스로 정하는 에이전트입니다.",
+  },
   // not from the locked test sets (`evals/`)
   examples: [
     { kind: "수치", question: "LG화학의 2025년 영업이익은?", mode: "answer" },
@@ -66,7 +74,7 @@ export const ko = {
   period: "기간",
   basis: "기준",
   value: "값",
-  agentRead: "에이전트가 읽은 내용",
+  agentRead: "모델이 읽은 내용",
   formula: "계산식",
   inputs: "입력값",
   copiedNumbers: "공시 본문에서 옮긴 숫자 (계산식에 표시)",
@@ -76,6 +84,11 @@ export const ko = {
     get_report_facts: "보고서 항목 조회",
     get_financials: "재무제표 조회",
     calculate_metric: "계산",
+    // v1's stages
+    understand: "질문 이해",
+    search: "검색",
+    write: "답변 작성",
+    check: "근거 확인",
   } as Record<string, string>,
   metrics: {
     operating_margin: "영업이익률",
@@ -108,6 +121,11 @@ export type Labels = typeof ko;
 
 export const en: Labels = {
   about: "Ask about Korean company filings (DART) and get answers with their sources.",
+  pipeline: "Pipeline",
+  pipelines: {
+    v1: "v1 answers in four fixed steps: understand, search, write, check.",
+    v2: "v2 is an agent that decides for itself what to look up.",
+  },
   examples: [
     { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },
     { kind: "Comparison", question: "Compare Samsung Electronics' and SK Hynix's 2025 operating profit", mode: "answer" },
@@ -166,7 +184,7 @@ export const en: Labels = {
   period: "Period",
   basis: "Basis",
   value: "Value",
-  agentRead: "What the agent read",
+  agentRead: "What the model read",
   formula: "Formula",
   inputs: "Inputs",
   copiedNumbers: "Numbers copied from a filing's text (shown in the formula)",
@@ -176,6 +194,10 @@ export const en: Labels = {
     get_report_facts: "Look up report data",
     get_financials: "Look up financials",
     calculate_metric: "Calculate",
+    understand: "Understand the question",
+    search: "Search",
+    write: "Write the answer",
+    check: "Check the claims",
   },
   metrics: {
     operating_margin: "Operating margin",
@@ -215,7 +237,7 @@ export const stageNames: Record<SearchStage["name"], string> = {
 export const labels = { ko, en };
 export type Language = keyof typeof labels;
 
-/** A tool call in plain words: what was done, and to what. */
+/** A step in plain words: what was done, and to what. */
 export function describeStep({ name, args }: Pick<Step, "name" | "args">, t: Labels) {
   const parts: Record<string, unknown[]> = {
     search_filings: [args.query, args.company, args.year, args.report_type, args.section],

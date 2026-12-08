@@ -3,6 +3,8 @@ import { expect, test } from "vitest";
 
 import Home from "@/app/page";
 import { Providers } from "@/app/providers";
+import { Chat } from "@/components/chat";
+import { newConversation } from "@/lib/conversation";
 import { en, ko } from "@/lib/labels";
 
 const render = () =>
@@ -28,4 +30,20 @@ test("an empty chat offers every example question, and the footer is there", () 
 test("both languages offer the same kinds of example, one of them a report", () => {
   expect(en.examples.map((e) => e.mode)).toEqual(ko.examples.map((e) => e.mode));
   expect(ko.examples.filter((e) => e.mode === "report")).toHaveLength(1);
+});
+
+test("v1's space offers no report, neither as a format nor as an example", () => {
+  const space = (pipeline: "v1" | "v2") =>
+    renderToString(
+      <Providers>
+        <Chat conversation={newConversation(pipeline)} t={ko} />
+      </Providers>,
+    );
+  const report = ko.examples.find((e) => e.mode === "report")!.question;
+
+  expect(space("v2")).toContain(report);
+  expect(space("v2")).toContain(ko.mode);
+  expect(space("v1")).not.toContain(report);
+  expect(space("v1")).not.toContain(ko.mode);
+  expect(space("v1")).toContain(ko.examples[0].question);
 });

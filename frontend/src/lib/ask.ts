@@ -2,7 +2,11 @@
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type Mode = "answer" | "report";
+export type Pipeline = "v1" | "v2";
+export type Mode = "answer" | "report"; // reports are v2's
+
+/** v1's fixed stages, in their order. */
+export type StageName = "understand" | "search" | "write" | "check";
 
 export type Source = {
   id: string;
@@ -79,6 +83,7 @@ export type AskEvent =
   | { type: "tool_result"; id: string; name: string; ok: boolean }
   | ({ type: "search" } & Search)
   | { type: "writing" }
+  | { type: "stage"; name: StageName }
   | Final
   | { type: "error"; code: "no_answer" | "internal"; message: string }
   // the UI's own endings, for what the stream can't say
@@ -87,7 +92,7 @@ export type AskEvent =
 
 /** The question's events, the last of them always an ending: `result`, `error`, `failure` or `stopped`. */
 export async function* ask(
-  { question, mode, threadId }: { question: string; mode: Mode; threadId: string | null },
+  { question, pipeline, mode, threadId }: { question: string; pipeline: Pipeline; mode: Mode; threadId: string | null },
   signal: AbortSignal,
 ): AsyncGenerator<AskEvent> {
   let response: Response | undefined;
@@ -95,7 +100,7 @@ export async function* ask(
     response = await fetch(`${API_URL}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, mode, thread_id: threadId }),
+      body: JSON.stringify({ question, pipeline, mode, thread_id: threadId }),
       signal,
     });
     if (!response.ok || !response.body) {
@@ -140,6 +145,7 @@ async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<Ask
   }
 }
 
+/** A tool v2 called, or one of v1's stages. */
 export type Step = {
   id: string;
   name: string;
@@ -170,6 +176,8 @@ export const newTurn = (id: string, question: string, mode: Mode): Turn => ({
 
 export const isRunning = (turn?: Turn) => turn?.status === "working" || turn?.status === "writing";
 
+const finished = (step: Step): Step => (step.status === "running" ? { ...step, status: "complete" } : step);
+
 const cutShort = (stage: SearchStage): SearchStage =>
   stage.status === "running" || stage.status === "waiting" ? { ...stage, status: "skipped" } : stage;
 
@@ -191,8 +199,13 @@ export function advance(turn: Turn, event: AskEvent): Turn {
       return { ...turn, searches: [...turn.searches.filter((s) => s.number !== event.number), event] };
     case "writing":
       return { ...turn, status: "writing" };
+    case "stage": {
+      const { name } = event; // it begins, so the one before is done
+      const status = name === "write" || name === "check" ? "writing" : "working";
+      return { ...turn, status, steps: [...turn.steps.map(finished), { id: name, name, args: {}, status: "running" }] };
+    }
     case "result":
-      return { ...turn, status: "done", result: event };
+      return { ...turn, status: "done", steps: turn.steps.map(finished), result: event };
     case "error":
       return { ...turn, status: "failed", ...endedEarly(), failure: { code: event.code } };
     case "failure":

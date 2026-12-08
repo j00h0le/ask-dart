@@ -32,12 +32,13 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 - Done 2026-12-08: outcome 5 → 22 of 24, asked figures 12 → 23 of 23 (v1 → v2), $2.18 of the $4 agreed. Surprise: v1's limit of 6 searches cuts 7 of the questions, so `grid` isn't the control ADR 0079 meant; v2 leads on the other 17 too (`evals/results/README.md`).
 
 ### Task U.9: v1's space in the UI
-- [ ] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front
-- [ ] v1's four steps show live, then fold above the answer as v2's do. Citations, sources, outcomes, ask-back choices, time and cost work as for v2; the report choice and the report example are v2 only
+- [x] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front
+- [x] v1's four steps show live, then fold above the answer as v2's do. Citations, sources, outcomes, ask-back choices, time and cost work as for v2; the report choice and the report example are v2 only
 - Verify: `npm test` (`stage` events; two conversations kept apart), then in the browser: a v1 question, a follow-up, an ask-back, and a switch while a question runs, at desktop and phone width
-- Files: `frontend/src/lib/ask.ts`, `frontend/src/lib/use-conversation.ts`, `frontend/src/lib/labels.ts`, `frontend/src/components/turn.tsx`, `frontend/src/app/page.tsx`
+- Files: `frontend/src/lib/ask.ts`, `frontend/src/lib/conversation.ts` (was `use-conversation.ts`), `frontend/src/lib/labels.ts`, `frontend/src/components/chat.tsx` (new), `frontend/src/app/page.tsx`
 - Skills: `astryx`, `agent-skills:frontend-ui-engineering`
 - Depends on: checkpoint 6b · Size: M
+- Done 2026-12-08: each pipeline's conversation lives outside the page's components, so a question runs on behind the other one and an unsent draft stays. Checked live at desktop and phone width. The debug panel is v2 only until U.10. Surprise: Astryx folds the top bar's `startContent` into the phone menu, so the switch sits beside the title.
 
 ### Task U.10: v1's searches in the debug panel
 - [ ] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out

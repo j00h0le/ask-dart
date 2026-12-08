@@ -2,43 +2,45 @@
 
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
-import { ChatComposer, ChatLayout, ChatMessageList } from "@astryxdesign/core/Chat";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useRef, useState } from "react";
+import { Activity, useCallback, useRef, useState, type SVGProps } from "react";
 
 import { OpenSource, type Cited } from "@/components/answer";
-import { Examples } from "@/components/examples";
+import { Chat } from "@/components/chat";
 import { Filings } from "@/components/filings";
 import { SidePanel } from "@/components/side-panel";
-import { TurnView } from "@/components/turn";
-import type { Mode } from "@/lib/ask";
+import type { Pipeline } from "@/lib/ask";
+import { conversations, useTurns } from "@/lib/conversation";
 import { setDebug, useDebug } from "@/lib/debug";
 import { labels } from "@/lib/labels";
 import { setLanguage, useLanguage } from "@/lib/language";
-import { useConversation } from "@/lib/use-conversation";
+import { setPipeline, usePipeline } from "@/lib/pipeline";
+
+const Plus = (props: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" {...props}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
 
 export default function Home() {
-  const { turns, isRunning, send, stop, startOver } = useConversation();
-  const [mode, setMode] = useState<Mode>("answer");
+  const pipeline = usePipeline();
+  const front = conversations[pipeline];
+  const turns = useTurns(front);
   const [cited, setCited] = useState<Cited | null>(null);
   const opener = useRef<HTMLElement>(null);
   const language = useLanguage();
   const t = labels[language];
   const isNarrow = useMediaQuery("(max-width: 768px)");
-  const isDebug = useDebug() === "on" && !isNarrow; // no room for it on a phone
-
-  const last = turns.at(-1);
-  const [typedId, setTypedId] = useState<string>(); // the last turn whose answer was typed to its end
-  const isTyping = last?.status === "done" && last.id !== typedId;
-  const lastId = last?.id;
-  const onTyped = useCallback(() => setTypedId(lastId), [lastId]);
+  const hasDebug = !isNarrow && pipeline === "v2"; // no room for it on a phone; v1 sends no searches yet (U.10)
+  const isDebug = useDebug() === "on" && hasDebug;
 
   const openSource = useCallback((source: Cited, button: HTMLElement) => {
     opener.current = button;
@@ -50,68 +52,39 @@ export default function Home() {
     opener.current?.focus();
   }
 
+  function bringToFront(value: string) {
+    setPipeline(value as Pipeline);
+    setCited(null); // it belongs to the other conversation
+  }
+
   function newChat() {
-    startOver();
+    front.startOver();
     setCited(null);
   }
-
-  function askExample(question: string, itsMode: Mode) {
-    setMode(itsMode); // a follow-up is in the same form
-    send(question, itsMode);
-  }
-
-  const chat = (
-    <ChatLayout
-      style={{ height: "100%" }}
-      composer={
-        <ChatComposer
-          placeholder={mode === "report" ? t.reportPlaceholder : t.placeholder}
-          onSubmit={(question) => send(question, mode)}
-          onStop={stop}
-          isStopShown={isRunning}
-          footerActions={
-            <SegmentedControl label={t.mode} size="sm" value={mode} onChange={(value) => setMode(value as Mode)}>
-              <SegmentedControlItem value="answer" label={t.answer} />
-              <SegmentedControlItem value="report" label={t.report} />
-            </SegmentedControl>
-          }
-        />
-      }
-      emptyState={
-        <EmptyState
-          headingLevel={2}
-          title="Ask DART"
-          description={t.about}
-          actions={<Examples onAsk={askExample} t={t} />}
-        />
-      }
-    >
-      {turns.length > 0 && (
-        <ChatMessageList isStreaming={isRunning || isTyping}>
-          {turns.map((turn, i) => (
-            <TurnView
-              key={turn.id}
-              turn={turn}
-              number={i + 1}
-              t={t}
-              isTyping={turn === last && isTyping}
-              onTyped={onTyped}
-              onChoose={turn === last && !isRunning ? (company) => send(company, turn.mode) : undefined}
-            />
-          ))}
-        </ChatMessageList>
-      )}
-    </ChatLayout>
-  );
 
   return (
     <AppShell
       topNav={
         <TopNav
-          heading={<TopNavHeading heading="Ask DART" />}
+          heading={
+            // not `startContent`, which a phone folds into the menu
+            <HStack gap={2} vAlign="center">
+              <TopNavHeading heading="Ask DART" />
+              <SegmentedControl
+                label={t.pipeline}
+                size="sm"
+                value={pipeline}
+                onChange={bringToFront}
+                style={{ flexShrink: 0 }}
+              >
+                <SegmentedControlItem value="v1" label="v1" />
+                <SegmentedControlItem value="v2" label="v2" />
+              </SegmentedControl>
+            </HStack>
+          }
           endContent={
             <>
-              {!isNarrow && (
+              {hasDebug && (
                 <ToggleButton
                   label={t.debug}
                   isPressed={isDebug}
@@ -123,7 +96,14 @@ export default function Home() {
                 variant="ghost"
                 onClick={() => setLanguage(language === "ko" ? "en" : "ko")}
               />
-              <Button label={t.newChat} variant="ghost" onClick={newChat} isDisabled={!turns.length} />
+              <Button
+                label={t.newChat}
+                variant="ghost"
+                icon={isNarrow ? <Icon icon={Plus} /> : undefined}
+                isIconOnly={isNarrow}
+                onClick={newChat}
+                isDisabled={!turns.length}
+              />
             </>
           }
         />
@@ -133,7 +113,16 @@ export default function Home() {
       <VisuallyHidden as="h1">Ask DART</VisuallyHidden>
       <OpenSource value={openSource}>
         <Layout
-          content={<LayoutContent padding={0}>{chat}</LayoutContent>}
+          content={
+            <LayoutContent padding={0}>
+              {Object.values(conversations).map((conversation) => (
+                // the one behind keeps what was typed and unfolded in it
+                <Activity key={conversation.pipeline} mode={conversation === front ? "visible" : "hidden"}>
+                  <Chat conversation={conversation} t={t} />
+                </Activity>
+              ))}
+            </LayoutContent>
+          }
           footer={
             <LayoutFooter padding={2}>
               <Text type="supporting" justify="center" display="block">
@@ -143,7 +132,7 @@ export default function Home() {
           }
           end={
             <SidePanel
-              turn={last}
+              turn={turns.at(-1)}
               isDebug={isDebug}
               onCloseDebug={() => setDebug("off")}
               cited={cited}

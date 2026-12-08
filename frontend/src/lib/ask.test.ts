@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { advance, ask, newTurn, type AskEvent, type Final, type SearchStage } from "@/lib/ask";
+import { advance, ask, newTurn, type AskEvent, type Final, type SearchStage, type StageName } from "@/lib/ask";
 
 const FINAL: Final = {
   type: "result",
@@ -35,7 +35,7 @@ function api(text: string, size = 1_000_000, init: ResponseInit = {}) {
 
 async function events(signal = new AbortController().signal, threadId: string | null = null) {
   const out: AskEvent[] = [];
-  for await (const event of ask({ question: "매출은?", mode: "answer", threadId }, signal)) out.push(event);
+  for await (const event of ask({ question: "매출은?", pipeline: "v1", mode: "answer", threadId }, signal)) out.push(event);
   return out;
 }
 
@@ -51,6 +51,7 @@ test("a follow-up sends its thread, and a first question sends none", async () =
   await events(undefined, "t1");
   expect(JSON.parse(fetched.mock.calls[0][1]?.body as string)).toEqual({
     question: "매출은?",
+    pipeline: "v1",
     mode: "answer",
     thread_id: "t1",
   });
@@ -58,6 +59,7 @@ test("a follow-up sends its thread, and a first question sends none", async () =
   await events();
   expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({
     question: "매출은?",
+    pipeline: "v1",
     mode: "answer",
     thread_id: null,
   });
@@ -141,6 +143,30 @@ test.each([
   const turn = after({ type: "tool_call", id: "a", name: "x", args: {} }, end);
   expect(turn).toMatchObject(expected);
   expect(turn.steps).toEqual([]);
+});
+
+const stages = (...names: StageName[]) => names.map((name) => ({ type: "stage", name }) as const);
+
+test("a stage of v1's begins when the one before it is done, and the answer ends the last", () => {
+  const shown = (...list: AskEvent[]) => after(...list).steps.map((s) => [s.name, s.status]);
+  expect(shown(...stages("understand", "search"))).toEqual([["understand", "complete"], ["search", "running"]]);
+  expect(shown(...stages("understand", "search", "write", "check"), FINAL)).toEqual([
+    ["understand", "complete"],
+    ["search", "complete"],
+    ["write", "complete"],
+    ["check", "complete"],
+  ]);
+});
+
+test("v1 is writing from its third stage on", () => {
+  expect(after(...stages("understand", "search")).status).toBe("working");
+  expect(after(...stages("understand", "search", "write")).status).toBe("writing");
+  expect(after(...stages("understand", "search", "write", "check")).status).toBe("writing");
+});
+
+test("a v1 question stopped midway keeps the stages it finished", () => {
+  const turn = after(...stages("understand", "search"), { type: "stopped" });
+  expect(turn.steps.map((s) => [s.name, s.status])).toEqual([["understand", "complete"]]);
 });
 
 test("an event this UI doesn't know changes nothing", () => {

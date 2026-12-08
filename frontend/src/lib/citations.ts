@@ -44,7 +44,7 @@ export function lastOfEachRun(markdown: string, sources: Source[]) {
     .join("\n");
 }
 
-/** What the agent read, as markdown that shows it as written: only a filing's tables keep their markup. */
+/** What the model read, as markdown that shows it as written: only a filing's tables keep their markup. */
 export function agentRead(source: Source, t: Labels) {
   if (source.kind === "passage") return asWritten(source.text);
   return source.text
