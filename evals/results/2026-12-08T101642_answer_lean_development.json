@@ -1,0 +1,272 @@
+{
+ "kind": "answer",
+ "mode": "lean",
+ "created": "2026-12-08T10:16:42",
+ "judged": false,
+ "sets": [
+  "development"
+ ],
+ "ids": [
+  "text-001",
+  "ev-002"
+ ],
+ "limit": null,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "8bf51c03521ddcbc2e6062d6f4f7549c0de962db",
+   "dirty": true
+  },
+  "models": {
+   "agent": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 3000,
+    "price": {
+     "input": 2.0,
+     "output": 10.0,
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "long_threshold": null,
+     "long": null
+    }
+   },
+   "ragas": {
+    "model": "claude-haiku-5-5",
+    "embeddings": "text-embedding-3-small",
+    "max_tokens": 16384,
+    "factual_correctness": "recall"
+   }
+  },
+  "prompts": {
+   "files": {
+    "backend/lean/prompt.md": "6bf76a6276a217ca4b86b2f830c8c164662eae9a024675d3e9db79be71d2a9cb"
+   }
+  },
+  "caps": {
+   "max_steps": 12,
+   "max_usd": 0.5,
+   "max_seconds": 240.0,
+   "max_tool_calls": 30,
+   "result_max_chars": 20000
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 2,
+   "outcome": 0.5,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.837,
+     "n": 2
+    },
+    "factual_correctness": {
+     "mean": 0.455,
+     "n": 2
+    },
+    "context_precision": {
+     "mean": 0.679,
+     "n": 2
+    },
+    "context_recall": {
+     "mean": 0.625,
+     "n": 2
+    },
+    "answer_relevancy": {
+     "mean": 0.381,
+     "n": 2
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.5,
+     "n": 2
+    }
+   },
+   "cost_usd": 0.1165,
+   "seconds_mean": 20.105
+  },
+  "development": {
+   "n": 2,
+   "outcome": 0.5,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.837,
+     "n": 2
+    },
+    "factual_correctness": {
+     "mean": 0.455,
+     "n": 2
+    },
+    "context_precision": {
+     "mean": 0.679,
+     "n": 2
+    },
+    "context_recall": {
+     "mean": 0.625,
+     "n": 2
+    },
+    "answer_relevancy": {
+     "mean": 0.381,
+     "n": 2
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.5,
+     "n": 2
+    }
+   },
+   "cost_usd": 0.1165,
+   "seconds_mean": 20.105
+  }
+ },
+ "questions": [
+  {
+   "id": "text-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "text": "삼양식품의 2025년 사업보고서(연결 기준)를 보면, 환율 변동은 주로 달러(USD) 때문에 이익에 영향을 줍니다. 회사가 내세운 대비책은 환율 모니터링과 외화예금 관리입니다. 다만 2025년 환율이 실제로 어떻게 움직였는지, 그것이 실적에 얼마나 영향을 줬는지는 제가 찾은 자료에서 확인하지 못했습니다.\n\n**어떤 영향을 받았나**\n- 회사는 해외 수출 비중이 커서 외환위험, 특히 달러화 환율변동위험에 노출되어 있다고 밝힙니다. 이 위험은 주로 인식된 자산과 부채에서 생깁니다 [20260318001082#138].\n- 연결 기준으로 원화 환율이 10% 변동하면 달러 관련 세후이익이 16,289,978천원 늘거나 줄어듭니다 [20260318001082#737]. 환율이 오르면 이익이 늘고, 내리면 같은 금액만큼 줄어듭니다. 전기에는 이 금액이 5,740,974천원이었습니다 [20260318001082#737].\n- 엔화(JPY)는 환율 상승 시 세후이익이 343,329천원 늘어납니다 [20260318001082#737]. 전기에는 597,516천원이었습니다 [20260318001082#737]. 유로(EUR)는 상승 시 165,680천원 줄어들고, 싱가포르달러(SGD)는 상승 시 7,748천원 줄어듭니다 [20260318001082#737].\n- 별도 기준으로 달러 10% 변동의 영향은 28,156,355천원이며, 전기에는 17,703,939천원이었습니다 [20260318001082#440] [20260318001082#441].\n- 2025년 연결 기준 손익을 보면 상각후원가 금융자산의 외환차손익은 (1,494,701)천원 [20260318001082#213], 외화환산손익은 (5,621,483)천원이었습니다 [20260318001082#213]. 상각후원가 금융부채의 외환차손익은 3,035,531천원, 외화환산손익은 (1,751,152)천원이었습니다 [20260318001082#213].\n- 같은 해 파생상품거래이익(금융수익)은 6,401,841천원이었습니다 [20260318001082#213]. 다만 이 이익이 환율 헤지에서 나왔는지는 제가 찾은 자료에서 확인하지 못했습니다.\n\n**어떻게 대비했나**\n- 환위험의 관리 방식은 \"환율동향 모니터링\"과 \"외화예금관리\"로 기재되어 있고, 측정은 현금흐름 추정과 민감도 분석으로 합니다 [20260318001082#74] [20260318001082#138].\n- 신용위험 쪽에서는 은행예치금 다원화, 신용한도, L/C(신용장)로 관리합니다 [20260318001082#74].",
+   "numbers": null,
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.75,
+    "factual_correctness": 0.2,
+    "context_precision": 0.9482,
+    "context_recall": 0.25,
+    "answer_relevancy": 0.4472,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.072742,
+   "seconds": 21.488,
+   "steps": 4,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "환율 변동 영향 위험관리 외화 환위험",
+      "company": "삼양식품"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "환율 변동 위험 관리 정책 외환차익 환손익 파생상품 선물환",
+      "company": "삼양식품",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 15
+  },
+  {
+   "id": "ev-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2024년 말 자기주식은 보통주 4,468,561주 [20250312001148#treasury8:trmend_qy], 우선주 3,149,353주였습니다 [20250312001148#treasury9:trmend_qy]. 2024년 초에는 보통주 7,700,625주 [20250312001148#treasury8:bsis_qy], 우선주 3,589,137주였습니다 [20250312001148#treasury9:bsis_qy]. 보통주는 크게 줄었고 우선주는 소폭 줄었습니다. 아래 수치는 모두 2024년 사업보고서(2024.12)의 자기주식 취득·처분 현황 기준입니다.\n\n**매입 결정 내용**\n- 2024년 11월 27일 이사회에서 자기주식 4,665,868주를 매입하기로 했습니다 [20250312001148#25]. 내역은 보통주 3,906,545주 [20250312001148#25]와 우선주(2우선주·3우선주 포함) 759,323주입니다 [20250312001148#25]. 목적은 주주가치 제고와 주식기준보상입니다 [20250312001148#25].\n- 이 중 2024년에 실제로 매입한 수량은 1,149,093주입니다 [20250312001148#25]. 보통주 962,496주와 우선주 186,597주입니다 [20250312001148#25].\n- 나머지 3,516,775주는 2025년 1분기에 매입을 마쳤습니다 [20250312001148#31]. 따라서 매입 결정의 대부분은 2024년 말 수치에 반영되지 않았습니다.\n\n**2024년 자기주식 수량 변동**\n\n| 구분 | 기초 | 취득 | 처분 | 소각 | 기말 |\n|---|---|---|---|---|---|\n| 보통주 | 7,700,625주 [20250312001148#treasury8:bsis_qy] | +962,496주 [20250312001148#treasury8:change_qy_acqs] | −2,079,245주 [20250312001148#treasury8:change_qy_dsps] | −2,115,315주 [20250312001148#treasury8:change_qy_incnr] | 4,468,561주 [20250312001148#treasury8:trmend_qy] |\n| 우선주 | 3,589,137주 [20250312001148#treasury9:bsis_qy] | +186,597주 [20250312001148#treasury9:change_qy_acqs] | 없음 | −626,381주 [20250312001148#treasury9:change_qy_incnr] | 3,149,353주 [20250312001148#treasury9:trmend_qy] |\n\n- 보통주가 줄어든 것은 처분과 소각이 신규 매입보다 컸기 때문입니다. 2024년 9월 30일에 단체교섭에 따라 직원과 우리사주조합에 2,074,245주를 지급했습니다 [20260814003521#29]. 또 주주가치제고 정책에 따라 발행 주식의 1%를 소각했습니다 [20250312001148#25].\n- 보고기간말 기준 자기주식 보유비율은 2.8%입니다 [20250312001148#25].",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9231,
+    "factual_correctness": 0.71,
+    "context_precision": 0.41,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.3146,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.043794,
+   "seconds": 18.722,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "search_filings",
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대자동차",
+      "item": "자기주식",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "자기주식 취득 결정 2024년 11월",
+      "company": "현대자동차"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대자동차",
+      "item": "자기주식 취득 및 처분",
+      "period": "2024FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 35
+  }
+ ],
+ "spend": {
+  "agent_usd": 0.1165,
+  "ragas_usd": 0.057112,
+  "ragas_calls": 74
+ }
+}

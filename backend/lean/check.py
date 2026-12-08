@@ -31,6 +31,13 @@ _ONLY_IDS = re.compile(r"^(?:\[[^\[\]\n]+\]\s*)+[.。]?$")
 _ID = r"[^\[\]\s,;]*[#:][^\[\]\s,;]*"  # as the tools write them: a # or :, no spaces ("[참고]" is a word)
 _LEADING_IDS = re.compile(rf"(?:\[{_ID}(?:\s*[,;]\s*{_ID})*\](?!\()\s*)+")
 _HANGUL = re.compile(r"[가-힣]")
+CUT_NOTE = {
+    "en": "({n} sentence(s) removed: a number or id in them could not be traced to a tool result.)",
+    "ko": "(출처에서 확인되지 않는 숫자나 id가 있는 문장 {n}개를 뺐습니다.)",
+}
+_CUT_NOTE = re.compile(
+    r"\s*(?:" + "|".join(re.escape(t).replace(r"\{n\}", r"\d+") for t in CUT_NOTE.values()) + r")\s*\Z"
+)
 _BARE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d,])")
 _UNIT_LINE = re.compile(r"단위\s*[:：]?\s*(조원|십억원|억원|백만원|천원|원)")
 _UNIT_SCALE = {"조원": 10**12, "십억원": 10**9, "억원": 10**8, "백만원": 10**6, "천원": 10**3, "원": 1}
@@ -199,10 +206,11 @@ def cut(answer: str, problems: list[Problem], *, english: bool | None = None) ->
             continue
         kept_lines.append(" ".join(kept) if len(kept) < len(parts) else line)
     n = len(problems)
-    note = (
-        f"({n} sentence(s) removed: a number or id in them could not be traced to a tool result.)"
-        if english
-        else f"(출처에서 확인되지 않는 숫자나 id가 있는 문장 {n}개를 뺐습니다.)"
-    )
+    note = CUT_NOTE["en" if english else "ko"].format(n=n)
     body = "\n".join(kept_lines).strip()
     return f"{body}\n\n{note}" if body else note
+
+
+def without_cut_note(answer: str) -> str:
+    """The answer without `cut`'s closing line: only what the model wrote."""
+    return _CUT_NOTE.sub("", answer)

@@ -7,14 +7,16 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from ragas.messages import AIMessage as RagasAI
 from ragas.messages import HumanMessage as RagasHuman
 from ragas.messages import ToolMessage as RagasTool
 
 from backend.lean.agent import Result, ToolStep
+from backend.lean.check import Problem, cut
 from backend.lean.tools import Registry, Source
-from evals import compare, lean
+from evals import compare, lean, ragas_scores
 from evals.answer import FILES
 from evals.testset import load_testset
 
@@ -109,6 +111,16 @@ def test_ragas_inputs_hold_the_answer_the_tool_texts_the_gold_answer_and_ragas_m
     assert inputs["messages"][1].tool_calls[0].name == "search_filings"
 
 
+@pytest.mark.parametrize("english", [False, True])
+def test_the_line_code_adds_for_removed_sentences_is_not_graded(english):
+    kept, bad = "부채비율은 100.43%입니다.", "이익은 50조원입니다."
+    problem = Problem(bad, (), ("50조원",), ((),))
+    shown = cut(f"{kept} {bad}", [problem], english=english)
+    assert shown != kept
+    inputs = lean.ragas_inputs(QUESTIONS["num-002"], result(shown))
+    assert inputs["response"] == kept and inputs["messages"][-1].content == kept
+
+
 def test_a_follow_ups_ragas_question_carries_its_earlier_user_turns():
     q = QUESTIONS["fu-001"]
     earlier = [t.text for t in q.turns if t.role == "user"]
@@ -134,7 +146,7 @@ class Metric:
 def test_each_metric_gets_only_the_inputs_it_takes_and_a_failure_scores_none():
     inputs = lean.ragas_inputs(QUESTIONS["num-002"], result())
     metrics = {"faithfulness": Metric(0.9), "answer_relevancy": Metric(error=ValueError("bad json"))}
-    scores = asyncio.run(lean.score_ragas(inputs, metrics))
+    scores = asyncio.run(ragas_scores.score_ragas(inputs, metrics))
     assert scores == {"faithfulness": 0.9, "answer_relevancy": None}
     assert set(metrics["faithfulness"].seen) == {"user_input", "response", "retrieved_contexts"}
 
@@ -142,13 +154,13 @@ def test_each_metric_gets_only_the_inputs_it_takes_and_a_failure_scores_none():
 def test_the_agent_metrics_read_the_messages_as_user_input():
     inputs = lean.ragas_inputs(QUESTIONS["num-002"], result())
     metric = Metric(1.0)
-    asyncio.run(lean.score_ragas(inputs, {"agent_goal_accuracy": metric}))
+    asyncio.run(ragas_scores.score_ragas(inputs, {"agent_goal_accuracy": metric}))
     assert set(metric.seen) == {"user_input", "reference"} and metric.seen["user_input"] == inputs["messages"]
 
 
 def test_the_metric_set_has_no_tool_call_accuracy():
-    assert "tool_call_accuracy" not in lean.METRICS  # the locked set has no gold tool calls (owner)
-    assert set(lean.METRICS) == {
+    assert "tool_call_accuracy" not in ragas_scores.METRICS  # the locked set has no gold tool calls (owner)
+    assert set(ragas_scores.METRICS) == {
         "faithfulness",
         "factual_correctness",
         "context_precision",
@@ -159,7 +171,7 @@ def test_the_metric_set_has_no_tool_call_accuracy():
 
 
 def test_ragas_spend_is_priced_from_each_replys_usage_at_haiku_rates():
-    meter = lean.Meter()
+    meter = ragas_scores.Meter()
     meter.add({"input_tokens": 1_000_000, "output_tokens": 0})
     meter.add({"input_tokens": 0, "output_tokens": 1_000_000, "cache_read_input_tokens": 0})
     assert meter.usd == 0.10 + 0.50 and meter.calls == 2
@@ -211,11 +223,12 @@ def test_the_real_metrics_take_the_inputs_this_module_gives_them(monkeypatch):
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-key")
     monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-key")
-    metrics = lean.real_metrics(lean.Meter())  # builds clients only: no request is made
-    assert set(metrics) == set(lean.METRICS)
+    metrics = ragas_scores.real_metrics(ragas_scores.Meter())  # builds clients only: no request is made
+    assert set(metrics) == set(ragas_scores.METRICS)
+    assert metrics["factual_correctness"].mode == "recall"  # extra facts cost nothing (owner, 2026-12-08)
     for name, metric in metrics.items():
         params = set(inspect.signature(metric.ascore).parameters)
-        want = {"user_input" if k == "messages" else k for k in lean.INPUTS[name]}
+        want = {"user_input" if k == "messages" else k for k in ragas_scores.INPUTS[name]}
         assert want <= params, (name, params)
 
 

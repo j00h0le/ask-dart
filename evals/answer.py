@@ -2,7 +2,8 @@
 the probes, each answer scored in code and by the AI judge.
 
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
-        [--agent [--table-render off|plain|labelled]] [--oracle] [--facts] [--no-judge] [--max-spend 8]
+        [--agent [--table-render off|plain|labelled]] [--oracle] [--facts] [--no-judge | --ragas]
+        [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
     uv run python -m evals.answer rescore <run>.json
 
@@ -45,6 +46,8 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   route and who wrote the sub-questions (task 6b.11), and every summary split by route (`route:simple`,
   `route:complex`), so cost and latency are read per route (ADR 0061 decision 9).
   Pipeline runs and runs saved before 6b.7 carry none and still load, summarise and compare.
+- **ragas** (`--ragas`, task L.8): v2's metrics and settings (`evals/ragas_scores.py`) in place of our judge,
+  for the v1–v2 comparison; its spend counts toward `--max-spend`.
 - **confidently wrong:** an answer or partial with a claim judged unsupported or an item judged wrong;
   its own headline number, never merged with refusals; unknown while any judge item is unscored.
 - cost, seconds, model fallbacks, reranker fallbacks and retries, and drops by stage and reason
@@ -116,6 +119,7 @@ from backend.llm.call import LLMStop
 from backend.llm.settings import QUESTION_MAX_USD, RUN_MAX_USD
 from backend.search.keyword import Hit, SearchFilters
 from backend.search.rerank import Scored
+from evals import ragas_scores
 from evals.scoring import normalise
 from evals.testset import Figure, Question, Source, load_testset
 from evals.understand import gold_candidates, rate
@@ -744,6 +748,7 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "vector_fallbacks": sum(r.get("vector_fallbacks", 0) for r in records),
         "voyage_tokens": sum(r.get("voyage_tokens", 0) for r in records),
         "agent": _agent_summary(records),
+        "ragas": ragas_scores.means(records),
     }
 
 
@@ -935,7 +940,24 @@ Asker = Callable[[Question], Result]
 Judge = Callable[[Question, Result], dict[str, Any] | None]
 
 
+RAGAS_RESERVE_USD = 0.03  # the same for a question's Ragas calls (v2's took about $0.013)
 JUDGE_RESERVE_USD = 0.03  # a question's judge calls, kept free under the run cap (measured ~$0.0065)
+
+
+def ragas_inputs(q: Question, result: Result) -> dict[str, Any] | None:
+    """What Ragas reads of an answer: the reply without its source list (v2's has none) or the lines
+    code adds (notes on basis and period, dropped claims), and everything the writing step read, its
+    calculations included."""
+    from backend.agent.verify import source_text
+
+    answer, evidence = result.answer, result.evidence
+    if answer is None or evidence is None:
+        return None
+    calculations = [source_text(c.id, evidence, answer.language == "en") for c in answer.calculations if c.id]
+    contexts = [*evidence.texts.values(), *calculations]
+    gaps = tuple(m for m in answer.missing if not is_drop_line(m))
+    reply = replace(answer, citations=(), notes=(), missing=gaps).markdown()
+    return ragas_scores.inputs(q, result.outcome, reply, contexts)
 
 
 def run(
@@ -947,6 +969,7 @@ def run(
     max_spend: float,
     question_usd: float = QUESTION_MAX_USD,
     snapshot: Any = None,
+    ragas: Any = None,  # a `ragas_scores.RagasScorer`
 ) -> tuple[list[dict], str | None]:
     """Answer, judge and score each question in turn; stop before one more could pass `max_spend`, and
     on a provider stop (billing, auth) in the pipeline or the judge, keeping the question in hand."""
@@ -960,6 +983,9 @@ def run(
     for i, q in enumerate(questions, 1):
         judge_usd = judge.spent_usd if judge is not None else 0.0
         reserve = question_usd + (JUDGE_RESERVE_USD if judge is not None else 0.0)
+        if ragas is not None:
+            judge_usd += ragas.usd
+            reserve += RAGAS_RESERVE_USD
         if pipeline_usd + judge_usd + reserve > max_spend:
             return stop(f"run spend cap ${max_spend} reached before {q.id}")
         result = ask(q)
@@ -970,8 +996,10 @@ def run(
         except LLMStop as exc:
             judge_stop = f"judge stopped: {exc}"
         rec = score(q, result, judged=judged, stored=stored, snapshot=snapshot)
+        rec["ragas"] = ragas(ragas_inputs(q, result)) if ragas is not None else None
         records.append(rec)
         spent = pipeline_usd + (judge.spent_usd if judge is not None else 0.0)
+        spent += ragas.usd if ragas is not None else 0.0
         log.info(
             json.dumps(
                 {
@@ -1045,11 +1073,11 @@ def select(
     sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None, half: str | None = None
 ) -> list[Question]:
     """The questions to run, in file order; the held-out set is refused. `half` keeps one half of the
-    probes (the other sets are kept whole)."""
+    probes unless it is "both" (the other sets are kept whole)."""
     if unknown := [s for s in sets if s not in FILES]:
         raise ValueError(f"not a set this eval runs: {unknown} (the held-out set is for steps 7 and 9)")
     questions = [q for name in sets for q in load_testset(FILES[name]) if q.set == name]
-    if half:
+    if half and half != "both":
         questions = [q for q in questions if q.set != "probe" or q.split == half]
     if ids:
         if unknown_ids := sorted(set(ids) - {q.id for q in questions}):
@@ -1123,7 +1151,14 @@ def run_main(
             from backend.agent.facts import get_facts
 
             deps = replace(deps, get_facts=get_facts)
-        judge = None if args.no_judge else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
+        ragas = ragas_scores.RagasScorer() if args.ragas else None
+        if ragas is not None:
+            record["models"] = record["models"] | {"ragas": ragas_scores.SETTINGS}
+        judge = (
+            None
+            if args.no_judge or args.ragas
+            else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
+        )
         gold = {loc.rcept_no for q in questions for s in q.sources for loc in (s, *s.also)}
         filings = load_filing_hits(conn, gold) if args.oracle else {}
         unlocated = {q.id: u for q in questions if args.oracle and (u := unlocated_sources(q, filings))}
@@ -1149,6 +1184,7 @@ def run_main(
             max_spend=args.max_spend,
             question_usd=MODE_CAPS[mode][0],  # a question's own cap, kept free under the run's
             snapshot=snapshot,
+            ragas=ragas,
         )
     result = {
         "kind": "answer",
@@ -1172,6 +1208,7 @@ def run_main(
             "pipeline_usd": round(sum(r["cost_usd"] for r in records), 6),
             "judge": judge.budget.summary() if judge is not None else None,
             "judge_cache": _cache_counts(judge),
+            "ragas_usd": ragas.usd if ragas is not None else 0.0,
         },
         "stopped": stopped,
         "complete": stopped is None and len(records) == len(questions),
@@ -1326,12 +1363,13 @@ def main(
     parser.add_argument("--ids", nargs="+")
     parser.add_argument(
         "--half",
-        choices=["tuning", "judging"],
-        help="one half of the probe set (default tuning: the judging half is read only at checkpoints)",
+        choices=["tuning", "judging", "both"],
+        help="which half of the probe set (default tuning: the judging half is read only at checkpoints)",
     )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")
+    parser.add_argument("--ragas", action="store_true", help="score with Ragas, as v2 is, not our judge")
     parser.add_argument("--facts", action="store_true", help="read XBRL notes facts (task 6a.15)")
     parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
     parser.add_argument(

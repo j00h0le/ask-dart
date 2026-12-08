@@ -439,6 +439,24 @@ Two changes: the reply language now follows the request's sentence, not any Hang
 - **The small moves in Ragas, cost and time are within what one run can't tell apart;** only outcome and language were targeted.
 - **Still there:** rep-003 says what "all" the buyback decisions had in common but cites one of the eight, as in L.10. The statement is true, and so are the eight amounts and share counts (checked against the filings).
 
+### Ragas for both pipelines: ten development questions (task L.8)
+
+The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
+
+| Mean over the 8 answered (the other two, an ask-back and a refusal, were right in both) | v1 | v2 |
+|---|---|---|
+| Faithfulness | 0.926 | 0.821 (n 6) |
+| Factual correctness (recall) | 0.494 | 0.794 |
+| Context precision / recall | 0.785 / 0.812 | 0.548 / 0.710 |
+| Answer relevancy | 0.687 | 0.637 |
+| Agent goal accuracy | 0.875 | 0.875 |
+| Outcome right / asked figures right (all 10) | 8 of 10 / 5 of 6 | 9 of 10 / 6 of 6 |
+| Spend: pipeline + Ragas | $0.016 + $0.087 | $0.343 + $0.114 |
+
+- **Long answers went unscored.** Faithfulness failed on v2's two longest answers at Ragas's 4,096-token reply limit. The limit is now 16,000, as the report eval already had; the two questions run again were both scored (`2026-12-08T101642_answer_lean_development.json`, $0.17, limit 16,384). Runs at the old limit don't pair with later ones.
+- **Limits of these scores.** Factual correctness looks strict on rounding: v1's 100.4% against gold 100.43% (num-002) scored 0.33, where our figure check passes it. Faithfulness marks down a true "this company isn't covered" (par-001: 0.5 and 0.0), which no filing states. One question moves a lot between runs: text-001's factual correctness in v2 was 1.0, then 0.2.
+- **Checkpoint 6b's estimate:** 143 questions (103 development, 40 probes), one run each, at these per-question costs: v1 about $1.50, v2 about $6.50, **about $8 in all**. The probes should cost less, since refusals get no Ragas scores.
+
 ### Task L.6d: uncited sentences repaired, not cut
 
 L.6c's 16 cut sentences all lacked a citation. Replaying its 9 cut answers showed why the repair turn left them: the model puts one [id] at the end of a passage, and the old note said a number was unsupported but not which result shows it, then had the whole answer rewritten, which repeated the habit and sometimes broke sentences that had passed (my-005). The note now names the results that show each number and asks for the other sentences unchanged. The check is as strict as before.

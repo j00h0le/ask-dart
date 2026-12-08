@@ -41,12 +41,13 @@ from backend.lean.report import Report
 from backend.lean.tools import Registry
 from backend.llm.settings import HAIKU
 from evals.answer import ChunkKey, Stored, figure_matched, stored_chunks
-from evals.lean import EMBEDDINGS, REPO, Meter, _mean, _sha256, real_ask, real_metrics, run, score_ragas
+from evals.lean import REPO, _sha256, real_ask, run
+from evals.ragas_scores import EMBEDDINGS, MAX_TOKENS, Meter, real_metrics, score_ragas
+from evals.ragas_scores import mean as _mean
 from evals.testset import Figure
 
 SET = REPO / "evals" / "report_set.jsonl"
 METRICS = ("faithfulness", "answer_relevancy")
-RAGAS_MAX_TOKENS = 16_000  # faithfulness lists every claim of a report in one reply
 OUTCOMES = ("answer", "partial")
 
 
@@ -222,7 +223,7 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
     from evals.snapshot import SNAPSHOT_PATH
 
     prompts = ("backend/lean/prompt.md", "backend/lean/report.md")
-    ragas = {"model": HAIKU, "embeddings": EMBEDDINGS, "max_tokens": RAGAS_MAX_TOKENS}
+    ragas = {"model": HAIKU, "embeddings": EMBEDDINGS, "max_tokens": MAX_TOKENS}
     return {
         "ids": args.ids,
         "report_set": {"sha256": _sha256(SET)},
@@ -268,7 +269,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     meta = run_meta(args)  # before the run: the commit it ran on
     meter = Meter()
     loop = asyncio.new_event_loop()  # one loop: Ragas's async clients outlive each report
-    every = {} if args.no_ragas else real_metrics(meter, max_tokens=RAGAS_MAX_TOKENS)
+    every = {} if args.no_ragas else real_metrics(meter)
     metrics = {m: every[m] for m in METRICS if m in every}
 
     def scorer(request: Request, result: Result) -> dict[str, float | None] | None:

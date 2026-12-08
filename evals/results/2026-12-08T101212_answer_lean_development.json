@@ -1,0 +1,888 @@
+{
+ "kind": "answer",
+ "mode": "lean",
+ "created": "2026-12-08T10:12:12",
+ "judged": false,
+ "sets": [
+  "development"
+ ],
+ "ids": [
+  "text-001",
+  "num-002",
+  "cmp-001",
+  "my-004",
+  "rq-002",
+  "qu-005",
+  "par-001",
+  "un-001",
+  "fu-001",
+  "ev-002"
+ ],
+ "limit": null,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "8bf51c03521ddcbc2e6062d6f4f7549c0de962db",
+   "dirty": true
+  },
+  "models": {
+   "agent": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 3000,
+    "price": {
+     "input": 2.0,
+     "output": 10.0,
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "long_threshold": null,
+     "long": null
+    }
+   },
+   "ragas": {
+    "model": "claude-haiku-5-5",
+    "embeddings": "text-embedding-3-small",
+    "max_tokens": 4096,
+    "factual_correctness": "recall"
+   }
+  },
+  "prompts": {
+   "files": {
+    "backend/lean/prompt.md": "6bf76a6276a217ca4b86b2f830c8c164662eae9a024675d3e9db79be71d2a9cb"
+   }
+  },
+  "caps": {
+   "max_steps": 12,
+   "max_usd": 0.5,
+   "max_seconds": 240.0,
+   "max_tool_calls": 30,
+   "result_max_chars": 20000
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 10,
+   "outcome": 0.9,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.821,
+     "n": 6
+    },
+    "factual_correctness": {
+     "mean": 0.794,
+     "n": 8
+    },
+    "context_precision": {
+     "mean": 0.548,
+     "n": 8
+    },
+    "context_recall": {
+     "mean": 0.71,
+     "n": 8
+    },
+    "answer_relevancy": {
+     "mean": 0.637,
+     "n": 8
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.875,
+     "n": 8
+    }
+   },
+   "cost_usd": 0.3426,
+   "seconds_mean": 11.02
+  },
+  "development": {
+   "n": 10,
+   "outcome": 0.9,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.821,
+     "n": 6
+    },
+    "factual_correctness": {
+     "mean": 0.794,
+     "n": 8
+    },
+    "context_precision": {
+     "mean": 0.548,
+     "n": 8
+    },
+    "context_recall": {
+     "mean": 0.71,
+     "n": 8
+    },
+    "answer_relevancy": {
+     "mean": 0.637,
+     "n": 8
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.875,
+     "n": 8
+    }
+   },
+   "cost_usd": 0.3426,
+   "seconds_mean": 11.02
+  }
+ },
+ "questions": [
+  {
+   "id": "text-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "text": "삼양식품의 2025 사업보고서(2025.12 결산)에는 환율 변동의 영향과 대비책이 일부만 나옵니다. 환율이 실제로 오르내린 과정이나 그에 따른 손익 규모는 찾지 못했습니다. 찾은 내용은 환율 위험의 성격, 원화 환율 10% 변동 시 민감도, 관리 방식입니다 [20260318001082#737].\n\n**어떤 영향을 받는가**\n- 급격한 환율 변동은 제품 판매가격과 원·부재료 조달가격을 바꿔 매출이익에 영향을 줄 수 있습니다. 외화 자산과 부채는 영업외손익에 영향을 줄 수 있습니다. [20260318001082#73]\n- 해외 매출이 늘면서 주로 달러화, 위안화, 유로화, 엔화 관련 환율 위험에 노출되어 있습니다. [20260318001082#75]\n달러(USD)는 환율이 오르면 이익이 늘고 내리면 줄어듭니다. 유로(EUR)와 싱가포르달러(SGD)는 반대입니다. [20260318001082#737]\n- USD는 환율 상승 시 2025년 16,289,978천원 증가, 2024년 5,740,974천원 증가입니다. [20260318001082#737]\n- JPY는 환율 상승 시 2025년 343,329천원 증가, 2024년 597,516천원 증가입니다. [20260318001082#737]\n- EUR는 환율 상승 시 2025년 165,680천원 감소, 2024년 12,445천원 감소입니다. [20260318001082#737]\n- SGD는 환율 상승 시 2025년 7,748천원 감소이며, 2024년은 해당 없음입니다. [20260318001082#737]\n달러 표시 순자산이 늘었다는 뜻입니다. [20260318001082#737]\n- 별도 기준 달러 민감도는 28,156,355천원입니다. [20260318001082#440]\n\n**어떻게 대비했는가**\n- 위험 관리 방식은 환율동향 모니터링과 외화예금 관리입니다. 위험 측정은 현금흐름 추정과 민감도 분석으로 합니다. [20260318001082#74]\n- 환율변동 위험관리를 위해 통화선도 계약을 체결했고, 은행을 통해 매수 또는 매도하고 있습니다. [20260318001082#76]\n- 통화선도의 계약 규모나 평가손익은 이번 검색에서 확인하지 못했습니다.\n\n(출처에서 확인되지 않는 숫자나 id가 있는 문장 2개를 뺐습니다.)",
+   "numbers": null,
+   "judge": null,
+   "ragas": {
+    "faithfulness": null,
+    "factual_correctness": 1.0,
+    "context_precision": 0.6996,
+    "context_recall": 0.75,
+    "answer_relevancy": 0.6663,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 2,
+   "cut_sentences": [
+    "- 연결 기준으로 원화 환율이 10% 상승하면 세후이익과 자본이 아래처럼 달라집니다.",
+    "- 달러 민감도가 2024년 5,740,974천원에서 2025년 16,289,978천원으로 커졌습니다."
+   ],
+   "cost_usd": 0.069883,
+   "seconds": 20.326,
+   "steps": 4,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "환율 변동 영향 위험관리 외화 환위험 대응",
+      "company": "삼양식품",
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "환율 변동 위험 관리 방법 외화자산 부채 파생상품 환헤지 수출",
+      "company": "삼양식품",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 15
+  },
+  {
+   "id": "num-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "DL이앤씨의 2024년 말 연결 기준 부채비율은 **100.43%**입니다 [calc:1].\n\n- 부채총계는 4,866,692,108,869원입니다 [calc:1].\n- 자본총계는 4,845,710,111,118원입니다 [calc:1].\n\n부채비율은 부채총계를 자본총계로 나눈 값입니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 1.0,
+    "context_precision": 0.3333,
+    "context_recall": 0.6667,
+    "answer_relevancy": 0.7191,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.011592,
+   "seconds": 4.046,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "calculate_metric",
+     "args": {
+      "metric": "debt_ratio",
+      "company": "DL이앤씨",
+      "period": "2024FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 3
+  },
+  {
+   "id": "rq-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "recent_quarter",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "아니요, 줄었습니다. 에코프로비엠의 올해(2026년) 1~9월 연결 누적 매출은 1조 7,399.9억 원(1,739,988,814,451원)으로, 작년 같은 기간의 2조 345.7억 원(2,034,565,352,256원)보다 적습니다 [20261116001828#95].\n\n감소율은 -14.48%입니다 [expr:1].\n\n3분기(7~9월)만 보면 올해 5,579억 원, 작년 6,251억 원으로 이 역시 감소했습니다 [20261116001828#95].\n\n수익성도 나빠졌습니다. 같은 기간 연결 영업이익은 1,017.5억 원에서 509.7억 원으로 줄었습니다 [20261116001828#95].\n\n출처는 2026년 3분기 분기보고서의 연결 포괄손익계산서입니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9231,
+    "factual_correctness": 1.0,
+    "context_precision": 0.5848,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6348,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.047559,
+   "seconds": 14.509,
+   "steps": 7,
+   "tool_calls": 5,
+   "tool_errors": 1,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "search_filings",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에코프로비엠",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025Q3",
+       "2024Q3"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에코프로비엠",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2026Q3"
+      ],
+      "ytd": true
+     },
+     "ok": false
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에코프로비엠",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2026Q3"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "매출액 누적 전년 동기 9월30일 연결",
+      "company": "에코프로비엠",
+      "year": 2026,
+      "report_type": "분기보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "(1,739,988,814,451[20261116001828#95] - 2,034,565,352,256[20261116001828#95]) / 2,034,565,352,256[20261116001828#95]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 11
+  },
+  {
+   "id": "cmp-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**SK하이닉스**가 2025년에 매출 대비 이익을 더 많이 남겼습니다. 아래는 2025년 연결 기준 수치입니다.\n\n| 구분 | SK하이닉스 | 한미반도체 |\n|---|---|---|\n| 영업이익률 | 48.59% [calc:1] | 43.59% [calc:2] |\n| 순이익률 | 44.21% [expr:1] | 37.11% [expr:2] |\n\n- **SK하이닉스:** 매출액은 97.15조원, 영업이익은 47.21조원, 당기순이익은 42.95조원입니다 [20260317000635#104:r0c0][20260317000635#104:r4c0][20260317000635#104:r12c0].\n- **한미반도체:** 매출액은 5,766.8억원, 영업이익은 2,513.9억원, 당기순이익은 2,140.1억원입니다 [20260312001230#64:r0c0][20260312001230#64:r5c0][20260312001230#64:r13c0].\n\n영업이익률은 SK하이닉스가 5%p [expr:3], 순이익률은 7.1%p [expr:4] 더 높습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 1.0,
+    "context_precision": 0.2069,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6578,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.04451,
+   "seconds": 14.613,
+   "steps": 7,
+   "tool_calls": 12,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "SK하이닉스",
+      "accounts": [
+       "매출액",
+       "영업이익",
+       "당기순이익"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한미반도체",
+      "accounts": [
+       "매출액",
+       "영업이익",
+       "당기순이익"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "SK하이닉스",
+      "metric": "operating_margin",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "한미반도체",
+      "metric": "operating_margin",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "SK하이닉스",
+      "expression": "당기순이익 / 매출액",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "한미반도체",
+      "expression": "당기순이익 / 매출액",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "48.5928 - 43.5923"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "44.2093 - 37.11"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "48.5928[calc:1] - 43.5923[calc:2]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "44.2093[expr:1] - 37.11[expr:2]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[calc:1] - [calc:2]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[expr:1] - [expr:2]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "my-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "아니요, 바뀌지 않았습니다. 하이브의 감사인은 최근 3개 사업연도 내내 삼일회계법인입니다.\n\n- 제22기(당분기, 2026년 9월 30일 기준): 삼일회계법인 [20261116001746#audit0:adtor]\n- 제21기(전기): 삼일회계법인, 감사의견은 적정 [20261116001746#audit2:adtor][20261116001746#audit2:adt_opinion]\n- 제20기(전전기): 삼일회계법인, 감사의견은 적정 [20261116001746#audit4:adtor][20261116001746#audit4:adt_opinion]\n\n이 내용은 2026년 3분기 보고서의 회계감사인 항목에 나온 것입니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 0.75,
+    "context_precision": 0.0833,
+    "context_recall": 0.6,
+    "answer_relevancy": 0.5562,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.015502,
+   "seconds": 5.257,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "하이브",
+      "item": "회계감사인"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 14
+  },
+  {
+   "id": "qu-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "query_understanding",
+   "expected": "clarify",
+   "outcome": "clarify",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [
+    "051910",
+    "373220"
+   ],
+   "text": "\"LG\"라고만 하면 어느 회사인지 알 수 없습니다. 매출을 확인할 회사를 골라 주세요.\n\n- LG에너지솔루션\n- LG화학\n\n회사를 알려 주시면 가장 최근 보고서 기준으로 매출액을 찾아 드리겠습니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": null,
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.011054,
+   "seconds": 4.21,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LG",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 0
+  },
+  {
+   "id": "par-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "현대백화점의 2025년 연결 매출액은 4.23조원입니다 [20260318001314#129:r0c0]. LG전자는 제가 조회할 수 있는 30개 대상 기업에 들어 있지 않아 매출 자료를 찾지 못했습니다. 그래서 두 회사의 매출을 비교할 수 없습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.0,
+    "factual_correctness": 0.67,
+    "context_precision": 1.0,
+    "context_recall": 0.0,
+    "answer_relevancy": 0.6307,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.012851,
+   "seconds": 4.286,
+   "steps": 2,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대백화점",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LG전자",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 1
+  },
+  {
+   "id": "un-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "refuse",
+   "outcome": "refuse",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "POSCO홀딩스의 2027년 매출은 제시할 수 없습니다. 검색한 공시에는 2027년 매출 전망치나 가이던스가 없었습니다. 공시 보고서는 과거 실적과 이미 계약된 물량만 보여 주고, 향후 매출을 예측하지는 않습니다.\n\n참고할 만한 자료는 두 가지입니다.\n\n- **건설계약 잔여 수익:** 2025년 사업보고서에는 건설계약에서 2027년에 인식할 것으로 예상되는 매출이 5,309,999백만원으로 나와 있습니다 [20260311004517#485]. 이는 계약이 확정된 건설 부문 물량에 한정된 수치입니다. 회사 전체 매출 전망은 아닙니다.\n- **최근 실적:** 철강부문 매출(내부거래 제거 후)은 2024년 391,041억원이고 2025년 372,849억원이었습니다 [20260311004517#106]. 2026년 3분기 누계는 284,590억원입니다 [20261113001097#57].\n\n2027년 매출을 추정하려면 위 실적 추세에 증권사 컨센서스 같은 별도 가정을 더해야 합니다. 원하시면 연결 기준 연간 매출 추이를 정리해 드릴 수 있습니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": null,
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.043432,
+   "seconds": 14.861,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "POSCO홀딩스 2027년 매출 전망 목표",
+      "company": "POSCO홀딩스"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "fu-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "LG화학의 2024년 연결 매출은 48.92조원입니다 [20250731000339#152:r0c0]. 2025년 연결 매출은 45.93조원이었고 [20260313001195#142:r0c0], 전년 대비 2.98조원 감소했습니다 [expr:1].\n\n참고로 두 수치는 서로 다른 보고서에서 가져왔습니다. 계정명도 2024년은 \"매출\", 2025년은 \"영업수익\"으로 다르게 표시되어 있습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 0.33,
+    "context_precision": 0.8333,
+    "context_recall": 0.6667,
+    "answer_relevancy": 0.7026,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.019095,
+   "seconds": 8.176,
+   "steps": 5,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LG화학",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "45.93[20260313001195#142:r0c0] - 48.92[20250731000339#152:r0c0]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20260313001195#142:r0c0] - [20250731000339#152:r0c0]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 3
+  },
+  {
+   "id": "ev-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2024년 말 현대자동차의 자기주식은 보통주 4,468,561주 [20250312001148#treasury8:trmend_qy], 우선주 3,149,353주 [20250312001148#treasury9:trmend_qy]였습니다. 2023년 말과 비교하면 보통주는 줄었고 우선주는 소폭 줄었습니다.\n\n**2024년 11월 매입 결정**\n- 2024년 11월 27일 이사회가 자기주식 4,665,868주 매입을 결정했습니다 [20250312001148#25]. 보통주 3,906,545주와 우선주 759,323주(2우선주·3우선주 포함)입니다 [20250312001148#25][20241127000199#1]. 목적은 주주가치 제고와 주식기준보상입니다. [20250312001148#25]\n- 매입 예상 기간은 2024년 11월 28일부터 2025년 2월 27일까지였습니다. [20241127000199#1]\n\n**2024년 중 실제 매입 규모**\n- 2024년에는 결정 수량 중 1,149,093주만 매입했습니다 [20250312001148#25]. 보통주 962,496주, 우선주 186,597주입니다. [20250312001148#25]\n- 나머지 3,516,775주(보통주 2,944,049주, 우선주 572,726주)는 2025년 1분기에 매입을 마쳤습니다. [20250312001148#31]\n\n**2024년 자기주식 수 변동(2024FY 사업보고서)**\n\n| 구분 | 기초 | 취득 | 처분 | 소각 | 기말 |\n|---|---|---|---|---|---|\n| 보통주 | 7,700,625주 [20250312001148#treasury8:bsis_qy] | 962,496주 [20250312001148#treasury8:change_qy_acqs] | 2,079,245주 [20250312001148#treasury8:change_qy_dsps] | 2,115,315주 [20250312001148#treasury8:change_qy_incnr] | 4,468,561주 [20250312001148#treasury8:trmend_qy] |\n| 우선주 | 3,589,137주 [20250312001148#treasury9:bsis_qy] | 186,597주 [20250312001148#treasury9:change_qy_acqs] | 해당 없음 | 626,381주 [20250312001148#treasury9:change_qy_incnr] | 3,149,353주 [20250312001148#treasury9:trmend_qy] |\n\n- 11월 매입 결정 이후 취득분이 있었지만, 2024년 중 처분(직원·우리사주조합 지급 등)과 소각이 더 컸습니다. 그래서 보통주 자기주식은 연중 순감했습니다. 다만 이 변동분이 모두 11월 매입 결정 때문은 아닙니다.\n- 사업보고서는 보고기간말 자기주식 보유비율을 2.8%로 기재했습니다. [20250312001148#25]",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": null,
+    "factual_correctness": 0.6,
+    "context_precision": 0.642,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5309,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.067118,
+   "seconds": 19.912,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "search_filings",
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대자동차",
+      "item": "자기주식",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "자기주식 취득 결정 2024년 11월",
+      "company": "현대자동차"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대자동차",
+      "item": "자기주식 취득 및 처분",
+      "period": "2024FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 35
+  }
+ ],
+ "spend": {
+  "agent_usd": 0.3426,
+  "ragas_usd": 0.114287,
+  "ragas_calls": 192
+ }
+}

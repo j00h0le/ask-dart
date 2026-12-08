@@ -14,40 +14,26 @@ mean the same):
   names resolved to stock codes).
 - **numbers:** `evals.answer.number_check` on the answer text of an answer or partial; a refusal or
   error matches nothing.
-- **ragas:** on answers and partials where one is expected (a refusal has nothing to grade):
-  faithfulness, factual correctness and agent goal accuracy against the gold answer, context precision
-  and recall over the texts the tools returned, answer relevancy. Our own judge (`evals/judge.py`) is
-  not run: Ragas replaces it for lean (owner, 2026-12-06), so `judged` is false and `compare` refuses
-  `--metric correct` on these runs; `outcome` and `number` compare across lean and baseline runs.
-  Tool-call accuracy is left out: it needs gold tool calls, which the locked test set doesn't hold
-  (owner, 2026-12-06).
-- A metric that fails (a model or parsing error) scores None and is logged; it is never folded into a
-  mean as 0.
+- **ragas:** `evals/ragas_scores.py`, the same for v1 (task L.8), over the texts the tools returned. Our own
+  judge (`evals/judge.py`) is not run: Ragas replaces it for lean (owner, 2026-12-06), so `judged` is false
+  and `compare` refuses `--metric correct` on these runs. Tool-call accuracy is left out: it needs gold
+  tool calls, which the locked test set doesn't hold (owner, 2026-12-06).
 
-**Spend:** the agent's own cost per question, plus Ragas's Haiku calls metered from each reply's usage
-(an httpx response hook on the Anthropic client). The run stops before the next question once the two
-together reach `--max-spend`. OpenAI embedding calls (a few short texts a question) are not metered.
+**Spend:** the agent's own cost per question plus Ragas's. The run stops before the next question once the
+two together reach `--max-spend`.
 
 Messages for the agent metrics are converted here, not with `ragas.integrations.langgraph`, whose
 converter reads OpenAI-style tool calls from `additional_kwargs` and string content only; Anthropic
 replies carry content blocks and `AIMessage.tool_calls`.
 
-Sources (ragas 0.4.4, read from the installed source 2026-12-06): `ragas.metrics.collections`
-`Faithfulness`, `FactualCorrectness`, `ContextPrecision` (with reference), `ContextRecall`,
-`AnswerRelevancy(llm, embeddings)`, `AgentGoalAccuracyWithReference`, each `await m.ascore(...)` →
-`MetricResult.value`; `ragas.llms.llm_factory(model, provider="anthropic", client=AsyncAnthropic())`;
-`ragas.embeddings.OpenAIEmbeddings(client=AsyncOpenAI(), model=...)` (`embedding_factory` warns it is
-deprecated); `ragas.messages`
-`HumanMessage`, `AIMessage(tool_calls=[ToolCall(name, args)])`, `ToolMessage`. The collections API is
-the current one: https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/agents/ and
-https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/factual_correctness/ mark the
-`ragas.metrics` sample API deprecated in 0.4, removed in 1.0.
+Sources: `ragas.messages` `HumanMessage`, `AIMessage(tool_calls=[ToolCall(name, args)])`, `ToolMessage` (ragas
+0.4.4, installed source), https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/agents/; the
+rest of Ragas is in `evals/ragas_scores.py`.
 """
 
 from __future__ import annotations
 
 import argparse
-import asyncio
 import contextlib
 import hashlib
 import json
@@ -57,36 +43,23 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from statistics import fmean
 from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
 from backend.agent.resolve import resolve_company
 from backend.lean.agent import SPEC, Caps, Mode, Result
+from backend.lean.check import without_cut_note
 from backend.lean.tools import Registry
-from backend.llm.settings import HAIKU, HAIKU_PRICE
-from evals.answer import CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
+from evals import ragas_scores
+from evals.answer import ANSWERED, CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
+from evals.ragas_scores import mean as _mean
 from evals.testset import Question
 
 log = logging.getLogger("lean_eval")
 
 REPO = Path(__file__).resolve().parents[1]
 PROMPT = REPO / "backend" / "lean" / "prompt.md"
-ANSWERED = ("answer", "partial")
-EMBEDDINGS = "text-embedding-3-small"
-RAGAS_MAX_TOKENS = 4096
-
-# each metric's `ascore` inputs; "messages" goes in as the agent metric's `user_input`
-INPUTS: dict[str, tuple[str, ...]] = {
-    "faithfulness": ("user_input", "response", "retrieved_contexts"),
-    "factual_correctness": ("response", "reference"),
-    "context_precision": ("user_input", "reference", "retrieved_contexts"),
-    "context_recall": ("user_input", "retrieved_contexts", "reference"),
-    "answer_relevancy": ("user_input", "response"),
-    "agent_goal_accuracy": ("messages", "reference"),
-}
-METRICS = tuple(INPUTS)
 
 Ask = Callable[[Question], Result]
 Scorer = Callable[[Question, Result], dict[str, float | None] | None]
@@ -153,7 +126,7 @@ def ragas_messages(messages: Sequence[AnyMessage]) -> list[Any]:
     for m in messages:
         if isinstance(m, AIMessage):
             calls = [ToolCall(name=c["name"], args=dict(c.get("args") or {})) for c in m.tool_calls]
-            out.append(RAI(content=m.text, tool_calls=calls or None))
+            out.append(RAI(content=without_cut_note(m.text), tool_calls=calls or None))
         elif isinstance(m, ToolMessage):
             out.append(RTool(content=m.text))
         elif isinstance(m, HumanMessage):
@@ -162,82 +135,9 @@ def ragas_messages(messages: Sequence[AnyMessage]) -> list[Any]:
 
 
 def ragas_inputs(q: Question, result: Result) -> dict[str, Any] | None:
-    """What the metrics read; None when there is nothing to grade (not an answer or partial, or none
-    was expected)."""
-    if result.outcome not in ANSWERED or q.outcome not in ANSWERED or not result.answer:
-        return None
     contexts = [s.text for sid in result.registry.ids() if (s := result.registry.get(sid)) is not None]
-    return {
-        # a follow-up reads as one question only with its earlier user turns
-        "user_input": "\n".join([*(t.text for t in q.turns if t.role == "user"), q.question]),
-        "response": result.answer,
-        "retrieved_contexts": contexts,
-        "reference": q.answer,
-        "messages": ragas_messages(result.messages),
-    }
-
-
-async def _one(name: str, metric: Any, inputs: Mapping[str, Any]) -> float | None:
-    kwargs = {("user_input" if k == "messages" else k): inputs[k] for k in INPUTS[name]}
-    try:
-        value = (await metric.ascore(**kwargs)).value
-    except Exception as e:  # a model or parsing error: unscored, never 0
-        log.warning("ragas_metric_failed", extra={"fields": {"metric": name, "error": type(e).__name__}})
-        return None
-    return None if value is None else round(float(value), 4)
-
-
-async def score_ragas(inputs: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict[str, float | None]:
-    names = list(metrics)
-    values = await asyncio.gather(*(_one(n, metrics[n], inputs) for n in names))
-    return dict(zip(names, values, strict=True))
-
-
-class Meter:
-    """Ragas's Anthropic spend, from each reply's usage at Haiku's prices (its long-prompt rate is not
-    applied: Ragas's prompts are short)."""
-
-    def __init__(self) -> None:
-        self.usd = 0.0
-        self.calls = 0
-
-    def add(self, usage: Mapping[str, Any]) -> None:
-        p = HAIKU_PRICE
-        dollars = (
-            usage.get("input_tokens", 0) * p.input
-            + usage.get("output_tokens", 0) * p.output
-            + (usage.get("cache_read_input_tokens") or 0) * p.cache_read
-            + (usage.get("cache_creation_input_tokens") or 0) * p.cache_write
-        ) / 1e6
-        self.usd = round(self.usd + dollars, 6)
-        self.calls += 1
-
-
-def real_metrics(meter: Meter, max_tokens: int = RAGAS_MAX_TOKENS) -> dict[str, Any]:
-    import anthropic
-    from openai import AsyncOpenAI
-    from ragas.embeddings import OpenAIEmbeddings
-    from ragas.llms import llm_factory
-    from ragas.metrics import collections as rc
-
-    async def on_response(response: Any) -> None:
-        if response.request.url.path.endswith("/messages") and response.status_code == 200:
-            await response.aread()
-            meter.add(response.json().get("usage") or {})
-
-    client = anthropic.AsyncAnthropic(
-        http_client=anthropic.DefaultAsyncHttpxClient(event_hooks={"response": [on_response]})
-    )
-    llm = llm_factory(HAIKU, provider="anthropic", client=client, max_tokens=max_tokens)
-    embeddings = OpenAIEmbeddings(client=AsyncOpenAI(), model=EMBEDDINGS)
-    return {
-        "faithfulness": rc.Faithfulness(llm=llm),
-        "factual_correctness": rc.FactualCorrectness(llm=llm),
-        "context_precision": rc.ContextPrecision(llm=llm),
-        "context_recall": rc.ContextRecall(llm=llm),
-        "answer_relevancy": rc.AnswerRelevancy(llm=llm, embeddings=embeddings),
-        "agent_goal_accuracy": rc.AgentGoalAccuracyWithReference(llm=llm),
-    }
+    reply = without_cut_note(result.answer)
+    return ragas_scores.inputs(q, result.outcome, reply, contexts, lambda: ragas_messages(result.messages))
 
 
 # ---------------------------------------------------------------- the run
@@ -273,11 +173,6 @@ def run(
     return records, None
 
 
-def _mean(values: Sequence[float | None]) -> float | None:
-    kept = [v for v in values if v is not None]
-    return round(fmean(kept), 3) if kept else None
-
-
 def summarise(records: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Per set and overall: outcome and number rates, each Ragas metric's mean (with how many it
     scored), cost and time. Description only; headline claims come from `evals.compare`."""
@@ -287,16 +182,12 @@ def summarise(records: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out = {}
     for name, rs in groups.items():
         numbers = [float(r["numbers"]["ok"]) for r in rs if r["numbers"]]
-        scored = [r["ragas"] for r in rs if r["ragas"]]
         out[name] = {
             "n": len(rs),
             "outcome": _mean([float(r["outcome_ok"]) for r in rs]),
             "numbers": _mean(numbers),
             "errors": sum(r["error"] is not None for r in rs),
-            "ragas": {
-                m: {"mean": _mean([s.get(m) for s in scored]), "n": sum(s.get(m) is not None for s in scored)}
-                for m in METRICS
-            },
+            "ragas": ragas_scores.means(rs),
             "cost_usd": round(sum(r["cost_usd"] for r in rs), 4),
             "seconds_mean": _mean([r["seconds"] for r in rs]),
         }
@@ -338,7 +229,7 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
             "git": git_state(REPO),
             "models": {
                 "agent": asdict(SPEC),
-                "ragas": None if args.no_ragas else {"model": HAIKU, "embeddings": EMBEDDINGS},
+                "ragas": None if args.no_ragas else ragas_scores.SETTINGS,
             },
             "prompts": {"files": {"backend/lean/prompt.md": _sha256(PROMPT)}},
             "caps": asdict(Caps()),
@@ -394,22 +285,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
     questions = select(args.set, args.ids, args.limit)
     meta = run_meta(args)  # before the run: the commit it ran on
-    meter = Meter()
-    loop = asyncio.new_event_loop()  # one loop: Ragas's async clients outlive each question
-    metrics = {} if args.no_ragas else real_metrics(meter)
+    ragas = None if args.no_ragas else ragas_scores.RagasScorer()
 
     def scorer(q: Question, result: Result) -> dict[str, float | None] | None:
-        inputs = ragas_inputs(q, result) if metrics else None
-        return loop.run_until_complete(score_ragas(inputs, metrics)) if inputs else None
+        return ragas(ragas_inputs(q, result)) if ragas else None
 
     with real_ask() as ask:
-        records, stopped = run(questions, ask, scorer, max_spend=args.max_spend, spent=lambda: meter.usd)
+        records, stopped = run(
+            questions,
+            ask,
+            scorer,
+            max_spend=args.max_spend,
+            spent=lambda: ragas.usd if ragas else 0.0,
+        )
     tracing.flush()
     result = result_file(records, stopped, len(questions), meta)
     result["spend"] = {
         "agent_usd": round(sum(r["cost_usd"] for r in records), 4),
-        "ragas_usd": meter.usd,
-        "ragas_calls": meter.calls,
+        "ragas_usd": ragas.usd if ragas else 0.0,
+        "ragas_calls": ragas.calls if ragas else 0,
     }
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")

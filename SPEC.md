@@ -71,7 +71,7 @@ Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4
 | # | Target | Bar |
 |---|---|---|
 | A1 | Citations point to stored passages (figures without a matching chunk counted separately) | 100% |
-| A2 | Claims supported by the passage they cite (v1: our AI judge; v2: Ragas faithfulness; Ragas on both once L.8 is done) | ≥ 95% |
+| A2 | Claims supported by the passage they cite (Ragas faithfulness for both; v1 also has our AI judge) | ≥ 95% |
 | A3 | Refusal rate on unanswerable questions (locked set + probe set) | ≥ 90% |
 | A4 | False-refusal rate on answerable questions | ≤ 10% |
 | A5 | Number answers matching DART figures after unit normalisation, on the figures the question asked for (`evals/context_figures.json`; every gold figure reported beside it) | ≥ 80% |
@@ -104,7 +104,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
 | Backend | FastAPI (its own server-sent events) on uvicorn, v2 first; a rate limit per client (`limits`) and a daily cost cap; in Docker | in use |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
-| Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; Ragas for v1 next (L.8), eval gate at step 8 |
+| Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; eval gate at step 8 |
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
@@ -412,7 +412,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 - **Judge check:** score about 20 answers by hand and confirm the AI judge agrees
 - **Uncertainty:** layers and pipelines are compared on the same questions (paired), on the development set's Korean questions with English reported beside (ADR 0040: the English ones paraphrase Korean ones); per-type numbers are reported with counts and confidence intervals as description, not proof (ADR 0024). The reading rules are written down before the first scores. An answer comparison reads several runs per arm: each question scores its mean over the runs, with a 95% or 99% interval; on correctness, a verdict still missing after one re-judge scores 0; arms judged with a different judge model or prompts are refused (ADR 0060). Judge verdicts are cached on disk, keyed by what was sent (ADR 0061)
 
-**Tools:** pytest, our gold-figure check, and Ragas on Haiku 5.5 (faithfulness, factual correctness, context precision and recall, response relevancy, agent goal accuracy; `evals/lean.py`). Both pipelines get the same Ragas metrics and settings (v1's at L.8). Our own AI judge scores v1 only
+**Tools:** pytest, our gold-figure check, and Ragas on Haiku 5.5 (faithfulness, factual correctness, context precision and recall, response relevancy, agent goal accuracy; `evals/ragas_scores.py`). Both pipelines get the same Ragas metrics and settings, read only on what the model wrote, not the lines code adds; factual correctness is recall, the share of the gold answer covered. Our own AI judge scores v1 only
 
 ### 12.4 When it runs
 - **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034); from step 4 also the rewrite + question pool (`-rq`), which decides step 5 (ADR 0041)

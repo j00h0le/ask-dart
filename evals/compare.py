@@ -1,9 +1,12 @@
 """Compare two saved eval runs on the same questions (paired, ADR 0024): B minus A.
 
     uv run python -m evals.compare evals/results/A.json evals/results/B.json [--k 10] [--language ko]
-        [--metric outcome|correct|number]
+        [--metric outcome|correct|number|faithfulness|factual_correctness|...]
     uv run python -m evals.compare --a A1.json A2.json ... --b B1.json B2.json ... [--metric correct]
         [--confidence 0.95|0.99] [--language ko]
+
+**Ragas metrics** (task L.8; `evals/ragas_scores.py`) pair the questions both runs answered: a refusal has
+no Ragas score, so it is left out here and counted by `outcome`. Runs with other Ragas settings are refused.
 
 **Several runs per arm** (`--a`/`--b`, answer runs only; task 6b.7, ADR 0060): each arm scores a
 question by its mean over the arm's runs, and the bootstrap interval (95%, or 99% for ADR 0060's later
@@ -36,6 +39,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any
 
+from evals.ragas_scores import METRICS as RAGAS_METRICS
 from evals.scoring import CONFIDENCE, Paired, paired
 
 
@@ -51,7 +55,7 @@ def recalls(result: dict, k: int, language: str | None = None) -> dict[str, floa
 
 
 CORRECTNESS = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
-ANSWER_METRICS = ("outcome", "correct", "number")
+ANSWER_METRICS = ("outcome", "correct", "number", *RAGAS_METRICS)
 
 
 def _answer_value(r: dict, metric: str) -> float | None:
@@ -59,12 +63,25 @@ def _answer_value(r: dict, metric: str) -> float | None:
         return 0.0 if r.get("error") else float(r["outcome_ok"])
     if metric == "number":
         return None if r.get("numbers") is None else float(r["numbers"]["ok"])
+    if metric in RAGAS_METRICS:
+        return (r.get("ragas") or {}).get(metric)
     if r["expected"] not in ("answer", "partial"):
         return float(r["outcome_ok"])
     if r.get("error") or r["outcome"] not in ("answer", "partial"):
         return 0.0
     verdict = ((r.get("judge") or {}).get("correctness") or {}).get("verdict")
     return CORRECTNESS.get(verdict) if verdict else None
+
+
+def _check_ragas(runs: Sequence[dict], metric: str) -> None:
+    """Ragas scores pair only when every run has them, made with the same settings."""
+    if metric not in RAGAS_METRICS:
+        return
+    settings = [((r.get("record") or {}).get("models") or {}).get("ragas") for r in runs]
+    if not all(settings):
+        raise ValueError(f"a run that Ragas didn't score can't be read on {metric}")
+    if any(s != settings[0] for s in settings):
+        raise ValueError("the runs' Ragas settings differ (factual correctness was F1 before task L.8)")
 
 
 @dataclass(frozen=True)
@@ -132,6 +149,7 @@ def compare(
         if a[what]["sha256"] != b[what]["sha256"]
     ]
     if a.get("kind") == "answer":
+        _check_ragas([a, b], metric)
         warnings += [f"run {name} is incomplete (stopped early)" for name, r in (("A", a), ("B", b))
                      if r.get("complete") is False]  # fmt: skip
         ra, rb = a.get("record") or {}, b.get("record") or {}
@@ -251,6 +269,7 @@ def compare_arms(
     runs = [*arm_a, *arm_b]
     if any(r.get("kind") != "answer" for r in runs):
         raise ValueError("several runs per arm compare answer runs only (kind 'answer')")
+    _check_ragas(runs, metric)
     warnings: list[str] = []
     if metric == "correct":
         if not all(r.get("judged") for r in runs):

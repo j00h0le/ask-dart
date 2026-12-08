@@ -13,7 +13,7 @@ from backend.ingest import store
 from backend.lean.agent import Result
 from backend.lean.report import Cell, Report, Section, Sentence, Table, TableRow
 from backend.lean.tools import Registry, Source
-from evals import lean, lean_reports
+from evals import lean_reports, ragas_scores
 from evals.lean_reports import load_requests, ragas_inputs, record, summarise
 from evals.snapshot import load_snapshot
 
@@ -150,7 +150,7 @@ def test_main_saves_the_run_with_the_reports_themselves(monkeypatch, tmp_path):
 
 
 def test_the_report_metrics_are_two_of_the_lean_evals():
-    assert set(lean_reports.METRICS) == {"faithfulness", "answer_relevancy"} <= set(lean.METRICS)
+    assert set(lean_reports.METRICS) == {"faithfulness", "answer_relevancy"} <= set(ragas_scores.METRICS)
 
 
 @pytest.mark.integration

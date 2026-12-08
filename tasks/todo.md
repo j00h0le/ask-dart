@@ -13,13 +13,15 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answers stay frozen: these tasks score it, serve it and show it, and change nothing about how it searches, writes or checks. Order and choices: `tasks/plan.md`, Phase 5b and Phase 6.
 
 ### Task L.8: Ragas for v1
-- [ ] One shared Ragas module, used by `evals.lean` and `evals.answer`: v1's reply is scored with the same metrics and settings as v2's, on the passages and figures v1's writing step read; goal accuracy on the question and final reply, since v1 has no tool loop
-- [ ] Factual correctness in Ragas's `recall` mode for both, so a correct answer with extra facts isn't marked down (owner, 2026-12-08; whether the extras are supported is faithfulness's job). The mode is saved with each run, and `evals.compare` refuses to compare runs with different ones
-- [ ] `evals.compare` reads the Ragas metrics, paired. A run of 10 development questions through v1 and v2 gives checkpoint 6b's cost estimate; the test set untouched
+- [x] One shared Ragas module, used by `evals.lean` and `evals.answer`: v1's reply is scored with the same metrics and settings as v2's, on the passages and figures v1's writing step read; goal accuracy on the question and final reply, since v1 has no tool loop
+- [x] Factual correctness in Ragas's `recall` mode for both, so a correct answer with extra facts isn't marked down (owner, 2026-12-08; whether the extras are supported is faithfulness's job). The mode is saved with each run, and `evals.compare` refuses to compare runs with different ones
+- [x] `evals.compare` reads the Ragas metrics, paired. A run of 10 development questions through v1 and v2 gives checkpoint 6b's cost estimate; the test set untouched
 - Verify: `uv run pytest tests/test_answer_eval.py tests/test_lean_eval.py tests/test_evals.py`; the two runs in `evals/results/`
 - Files: `evals/ragas_scores.py` (new, moved from `evals/lean.py`), `evals/lean.py`, `evals/answer.py`, `evals/compare.py`, their tests
 - Skills: `agent-skills:source-driven-development` (Ragas)
 - Depends on: none · Size: M
+- Done 2026-12-08: `evals/ragas_scores.py` scores both pipelines, only on what the model wrote (lines our code adds were being graded as claims). Ten questions each: checkpoint 6b should cost about $8.
+- Surprise: faithfulness failed on v2's longest answers at 4,096 reply tokens, so the limit is now 16,000 (`evals/results/README.md`).
 
 ### Task L.15: v1's conversations in Postgres
 - [ ] v1 uses the same store as v2 (`open_checkpointer()`), its threads kept apart from v2's, so an id from one pipeline never opens the other's conversation
