@@ -14,13 +14,16 @@ Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answe
 
 ### Task L.17: v2's labels and number check (owner, 2026-12-08)
 Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It changes what v2 answers, so checkpoint 6b's v2 scores stop describing it.
-- [ ] The label: correcting a false premise is an `answer`; something nobody asked for and not found doesn't make an answer `partial`; a reply that gives related figures isn't a `refuse`. The owner decides what "not available, but here are related figures" counts as
-- [ ] The number check lets a sentence repeat a number from the question only when it also cites a figure that holds; everything else stays as strict. Find out why it passed pr-d2-t's figure, 1,000 times too high, and close that
-- [ ] Tuned and checked on new questions, not the development or probe questions read at the checkpoint, nor the research set (ADR 0079); the owner agrees the spend before v2 is run again in full (about $4.60, plus Ragas)
+- [x] The label: correcting a false premise is an `answer`; something nobody asked for and not found doesn't make an answer `partial`; a reply that gives related figures isn't a `refuse`. The owner decides what "not available, but here are related figures" counts as (decided 2026-12-08: `partial`)
+- [x] The number check lets a sentence repeat a number from the question only when it also cites a figure that holds; everything else stays as strict. Find out why it passed pr-d2-t's figure, 1,000 times too high, and close that
+- [x] Tuned and checked on new questions, not the development or probe questions read at the checkpoint, nor the research set (ADR 0079); the owner agrees the spend before v2 is run again in full (about $4.60, plus Ragas)
 - Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_check.py`, then the new questions live
 - Files: `backend/lean/agent.py`, `backend/lean/check.py`, their tests
 - Skills: `langchain-build-agent`
 - Depends on: checkpoint 6b · Size: M
+- Done 2026-12-08: 26 of 26 new questions labelled right (the old wording: 18); a correction may repeat the question's number beside a cited figure. pr-d2-t passed because the agent typed 1,563 people as `1.563` into the calculator; typed numbers are now whole and at most 12. No full run was made (`evals/results/README.md`).
+- Also done (owner): won divides by headcount, on 별도 amounts only, and a 별도 request points to the report's own statements, since DART's stored figures are 연결 only.
+- Expected refusals also accept a `partial` (owner): the new label makes about 12 of the 19 partial, with the same replies. The sets are unchanged.
 
 ### Task L.19: v1 and v2 on the research set
 - [ ] The owner agrees the spend, priced from checkpoint 6b's cost per question

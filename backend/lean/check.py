@@ -7,12 +7,16 @@ for amounts and 0.05 %p for percentages). The agent gives a failing answer one r
 and the answer says so (`cut`).
 
 What counts as a number: an amount with a unit (원 and its scales, %, %p, 원/주, 주, 명, English won
-amounts), read by 6a's `verify` readers. Known limits: a sentence with no id and
-no such number passes, so an uncited fact in prose is not caught (a report requires ids itself,
-`backend.lean.report`); a number without a unit (a year, a count of
-items) is not checked; a table number under a "(단위 : 백만원)" line matches at that unit or as is, and a
-bare source number may match any kind of amount, so the check is lenient there; it reads magnitudes, so
-a sign or the word 증가/감소 is not checked; sentences are split at . ! ? before a space or line end.
+amounts), read by 6a's `verify` readers. A number the question itself states may be repeated in a
+sentence where another number is in a source it cites, so a wrong premise can be corrected (task L.17;
+not in reports).
+
+Known limits: how such a sentence uses the question's number isn't checked; a sentence with no id and no
+such number passes, so an uncited fact in prose is not caught (a report requires ids itself,
+`backend.lean.report`); a number without a unit (a year, a count of items) is not checked; a table number
+under a "(단위 : 백만원)" line matches at that unit or as is, and a bare source number may match any kind
+of amount, so the check is lenient there; it reads magnitudes, so a sign or the word 증가/감소 is not
+checked; sentences are split at . ! ? before a space or line end.
 """
 
 from __future__ import annotations
@@ -113,10 +117,13 @@ def _supported(amount: Amount, values: list[Value]) -> bool:
     return any((k is None or k == kin) and matches(amount, v) for v, k in values)
 
 
-def check(answer: str, registry: Registry, *, english: bool | None = None) -> list[Problem]:
+def check(
+    answer: str, registry: Registry, *, english: bool | None = None, question: str = ""
+) -> list[Problem]:
     """The answer's failing sentences, in order; [] when every id and number traces to a source.
     `english`: the answer's language where the caller knows it (an English answer may quote a Korean
-    term); by default any Hangul makes it Korean."""
+    term); by default any Hangul makes it Korean. `question`: its own numbers may be repeated (a correction:
+    "5,589억원, not the 2조원 you asked about") in a sentence that cites a source for another number."""
     if english is None:
         english = not _HANGUL.search(answer)
     claims = [
@@ -124,11 +131,11 @@ def check(answer: str, registry: Registry, *, english: bool | None = None) -> li
         for line in answer.splitlines()
         for sentence in sentences(line)
     ]
-    return [p for p in check_claims(claims, registry, english=english) if p]
+    return [p for p in check_claims(claims, registry, english=english, question=question) if p]
 
 
 def check_claims(
-    claims: Sequence[tuple[str, Sequence[str]]], registry: Registry, *, english: bool
+    claims: Sequence[tuple[str, Sequence[str]]], registry: Registry, *, english: bool, question: str = ""
 ) -> list[Problem | None]:
     """Each (sentence, the ids it cites) checked on its own: its problem, or None when it passes."""
     calcs = [
@@ -143,14 +150,16 @@ def check_claims(
 
     cited = [i for _, ids in claims for i in ids if registry.get(i)]
     by_use = list(dict.fromkeys([*cited, *registry.ids()]))  # the answer's own sources first
+    asked = {(a.value, a.dim) for a in _claim_amounts(question, True, people=True)}
     problems: list[Problem | None] = []
     for sentence, ids in claims:
         unknown = tuple(i for i in ids if registry.get(i) is None)
-        values = list(calcs)
-        for i in ids:
-            values += values_of(i)
+        values = [v for i in ids for v in values_of(i)]
         prose = _BRACKET.sub(" ", sentence)  # the ids' own digits are not amounts
-        missing = [a for a in _claim_amounts(prose, english, people=True) if not _supported(a, values)]
+        amounts = _claim_amounts(prose, english, people=True)
+        missing = [a for a in amounts if not _supported(a, [*calcs, *values])]
+        if any(_supported(a, values) for a in amounts):  # a cited figure holds: the question's may stand by
+            missing = [a for a in missing if (a.value, a.dim) not in asked]
         if not unknown and not missing:
             problems.append(None)
             continue

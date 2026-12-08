@@ -72,6 +72,30 @@ def test_a_number_its_cited_source_lacks_fails():
     assert p.unsupported == ("250조원",) and p.unknown_ids == ()
 
 
+ASKED = "삼성전자의 2025년 매출이 400조원을 넘었는데 이유는?"
+
+
+def test_a_correction_may_repeat_the_questions_number_beside_a_cited_figure_that_holds():
+    answer = "매출액은 300.87조원으로, 질문하신 400조원에 못 미쳤습니다 [r1#fin3:flow]."
+    assert check(answer, REG, question=ASKED) == []
+    (p,) = check(answer, REG)
+    assert p.unsupported == ("400조원",)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "매출액은 400조원이다 [r1#fin3:flow].",  # no other figure
+        "매출액은 400조원이고 이익률은 10.88%이다.",  # the other figure holds, but nothing is cited
+        "매출액은 400조원이고 작년은 250조원이다 [r1#fin3:flow].",  # the other figure doesn't hold
+        "매출액은 300.87조원으로, 500조원에 못 미쳤다 [r1#fin3:flow].",  # not the question's number
+        "이익률은 300.87조원의 400%이다 [r1#fin3:flow].",  # the same digits in another unit
+    ],
+)
+def test_the_questions_number_passes_in_no_other_sentence(answer):
+    assert check(answer, REG, question=ASKED)
+
+
 def test_a_number_with_no_citation_fails():
     (p,) = check("매출액은 300.87조원이다.", REG)
     assert p.unsupported == ("300.87조원",)
@@ -208,6 +232,13 @@ def test_a_failing_answer_gets_one_repair_turn():
     assert result.steps == 3
     note = model.calls[2][0][-1]
     assert "250조원" in note.content
+
+
+def test_a_corrected_premise_needs_no_repair_and_is_not_cut():
+    corrected = "매출은 300조원으로, 질문하신 400조원에 못 미쳤다 [p1]."
+    model = FakeModel([tools_reply(call("search_filings", query="매출")), text_reply(corrected)])
+    result = run(model, question="삼성전자 2025년 매출이 400조원을 넘은 이유는?")
+    assert (result.answer, result.cut, result.steps, result.outcome) == (corrected, 0, 2, "answer")
 
 
 def test_the_repair_turn_may_call_tools_again():

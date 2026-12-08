@@ -500,6 +500,18 @@ The development set and both probe halves (143 questions), **1 run each**, both 
 - **Limits:** one run each, so run-to-run noise isn't measured; the groups are small, and their intervals are description only. Development questions were used to fix both pipelines. Some rerank results came from the disk cache, so times on new questions may be longer.
 - Spend: v1 $0.19 + Ragas $1.10, v2 $4.63 + Ragas $1.66, the ten rescored answers $0.04, the full rescore $1.13, answer accuracy and its checks $0.17: $8.92.
 
+### Task L.17: v2's labels and number check
+
+A live check on 27 new questions, none from the locked sets, on L.17's uncommitted tree over `3951c13`; not a score. Checkpoint 6b's v2 scores are from before it.
+
+- **Labels:** 26 of the 27 had an expected label. The new wording gets all 26, the old wording 18 on the same replies: it called four "not available, but here are related figures" replies and three events that never happened refusals, and a fourth such event a partial. The wording was changed once, after the first 22 questions, for one of those events; those replies were then labelled three times each with no change, and the last five questions, unseen, were all right (old wording: 1 of 5).
+- **pr-d2-t, 1,000 times too high:** the calculator refuses won divided by people, so the agent typed 1,563 employees as `1.563`, and the check trusts every calculation result. A typed number is now whole and at most 12. The division it wanted now works (below).
+- **Corrections:** the question's own number no longer gets a correcting sentence cut; nothing was cut in the 27.
+- **Per employee:** won now divides by a headcount, on 별도 amounts only, since DART's employee table covers the company without its subsidiaries; total pay by headcount stays refused (L.6f). DART's stored figures are 연결 only, so `get_financials` now points a 별도 request to the report's own statements. Eight new live questions: in the first four per-employee ones the comparison of two companies reasoned from 연결 sales and gave no figure; after the pointer it and three more (one of them a plain 별도 figure) were right.
+- **Expected refusals may also be partials** (owner, 2026-12-08), for both pipelines. Gold expects `refuse` on 19 development and probe questions. v2's saved checkpoint 6b replies to them say the asked figure isn't there, most with related figures: labelled again (measured, not tuned on), about 12 are now `partial`, where the saved labels had 4. The scorer now takes a refusal or a partial there; the sets are unchanged. On checkpoint 6b's saved labels, A3 would be 19 of 19 for v1 and for v2 (15 of 19 as scored then), and v2 gains 4 right outcomes. Known limit: a partial that did state the asked figure would pass too.
+- Runs saved before this hold the strict outcome, the checkpoint 6b tables above included: don't pair one with a newer run on `outcome` without rescoring it.
+- Spend: about $1.60.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.

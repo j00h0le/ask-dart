@@ -13,18 +13,18 @@
   there in code and takes its unit (beside it, else the passage's "(단위 : …)" line) and its sign from
   the passage; a number the passage doesn't show is refused by name. Known limit: which row, column
   or period it is isn't checked, so the model must pick like with like; the formula shows it.
-- **Units:** amounts convert to 원 first; `+`/`-` take two figures of one dimension; `*` and `/` take
-  a plain number only to scale a figure with units (an average's `/ 2`); `/` of one dimension is a
-  ratio, of two different ones refused. A ratio result is given in % (× 100 in code), so a ratio
-  scaled by any number is refused. Numbers are plain digits up to `MAX_CONSTANT`; an expression needs
-  at least one figure; no lone minus sign (it could turn 자본잠식 into a positive ratio). A zero or
-  negative denominator is refused (`calculate`'s sign rule: say 자본잠식 instead).
-- **Like with like:** one basis across the inputs (report facts carry none, so they don't mix with
-  statement figures); flows (anything but a balance) of one period and kind; balances at the flow's
-  period end or since the year-end before it (an average). A change between periods is the `growth`
-  metric in %, or a plain `[a] - [b]` of one figure in two periods (`subtraction`), which the toolbox
-  hands to `calculate`'s `difference` once company and account match. Elsewhere companies aren't
-  checked: the formula's labels name them.
+- **Units:** amounts convert to 원 first; `+`/`-` take two figures of one dimension; `*` and `/` take a plain
+  number only to scale a figure with units (an average's `/ 2`); `/` of one dimension is a ratio, of two
+  different ones refused, except a whole expression of won by people (per employee, in 원). A ratio result is
+  given in % (× 100 in code), so a ratio scaled by any number is refused. Typed numbers are whole, up to
+  `MAX_CONSTANT`; an expression needs at least one figure; no lone minus sign (it could turn 자본잠식 into a
+  positive ratio). A zero or negative denominator is refused (`calculate`'s sign rule: say 자본잠식 instead).
+- **Like with like:** one basis across the inputs (report facts carry none, so they don't mix with statement
+  figures; a headcount counts as 별도, so total pay by headcount stays refused, task L.6f); flows (anything
+  but a balance) of one period and kind; balances at the flow's period end or since the year-end before it
+  (an average). A change between periods is the `growth` metric in %, or a plain `[a] - [b]` of one figure
+  in two periods (`subtraction`), which the toolbox hands to `calculate`'s `difference` once company and
+  account match. Elsewhere companies aren't checked: the formula's labels name them.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ from backend.agent.calculate import (
 
 MAX_EXPRESSION_CHARS = 200
 MAX_OPERANDS = 8
-MAX_CONSTANT = Decimal(1000)  # numbers only divide or scale a figure (an average's 2, a 4-quarter sum)
-NUMBER = re.compile(r"^\d+(\.\d+)?$")  # no 1e9, 0x10, 1_000
+MAX_CONSTANT = 12  # a typed number only averages or annualizes a figure (2 balances, 4 quarters, 12 months)
+NUMBER = re.compile(r"^\d+$")  # whole: no 1.563 for 1,563 people (pr-d2-t), no 1e9, 0x10, 1_000
 SCALED_RATIO = "a ratio comes out in % already: don't scale it by a number (no × 100, / 0.01)"
 REF = re.compile(r"\[([^\[\]\s]+)\]")
 REF_NAME = "__ref{}"
@@ -286,7 +286,11 @@ def evaluate(
         if isinstance(node, ast.Constant):
             seg = ast.get_source_segment(parsed.source, node) or ""
             if not NUMBER.match(seg) or Decimal(seg) > MAX_CONSTANT:
-                raise ExpressionError(f"number {seg!r} not allowed: plain digits up to {MAX_CONSTANT}")
+                raise ExpressionError(
+                    f"number {seg!r} not allowed: a typed number is whole and at most {MAX_CONSTANT}. "
+                    "Units are converted and a ratio comes out in % already; write a number from a source "
+                    "as number[id]"
+                )
             return _Value(Decimal(seg), None, seg, seg)
         if isinstance(node, ast.UnaryOp):
             if isinstance(node.op, ast.USub):
@@ -310,7 +314,8 @@ def evaluate(
         else:
             if a.dim is None:
                 raise ExpressionError(SCALED_RATIO if b.dim is None else "can't divide a number by a figure")
-            if b.dim is not None and a.dim != b.dim:
+            per_head = top and (a.dim, b.dim) == ("money", "people")
+            if b.dim is not None and a.dim != b.dim and not per_head:
                 raise ExpressionError(f"can't divide different units ({a.dim} / {b.dim})")
             if b.value == 0:
                 raise ExpressionError(f"division by zero: {b.text} is 0")
@@ -320,7 +325,7 @@ def evaluate(
                     "(e.g. 자본잠식: say so instead of a percentage)"
                 )
             value = a.value / b.value
-            dim = None if b.dim is not None else a.dim
+            dim = a.dim if b.dim is None or per_head else None
         if abs(value) > MAX_ABS_WON:
             raise ExpressionError("value too large")
         text, worked = f"{a.text} {sym} {b.text}", f"{a.worked} {sym} {b.worked}"
@@ -337,8 +342,7 @@ def evaluate(
         else:
             unit = BASE_UNIT[result.dim]
 
-    def shared(attr: str) -> str | None:
-        values = {getattr(o, attr) for o in inputs}
+    def shared(values: set[str | None]) -> str | None:
         return values.pop() if len(values) == 1 else None
 
     step = f"expression: {text} = {worked} = {_show(value)} {unit}"
@@ -351,17 +355,24 @@ def evaluate(
         tuple(o.id for o in inputs),
         tuple(dict.fromkeys(s for o in inputs for s in o.sources)),
         used,
-        shared("period"),
-        shared("kind"),
-        shared("basis"),
+        shared({o.period for o in inputs}),
+        shared({o.kind for o in inputs}),
+        shared({_basis(o) for o in inputs}),
     )
 
 
+def _basis(o: Operand) -> str | None:
+    """A headcount is 별도: DART's employee table covers the reporting company, not its subsidiaries."""
+    return "별도" if o.unit == "명" else o.basis
+
+
 def _like_for_like(inputs: list[Operand]) -> None:
-    bases = {o.basis for o in inputs}
+    bases = {_basis(o) for o in inputs}
     if len(bases) > 1:
         named = sorted(b or "unknown" for b in bases)
-        raise ExpressionError(f"can't mix basis {named} (consolidated vs separate) in one expression")
+        people = any(o.unit == "명" for o in inputs)
+        hint = "; a headcount covers the company alone: use 별도 statement amounts with it" if people else ""
+        raise ExpressionError(f"can't mix basis {named} (consolidated vs separate) in one expression{hint}")
     flows = {(o.period, o.kind) for o in inputs if o.kind not in (None, "balance")}
     if len(flows) > 1:
         shown = ", ".join(f"{p} {k}" for p, k in sorted(flows, key=str))

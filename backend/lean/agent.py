@@ -175,9 +175,12 @@ class Label(BaseModel):
     """What the agent's finished reply turned out to be."""
 
     outcome: Literal["answer", "partial", "refuse", "clarify"] = Field(
-        description="answer: it answers all that was asked; partial: it answers only part and says what is "
-        "missing; refuse: it answers none of it (nothing found in the filings, or the company is not "
-        "covered); clarify: it asks which of several companies a name means"
+        description="answer: it answers all that was asked, or cites filings against what the question "
+        "takes for granted (asked why something happened, it shows that the filings have no such event); "
+        "a gap it mentions in something the question didn't ask for changes nothing. partial: something "
+        "the question asked for is missing, and it gives the rest or related figures. refuse: it gives "
+        "nothing from the filings that bears on the question (nothing found, or the company is not "
+        "covered). clarify: it asks which of several companies a name means"
     )
     candidates: list[str] = Field(
         default_factory=list, description="For clarify only: the companies it offers, as it names them"
@@ -386,7 +389,7 @@ class Limits(AgentMiddleware[LeanState]):
         if state.get("cap") or state.get("stop"):
             update["jump_to"] = "end"
         elif self._repairable(state, reply) and (
-            problems := check(reply.text, self.registry, english=_english(state))
+            problems := check(reply.text, self.registry, english=_english(state), question=_question(state))
         ):
             log.info("lean_repair", extra={"fields": {"sentences": len(problems)}})
             update.update(repaired=True, messages=[HumanMessage(repair_note(problems))], jump_to="model")
@@ -463,7 +466,7 @@ class Limits(AgentMiddleware[LeanState]):
             stop = stop if report else written.stop
             outcome = _report_outcome(report)
         else:
-            problems = check(answer, self.registry, english=english)
+            problems = check(answer, self.registry, english=english, question=question)
             removed = [p.sentence for p in problems]
             answer = cut(answer, problems, english=english)
             if answer and outcome == "error":  # not labelled yet
@@ -527,9 +530,13 @@ def _plain(message: AnyMessage) -> AnyMessage:
     return cls(_text(message))
 
 
+def _question(state: Any) -> str:
+    return _text(state["messages"][state["turn_start"]])
+
+
 def _english(state: Any) -> bool:
     """Whether this turn's question is in English, whatever the earlier turns were."""
-    return in_english(_text(state["messages"][state["turn_start"]]))
+    return in_english(_question(state))
 
 
 def in_english(text: str) -> bool:
