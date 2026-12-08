@@ -187,6 +187,27 @@ def test_a_refusal_goes_straight_to_the_fallback_and_its_tokens_are_charged():
     assert budget.by_provider == {"anthropic": pytest.approx(refused), "openai": pytest.approx(answered)}
 
 
+def test_a_time_cap_reached_while_waiting_for_room_releases_the_reservation(monkeypatch):
+    clock = FakeClock()
+    question = Budget("question", max_usd=1.0, max_seconds=10.0, clock=clock)
+    shared = Budget("run", max_usd=5.0)  # no time cap: a leaked hold here would block later tries for good
+    real_reserve = llm._reserve
+
+    def slow_reserve(budgets, usd):
+        real_reserve(budgets, usd)
+        clock.now += 9.5  # the wait for room used up the question's time: 0.5 s left, under MIN_TRY_S
+
+    monkeypatch.setattr(llm, "_reserve", slow_reserve)
+    primary = FakeProvider("anthropic", [reply()])
+
+    with pytest.raises(BudgetExceeded) as caught:
+        run(ROLE, primary, clock=clock, budgets=[question, shared])
+
+    assert caught.value.kind == "time" and primary.calls == []
+    for budget in (question, shared):
+        assert budget.reserved_usd == 0 and budget.in_flight == 0
+
+
 def test_a_schema_failure_is_an_error_that_is_not_retried_but_falls_back():
     primary = FakeProvider("anthropic", [SchemaError("text: Field required", usage=Usage(10, 5))])
     fallback = FakeProvider("openai", [reply()])
@@ -471,8 +492,10 @@ def test_a_loose_schema_is_refused_before_any_call():
 
 def test_settings_follow_adr_0044():
     roles = settings.ROLES
-    assert set(roles) == {"understand", "generate", "verify", "judge"}
-    for name in ("understand", "generate", "verify"):
+    assert set(roles) == {
+        "understand", "generate", "verify", "research", "plan", "best_effort", "grade", "judge"
+    }  # fmt: skip
+    for name in ("understand", "generate", "verify", "research", "plan", "best_effort", "grade"):
         assert roles[name].primary.model == "claude-haiku-5-5"
         assert roles[name].fallback is not None and roles[name].fallback.provider == "openai"
         assert roles[name].fallback.model.startswith("gpt-5-mini-")  # a dated snapshot
@@ -483,8 +506,14 @@ def test_settings_follow_adr_0044():
         "understand": 10,
         "generate": 25,
         "verify": 20,
+        "research": 20,
+        "plan": 15,  # ADR 0061's planner
+        "best_effort": 25,
+        "grade": 10,  # ADR 0061's evidence grader
         "judge": 90,
     }
+    assert (roles["grade"].primary.effort, roles["grade"].primary.max_tokens) == ("low", 1500)
+    assert (roles["plan"].primary.effort, roles["plan"].primary.max_tokens) == ("medium", 3000)
     assert (settings.QUESTION_MAX_USD, settings.QUESTION_MAX_SECONDS, settings.RUN_MAX_USD) == (0.04, 60, 3.0)
     assert all(r.deadline_s < settings.QUESTION_MAX_SECONDS for n, r in roles.items() if n != "judge")
 
@@ -823,6 +852,20 @@ def test_openai_errors_are_sorted_into_retry_stop_or_bug(status, code, error):
         complete(openai_provider(status, body))
 
 
+def test_openai_exhausted_credit_stops_instead_of_retrying():
+    """The 429 OpenAI sent on 2026-12-03 when the account had no credit left."""
+    body = {
+        "error": {
+            "message": "You have no credits remaining. Add credits to continue using the API at ...",
+            "type": "insufficient_quota",
+            "param": None,
+            "code": "credit_balance_exhausted",
+        }
+    }
+    with pytest.raises(BillingOrAuth, match="credit_balance_exhausted"):
+        complete(openai_provider(429, body))
+
+
 @pytest.mark.parametrize(
     ("exc", "error"), [(httpx2.ReadTimeout("slow"), TimedOut), (httpx2.ConnectError("reset"), Transient)]
 )
@@ -964,3 +1007,30 @@ def test_auth_stops_keep_only_the_error_type_status_and_code():
     with pytest.raises(BillingOrAuth) as anthropic_err:
         complete(anthropic_provider(401, anthropic_error(401, "authentication_error", leak)))
     assert "sk-proj" not in str(anthropic_err.value) and "401" in str(anthropic_err.value)
+
+
+# ---- Voyage tokens in the shared budget (task 6b.5, ADR 0061 decisions 4 and 6) -----------------
+
+
+def test_voyage_tokens_are_counted_beside_list_price_dollars_not_in_the_model_spend():
+    budget = Budget("question", max_usd=0.08, max_voyage_tokens=1_000_000)
+
+    budget.charge_voyage(35_000)
+    budget.charge_voyage(0)
+
+    summary = budget.summary()
+    assert summary["voyage_tokens"] == 35_000 and summary["voyage_usd"] == pytest.approx(0.00175)
+    assert summary["max_voyage_tokens"] == 1_000_000 and summary["spent_usd"] == 0.0
+
+
+def test_a_budget_at_its_voyage_cap_stops_searches_but_not_model_calls():
+    budget = Budget("question", max_usd=1.0, max_voyage_tokens=100)
+    budget.charge_voyage(100)
+
+    with pytest.raises(BudgetExceeded, match="Voyage"):
+        budget.check(voyage=True)  # a search (ADR 0070: only searches spend Voyage tokens)
+    budget.check()  # a model call or a node's guard: the answer is still written
+
+
+def test_a_question_is_capped_at_a_million_voyage_tokens():
+    assert settings.QUESTION_MAX_VOYAGE_TOKENS == 1_000_000 and settings.VOYAGE_USD_PER_M == 0.05

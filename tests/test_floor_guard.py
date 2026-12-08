@@ -145,7 +145,14 @@ def test_removed_rule_is_flagged():
 
 @pytest.mark.parametrize(
     "path",
-    ["evals/testset.jsonl", "evals/corpus_snapshot.json", "evals/probes.jsonl", "evals/notes_set.jsonl"],
+    [
+        "evals/testset.jsonl",
+        "evals/corpus_snapshot.json",
+        "evals/probes.jsonl",
+        "evals/notes_set.jsonl",
+        "evals/report_set.jsonl",
+        "evals/research_set.jsonl",
+    ],
 )
 def test_editing_the_locked_eval_files_is_flagged(path):
     edit = diff(path, added=['{"id": "q1", "answer": "new"}'], removed=['{"id": "q1", "answer": "old"}'])
@@ -174,3 +181,23 @@ def test_no_merge_base_exits_2(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["floor_guard.py", "--base", "nonexistent"])
     assert floor_guard.main() == 2
+
+
+def test_owner_approved_findings_are_reported_not_failed(tmp_path):
+    approved = tmp_path / "approved.txt"
+    approved.write_text("# owner, 2026-12-07\nrule-removed CONSTRAINTS.md\n", encoding="utf-8")
+    findings = [
+        floor_guard.Finding("rule-removed", "CONSTRAINTS.md", "| Coverage: project | ..."),
+        floor_guard.Finding("rule-removed", "other.md", "| X | ..."),
+        floor_guard.Finding("test-deleted", "CONSTRAINTS.md", "file deleted"),
+    ]
+    kept, allowed = floor_guard.split_approved(findings, floor_guard.load_approved(str(approved)))
+    assert [(f.rule, f.file) for f in kept] == [
+        ("rule-removed", "other.md"),
+        ("test-deleted", "CONSTRAINTS.md"),
+    ]
+    assert [(f.rule, f.file) for f in allowed] == [("rule-removed", "CONSTRAINTS.md")]
+
+
+def test_a_missing_approved_file_approves_nothing(tmp_path):
+    assert floor_guard.load_approved(str(tmp_path / "none.txt")) == set()

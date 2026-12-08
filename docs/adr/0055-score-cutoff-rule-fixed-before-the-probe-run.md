@@ -37,3 +37,5 @@ Date: 2026-12-01 · Status: accepted (owner, 2026-12-01) · Task 6a.13 · Settle
 
 ## Outcome
 Applied at task 6a.14 (2026-12-01): Korean 0.6666, English 0.649 (by the paired offset, 15 pairs), floors 0.6089 / 0.5913; not lowered for refusals; text-001 kept; both tuning refusal searches clear it. Now `rerank.CUTOFFS`; details in `evals/results/README.md` (Final score cutoff).
+
+Agent mode, decision 8 (task 6b.9, 2026-12-03): Korean 0.6669, English 0.5714 (its own value), floors 0.6318 / 0.5363, on the research loop's own searches; now `rerank.MODE_CUTOFFS["agent"]` and `MODE_FLOORS["agent"]`; details in `evals/results/README.md` (Agent mode's own cutoff and floor).

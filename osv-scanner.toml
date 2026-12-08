@@ -1,0 +1,5 @@
+# Accepted vulnerabilities; each has a row in CONSTRAINTS.md's Exceptions table. After its date the scan fails again.
+[[IgnoredVulns]]
+id = "GHSA-w8v5-vhqr-4h9v" # diskcache, through Ragas (row E1)
+ignoreUntil = 2027-03-07
+reason = "No fixed version. Needs write access to a diskcache folder, and nothing here opens one: Ragas's disk cache is off."

@@ -70,6 +70,15 @@ ROLES: dict[str, RoleSpec] = {
     "understand": RoleSpec("understand", _haiku("low", 4000), _gpt5_mini("low", 4000), deadline_s=10),
     "generate": RoleSpec("generate", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
     "verify": RoleSpec("verify", _haiku("medium", 6000), _gpt5_mini("medium", 6000), deadline_s=20),
+    # The only role that calls tools (ADR 0061 decision 1): one turn of a research loop. Its fallback
+    # switches a whole loop, never one turn (decision 2; `backend.llm.tools.ToolConversation.restart_on`).
+    "research": RoleSpec("research", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=20),
+    # The complex route's planner: each target's sub-question and queries (ADR 0061 decision 1, ADR 0070).
+    "plan": RoleSpec("plan", _haiku("medium", 3000), _gpt5_mini("medium", 3000), deadline_s=15),
+    # A loop stopped by a cap writes up what it found and names what's missing (ADR 0061, ADR 0066).
+    "best_effort": RoleSpec("best_effort", _haiku("medium", 8000), _gpt5_mini("medium", 8000), deadline_s=25),
+    # The evidence check's grader, only for passages the rules can't settle (ADR 0061, ADR 0055 decision 8).
+    "grade": RoleSpec("grade", _haiku("low", 1500), _gpt5_mini("low", 1500), deadline_s=10),
     # Outside the per-question cap; never falls back, so two judges never mix in one comparison.
     "judge": RoleSpec(
         "judge", ModelSpec("anthropic", SONNET, "low", 8000, SONNET_PRICE), None, deadline_s=90
@@ -83,5 +92,27 @@ ROLES: dict[str, RoleSpec] = {
 QUESTION_MAX_USD = 0.04
 QUESTION_MAX_SECONDS = 60
 RUN_MAX_USD = 3.0  # default for an eval run; `--max-spend` overrides it
+# Voyage reranking, counted apart from the model spend (ADR 0061 decisions 4 and 6): a question's token
+# cap, and rerank-3's list price for the run record (https://docs.voyageai.com/docs/pricing).
+QUESTION_MAX_VOYAGE_TOKENS = 1_000_000
+VOYAGE_USD_PER_M = 0.05
+
+# Agent mode's caps (ADR 0061 decision 4; built at task 6b.8, ADR 0066). Each stops a research loop and
+# goes to the best-effort step, so the question ends as partial, never as an error.
+AGENT_MAX_USD = 0.08  # per question, model calls
+AGENT_SIMPLE_MAX_SECONDS = 150  # per question on the simple route
+# per question on the complex route (task 6b.11): agent mode's hard stop; the router narrows a simple
+# question's budget to the simple route's cap
+AGENT_COMPLEX_MAX_SECONDS = 180
+# kept back from the loops for best-effort, generate and verify at their primary deadlines (25 + 25 + 20 s)
+AGENT_RESERVE_SECONDS = 70
+# and their spend: the three primaries' reservations (`call.reserve_usd`) with prompts up to 50,000
+# characters each (ADR 0066); a loop gets the question's spend less this
+AGENT_RESERVE_USD = 0.03
+MAX_LOOPS = 6  # research loops per question (the simple route runs one)
+MAX_LOOP_TURNS = 6  # tool turns per loop, a fallback restart's included
+MAX_TURN_CALLS = 4  # tool calls run per turn; the rest are answered as refused
+MAX_LOOP_SEARCHES = 4  # search_filings calls per loop, evidence retries included (task 6b.9)
+MAX_EVIDENCE_RETRIES = 2  # evidence check retries per sub-question (ADR 0055 decision 8, task 6b.9)
 
 API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}

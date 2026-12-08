@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import pytest
 
@@ -141,10 +141,48 @@ def test_dart_data_is_marked_as_such():
     assert "DART 구조화 재무데이터" in ko[0] and "DART structured financial data" in en[0]
 
 
+def test_a_report_fact_is_dart_data_with_a_label_of_its_own():
+    """ADR 0068: a DS002/DS005 fact is `dart_data`, labelled as DART data with its row, not as
+    structured financial data; section path and viewer link as for any source."""
+    reg = Registry()
+    section = ("VIII. 임원 및 직원 등에 관한 사항", "1. 임원 및 직원 등의 현황")
+    fact_id = f"{R2}#empt:sm"
+    reg.add(
+        Source(
+            fact_id,
+            "dart_data",
+            R2,
+            "NAVER",
+            "사업보고서 (2025.12)",
+            section,
+            detail="직원 현황 · 회사 전체 · 합계",
+            dataset="report_facts",
+        )
+    )
+    _, ko = render_citations(reg, [fact_id])
+    _, en = render_citations(reg, [fact_id], english=True)
+    path, row = " > ".join(section), "직원 현황 · 회사 전체 · 합계"
+    assert ko == [f"[1] NAVER 사업보고서 (2025.12) · {path} · DART 데이터: {row} · {dart_url(R2)}"]
+    assert en == [f"[1] NAVER 사업보고서 (2025.12) · {path} · DART data: {row} · {dart_url(R2)}"]
+    assert reg.resolve(f"[{fact_id}]").ids == (fact_id,)
+
+
 def test_a_calculation_lists_its_inputs_as_citations_of_their_own():
     numbers, lines = render_citations(registry(), ["calc:1"])
     assert numbers == {"calc:1": 1, f"{R}#40:r3c0": 2, f"{R2}#fin5:ytd": 3}
     assert lines[0] == "[1] 계산: 영업이익 / 매출액 × 100 = 13.33% (입력 [2] [3])"
+
+
+def test_a_calculation_writes_each_input_amount_beside_its_citation():
+    reg = registry()
+    calc = reg["calc:1"]
+    reg.add(replace(calc, id="calc:2", input_values=("4조원", "30조원")))
+
+    _, ko = render_citations(reg, ["calc:2"])
+    _, en = render_citations(reg, ["calc:2"], english=True)
+
+    assert ko[0] == "[1] 계산: 영업이익 / 매출액 × 100 = 13.33% (입력 [2] 4조원, [3] 30조원)"
+    assert en[0] == "[1] Calculation: 영업이익 / 매출액 × 100 = 13.33% (inputs [2] 4조원, [3] 30조원)"
 
 
 def test_rendering_an_unknown_id_is_an_error():

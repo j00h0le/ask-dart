@@ -177,12 +177,23 @@ def test_per_share_figures_stay_per_share():
         ("ratio", ("원", "주")),
         ("percent_change", ("%", "%")),
         ("q4", ("원/주", "원/주")),
+        ("sum", ("명", "주")),
+        ("difference", ("명", "원")),
     ],
 )
 def test_units_an_operation_cannot_combine_are_refused(op, units):
     a, b = units
     with pytest.raises(CalculationError, match="unit"):
         calculate(op, [figure("a", 1, a, "a"), figure("b", 2, b, "b")])
+
+
+def test_people_are_a_dimension_of_their_own_that_adds_and_grows():
+    """ADR 0063 decision 9: 명 is a dimension (people), so headcounts sum, change and grow like shares."""
+    a = figure("a", 1_000, "명", "2024 직원 수", "2024FY", kind="balance")
+    b = figure("b", 1_100, "명", "2025 직원 수", "2025FY", kind="balance")
+    assert calculate("sum", [a, b]).unit == "명"
+    assert calculate("difference", [b, a]).value == 100
+    assert calculate("percent_change", [a, b]).value == 10
 
 
 def test_an_unknown_unit_is_refused():

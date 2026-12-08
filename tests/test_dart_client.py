@@ -488,3 +488,102 @@ def test_an_unknown_stock_code_is_a_lookup_error(tmp_path):
     make_zip(tmp_path / "corpCode.zip", {"CORPCODE.xml": CORP_CODES})
     with pytest.raises(LookupError, match="000000"):
         DartClient(api_key="test-key", raw_dir=tmp_path).find_company_by_stock_code("000000")
+
+
+# ---- DS002 / DS005 report facts (task 6b.10d, ADR 0068), cached per request ----
+
+
+def client_by_path(responses: dict[str, dict], seen: list, raw_dir: Path) -> DartClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(200, json=responses[request.url.path.rsplit("/", 1)[-1]])
+
+    client = DartClient(api_key="test-key", raw_dir=raw_dir)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+    return client
+
+
+def test_report_items_asks_for_one_regular_report_and_caches_it(tmp_path):
+    rows = [{"rcept_no": "20260310000001", "fo_bbm": "DX", "sexdstn": "남", "sm": "1,000"}]
+    seen: list = []
+    client = client_by_path({"empSttus.json": {"status": "000", "list": rows}}, seen, tmp_path)
+
+    first = client.report_items("empSttus", "00126380", 2025, "FY")
+    again = client.report_items("empSttus", "00126380", 2025, "FY")
+
+    assert first == again == rows
+    assert len(seen) == 1
+    path, params = seen[0]
+    assert path.endswith("/empSttus.json")
+    assert {k: params[k] for k in ("corp_code", "bsns_year", "reprt_code")} == {
+        "corp_code": "00126380",
+        "bsns_year": "2025",
+        "reprt_code": "11011",
+    }
+
+
+def test_report_items_caches_no_data_and_raises_on_errors(tmp_path):
+    seen: list = []
+    client = client_by_path({"alotMatter.json": {"status": "013", "message": "none"}}, seen, tmp_path)
+    assert client.report_items("alotMatter", "x", 2026, "Q1") == []
+    assert client.report_items("alotMatter", "x", 2026, "Q1") == []
+    assert len(seen) == 1
+
+    bad = client_by_path({"alotMatter.json": {"status": "020", "message": "limit"}}, [], tmp_path / "b")
+    with pytest.raises(DartError, match="020"):
+        bad.report_items("alotMatter", "x", 2026, "Q1")
+    assert not list((tmp_path / "b").rglob("*.json"))
+
+
+def test_report_items_refuses_an_endpoint_outside_the_list(tmp_path):
+    with pytest.raises(ValueError):
+        client_by_path({}, [], tmp_path).report_items("../document", "x", 2025, "FY")
+
+
+def test_event_items_asks_for_a_date_range_and_caches_it(tmp_path):
+    rows = [{"rcept_no": "20260105000001", "aq_pp": "주주가치 제고"}]
+    seen: list = []
+    client = client_by_path({"tsstkAqDecsn.json": {"status": "000", "list": rows}}, seen, tmp_path)
+
+    first = client.event_items("tsstkAqDecsn", "00126380", date(2024, 1, 1), date(2026, 11, 30))
+    again = client.event_items("tsstkAqDecsn", "00126380", date(2024, 1, 1), date(2026, 11, 30))
+
+    assert first == again == rows
+    assert len(seen) == 1
+    assert {k: seen[0][1][k] for k in ("bgn_de", "end_de")} == {"bgn_de": "20240101", "end_de": "20261130"}
+
+
+def test_report_items_refresh_asks_again_and_replaces_the_cache(tmp_path):
+    answers = iter(
+        [{"status": "000", "list": [{"rcept_no": "old"}]}, {"status": "000", "list": [{"rcept_no": "new"}]}]
+    )
+    seen: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(200, json=next(answers))
+
+    client = DartClient(api_key="test-key", raw_dir=tmp_path)
+    client.http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+
+    assert client.report_items("empSttus", "00126380", 2025, "FY") == [{"rcept_no": "old"}]
+    assert client.report_items("empSttus", "00126380", 2025, "FY", refresh=True) == [{"rcept_no": "new"}]
+    assert client.report_items("empSttus", "00126380", 2025, "FY") == [{"rcept_no": "new"}]
+    assert len(seen) == 2
+
+
+def test_a_path_like_corp_code_never_reaches_the_cache(tmp_path):
+    client = client_by_path({}, [], tmp_path)
+    with pytest.raises(ValueError):
+        client.report_items("empSttus", "../x", 2025, "FY")
+    with pytest.raises(ValueError):
+        client.event_items("piicDecsn", "a/b", date(2025, 1, 1), date(2025, 2, 1))
+
+
+def test_a_cached_answer_is_written_whole(tmp_path):
+    client = client_by_path({"empSttus.json": {"status": "000", "list": [{"rcept_no": "1"}]}}, [], tmp_path)
+
+    client.report_items("empSttus", "00126380", 2025, "FY")
+
+    assert not list(tmp_path.rglob("*.part"))
+    assert len(list(tmp_path.rglob("*.json"))) == 1

@@ -1,0 +1,32 @@
+/* The order matters (Astryx core README, "Next.js (simplest)"). */
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+
+/* A citation is a small raised mark, like a footnote's. It can be clicked a little around its text. */
+.citation {
+  position: relative;
+  margin-inline-start: 1px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.75em;
+  line-height: 1;
+  vertical-align: super;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-inner);
+}
+
+.citation::after {
+  content: '';
+  position: absolute;
+  inset: -6px -1px;
+}
+
+.citation:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}

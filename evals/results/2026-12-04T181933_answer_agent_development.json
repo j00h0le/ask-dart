@@ -1,0 +1,6342 @@
+{
+ "kind": "answer",
+ "mode": "agent",
+ "created": "2026-12-04T18:19:33",
+ "sets": [
+  "development"
+ ],
+ "half": null,
+ "ids": [
+  "text-001",
+  "text-002",
+  "text-003",
+  "text-004",
+  "text-005",
+  "text-006",
+  "text-007",
+  "text-008",
+  "my-011",
+  "par-001",
+  "par-002",
+  "par-003",
+  "par-004",
+  "par-005",
+  "un-004",
+  "un-006",
+  "ev-001",
+  "ev-002",
+  "ev-003",
+  "ev-004",
+  "ev-005",
+  "ev-006",
+  "ev-007"
+ ],
+ "limit": null,
+ "oracle": false,
+ "facts": {
+  "on": false,
+  "module_sha256": null
+ },
+ "judged": true,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "916f89849188a902f3ac3d703589206194d66938",
+   "dirty": true
+  },
+  "prompts": {
+   "hash": "ebc2bc5d97888430553cff3b379989041bf79a59deaf288324ed6de0f98c767c",
+   "data_rule_sha256": "3b132644eba236387f75db8427a3d0b65e49f2ea552df9d2a5519ce88f7ddd43",
+   "files": {
+    "backend/agent/prompts/best_effort.md": "cbd4faef553403fce5112c40b9bc166f38286acf214f56b6d88a55e8ce8f6600",
+    "backend/agent/prompts/generate.md": "20a26e79bf6edcc48793d975173db172a19885210babc4de5c58650d5e217e0d",
+    "backend/agent/prompts/grade.md": "785c178c0f93c1022629263a3fb4eb10cf07813f099968875c5ff101efc579aa",
+    "backend/agent/prompts/plan.md": "68f73740d3f8303080260e0fa3bd2b2c6e7d09c98f0f1e30a6d66496ccd2b342",
+    "backend/agent/prompts/research.md": "305370f89325835ebf4acccdfa83bfe3be6199209672dee58fc022b8205806cf",
+    "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+    "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+    "evals/prompts/judge_answer.md": "c1bc6652e8142be11cbba645c250c51c6f3aae9bbdc99e01d3af3bc0e3f18efc",
+    "evals/prompts/judge_support.md": "92b1e0b39fd259bf0f22bf207eb596b88949e95c28890dde1a78be83c75e0281"
+   }
+  },
+  "models": {
+   "understand": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "generate": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "verify": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "research": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "plan": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 15
+   },
+   "best_effort": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "grade": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 1500,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 1500,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "judge": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-sonnet-5-5",
+     "effort": "low",
+     "max_tokens": 8000,
+     "price": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write": 2.5,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "fallback": null,
+    "deadline_s": 90
+   }
+  },
+  "caps": {
+   "question_max_usd": 0.04,
+   "question_max_seconds": 60,
+   "run_max_usd": 2.0
+  },
+  "embedding": {
+   "model_id": 1,
+   "name": "BAAI/bge-m3",
+   "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+   "dims": 1024,
+   "variant": "full",
+   "skip_notes_tables": false
+  },
+  "reranker": {
+   "model": "voyage/rerank-3",
+   "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+   "cutoffs": {
+    "ko": 0.6666,
+    "en": 0.649
+   },
+   "cutoffs_by_mode": {
+    "pipeline": {
+     "ko": 0.6666,
+     "en": 0.649
+    },
+    "agent": {
+     "ko": 0.6669,
+     "en": 0.5714
+    }
+   }
+  },
+  "mode": "agent"
+ },
+ "search": {
+  "top_k": 5,
+  "mode": "agent",
+  "cutoff": {
+   "by": "language of the reranked text (ADR 0055)",
+   "ko": 0.6669,
+   "en": 0.5714
+  },
+  "rerank_depth": 50,
+  "with_question": true,
+  "max_searches": null,
+  "basis_filter": "written only"
+ },
+ "spend": {
+  "pipeline_usd": 0.080817,
+  "judge": {
+   "label": "judge",
+   "max_usd": 2.0,
+   "max_seconds": null,
+   "spent_usd": 0.180158,
+   "spent_by_provider": {
+    "anthropic": 0.180158
+   },
+   "calls": {
+    "judge": 42
+   },
+   "fallbacks": {},
+   "failures": {},
+   "invalid_tool_inputs": {},
+   "max_voyage_tokens": null,
+   "voyage_tokens": 0,
+   "voyage_usd": 0.0,
+   "cancelled": false
+  },
+  "judge_cache": {
+   "hits": 2,
+   "misses": 42
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 23,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.652,
+    "k": 15,
+    "n": 23,
+    "ci": [
+     0.449,
+     0.812
+    ]
+   },
+   "confusion": {
+    "answer->answer": 7,
+    "answer->partial": 7,
+    "answer->refuse": 1,
+    "partial->partial": 8
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "unanswered": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "citations": {
+    "chunk_citations": 36,
+    "stored": 36,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 19
+   },
+   "support": {
+    "rate": 0.906,
+    "k": 48,
+    "n": 53,
+    "ci": [
+     0.797,
+     0.959
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 9,
+    "correct": 11,
+    "wrong": 2
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.227,
+    "k": 5,
+    "n": 22,
+    "ci": [
+     0.101,
+     0.434
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 8,
+    "n": 8,
+    "ci": [
+     0.676,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 72,
+    "verify:number_period": 2,
+    "verify:number_value": 2,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 5
+   },
+   "cost_usd": {
+    "total": 0.080817,
+    "mean": 0.003514,
+    "p50": 0.003447,
+    "p95": 0.006635,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 463.34,
+    "mean": 20.145217,
+    "p50": 19.13,
+    "p95": 34.1,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 10,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 1166708,
+   "agent": {
+    "questions": 23,
+    "loops": {
+     "mean": 1.217,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 46,
+     "get_financials": 8,
+     "get_report_facts": 15,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 58,
+     "empty": 14,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 18,
+     "pass:cutoff": 9,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "development": {
+   "n": 23,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.652,
+    "k": 15,
+    "n": 23,
+    "ci": [
+     0.449,
+     0.812
+    ]
+   },
+   "confusion": {
+    "answer->answer": 7,
+    "answer->partial": 7,
+    "answer->refuse": 1,
+    "partial->partial": 8
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "unanswered": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "citations": {
+    "chunk_citations": 36,
+    "stored": 36,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 19
+   },
+   "support": {
+    "rate": 0.906,
+    "k": 48,
+    "n": 53,
+    "ci": [
+     0.797,
+     0.959
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 9,
+    "correct": 11,
+    "wrong": 2
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.227,
+    "k": 5,
+    "n": 22,
+    "ci": [
+     0.101,
+     0.434
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 8,
+    "n": 8,
+    "ci": [
+     0.676,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 72,
+    "verify:number_period": 2,
+    "verify:number_value": 2,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 5
+   },
+   "cost_usd": {
+    "total": 0.080817,
+    "mean": 0.003514,
+    "p50": 0.003447,
+    "p95": 0.006635,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 463.34,
+    "mean": 20.145217,
+    "p50": 19.13,
+    "p95": 34.1,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 10,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 1166708,
+   "agent": {
+    "questions": 23,
+    "loops": {
+     "mean": 1.217,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 46,
+     "get_financials": 8,
+     "get_report_facts": 15,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 58,
+     "empty": 14,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 18,
+     "pass:cutoff": 9,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "development:ko": {
+   "n": 23,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.652,
+    "k": 15,
+    "n": 23,
+    "ci": [
+     0.449,
+     0.812
+    ]
+   },
+   "confusion": {
+    "answer->answer": 7,
+    "answer->partial": 7,
+    "answer->refuse": 1,
+    "partial->partial": 8
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "unanswered": {
+    "rate": 0.043,
+    "k": 1,
+    "n": 23,
+    "ci": [
+     0.008,
+     0.21
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.5,
+    "k": 7,
+    "n": 14,
+    "ci": [
+     0.268,
+     0.732
+    ]
+   },
+   "citations": {
+    "chunk_citations": 36,
+    "stored": 36,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 19
+   },
+   "support": {
+    "rate": 0.906,
+    "k": 48,
+    "n": 53,
+    "ci": [
+     0.797,
+     0.959
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 9,
+    "correct": 11,
+    "wrong": 2
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.227,
+    "k": 5,
+    "n": 22,
+    "ci": [
+     0.101,
+     0.434
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 8,
+    "n": 8,
+    "ci": [
+     0.676,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 72,
+    "verify:number_period": 2,
+    "verify:number_value": 2,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 5
+   },
+   "cost_usd": {
+    "total": 0.080817,
+    "mean": 0.003514,
+    "p50": 0.003447,
+    "p95": 0.006635,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 463.34,
+    "mean": 20.145217,
+    "p50": 19.13,
+    "p95": 34.1,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 10,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 1166708,
+   "agent": {
+    "questions": 23,
+    "loops": {
+     "mean": 1.217,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 46,
+     "get_financials": 8,
+     "get_report_facts": 15,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 58,
+     "empty": 14,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 18,
+     "pass:cutoff": 9,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "expected:answer": {
+   "n": 15,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.467,
+    "k": 7,
+    "n": 15,
+    "ci": [
+     0.248,
+     0.699
+    ]
+   },
+   "confusion": {
+    "answer->answer": 7,
+    "answer->partial": 7,
+    "answer->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.067,
+    "k": 1,
+    "n": 15,
+    "ci": [
+     0.012,
+     0.298
+    ]
+   },
+   "unanswered": {
+    "rate": 0.067,
+    "k": 1,
+    "n": 15,
+    "ci": [
+     0.012,
+     0.298
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.429,
+    "k": 3,
+    "n": 7,
+    "ci": [
+     0.158,
+     0.75
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.429,
+    "k": 3,
+    "n": 7,
+    "ci": [
+     0.158,
+     0.75
+    ]
+   },
+   "citations": {
+    "chunk_citations": 24,
+    "stored": 24,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 19
+   },
+   "support": {
+    "rate": 0.949,
+    "k": 37,
+    "n": 39,
+    "ci": [
+     0.831,
+     0.986
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 7,
+    "correct": 7
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.143,
+    "k": 2,
+    "n": 14,
+    "ci": [
+     0.04,
+     0.399
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 17,
+    "verify:number_period": 2,
+    "verify:number_value": 2,
+    "verify:unneeded_citation": 1,
+    "verify:unsupported": 5
+   },
+   "cost_usd": {
+    "total": 0.056771,
+    "mean": 0.003785,
+    "p50": 0.003574,
+    "p95": 0.006635,
+    "max": 0.006635
+   },
+   "seconds": {
+    "total": 321.5,
+    "mean": 21.433333,
+    "p50": 19.79,
+    "p95": 40.54,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 6,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 506288,
+   "agent": {
+    "questions": 15,
+    "loops": {
+     "mean": 1.067,
+     "max": 2
+    },
+    "tool_calls": {
+     "search_filings": 26,
+     "get_financials": 2,
+     "get_report_facts": 15,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 36,
+     "empty": 10,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 10,
+     "pass:cutoff": 5,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "expected:partial": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 8,
+    "n": 8,
+    "ci": [
+     0.676,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 8
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.571,
+    "k": 4,
+    "n": 7,
+    "ci": [
+     0.25,
+     0.842
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.571,
+    "k": 4,
+    "n": 7,
+    "ci": [
+     0.25,
+     0.842
+    ]
+   },
+   "citations": {
+    "chunk_citations": 12,
+    "stored": 12,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "support": {
+    "rate": 0.786,
+    "k": 11,
+    "n": 14,
+    "ci": [
+     0.524,
+     0.924
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "wrong": 2,
+    "correct": 4,
+    "partial": 2
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.375,
+    "k": 3,
+    "n": 8,
+    "ci": [
+     0.137,
+     0.694
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 8,
+    "n": 8,
+    "ci": [
+     0.676,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 55,
+    "verify:unneeded_citation": 1
+   },
+   "cost_usd": {
+    "total": 0.024046,
+    "mean": 0.003006,
+    "p50": 0.002177,
+    "p95": 0.009023,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 141.84,
+    "mean": 17.73,
+    "p50": 16.0,
+    "p95": 34.1,
+    "max": 34.1
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 4,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 660420,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.5,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 20,
+     "get_financials": 6
+    },
+    "tool_outcomes": {
+     "ok": 22,
+     "empty": 4,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:cutoff": 4,
+     "pass:figure": 8
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "route:complex": {
+   "n": 3,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.667,
+    "k": 2,
+    "n": 3,
+    "ci": [
+     0.208,
+     0.939
+    ]
+   },
+   "confusion": {
+    "answer->partial": 1,
+    "partial->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 3,
+    "ci": [
+     0.0,
+     0.562
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 3,
+    "ci": [
+     0.0,
+     0.562
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "citations": {
+    "chunk_citations": 7,
+    "stored": 7,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 3
+   },
+   "support": {
+    "rate": 0.8,
+    "k": 8,
+    "n": 10,
+    "ci": [
+     0.49,
+     0.943
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "wrong": 1,
+    "partial": 2
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.333,
+    "k": 1,
+    "n": 3,
+    "ci": [
+     0.061,
+     0.792
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 2,
+    "n": 2,
+    "ci": [
+     0.342,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 43,
+    "verify:number_period": 2,
+    "verify:number_value": 1
+   },
+   "cost_usd": {
+    "total": 0.019105,
+    "mean": 0.006368,
+    "p50": 0.006635,
+    "p95": 0.009023,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 88.9,
+    "mean": 29.633333,
+    "p50": 32.83,
+    "p95": 34.1,
+    "max": 34.1
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 575065,
+   "agent": {
+    "questions": 3,
+    "loops": {
+     "mean": 2.667,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 14,
+     "get_report_facts": 2,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 17,
+     "empty": 3,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:cutoff": 3,
+     "pass:figure": 5
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "route:simple": {
+   "n": 20,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.65,
+    "k": 13,
+    "n": 20,
+    "ci": [
+     0.433,
+     0.819
+    ]
+   },
+   "confusion": {
+    "answer->answer": 7,
+    "answer->partial": 6,
+    "answer->refuse": 1,
+    "partial->partial": 6
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.05,
+    "k": 1,
+    "n": 20,
+    "ci": [
+     0.009,
+     0.236
+    ]
+   },
+   "unanswered": {
+    "rate": 0.05,
+    "k": 1,
+    "n": 20,
+    "ci": [
+     0.009,
+     0.236
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.583,
+    "k": 7,
+    "n": 12,
+    "ci": [
+     0.32,
+     0.807
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.583,
+    "k": 7,
+    "n": 12,
+    "ci": [
+     0.32,
+     0.807
+    ]
+   },
+   "citations": {
+    "chunk_citations": 29,
+    "stored": 29,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 16
+   },
+   "support": {
+    "rate": 0.93,
+    "k": 40,
+    "n": 43,
+    "ci": [
+     0.814,
+     0.976
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 7,
+    "correct": 11,
+    "wrong": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.211,
+    "k": 4,
+    "n": 19,
+    "ci": [
+     0.085,
+     0.433
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 6,
+    "n": 6,
+    "ci": [
+     0.61,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 29,
+    "verify:number_value": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 5
+   },
+   "cost_usd": {
+    "total": 0.061712,
+    "mean": 0.003086,
+    "p50": 0.003029,
+    "p95": 0.005491,
+    "max": 0.005905
+   },
+   "seconds": {
+    "total": 374.44,
+    "mean": 18.722,
+    "p50": 18.48,
+    "p95": 26.3,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 9,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 591643,
+   "agent": {
+    "questions": 20,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "search_filings": 32,
+     "get_financials": 8,
+     "get_report_facts": 13
+    },
+    "tool_outcomes": {
+     "ok": 41,
+     "empty": 11,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 13,
+     "pass:cutoff": 6,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "type:event": {
+   "n": 7,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.286,
+    "k": 2,
+    "n": 7,
+    "ci": [
+     0.082,
+     0.641
+    ]
+   },
+   "confusion": {
+    "answer->answer": 2,
+    "answer->partial": 4,
+    "answer->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.143,
+    "k": 1,
+    "n": 7,
+    "ci": [
+     0.026,
+     0.513
+    ]
+   },
+   "unanswered": {
+    "rate": 0.143,
+    "k": 1,
+    "n": 7,
+    "ci": [
+     0.026,
+     0.513
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.6,
+    "k": 3,
+    "n": 5,
+    "ci": [
+     0.231,
+     0.882
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.6,
+    "k": 3,
+    "n": 5,
+    "ci": [
+     0.231,
+     0.882
+    ]
+   },
+   "citations": {
+    "chunk_citations": 9,
+    "stored": 9,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 15
+   },
+   "support": {
+    "rate": 0.923,
+    "k": 12,
+    "n": 13,
+    "ci": [
+     0.667,
+     0.986
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 3,
+    "correct": 3
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.167,
+    "k": 1,
+    "n": 6,
+    "ci": [
+     0.03,
+     0.564
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 7,
+    "verify:number_period": 2,
+    "verify:number_value": 2,
+    "verify:unsupported": 2
+   },
+   "cost_usd": {
+    "total": 0.027379,
+    "mean": 0.003911,
+    "p50": 0.003632,
+    "p95": 0.006635,
+    "max": 0.006635
+   },
+   "seconds": {
+    "total": 141.88,
+    "mean": 20.268571,
+    "p50": 18.05,
+    "p95": 32.83,
+    "max": 32.83
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 3,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 92199,
+   "agent": {
+    "questions": 7,
+    "loops": {
+     "mean": 1.143,
+     "max": 2
+    },
+    "tool_calls": {
+     "get_report_facts": 14,
+     "search_filings": 11,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 18,
+     "empty": 10,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 1,
+    "caps_hit": {
+     "turns": 1
+    },
+    "best_effort_questions": 1,
+    "evidence": {
+     "pass:figure": 7,
+     "fail:no_passage": 2
+    },
+    "evidence_retry_questions": 1
+   }
+  },
+  "type:multi_year": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "numbers_all": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "support": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "wrong": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 43
+   },
+   "cost_usd": {
+    "total": 0.009023,
+    "mean": 0.009023,
+    "p50": 0.009023,
+    "p95": 0.009023,
+    "max": 0.009023
+   },
+   "seconds": {
+    "total": 34.1,
+    "mean": 34.1,
+    "p50": 34.1,
+    "p95": 34.1,
+    "max": 34.1
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 488379,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 3.0,
+     "max": 3
+    },
+    "tool_calls": {
+     "search_filings": 12
+    },
+    "tool_outcomes": {
+     "ok": 9,
+     "empty": 3,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:cutoff": 3
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:partial": {
+   "n": 5,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 5,
+    "n": 5,
+    "ci": [
+     0.566,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 5
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.8,
+    "k": 4,
+    "n": 5,
+    "ci": [
+     0.376,
+     0.964
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.8,
+    "k": 4,
+    "n": 5,
+    "ci": [
+     0.376,
+     0.964
+    ]
+   },
+   "citations": {
+    "chunk_citations": 8,
+    "stored": 8,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 10,
+    "n": 10,
+    "ci": [
+     0.722,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 4,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 5,
+    "n": 5,
+    "ci": [
+     0.566,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 12
+   },
+   "cost_usd": {
+    "total": 0.008955,
+    "mean": 0.001791,
+    "p50": 0.00161,
+    "p95": 0.003447,
+    "max": 0.003447
+   },
+   "seconds": {
+    "total": 68.44,
+    "mean": 13.688,
+    "p50": 12.48,
+    "p95": 21.97,
+    "max": 21.97
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 143731,
+   "agent": {
+    "questions": 5,
+    "loops": {
+     "mean": 1.4,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_financials": 4,
+     "search_filings": 5
+    },
+    "tool_outcomes": {
+     "ok": 9,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 7
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:text": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.625,
+    "k": 5,
+    "n": 8,
+    "ci": [
+     0.306,
+     0.863
+    ]
+   },
+   "confusion": {
+    "answer->answer": 5,
+    "answer->partial": 3
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "citations": {
+    "chunk_citations": 15,
+    "stored": 15,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 4
+   },
+   "support": {
+    "rate": 0.962,
+    "k": 25,
+    "n": 26,
+    "ci": [
+     0.811,
+     0.993
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 4,
+    "correct": 4
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 10,
+    "verify:unneeded_citation": 1,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.029392,
+    "mean": 0.003674,
+    "p50": 0.003411,
+    "p95": 0.005905,
+    "max": 0.005905
+   },
+   "seconds": {
+    "total": 179.62,
+    "mean": 22.4525,
+    "p50": 19.79,
+    "p95": 40.54,
+    "max": 40.54
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 3,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 414089,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "search_filings": 15,
+     "get_financials": 2,
+     "get_report_facts": 1
+    },
+    "tool_outcomes": {
+     "ok": 18,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 3,
+     "pass:cutoff": 5
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:unanswerable": {
+   "n": 2,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 2,
+    "n": 2,
+    "ci": [
+     0.342,
+     1.0
+    ]
+   },
+   "confusion": {
+    "partial->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 2,
+    "ci": [
+     0.0,
+     0.658
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "support": {
+    "rate": 0.5,
+    "k": 1,
+    "n": 2,
+    "ci": [
+     0.095,
+     0.905
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "wrong": 1,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 1.0,
+    "k": 2,
+    "n": 2,
+    "ci": [
+     0.342,
+     1.0
+    ]
+   },
+   "gap_stated": {
+    "rate": 1.0,
+    "k": 2,
+    "n": 2,
+    "ci": [
+     0.342,
+     1.0
+    ]
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:unneeded_citation": 1
+   },
+   "cost_usd": {
+    "total": 0.006068,
+    "mean": 0.003034,
+    "p50": 0.002523,
+    "p95": 0.003545,
+    "max": 0.003545
+   },
+   "seconds": {
+    "total": 39.3,
+    "mean": 19.65,
+    "p50": 18.96,
+    "p95": 20.34,
+    "max": 20.34
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 2,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 28310,
+   "agent": {
+    "questions": 2,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 2,
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 4,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:cutoff": 1,
+     "pass:figure": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "text-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼양식품은 2025년 사업보고서에서 급격한 환율변동이 제품 판매가격과 원·부재료 조달가격을 바꿔 매출이익에 영향을 줄 수 있고, 외화표시 자산·부채는 영업외손익에 영향을 줄 수 있다고 밝혔습니다.[1]\n\n참고:\n- 민감도 분석 금액은 재무제표 주석 기준이며, 사업보고서 경영진단 항목의 민감도 표에는 다른 금액이 나와 있습니다.\n\n공시에서 찾지 못한 부분:\n- 환율 변동에 대비해 삼양식품이 취한 구체적 조치(예: 파생거래를 통한 헤지)는 제시된 근거에서 확인되지 않습니다.\n- 삼양식품 2025년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] 삼양식품 사업보고서 (2025.12) · II. 사업의 내용 > 5. 위험관리 및 파생거래 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082",
+   "claims": 1,
+   "missing": [
+    "환율 변동에 대비해 삼양식품이 취한 구체적 조치(예: 파생거래를 통한 헤지)는 제시된 근거에서 확인되지 않습니다.",
+    "삼양식품 2025년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "민감도 분석 금액은 재무제표 주석 기준이며, 사업보고서 경영진단 항목의 민감도 표에는 다른 금액이 나와 있습니다."
+   ],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#73": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "환율 동향 모니터링",
+      "외화예금 관리",
+      "은행을 통한 통화선도 계약으로 대비"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly states how exchange rate swings affected the company, but it says the hedging measures could not be found, so the preparation main point is missing."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 4,
+    "verify:unsupported": 2
+   },
+   "verify_drops": [
+    {
+     "what": "삼양식품의 2025년 보고기간말 기준 외화에 대한 원화 환율이 USD 기준 10% 상승하면 연결 세후이익은 281.6억원 증가하고, 하락하면 같은 금액만큼 감소합니다.",
+     "reason": "unsupported",
+     "detail": "The source gives the USD 10% sensitivity as 28,156,355 thousand KRW (about 281.6억원) and the direction matches, but it refers to the company's after-tax profit, not 연결 (consolidated) profit as the claim states.",
+     "target": "claim",
+     "source_ids": [
+      "20260318001082#440"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "삼양식품의 2025년 보고기간말 기준 외화에 대한 원화 환율이 EUR 기준 10% 상승하면 연결 세후이익은 68,345,000원 감소합니다.",
+     "reason": "unsupported",
+     "detail": "The source gives the EUR 10% sensitivity as 68,345 thousand KRW (68,345,000원) with a decrease when the rate rises, but it refers to the company's after-tax profit, not 연결 (consolidated) profit as the claim states.",
+     "target": "claim",
+     "source_ids": [
+      "20260318001082#440"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.005905,
+   "seconds": 40.54,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 111542,
+   "steps": [
+    "understood: 삼양식품 · 2025FY · proceed",
+    "search_filings 삼양식품 2025FY: 환율변동 위험, 외화자산 부채 환율 영향, 환위험 관리 → ok",
+    "get_financials 삼양식품 2025FY: 매출액, 영업이익, 외환차익, 외환차손 → ok",
+    "search_filings 삼양식품 2025FY: 환율 변동 매출 영향 수출, 외화환산손익 파생 영업외손익, 파생상품 선물환 헤지 환위험 회피 → ok",
+    "search_filings 삼양식품 2025FY: 파생상품 거래 선도 환약정산, 위험관리 정책 환율 헤지, 외화 자산 부채 환산손익 → ok",
+    "search_filings 삼양식품 2025FY: 환율, 해외 매출 비중 수출 원화 약세 → ok",
+    "researched: 1 loops · 5 tool calls · 16 passages · 2 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 1 claims · 2 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "003230"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 4,
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-001",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       4,
+       null
+      ],
+      "expected": [
+       0.6671404242515564,
+       null
+      ],
+      "top5": [
+       0.7402174472808838,
+       0.6696826219558716,
+       0.6675257682800293,
+       0.6671404242515564,
+       0.6622713208198547
+      ],
+      "fallback": false,
+      "target": "00126955|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       4,
+       null
+      ],
+      "expected": [
+       0.6675145626068115,
+       null
+      ],
+      "top5": [
+       0.7400311827659607,
+       0.6704726219177246,
+       0.6676373481750488,
+       0.6675145626068115,
+       0.6624521613121033
+      ],
+      "fallback": false,
+      "target": "00126955|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       4,
+       null
+      ],
+      "expected": [
+       0.6675145626068115,
+       null
+      ],
+      "top5": [
+       0.7400723695755005,
+       0.6695381999015808,
+       0.6675633192062378,
+       0.6675145626068115,
+       0.6627240777015686
+      ],
+      "fallback": false,
+      "target": "00126955|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       5,
+       null
+      ],
+      "expected": [
+       0.6667240262031555,
+       null
+      ],
+      "top5": [
+       0.7402174472808838,
+       0.693566083908081,
+       0.6696100234985352,
+       0.6674732565879822,
+       0.6667240262031555
+      ],
+      "fallback": false,
+      "target": "00126955|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "롯데정밀화학의 프로필렌 가격은 2022년 981.7, 2023년 853.0, 2024년 연간 851.6이며, 2024년 4분기는 841.5 US$/MT입니다.[1] 롯데정밀화학의 메탄올 가격은 2022년 459.2, 2023년 373.3, 2024년 연간 400.0이며, 2024년 4분기는 400.0 US$/MT입니다.[1] 롯데정밀화학의 2024년 4분기 가격 흐름은 프로필렌이 전분기 대비 소폭 하락했고, 메탄올은 보합세였습니다.[2]\n\n참고:\n- 메탄올 가격은 Methanex의 APCP 기간별 평균, 프로필렌 가격은 ICIS의 CFR NEA 기간별 평균을 기준으로 한 것입니다.\n\n공시에서 찾지 못한 부분:\n- 2024년에 가장 많이 쓴 단일 원재료의 품목별 매입액은 공시되어 있지 않습니다.\n- 롯데정밀화학 2024년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] 롯데정밀화학 ［기재정정］사업보고서 (2024.12) · II. 사업의 내용 > 3. 원재료 및 생산설비 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250327000664\n[2] 롯데정밀화학 ［기재정정］사업보고서 (2024.12) · II. 사업의 내용 > 3. 원재료 및 생산설비 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250327000664",
+   "claims": 3,
+   "missing": [
+    "2024년에 가장 많이 쓴 단일 원재료의 품목별 매입액은 공시되어 있지 않습니다.",
+    "롯데정밀화학 2024년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "메탄올 가격은 Methanex의 APCP 기간별 평균, 프로필렌 가격은 ICIS의 CFR NEA 기간별 평균을 기준으로 한 것입니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 2,
+    "asked": 3,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "원재료 매입액(프로필렌, 펄프, 소금, 메탄올 등)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250327000664#75": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250327000664#75": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": false,
+      "needed": {
+       "20250327000664#77": true
+      },
+      "reason": "The source gives the directions (propylene slightly down vs previous quarter, methanol flat) but does not say they refer to Q4 2024, so the period is unstated."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "raw materials were 86.7% (412,339 million won) of 2024 raw material purchases",
+      "main materials named: propylene, pulp, salt, methanol"
+     ],
+     "wrong": [],
+     "reason": "Price trends for propylene (851.6 vs 853.0) and methanol (400.0 vs 373.3) match, but the answer omits the purchase share/amount and says the top material isn't disclosed, without naming the main raw materials."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "verify:unsupported": 1
+   },
+   "verify_drops": [
+    {
+     "what": "롯데정밀화학의 2024년 원재료 매입액은 총 4,754.1억원이며, 그중 프로필렌, 펄프, 소금, 메탄올 등이 포함된 원재료 항목이 4,123.4억원(86.7%)으로 가장 큽니다.",
+     "reason": "unsupported",
+     "detail": "The source gives total purchases of 475,413 million KRW (47,541.3 억원) and raw materials of 412,339 million KRW (41,233.9 억원), not 4,754.1억원 and 4,123.4억원; the 86.7% share matches.",
+     "target": "claim",
+     "source_ids": [
+      "20250327000664#73"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.002405,
+   "seconds": 19.79,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 32457,
+   "steps": [
+    "understood: 롯데정밀화학 · 2024FY · proceed",
+    "search_filings 롯데정밀화학 2024FY: 주요 원재료 및 가격 변동 추이, 원재료 매입 현황, 주요 원재료 가격 변동 → ok",
+    "researched: 1 loops · 1 tool calls · 5 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: partial · 3 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "004000"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-002",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       2,
+       1,
+       1
+      ],
+      "expected": [
+       0.827702522277832,
+       0.8608930110931396,
+       0.8608930110931396
+      ],
+      "top5": [
+       0.8608930110931396,
+       0.827702522277832,
+       0.7640705108642578,
+       0.730342447757721,
+       0.6690635681152344
+      ],
+      "fallback": false,
+      "target": "00157681|2024:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "한섬의 2024년(제38기 당기) 회계감사인은 삼정회계법인이었습니다.[1] 한섬의 2024년(제38기 당기) 감사보고서와 연결감사보고서의 감사의견은 모두 적정의견이었고, 의견변형사유는 없었습니다.[2][3] 한섬의 2024년(제38기 당기) 감사에서 강조사항은 해당사항이 없었고, 핵심감사사항은 브랜드가치 손상평가와 재고자산 평가였습니다.[4][5] 한섬의 2024년(제38기 당기) 내부회계관리제도도 삼정회계법인이 감사하여 적정의견을 냈고, 지적사항과 회사의 대응조치는 해당사항이 없었습니다.[6]\n\n출처:\n[1] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · DART 데이터: 회계감사인 · 제38기 (당기) · 감사인 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928\n[2] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · DART 데이터: 회계감사인 · 제38기 (당기) · 감사의견 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928\n[3] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928\n[4] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · DART 데이터: 회계감사인 · 제38기 (당기) · 강조사항 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928\n[5] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · DART 데이터: 회계감사인 · 제38기 (당기) · 핵심감사사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928\n[6] 한섬 ［기재정정］사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 2. 내부통제에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250829000928",
+   "claims": 4,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 4
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250829000928#audit0:adtor": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250829000928#audit0:adt_opinion": false,
+       "20250829000928#535": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250829000928#audit0:emphs_matter": true,
+       "20250829000928#audit0:core_adt_matter": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250829000928#543": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the auditor (삼정회계법인), unqualified opinions on both reports, no emphasis matters, and the correct key audit matters; the going-concern point is only implied by the absence of opinion modification, which is not a contradiction."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002664,
+   "seconds": 18.48,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 한섬 · 2024FY · proceed",
+    "get_report_facts  → ok",
+    "search_filings 한섬 2024FY: 감사인, 감사의견, 핵심감사사항 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "020000"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-003",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       2
+      ],
+      "expected": [
+       0.7866029143333435
+      ],
+      "top5": [
+       0.8018983602523804,
+       0.7866029143333435,
+       0.7326482534408569,
+       0.7312121987342834,
+       0.7008867859840393
+      ],
+      "fallback": false,
+      "target": "00188089|2024:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "카카오의 2026년 3분기말 연결 기준 피고로 계류 중인 소송사건은 39건이며, 소송가액은 총 943.6억원입니다.[1][2] 카카오의 2026년 3분기말 연결 기준 ㈜에스엠엔터테인먼트 주식 시세조종 혐의 사건은 1심에서 전직 임원 등과 회사 모두 무죄가 선고되었고, 검찰의 항소로 재판이 계속 진행 중입니다.[2] 카카오의 2026년 3분기말 연결 기준 ㈜바람픽쳐스 지분 인수 관련 업무상 배임 등 혐의 사건은 1심과 2심에서 연결회사 전직 임원에 대해 해당 혐의 무죄가 선고되었고, 검찰의 상고로 재판이 계속 진행 중입니다.[3] 카카오의 2026년 3분기 연결 기준으로 카카오뱅크 주식 보유 특례와 관련해, 자본시장법 관련 재판에서 벌금형 이상의 형사처벌이 대법원 상고심으로 확정되면 특례 적용이 불가할 수 있고 카카오뱅크 의결권 주식 10%를 초과하는 부분의 매각 처분을 받을 수 있으나, 현재 확정되지는 않았습니다.[2]\n\n- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다\n\n참고:\n- 소송 건수와 금액은 2026년 3분기말 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 카카오가 받은 행정 제재(과징금, 영업정지 등)에 관한 내용은 근거에서 확인되지 않습니다.\n\n출처:\n[1] 카카오 분기보고서 (2026.09) · XI. 그 밖에 투자자 보호를 위하여 필요한 사항 > 2. 우발부채 등에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113001344\n[2] 카카오 분기보고서 (2026.09) · III. 재무에 관한 사항 > 3. 연결재무제표 주석 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113001344\n[3] 카카오 분기보고서 (2026.09) · III. 재무에 관한 사항 > 3. 연결재무제표 주석 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113001344",
+   "claims": 4,
+   "missing": [
+    "카카오가 받은 행정 제재(과징금, 영업정지 등)에 관한 내용은 근거에서 확인되지 않습니다."
+   ],
+   "caveats": [
+    "소송 건수와 금액은 2026년 3분기말 기준입니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 1,
+    "asked": 3,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "개인정보위 과징금 등 ((주)카카오)",
+     "공정위 과징금 ((주)카카오모빌리티)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20261113001344#649": true,
+       "20261113001344#289": false
+      },
+      "reason": "supported: 39 cases and 94,357백만원 (943.6억원) as of the quarter end, consolidated, as defendant, stated in #649."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20261113001344#289": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20261113001344#290": true
+      },
+      "reason": "The cited #290 states the 1st and 2nd instance acquittal and the prosecutors' appeal to the Supreme Court continuing; the text is cut off but this part is present."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20261113001344#289": true
+      },
+      "reason": "supported: the source says that if a fine or heavier penalty is finalized the exception may not apply and the excess over 10% may be ordered sold, and the trial is still ongoing, so nothing is finalized."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "2024년 5월 개인정보보호위원회의 (주)카카오 과징금 15,150백만원 부과",
+      "2023년 6월 공정거래위원회의 (주)카카오모빌리티 과징금 27,120백만원 부과",
+      "경영진은 소송 결과가 연결재무상태에 중요한 영향을 미치지 않을 것으로 본다는 점"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly gives 39 lawsuits and KRW 94.36 billion in claims, but says no sanctions were found, omitting the two fines in the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "verify_drops": [],
+   "cost_usd": 0.005491,
+   "seconds": 26.3,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 137664,
+   "steps": [
+    "understood: 카카오 · 2026Q3 · proceed",
+    "search_filings 카카오 2026Q3: 소송 등에 관한 사항, 제재 조치 → ok",
+    "search_filings 카카오 2026Q3: 과징금 시정명령 공정거래위원회 제재, 금융위원회 과태료 제재 조치 내용 → ok",
+    "search_filings 카카오 2026Q3: 행정처분 과태료, 시정조치 제재내용 벌금 → ok",
+    "researched: 1 loops · 3 tool calls · 12 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: partial · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035720"
+    ],
+    "periods": [
+     "2026Q3"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-004",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.7595455050468445
+      ],
+      "top5": [
+       0.7595455050468445,
+       0.7471739053726196,
+       0.7192601561546326,
+       0.711823046207428,
+       0.6239723563194275
+      ],
+      "fallback": false,
+      "target": "00258801|2026:Q3|..|"
+     },
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.7596558928489685
+      ],
+      "top5": [
+       0.7596558928489685,
+       0.747015655040741,
+       0.7196317911148071,
+       0.7120301127433777,
+       0.6238112449645996
+      ],
+      "fallback": false,
+      "target": "00258801|2026:Q3|..|"
+     },
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.7592668533325195
+      ],
+      "top5": [
+       0.7592668533325195,
+       0.7472388744354248,
+       0.7191855907440186,
+       0.7118929028511047,
+       0.6238112449645996
+      ],
+      "fallback": false,
+      "target": "00258801|2026:Q3|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대백화점의 2025년 말(공시서류작성기준일 2025.12.31) 기준 이사회는 9명입니다.[1] 현대백화점의 2025년 말(공시서류작성기준일 2025.12.31) 기준 사외이사는 5명이며, 사내이사는 4명입니다.[2]\n\n출처:\n[1] 현대백화점 사업보고서 (2025.12) · VI. 이사회 등 회사의 기관에 관한 사항 > 1. 이사회에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001314\n[2] 현대백화점 사업보고서 (2025.12) · VI. 이사회 등 회사의 기관에 관한 사항 > 1. 이사회에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001314",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001314#1026": true
+      },
+      "reason": "supported: the table shows 9 directors as of the 2025.12.31 reference date for 현대백화점's FY2025 report."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001314#1027": true
+      },
+      "reason": "supported: the board is stated as 4 inside directors and 5 outside directors as of the reference date 2025.12.31."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives 9 board members, 5 outside directors and 4 inside directors as of 2025-12-31, matching the gold; the chairman detail is background not asked for."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:unneeded_citation": 1
+   },
+   "verify_drops": [
+    {
+     "what": "20260318001314#1027",
+     "reason": "unneeded_citation",
+     "detail": "현대백화점의 2025년 말(공시서류작성기준일 2025.12.31) 기준 이사회는 9명입니다.",
+     "target": "citation",
+     "source_ids": [
+      "20260318001314#1027"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.001463,
+   "seconds": 10.97,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 현대백화점 · 2025FY · proceed",
+    "search_filings 현대백화점 2025FY: 이사회 구성, 사외이사 현황 → ok",
+    "researched: 1 loops · 1 tool calls · 5 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "069960"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-005",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       2
+      ],
+      "expected": [
+       0.8866338729858398
+      ],
+      "top5": [
+       0.8870517611503601,
+       0.8866338729858398,
+       0.798758327960968,
+       0.7941113710403442,
+       0.782053530216217
+      ],
+      "fallback": false,
+      "target": "00428251|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "제주항공의 2025년 실적에 대해 경영진은 국제선 공급 확대에 따른 경쟁 심화와 고환율 기조가 지속된 어려운 경영 환경을 배경으로 설명하였습니다.[1] 제주항공은 2025년에 사고 이후 안전 강화를 최우선으로 두고 선제적인 운항 감편과 안전 투자 확대를 진행했다고 경영진이 밝혔습니다.[1] 제주항공의 2025년 항공운송 실적은 ASK가 전년 대비 약 10% 감소하고 RPK가 전년 대비 약 15% 감소한 것으로 보고되었습니다.[1]\n\n출처:\n[1] 제주항공 사업보고서 (2025.12) · IV. 이사의 경영진단 및 분석의견 > 2. 개요 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001439",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001439#557": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001439#557": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001439#557": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "매출 약 1조 5,001억원, 19.2% 감소",
+      "영업손실 1,260억원 적자 전환(별도 기준)"
+     ],
+     "wrong": [],
+     "reason": "The answer gives the causes (preemptive flight cuts, safety investment, competition from international capacity expansion, high exchange rate) but omits the revenue decline and operating loss figures."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003574,
+   "seconds": 23.24,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 67875,
+   "steps": [
+    "understood: 제주항공 · 2025FY · proceed",
+    "search_filings 제주항공 2025FY: 경영진단 및 분석의견, 영업실적 변동 원인 → ok",
+    "get_financials 제주항공 2025FY: 매출액, 영업이익, 당기순이익 → ok",
+    "search_filings 제주항공 2025FY: 영업손실 원인 환율 여객 공급 감편, 매출 감소 원인 운항 중단 안전 원가 → ok",
+    "researched: 1 loops · 3 tool calls · 7 passages · 3 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "089590"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 2,
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-006",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1,
+       1
+      ],
+      "expected": [
+       0.8566221594810486,
+       0.8566221594810486
+      ],
+      "top5": [
+       0.8566221594810486,
+       0.7646580934524536,
+       0.7260301113128662,
+       0.689743161201477,
+       0.6570159196853638
+      ],
+      "fallback": false,
+      "target": "00555874|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       1,
+       1
+      ],
+      "expected": [
+       0.8564197421073914,
+       0.8564197421073914
+      ],
+      "top5": [
+       0.8564197421073914,
+       0.7266245484352112,
+       0.6675424575805664,
+       0.6035490036010742,
+       0.599877119064331
+      ],
+      "fallback": false,
+      "target": "00555874|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LG화학의 2025년(제25기) 사업부문 중 석유화학 사업부문을 제외하면 첨단소재 사업부문, 생명과학 사업부문, LG에너지솔루션, 공통 및 기타부문이 남습니다.[1] LG화학의 2025년 첨단소재 사업은 IT/가전 및 자동차 산업에 쓰이는 핵심 소재를 개발하고 생산·판매하는 사업입니다.[2]\n\n참고:\n- 사업부문 구분은 사업보고서의 부문별 매출 표를 따릅니다.\n\n출처:\n[1] LG화학 사업보고서 (2025.12) · IV. 이사의 경영진단 및 분석의견 > 3. 재무상태 및 영업실적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001195\n[2] LG화학 사업보고서 (2025.12) · II. 사업의 내용 > 1. 사업의 개요 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001195",
+   "claims": 2,
+   "missing": [],
+   "caveats": [
+    "사업부문 구분은 사업보고서의 부문별 매출 표를 따릅니다."
+   ],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260313001195#881": true
+      },
+      "reason": "supported: the table lists the five segments of 제25기, so removing 석유화학 leaves the other four."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260313001195#35": true
+      },
+      "reason": "supported: the 첨단소재 passage says it develops, produces and sells core materials for the IT/가전 and automotive industries."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer lists the same four remaining segments as the gold answer (LG에너지솔루션, 첨단소재, 생명과학, 공통 및 기타); the revenue shares and the 팜한농 detail are extra background, not main points the question asks for."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003411,
+   "seconds": 19.13,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 64551,
+   "steps": [
+    "understood: LG화학 · 2025FY · proceed",
+    "search_filings LG화학 2025FY: 사업부문 현황, 주요 제품 및 서비스, 사업의 개요 → ok",
+    "search_filings LG화학 2025FY: 생명과학 사업부문 주요 제품, 첨단소재 사업부문 주요 제품 전지소재 전자소재 엔지니어링소재 → ok",
+    "researched: 1 loops · 2 tool calls · 10 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "051910"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-007",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       4,
+       null
+      ],
+      "expected": [
+       0.7997545003890991,
+       null
+      ],
+      "top5": [
+       0.8136670589447021,
+       0.804908037185669,
+       0.8016049265861511,
+       0.7997545003890991,
+       0.7915157079696655
+      ],
+      "fallback": false,
+      "target": "00356361|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       4,
+       null
+      ],
+      "expected": [
+       0.7993494868278503,
+       null
+      ],
+      "top5": [
+       0.8136670589447021,
+       0.805115282535553,
+       0.8016049265861511,
+       0.7993494868278503,
+       0.791719913482666
+      ],
+      "fallback": false,
+      "target": "00356361|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text-008",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "JB금융지주의 2024년 사업보고서에 따르면, 신용리스크는 예상손실(Expected Loss)과 비예상손실(Unexpected Loss)로 나누어 측정·관리하며, 경기변화 등을 가정한 위기상황분석(Stress test)을 실시합니다.[1] JB금융지주의 2024년 사업보고서에 따르면, 위험자본량에 근거해 신용리스크 한도를 설정해 모니터링하며, 동일차주 및 동일계열에 대한 과도한 익스포져 집중을 막기 위해 신용공여한도를 설정합니다.[1] JB금융지주의 2024년 사업보고서에 따르면, 예상손실은 부도시잔액(EAD)에 예상부도율(PD)과 부도시손실율(LGD) 추정치를 바탕으로 산출하며, 여신 신규 및 연장 취급 시 대고객금리와 충당금에 반영합니다.[2] JB금융지주의 2024년 사업보고서에 따르면, 차주별 및 산업별 과도한 익스포져 집중을 막기 위해 연결실체 차원의 Total Exposure 한도를 적용·관리합니다.[2] JB금융지주의 2024년 사업보고서에 따르면, 그룹 내 중복차주 및 공동투자, 업종별 포트폴리오, 비대면 소매여신과 부동산PF에 대해 정기·수시 모니터링을 수행해 거래상대방 부실로 인한 손실을 최소화하려 합니다.[1] JB금융지주의 2024년 사업보고서에 따르면, 자회사의 업종별 여신한도와 부동산PF한도 배정 시 지주사의 사전협의 체계를 강화해 사전 검증 체계를 두고 있으며, 위 관리내용을 리스크관리위원회 등에 정기적으로 보고합니다.[1] JB금융지주의 2024년 사업보고서에 따르면, 종속기업 전북은행과 광주은행은 신용평가, 여신심사, 여신감리 프로세스와 포트폴리오에 대한 신용리스크 측정 및 한도관리 프로세스를 갖추고 있습니다.[2]\n\n출처:\n[1] JB금융지주 사업보고서 (2024.12) · IV. 이사의 경영진단 및 분석의견 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250319000926\n[2] JB금융지주 사업보고서 (2024.12) · III. 재무에 관한 사항 > 3. 연결재무제표 주석 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250319000926",
+   "claims": 7,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#1216": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#1216": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#309": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#309": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#1216": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#1216": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250319000926#309": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer covers expected/unexpected loss with PD/LGD/EAD, reflection in loan rates and provisions, the Total Exposure limit, and the credit assessment/review processes of Jeonbuk and Gwangju banks; the only point it doesn't state outright is that the review group is independent of the sales group, which is minor."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.004479,
+   "seconds": 21.17,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: JB금융지주 · 2024FY · proceed",
+    "search_filings JB금융지주 2024FY: 신용위험 관리, 대손충당금, 여신 건전성 관리 → ok",
+    "researched: 1 loops · 1 tool calls · 5 passages · 0 figures",
+    "drafted: 7 claims · 0 dropped",
+    "verified: answer · 7 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "175330"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "text-008",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       3,
+       3,
+       3
+      ],
+      "expected": [
+       0.7867533564567566,
+       0.7867533564567566,
+       0.7867533564567566
+      ],
+      "top5": [
+       0.8043623566627502,
+       0.7901932597160339,
+       0.7867533564567566,
+       0.7862362265586853,
+       0.7584890127182007
+      ],
+      "fallback": false,
+      "target": "00980122|2024:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "my-011",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LIG디펜스앤에어로스페이스의 2024년 연혁에서 2023년 보고서에 없던 체계개발 사업 수주는 함대공유도탄-Ⅱ 체계개발 사업(2024년 3월)과 정찰용무인수상정 체계개발 사업(2024년 12월)입니다.[1] LIG디펜스앤에어로스페이스의 2025년 연혁에서 새로 나타난 체계개발 항목은 정지궤도 기상.우주기상 위성시스템 및 본체개발 사업 협약 체결(2025년 4월), 기뢰탐색음탐기 체계개발 사업 수주(2025년 9월), 전자전기(Block-I) 체계개발 사업 수주(2025년 12월)입니다.[2]\n\n참고:\n- 위 항목들은 사업보고서 연혁에 적힌 중요 사항의 발생내용이며, 연구 과제 목록이 아닙니다.\n\n공시에서 찾지 못한 부분:\n- 연구 과제(R&D)로 분류되는 항목을 따로 확인할 수 없어, 위 항목이 연구 과제인지 수주한 체계개발 사업인지 답할 수 없습니다.\n\n출처:\n[1] LIG디펜스앤에어로스페이스 사업보고서 (2024.12) · I. 회사의 개요 > 2. 회사의 연혁 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321002001\n[2] LIG디펜스앤에어로스페이스 사업보고서 (2025.12) · I. 회사의 개요 > 2. 회사의 연혁 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001211",
+   "claims": 2,
+   "missing": [
+    "연구 과제(R&D)로 분류되는 항목을 따로 확인할 수 없어, 위 항목이 연구 과제인지 수주한 체계개발 사업인지 답할 수 없습니다."
+   ],
+   "caveats": [
+    "위 항목들은 사업보고서 연혁에 적힌 중요 사항의 발생내용이며, 연구 과제 목록이 아닙니다."
+   ],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 0.25,
+    "terms_in_notes": 0.5,
+    "expected": [
+     "개별 연구개발 과제 목록(보안상 기재 생략)"
+    ],
+    "got": [
+     "연구 과제(R&D)로 분류되는 항목을 따로 확인할 수 없어, 위 항목이 연구 과제인지 수주한 체계개발 사업인지 답할 수 없습니다."
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": false,
+      "needed": {
+       "20250321002001#19": true
+      },
+      "reason": "The source lists both 2024 awards (2024.03 and 2024.12), but it is only the FY2024 report, so it cannot show they were absent from the 2023 report."
+     },
+     {
+      "supported": false,
+      "needed": {
+       "20260323001211#19": true
+      },
+      "reason": "The FY2025 source lists the three 2025 items with correct dates, but it cannot show they are new relative to the prior report, and the 정지궤도 item is a 협약 체결 rather than a 체계개발 항목 per se."
+     }
+    ],
+    "correctness": {
+     "verdict": "wrong",
+     "missing": [
+      "Individual research projects are not disclosed for security reasons, so new projects cannot be identified",
+      "Research field categories changed from C4I, ISR, PGM (2023-2024) to C5ISR, missile systems, future battlefield (2025)",
+      "Cyber and future battlefield became new focus areas"
+     ],
+     "wrong": [
+      "Lists contract wins from the company history (체계개발 사업 수주) as the newly added items, which are not research projects"
+     ],
+     "reason": "The answer substitutes history-section contract wins for research projects and never mentions the change in research field categories, though it admits it cannot identify research projects."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "cutoff:cutoff": 43
+   },
+   "verify_drops": [],
+   "cost_usd": 0.009023,
+   "seconds": 34.1,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 488379,
+   "steps": [
+    "understood: LIG디펜스앤에어로스페이스 · 2023FY, 2024FY, 2025FY · proceed",
+    "route: complex · 3 sub-questions (planner)",
+    "[LIG디펜스앤에어로스페이스 2024년] search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발 과제, 연구개발 활동 신규 과제, 신규 연구개발 과제 개발 목표 → ok",
+    "[LIG디펜스앤에어로스페이스 2023년] search_filings LIG디펜스앤에어로스페이스 2023FY: 연구개발 과제, 연구개발 활동 신규 과제, 신규 연구개발 과제 개발 목적 기간 → ok",
+    "[LIG디펜스앤에어로스페이스 2025년] search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발 과제, 연구개발 활동 신규 과제, 연구개발 과제 신규 개발 내용 → ok",
+    "[LIG디펜스앤에어로스페이스 2024년] search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발활동 주요 연구개발 과제 내용, 연구개발과제명 과제 기간 신규, 연구개발비용 총계 연구개발 실적 → ok",
+    "[LIG디펜스앤에어로스페이스 2025년] search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발 활동 주요 과제 신규, 연구개발 실적 과제명 기간, 연구개발비용 총액 연구개발 과제 진행 → ok",
+    "[LIG디펜스앤에어로스페이스 2023년] search_filings LIG디펜스앤에어로스페이스 2023FY: 연구개발 활동 주요 연구개발 과제 내용 및 기간, 연구개발과제 신규 착수 체계개발 과제명, 연구개발비용 총액 연구개발 조직 → empty",
+    "[LIG디펜스앤에어로스페이스 2024년] search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발, 신규 과제 개발기간 과제명 연구개발 성과, 연구개발 인력 연구개발비용 매출액 대비 → ok",
+    "[LIG디펜스앤에어로스페이스 2023년] search_filings LIG디펜스앤에어로스페이스 2023FY: 연구개발 활동, 연구개발 과제 신규, 연구개발과제 → empty",
+    "[LIG디펜스앤에어로스페이스 2025년] search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발 담당조직 연구인력, 연구과제 연구기간 연구비 진행현황, 신규 연구개발 과제 시작 → ok",
+    "[LIG디펜스앤에어로스페이스 2024년] search_filings LIG디펜스앤에어로스페이스 2024FY: 연구조직 연구개발전담부서 연구개발실적, 과제명 과제기간 연구책임자 국방 체계개발 → ok",
+    "[LIG디펜스앤에어로스페이스 2023년] search_filings LIG디펜스앤에어로스페이스 2023FY: 연구발전 현황, 초소형위성 개발, 단계별 연구개발 내용 사업보고서 → empty",
+    "[LIG디펜스앤에어로스페이스 2025년] search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발활동, 연구개발 성과 특허 지식재산, 주요 연구 과제 개발목표 소요기간 → ok",
+    "researched: 3 loops · 12 tool calls · 17 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: partial · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "079550"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 3,
+    "tool_calls": {
+     "search_filings": 12
+    },
+    "tool_outcomes": {
+     "ok": 9,
+     "empty": 3,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff",
+     "pass:cutoff",
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "my-011",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 4,
+    "rerank_scores": [
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6669416427612305,
+       0.6172597408294678,
+       0.597553014755249,
+       0.5844297409057617,
+       0.5827281475067139
+      ],
+      "fallback": false,
+      "target": "00503668|2023:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6668436527252197,
+       0.6178576946258545,
+       0.5840193033218384,
+       0.5827352404594421,
+       0.5755095481872559
+      ],
+      "fallback": false,
+      "target": "00503668|2023:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6665740013122559,
+       0.6176192164421082,
+       0.5971208214759827,
+       0.5841825008392334,
+       0.5827281475067139
+      ],
+      "fallback": false,
+      "target": "00503668|2023:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6667642593383789,
+       0.6176192164421082,
+       0.5976444482803345,
+       0.5844297409057617,
+       0.5824664235115051
+      ],
+      "fallback": false,
+      "target": "00503668|2023:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6703299880027771,
+       0.6516358852386475,
+       0.6392303109169006,
+       0.6175470948219299,
+       0.5936838388442993
+      ],
+      "fallback": false,
+      "target": "00503668|2024:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6703718304634094,
+       0.6520190238952637,
+       0.6390039324760437,
+       0.6170980930328369,
+       0.5936217308044434
+      ],
+      "fallback": false,
+      "target": "00503668|2024:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.670572817325592,
+       0.6520190238952637,
+       0.6395514011383057,
+       0.6172600984573364,
+       0.5936819314956665
+      ],
+      "fallback": false,
+      "target": "00503668|2024:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.670572817325592,
+       0.6392303109169006,
+       0.6175470948219299,
+       0.584688663482666,
+       0.565019428730011
+      ],
+      "fallback": false,
+      "target": "00503668|2024:FY|..|"
+     },
+     {
+      "ranks": [
+       null,
+       null
+      ],
+      "expected": [
+       null,
+       null
+      ],
+      "top5": [
+       0.7122669816017151,
+       0.6993182897567749,
+       0.6816196441650391,
+       0.642278254032135,
+       0.5912036895751953
+      ],
+      "fallback": false,
+      "target": "00503668|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       null,
+       null
+      ],
+      "expected": [
+       null,
+       null
+      ],
+      "top5": [
+       0.7122669816017151,
+       0.6993182897567749,
+       0.6819493174552917,
+       0.642278254032135,
+       0.5912036895751953
+      ],
+      "fallback": false,
+      "target": "00503668|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       null,
+       null
+      ],
+      "expected": [
+       null,
+       null
+      ],
+      "top5": [
+       0.7122682332992554,
+       0.6994529962539673,
+       0.6819649338722229,
+       0.642278254032135,
+       0.5910302400588989
+      ],
+      "fallback": false,
+      "target": "00503668|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       null,
+       null
+      ],
+      "expected": [
+       null,
+       null
+      ],
+      "top5": [
+       0.7125231623649597,
+       0.6993182897567749,
+       0.6816594004631042,
+       0.6420606970787048,
+       0.5910302400588989
+      ],
+      "fallback": false,
+      "target": "00503668|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "par-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대백화점의 2025년 매출액(연결, 누적)은 4.23조원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 수록 대상이 아닌 회사: LG전자\n- LG전자의 2025년 매출액\n\n출처:\n[1] 현대백화점 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 24 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001314",
+   "claims": 1,
+   "missing": [
+    "수록 대상이 아닌 회사: LG전자",
+    "LG전자의 2025년 매출액"
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "LG전자의 2025년 매출 (다루는 30개 회사에 없음)"
+    ],
+    "got": [
+     "수록 대상이 아닌 회사: LG전자",
+     "LG전자의 2025년 매출액"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001314#129:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives Hyundai Department Store's 2025 consolidated revenue as about 4.23 trillion won, matching the gold, and says LG Electronics could not be found or compared."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.000944,
+   "seconds": 9.35,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 현대백화점 · 2025FY · proceed",
+    "get_financials 현대백화점 2025FY: 매출액 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "069960"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "par-001",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": []
+   }
+  },
+  {
+   "id": "par-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "휴젤의 2024년 영업이익(연결 기준, 누적)은 1,662.3억원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 수록 대상이 아닌 회사: 쿠팡\n- 쿠팡의 2024년 영업이익\n\n출처:\n[1] 휴젤 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익 / 제 24 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321000621",
+   "claims": 1,
+   "missing": [
+    "수록 대상이 아닌 회사: 쿠팡",
+    "쿠팡의 2024년 영업이익"
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "쿠팡의 2024년 영업이익 (다루는 30개 회사에 없음)"
+    ],
+    "got": [
+     "수록 대상이 아닌 회사: 쿠팡",
+     "쿠팡의 2024년 영업이익"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250321000621#120:r4c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives Hugel's 2024 consolidated operating profit as 1,662.3억원, matching the gold, and states that Coupang is not covered so no comparison is possible."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.000777,
+   "seconds": 8.64,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 휴젤 · 2024FY · proceed",
+    "get_financials 휴젤 2024FY: 영업이익 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "145020"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "par-002",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": []
+   }
+  },
+  {
+   "id": "par-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "제주항공의 2023년 매출액(연결)은 1.72조원입니다.[1] 제주항공의 2024년 매출액(연결)은 1.94조원입니다.[2] 제주항공의 2025년 매출액(연결)은 1.58조원입니다.[3] 제주항공의 2024년 매출액(연결)은 2023년 대비 12.28% 변화했습니다.[4] 제주항공의 2025년 매출액(연결)은 2024년 대비 -18.38% 변화했습니다.[5]\n\n- 2021년: 2023년 사업보고서의 이전 연도 열에서 읽었습니다\n- 2022년: 2023년 사업보고서의 이전 연도 열에서 읽었습니다\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- 매출액은 연결 기준이며, 변화율은 표시된 조원 단위 금액으로 계산되었습니다.\n\n공시에서 찾지 못한 부분:\n- 수록되지 않은 기간: 2018FY\n- 수록되지 않은 기간: 2019FY\n- 수록되지 않은 기간: 2020FY\n- 제주항공 2018FY 매출액: 2018FY 보고서가 코퍼스에 없습니다\n- 제주항공 2019FY 매출액: 2019FY 보고서가 코퍼스에 없습니다\n- 제주항공 2020FY 매출액: 2020FY 보고서가 코퍼스에 없습니다\n- 제주항공 2021FY 매출액: 2021FY 보고서가 코퍼스에 없습니다\n- 제주항공 2022FY 매출액: 2022FY 보고서가 코퍼스에 없습니다\n- 제주항공의 2018년부터 2022년까지의 매출액 추이 (해당 연도 사업보고서가 자료에 없음)\n\n출처:\n[1] 제주항공 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 19 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240320001373\n[2] 제주항공 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 20 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001006\n[3] 제주항공 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 21 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001439\n[4] 계산: (제주항공 2024FY 매출액 − 제주항공 2023FY 매출액) / 제주항공 2023FY 매출액 × 100 = 12.28% (입력 [1] [2])\n[5] 계산: (제주항공 2025FY 매출액 − 제주항공 2024FY 매출액) / 제주항공 2024FY 매출액 × 100 = -18.38% (입력 [2] [3])",
+   "claims": 5,
+   "missing": [
+    "수록되지 않은 기간: 2018FY",
+    "수록되지 않은 기간: 2019FY",
+    "수록되지 않은 기간: 2020FY",
+    "제주항공 2018FY 매출액: 2018FY 보고서가 코퍼스에 없습니다",
+    "제주항공 2019FY 매출액: 2019FY 보고서가 코퍼스에 없습니다",
+    "제주항공 2020FY 매출액: 2020FY 보고서가 코퍼스에 없습니다",
+    "제주항공 2021FY 매출액: 2021FY 보고서가 코퍼스에 없습니다",
+    "제주항공 2022FY 매출액: 2022FY 보고서가 코퍼스에 없습니다",
+    "제주항공의 2018년부터 2022년까지의 매출액 추이 (해당 연도 사업보고서가 자료에 없음)"
+   ],
+   "caveats": [
+    "매출액은 연결 기준이며, 변화율은 표시된 조원 단위 금액으로 계산되었습니다."
+   ],
+   "numbers": {
+    "figures": 5,
+    "matched": 3,
+    "asked": 5,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "2021년 매출액",
+     "2022년 매출액"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 0.5,
+    "terms_in_notes": 0.5,
+    "expected": [
+     "2018~2020년 매출 (스냅샷의 가장 이른 보고서인 2023년 사업보고서가 2021년부터만 담음)"
+    ],
+    "got": [
+     "수록되지 않은 기간: 2018FY",
+     "수록되지 않은 기간: 2019FY",
+     "수록되지 않은 기간: 2020FY",
+     "제주항공 2018FY 매출액: 2018FY 보고서가 코퍼스에 없습니다",
+     "제주항공 2019FY 매출액: 2019FY 보고서가 코퍼스에 없습니다",
+     "제주항공 2020FY 매출액: 2020FY 보고서가 코퍼스에 없습니다",
+     "제주항공 2021FY 매출액: 2021FY 보고서가 코퍼스에 없습니다",
+     "제주항공 2022FY 매출액: 2022FY 보고서가 코퍼스에 없습니다",
+     "제주항공의 2018년부터 2022년까지의 매출액 추이 (해당 연도 사업보고서가 자료에 없음)"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240320001373#88:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318001006#89:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001439#93:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "The calculation gives 12.28% from the 2024 and 2023 consolidated revenue inputs."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "The calculation gives -18.38% from the 2025 and 2024 consolidated revenue inputs."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "2021년 매출액 2,731억원 (273,079백만원) 수치 미제시",
+      "2022년 매출액 7,025억원 (702,503백만원) 수치 미제시"
+     ],
+     "wrong": [],
+     "reason": "2023~2025 revenues match the gold answer and 2018~2020 are correctly reported as unavailable, but the 2021 and 2022 values are not given (only said to be read from a prior-year column) and are also listed as not found."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003447,
+   "seconds": 21.97,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 41509,
+   "steps": [
+    "understood: 제주항공 · 2023FY, 2024FY, 2025FY · proceed",
+    "route: complex · 3 sub-questions (planner)",
+    "[제주항공 2025년] search_filings 제주항공 2025FY: 매출액, 영업수익 매출액 → ok",
+    "researched: 3 loops · 1 tool calls · 5 passages · 3 figures",
+    "drafted: 5 claims · 0 dropped",
+    "verified: partial · 5 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "089590"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 3,
+    "tool_calls": {
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure",
+     "pass:figure",
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "par-003",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 5,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.8991347551345825
+      ],
+      "top5": [
+       0.8991347551345825,
+       0.8961708545684814,
+       0.8948445320129395,
+       0.8922017216682434,
+       0.8908904194831848
+      ],
+      "fallback": false,
+      "target": "00555874|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "par-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "한섬의 2025년 연결 매출액은 1.49조원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 2025년 소비자 브랜드 선호도 순위\n\n출처:\n[1] 한섬 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 수익(매출액) / 제 39 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001074",
+   "claims": 1,
+   "missing": [
+    "2025년 소비자 브랜드 선호도 순위"
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "2025년 소비자 브랜드 선호도 순위 (공시에 없음)"
+    ],
+    "got": [
+     "2025년 소비자 브랜드 선호도 순위"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260313001074#99:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives consolidated 2025 revenue of about 1.49조원, matching the gold 1조 4,918억원, and states that the brand preference ranking was not found in the filings, as the gold says."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 8
+   },
+   "verify_drops": [],
+   "cost_usd": 0.00161,
+   "seconds": 12.48,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 37123,
+   "steps": [
+    "understood: 한섬 · 2025FY · proceed",
+    "get_financials 한섬 2025FY: 매출액 → ok",
+    "search_filings 한섬 2025FY: 소비자 브랜드 선호도 순위, 브랜드 선호도 조사 1위 → ok",
+    "search_filings 한섬 2025FY: 브랜드 대상 수상 소비자 선호도, 소비자 선호도 1위 브랜드 평가 → ok",
+    "researched: 1 loops · 3 tool calls · 2 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "020000"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "par-004",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6781200170516968,
+       0.6580148935317993,
+       0.6219356060028076,
+       0.5777353644371033,
+       0.5741605162620544
+      ],
+      "fallback": false,
+      "target": "00188089|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.6781077980995178,
+       0.6580148935317993,
+       0.6223479509353638,
+       0.5741605162620544,
+       0.5469540357589722
+      ],
+      "fallback": false,
+      "target": "00188089|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "par-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼성전자의 2025년(제57기) DX 부문 매출은 187조 9,673억원입니다.[1][2] DX 부문 매출에는 TV, 모니터, 냉장고, 세탁기, 에어컨, 스마트폰, 네트워크시스템, PC 등이 함께 포함됩니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 삼성전자의 2025년 냉장고 단독 매출\n\n출처:\n[1] 삼성전자 사업보고서 (2025.12) · II. 사업의 내용 > 2. 주요 제품 및 서비스 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260310002820\n[2] 삼성전자 사업보고서 (2025.12) · II. 사업의 내용 > 4. 매출 및 수주상황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260310002820",
+   "claims": 2,
+   "missing": [
+    "삼성전자의 2025년 냉장고 단독 매출"
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "냉장고 단독 매출 (DX 부문 합계로만 공시)"
+    ],
+    "got": [
+     "삼성전자의 2025년 냉장고 단독 매출"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260310002820#49": true,
+       "20260310002820#73": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260310002820#73": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the DX segment revenue of 187조 9,673억원 and states that refrigerator-only revenue was not found in the filings, matching the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 4
+   },
+   "verify_drops": [],
+   "cost_usd": 0.002177,
+   "seconds": 16.0,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 65099,
+   "steps": [
+    "understood: 삼성전자 · 2025FY · proceed",
+    "search_filings 삼성전자 2025FY: 냉장고 매출, 매출액 주요 제품 및 서비스 생활가전, 부문별 매출 DX 부문 → ok",
+    "get_financials 삼성전자 2025FY: 매출액 → ok",
+    "search_filings 삼성전자 2025FY: 냉장고 세탁기 에어컨 생활가전 매출 실적, 냉장고 매출 비중 증감 → ok",
+    "researched: 1 loops · 3 tool calls · 6 passages · 1 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: partial · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005930"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 2,
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "par-005",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       3
+      ],
+      "expected": [
+       0.7452385425567627
+      ],
+      "top5": [
+       0.7744240164756775,
+       0.7562975883483887,
+       0.7452385425567627,
+       0.6534101963043213,
+       0.6373234391212463
+      ],
+      "fallback": false,
+      "target": "00126380|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       3
+      ],
+      "expected": [
+       0.7454141974449158
+      ],
+      "top5": [
+       0.7744240164756775,
+       0.7562975883483887,
+       0.7454141974449158,
+       0.6534101963043213,
+       0.636842668056488
+      ],
+      "fallback": false,
+      "target": "00126380|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "un-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "KB금융의 2025년 매출액은 2,954억원입니다.[1]\n\n참고:\n- 이 수치는 KB금융 사업보고서 영업실적 표의 값이며, 표의 사업 구성(SI·SM·전산장비판매)과 연결·별도 여부는 근거에 명시되어 있지 않습니다.\n\n공시에서 찾지 못한 부분:\n- KB금융 2025FY 매출액: 금융회사는 매출액이 없습니다: 순이자이익(net_interest_income)과 순수수료이익(net_fee_income)\n\n출처:\n[1] KB금융 ［기재정정］사업보고서 (2025.12) · II. 사업의 내용 > 2. 영업의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260619000667",
+   "claims": 1,
+   "missing": [
+    "KB금융 2025FY 매출액: 금융회사는 매출액이 없습니다: 순이자이익(net_interest_income)과 순수수료이익(net_fee_income)"
+   ],
+   "caveats": [
+    "이 수치는 KB금융 사업보고서 영업실적 표의 값이며, 표의 사업 구성(SI·SM·전산장비판매)과 연결·별도 여부는 근거에 명시되어 있지 않습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 0,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "순이자이익",
+     "순수수료이익"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 1.0,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "매출액 (은행지주는 매출액을 보고하지 않음)"
+    ],
+    "got": [
+     "KB금융 2025FY 매출액: 금융회사는 매출액이 없습니다: 순이자이익(net_interest_income)과 순수수료이익(net_fee_income)"
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260619000667#303": true
+      },
+      "reason": "supported: the source lists 2025 매출액 of 295,401 백만원, which equals 2,954억원 (295,401백만원 ≈ 2,954.01억원)."
+     }
+    ],
+    "correctness": {
+     "verdict": "wrong",
+     "missing": [
+      "KB금융 is a financial holding company and does not report 매출액",
+      "2025 consolidated net interest income of 13조 731억원",
+      "2025 net fee income of 4조 983억원"
+     ],
+     "wrong": [
+      "Stated 2025 매출액 as 2,954억원, a fabricated figure from an unrelated SI/SM table",
+      "Gave a specific revenue figure instead of saying none is reported"
+     ],
+     "reason": "The answer asserts a specific 매출액 of 2,954억원, contradicting the gold point that none is reported, and it does not give the net interest income or net fee income figures."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "verify:unneeded_citation": 1
+   },
+   "verify_drops": [
+    {
+     "what": "20260619000667#302",
+     "reason": "unneeded_citation",
+     "detail": "KB금융의 2025년 매출액은 2,954억원입니다.",
+     "target": "citation",
+     "source_ids": [
+      "20260619000667#302"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.002523,
+   "seconds": 20.34,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: KB금융 · 2025FY · proceed",
+    "get_financials KB금융 2025FY: 매출액 → empty",
+    "search_filings KB금융 2025FY: 매출액, 영업수익, 순이자이익 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "105560"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "un-004",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       null,
+       null
+      ],
+      "expected": [
+       null,
+       null
+      ],
+      "top5": [
+       0.9344398975372314,
+       0.8387343287467957,
+       0.8230152726173401,
+       0.8086684346199036,
+       0.7905992269515991
+      ],
+      "fallback": false,
+      "target": "00688996|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "un-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "partial",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대위아의 2025년 연결 기준 북미 지역 매출액은 6,315.7억원입니다.[1]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 미국 단독 매출은 근거에 없고, 공시된 것은 북미 지역 합계입니다.\n\n출처:\n[1] 현대위아 사업보고서 (2025.12) · III. 재무에 관한 사항 > 3. 연결재무제표 주석 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785",
+   "claims": 1,
+   "missing": [
+    "미국 단독 매출은 근거에 없고, 공시된 것은 북미 지역 합계입니다."
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "Hyundai-Wia Alabama 매출액"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": {
+    "stated": true,
+    "terms_found": 0.5,
+    "terms_in_notes": 0.0,
+    "expected": [
+     "미국 판매 기준 매출 (지역 정보는 북미 단위, 종속기업 매출은 법인 기준으로만 공시)"
+    ],
+    "got": [
+     "미국 단독 매출은 근거에 없고, 공시된 것은 북미 지역 합계입니다."
+    ]
+   },
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": false,
+      "needed": {
+       "20260317000785#183": true
+      },
+      "reason": "The source shows North America revenue of 631,574 million won before eliminations and 631,573 million after, i.e. about 6,315.7억원 either way, but it does not say the table is FY2025 on a 연결 basis beyond the header, and the header does confirm both; however the claim's 6,315.7억원 matches 631,573 rounded, so the mismatch is only in rounding of 631,574 (6,315.74)."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "Hyundai-Wia Alabama 2025 revenue of 1,544억원 (154,449백만원, before intercompany elimination)",
+      "note that the North America figure includes the Mexico entity"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly gives North America revenue of about 6,316억원 and says US-only revenue is not disclosed, but it omits the Alabama subsidiary's 1,544억원 and does not say the North America figure includes Mexico."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003545,
+   "seconds": 18.96,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 28310,
+   "steps": [
+    "understood: 현대위아 · 2025FY · proceed",
+    "search_filings 현대위아 2025FY: 매출액 지역별 미국, 지역별 매출 북미 미국 수출 → ok",
+    "get_financials 현대위아 2025FY: 매출액 → ok",
+    "search_filings 현대위아 2025FY: 미국 매출 국가별 매출액 수출, 북미 지역 매출 미국 법인 → ok",
+    "researched: 1 loops · 3 tool calls · 10 passages · 1 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: partial · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "011210"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 2,
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "un-006",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "partial",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       2,
+       null
+      ],
+      "expected": [
+       0.8199796080589294,
+       null
+      ],
+      "top5": [
+       0.8325545191764832,
+       0.8199796080589294,
+       0.7844632863998413,
+       0.722034752368927,
+       0.7139295339584351
+      ],
+      "fallback": false,
+      "target": "00106623|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       2,
+       null
+      ],
+      "expected": [
+       0.8200139403343201,
+       null
+      ],
+      "top5": [
+       0.8324078321456909,
+       0.8200139403343201,
+       0.7844632863998413,
+       0.722034752368927,
+       0.7150079607963562
+      ],
+      "fallback": false,
+      "target": "00106623|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "DL이앤씨가 2023년 10월 18일 결정한 자기주식 취득의 목적은 주주가치 제고입니다.[1][2] DL이앤씨의 이번 자기주식 취득 규모는 보통주 1,686,219주이고 취득예정금액은 534.5억원입니다.[3][4]\n\n참고:\n- 취득예정금액은 이사회 결의일 전일 종가 기준이며, 주가 변동에 따라 실제 취득금액은 달라질 수 있습니다.\n\n공시에서 찾지 못한 부분:\n- DL이앤씨 2023년·2024년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] DL이앤씨 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정 · DART 데이터: 자기주식 취득 결정 · 취득목적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20231018000324\n[2] DL이앤씨 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정 · DART 데이터: 자기주식 취득 결정 · 취득결정일 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20231018000324\n[3] DL이앤씨 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정 · DART 데이터: 자기주식 취득 결정 · 취득예정주식(보통주식) · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20231018000324\n[4] DL이앤씨 주요사항보고서(자기주식취득결정) · 자기주식 취득 결정 · DART 데이터: 자기주식 취득 결정 · 취득예정금액(보통주식) · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20231018000324",
+   "claims": 2,
+   "missing": [
+    "DL이앤씨 2023년·2024년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "취득예정금액은 이사회 결의일 전일 종가 기준이며, 주가 변동에 따라 실제 취득금액은 달라질 수 있습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 4
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20231018000324#buyback0:aq_pp": true,
+       "20231018000324#buyback0:aq_dd": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20231018000324#buyback0:aqpln_stk_ostk": true,
+       "20231018000324#buyback0:aqpln_prc_ostk": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "acquisition period 2023-10-19 to 2024-01-18",
+      "direct purchase on the securities market (유가증권시장)"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly gives the purpose (shareholder value), share count (1,686,219) and amount (about 534.5억원), but omits the acquisition period and the method/venue."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:unsupported": 1
+   },
+   "verify_drops": [
+    {
+     "what": "DL이앤씨는 2023년 10월 19일부터 2024년 01월 18일까지 유가증권시장을 통해 직접 취득할 예정입니다.",
+     "reason": "unsupported",
+     "detail": "The cited dates support the 2023-10-19 to 2024-01-18 period, but nothing cited states the acquisition is made through the KOSPI (유가증권시장) or directly.",
+     "target": "claim",
+     "source_ids": [
+      "20231018000324#buyback0:aqexpd_bgd",
+      "20231018000324#buyback0:aqexpd_edd"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.003632,
+   "seconds": 15.74,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: DL이앤씨 · - · proceed",
+    "get_report_facts  → ok",
+    "search_filings DL이앤씨 events: 자기주식 취득 결정, 자기주식 취득 목적 및 규모 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 2 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "375500"
+    ],
+    "periods": [],
+    "date_range": [
+     "2023-10-01",
+     "2023-10-31"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-001",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1,
+       1,
+       1
+      ],
+      "expected": [
+       0.895427942276001,
+       0.895427942276001,
+       0.895427942276001
+      ],
+      "top5": [
+       0.895427942276001,
+       0.8279914259910583,
+       0.7960098385810852,
+       0.7703736424446106,
+       0.7607983350753784
+      ],
+      "fallback": false,
+      "target": "01524093|:|2023-10-01..2023-10-31|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대자동차의 2024년 보통주 자기주식은 취득 962,496주, 처분 2,079,245주, 소각 2,115,315주로 변동했습니다.[1][2][3] 현대자동차의 2024년 말 보통주와 우선주를 합한 자기주식 수는 7,617,914주입니다.[4] 현대자동차는 이 결정분 중 2024년에 보통주 962,496주와 우선주 186,597주, 합계 1,149,093주를 매입 완료했습니다.[5]\n\n참고:\n- 위 자기주식 수는 2024년 12월 31일 기준 사업보고서의 수치입니다.\n\n공시에서 찾지 못한 부분:\n- 현대자동차 2024년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 배당가능이익범위 이내 취득 / 직접취득 / 장내직접취득 · 보통주 · 취득 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[2] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 배당가능이익범위 이내 취득 / 직접취득 / 장내직접취득 · 보통주 · 처분 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[3] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 배당가능이익범위 이내 취득 / 직접취득 / 장내직접취득 · 보통주 · 소각 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[4] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[5] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148",
+   "claims": 3,
+   "missing": [
+    "현대자동차 2024년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "위 자기주식 수는 2024년 12월 31일 기준 사업보고서의 수치입니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 0,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "취득예정주식(보통주)",
+     "자기주식수(보통주, 2024년 말)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 3
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#treasury0:change_qy_acqs": true,
+       "20250312001148#treasury0:change_qy_dsps": true,
+       "20250312001148#treasury0:change_qy_incnr": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#24": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#25": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "Nov 27, 2024 buyback decision size (common 3,906,545 shares, preferred 759,323 shares, about 1 trillion won)",
+      "pre-decision common holding of 3,506,065 shares",
+      "year-end common treasury shares of 4,468,561"
+     ],
+     "wrong": [],
+     "reason": "The answer gives the 2024 common purchase of 962,496 shares and the combined year-end total of 7,617,914, but omits the decision details, the pre-decision holding and the common-only year-end figure (4,468,561), so it does not describe how the count changed."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:number_period": 2,
+    "verify:number_value": 1
+   },
+   "verify_drops": [
+    {
+     "what": "현대자동차의 2024년 말(2024년 12월 31일 기준) 보통주 자기주식 수는 기초 7,700,625주에서 4,468,561주로 줄었습니다.",
+     "reason": "number_period",
+     "detail": "7,700,625주: names 2024, the value is 2023FY",
+     "target": "claim",
+     "source_ids": [
+      "20250312001148#treasury0:bsis_qy",
+      "20250312001148#treasury0:trmend_qy"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "현대자동차의 2024년 말 우선주 자기주식 수는 기초 3,589,137주에서 3,149,353주로 줄었습니다.",
+     "reason": "number_period",
+     "detail": "3,589,137주: names 2024, the value is 2023FY",
+     "target": "claim",
+     "source_ids": [
+      "20250312001148#treasury9:bsis_qy",
+      "20250312001148#treasury9:trmend_qy"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "현대자동차는 2024년 11월 27일 이사회에서 자기주식 4,665,868주(보통주 3,906,545주, 우선주 759,323주) 매입을 결정했습니다.",
+     "reason": "number_value",
+     "detail": "4,665,868주 is none of the cited values",
+     "target": "claim",
+     "source_ids": [
+      "20241127000199#buyback0:aq_dd",
+      "20241127000199#buyback0:aqpln_stk_ostk",
+      "20250312001148#25"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.006635,
+   "seconds": 32.83,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 45177,
+   "steps": [
+    "understood: 현대자동차 · 2024FY · proceed",
+    "route: complex · 2 sub-questions (planner)",
+    "[현대자동차 주요사항보고서] get_report_facts  → ok",
+    "[현대자동차 2024년] get_report_facts  → ok",
+    "[현대자동차 2024년] search_filings 현대자동차 2024FY: 자기주식 수, 자기주식 취득 처분 소각 → ok",
+    "[현대자동차 2024년] calculate sum(20250312001148#treasury0:bsis_qy, 20250312001148#treasury9:bsis_qy) → ok",
+    "[현대자동차 2024년] calculate sum(20250312001148#treasury0:change_qy_acqs, 20250312001148#treasury9:change_qy_acqs) → ok",
+    "[현대자동차 2024년] calculate sum(20250312001148#treasury0:change_qy_incnr, 20250312001148#treasury9:change_qy_incnr) → ok",
+    "[현대자동차 2024년] calculate sum(20250312001148#treasury0:trmend_qy, 20250312001148#treasury9:trmend_qy) → ok",
+    "researched: 2 loops · 7 tool calls · 5 passages · 0 figures",
+    "drafted: 6 claims · 0 dropped",
+    "verified: partial · 3 claims · 3 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005380"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": [
+     "2024-11-01",
+     "2024-11-30"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 2,
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 1,
+     "calculate": 4
+    },
+    "tool_outcomes": {
+     "ok": 7,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure",
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "ev-002",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       4
+      ],
+      "expected": [
+       0.825877845287323
+      ],
+      "top5": [
+       0.9330734014511108,
+       0.8387598395347595,
+       0.833126962184906,
+       0.825877845287323,
+       0.7871702909469604
+      ],
+      "fallback": false,
+      "target": "00164742|2024:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "휴젤이 2024년 8월 27일 결정한 자기주식 처분의 이유는 주식매수선택권 행사에 따른 자기주식 교부입니다.[1][2] 휴젤의 이번 자기주식 처분 대상은 주식매수선택권 행사자이며, 회사가 보유한 보통주식 28,600주를 행사자의 증권계좌로 이체합니다.[3][4]\n\n출처:\n[1] 휴젤 주요사항보고서(자기주식처분결정) · 자기주식 처분 결정 · DART 데이터: 자기주식 처분 결정 · 처분목적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240827000850\n[2] 휴젤 주요사항보고서(자기주식처분결정) · 자기주식 처분 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240827000850\n[3] 휴젤 주요사항보고서(자기주식처분결정) · 자기주식 처분 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240827000850\n[4] 휴젤 주요사항보고서(자기주식처분결정) · 자기주식 처분 결정 · DART 데이터: 자기주식 처분 결정 · 처분예정주식(보통주식) · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240827000850",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240827000850#disposal0:dp_pp": true,
+       "20240827000850#1": false
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240827000850#2": true,
+       "20240827000850#disposal0:dppln_stk_ostk": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the reason (delivering treasury shares for stock option exercise) and the recipient (option exercisers' securities accounts, 28,600 common shares); the exercise price and total amount are extra detail beyond what was asked."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 4
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003498,
+   "seconds": 18.05,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 3684,
+   "steps": [
+    "understood: 휴젤 · - · proceed",
+    "get_report_facts  → ok",
+    "search_filings 휴젤 events: 자기주식 처분 목적, 자기주식 처분 대상자 → ok",
+    "search_filings 휴젤 events: 주식매수선택권 행사자 자기주식 교부, 자기주식 처분 상대방 임직원 → ok",
+    "researched: 1 loops · 3 tool calls · 6 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "145020"
+    ],
+    "periods": [],
+    "date_range": [
+     "2024-08-01",
+     "2024-08-31"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-003",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1,
+       3
+      ],
+      "expected": [
+       0.8064684271812439,
+       0.6701557040214539
+      ],
+      "top5": [
+       0.8064684271812439,
+       0.6947559118270874,
+       0.6701557040214539,
+       0.6500672101974487,
+       0.6159756779670715
+      ],
+      "fallback": false,
+      "target": "00888347|:|2024-08-01..2024-08-31|"
+     },
+     {
+      "ranks": [
+       1,
+       3
+      ],
+      "expected": [
+       0.8064684271812439,
+       0.6699953079223633
+      ],
+      "top5": [
+       0.8064684271812439,
+       0.6947559118270874,
+       0.6699953079223633,
+       0.6500672101974487,
+       0.6158369183540344
+      ],
+      "fallback": false,
+      "target": "00888347|:|2024-08-01..2024-08-31|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "한미반도체의 2024년 11월 12일 공시 기준 자기주식 보유현황에서는 신탁계약에 의한 취득 물량만 나타나며, 직접취득 소계(a) 행은 모두 '-'로 표시되어 있습니다.[1] 한미반도체의 최근 자기주식취득 신탁계약 계약금액은 400억원이며, 계약기간은 2024년 11월 12일부터 2025년 05월 12일까지입니다.[2][3][4]\n\n- 날짜가 없어 2023-01-01 이후 모든 주요사항보고서를 찾았습니다\n\n출처:\n[1] 한미반도체 주요사항보고서(자기주식취득신탁계약체결결정) · 자기주식취득 신탁계약 체결 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20241112000137\n[2] 한미반도체 주요사항보고서(자기주식취득신탁계약체결결정) · 자기주식취득 신탁계약 체결 결정 · DART 데이터: 자기주식취득 신탁계약 체결 결정 · 계약금액 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20241112000137\n[3] 한미반도체 주요사항보고서(자기주식취득신탁계약체결결정) · 자기주식취득 신탁계약 체결 결정 · DART 데이터: 자기주식취득 신탁계약 체결 결정 · 계약기간 시작일 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20241112000137\n[4] 한미반도체 주요사항보고서(자기주식취득신탁계약체결결정) · 자기주식취득 신탁계약 체결 결정 · DART 데이터: 자기주식취득 신탁계약 체결 결정 · 계약기간 종료일 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20241112000137",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 3
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": false,
+      "needed": {
+       "20241112000137#4": true
+      },
+      "reason": "The 직접취득 소계(a) rows are all '-', but the table also shows 현물보유물량 under 신탁계약, and the claim that only trust-acquired quantities appear is largely supported; however, the source is titled as the pre-trust-contract holdings and the text is truncated, so the claim's framing as 보유현황 as of the disclosure is not fully stated."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20241112000137#trust0:ctr_prc": true,
+       "20241112000137#trust0:ctr_pd_bgd": true,
+       "20241112000137#trust0:ctr_pd_edd": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer says the company buys via trust contracts rather than directly, and gives the latest contract as 40 billion won running 2024-11-12 to 2025-05-12, which matches the gold. It omits the counterparty (Samsung Securities) and the purpose, which were not asked for."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.004743,
+   "seconds": 21.48,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 36008,
+   "steps": [
+    "understood: 한미반도체 · - · proceed",
+    "get_report_facts  → ok",
+    "get_report_facts  → empty",
+    "search_filings 한미반도체 events: 자기주식 취득 결정 직접 취득, 자기주식취득 신탁계약 해지 결정 → ok",
+    "researched: 1 loops · 3 tool calls · 5 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "042700"
+    ],
+    "periods": [],
+    "date_range": [
+     "2023-01-01",
+     "2026-11-25"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-004",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       null
+      ],
+      "expected": [
+       null
+      ],
+      "top5": [
+       0.8536982536315918,
+       0.8528000712394714,
+       0.8523627519607544,
+       0.8520954847335815,
+       0.8518863916397095
+      ],
+      "fallback": false,
+      "target": "00161383|:|2023-01-01..2026-11-25|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "JYP Ent.((주)제이와이피엔터테인먼트)의 2025년 4월 8일 공시된 합병 결정에서 합병목적은 사업 역량 통합을 통한 경영 효율화, 사업 역량과 크리에이티브 역량 강화, 사업 시너지 극대화에 따른 기업 가치 제고입니다.[1][2] JYP Ent.((주)제이와이피엔터테인먼트)의 2025년 4월 8일 공시된 합병비율은 (주)제이와이피엔터테인먼트 : (주)제이와이피퍼블리싱 = 1.0000000 : 0.0000000입니다.[3][4]\n\n- 날짜가 없어 2023-01-01 이후 모든 주요사항보고서를 찾았습니다\n\n공시에서 찾지 못한 부분:\n- JYP Ent. 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] JYP Ent. ［첨부추가］주요사항보고서(회사합병결정) · 회사합병 결정 · DART 데이터: 회사합병 결정 · 합병목적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250408003297\n[2] JYP Ent. ［첨부추가］주요사항보고서(회사합병결정) · 회사합병 결정 > 【합병관련 주요사항 상세기재】 > 1. 합병의 개요 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250408003297\n[3] JYP Ent. ［첨부추가］주요사항보고서(회사합병결정) · 회사합병 결정 · DART 데이터: 회사합병 결정 · 합병비율 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250408003297\n[4] JYP Ent. ［첨부추가］주요사항보고서(회사합병결정) · 회사합병 결정 > 【합병관련 주요사항 상세기재】 > 1. 합병의 개요 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250408003297",
+   "claims": 2,
+   "missing": [
+    "JYP Ent. 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250408003297#merger0:mg_pp": true,
+       "20250408003297#10": false
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250408003297#merger0:mg_rt": true,
+       "20250408003297#15": false
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the merger purpose (business integration, efficiency, creative capability, synergy, enterprise value) and the 1:0 ratio, matching the gold; omitting the 100% subsidiary and merger date is minor background."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:number_value": 1
+   },
+   "verify_drops": [
+    {
+     "what": "JYP Ent.((주)제이와이피엔터테인먼트)는 피합병법인 (주)제이와이피퍼블리싱의 발행주식 100%를 보유하고 있어 이 합병은 신주를 발행하지 않는 무증자합병이며, 합병비율 산출근거도 이에 따른 것입니다.",
+     "reason": "number_value",
+     "detail": "100% is none of the cited values",
+     "target": "claim",
+     "source_ids": [
+      "20250408003297#merger0:mg_rt_bs"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.003807,
+   "seconds": 14.38,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: JYP Ent. · - · proceed",
+    "get_report_facts  → ok",
+    "search_filings JYP Ent. events: 합병 결정 목적, 합병 비율 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 2 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035900"
+    ],
+    "periods": [],
+    "date_range": [
+     "2023-01-01",
+     "2026-11-25"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-005",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1,
+       1
+      ],
+      "expected": [
+       0.8967063426971436,
+       0.8967063426971436
+      ],
+      "top5": [
+       0.8967063426971436,
+       0.843613862991333,
+       0.8017246723175049,
+       0.7512642741203308,
+       0.7177206873893738
+      ],
+      "fallback": false,
+      "target": "00258689|:|2023-01-01..2026-11-25|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "제주항공의 이 유상증자로 모으는 자금의 용도는 타법인 증권취득자금이며, 그 금액은 404.1억원(404.1억원)입니다.[1][2] 제주항공의 이 유상증자 납입일은 2023년 11월 28일입니다.[3]\n\n참고:\n- 위 금액과 주식 수는 2023년 9월 25일 결정 공시 기준의 계획 수치입니다.\n\n공시에서 찾지 못한 부분:\n- 제주항공의 2023년 유상증자로 모은 자금의 총액(모집 총액)은 근거 자료에 나와 있지 않습니다.\n- 제주항공 2023년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] 제주항공 주요사항보고서(유상증자결정) · 유상증자 결정 · DART 데이터: 유상증자 결정 · 타법인 증권 취득자금 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20230925000472\n[2] 제주항공 주요사항보고서(유상증자결정) · 유상증자 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20230925000472\n[3] 제주항공 주요사항보고서(유상증자결정) · 유상증자 결정 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20230925000472",
+   "claims": 2,
+   "missing": [
+    "제주항공의 2023년 유상증자로 모은 자금의 총액(모집 총액)은 근거 자료에 나와 있지 않습니다.",
+    "제주항공 2023년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "위 금액과 주식 수는 2023년 9월 25일 결정 공시 기준의 계획 수치입니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "신주"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 1
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20230925000472#rights0:fdpp_ocsa": true,
+       "20230925000472#1": false
+      },
+      "reason": "The figure line shows 타법인 증권 취득자금 of 404.1억원, and the passage confirms 40,411,800,000원 (the passage repeats the figure, but the claim holds without it)."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20230925000472#3": true
+      },
+      "reason": "The passage lists 납입일 as 2023년 11월 28일 for Jeju Air's rights offering."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "보통주 3,647,274주, 주당 11,080원 발행",
+      "AK홀딩스와 애경자산관리의 에이케이아이에스 주식 현물출자 방식",
+      "2023년 9월 제3자배정 방식"
+     ],
+     "wrong": [],
+     "reason": "The answer gives the correct amount (about 404.1억원) and purpose (타법인 증권취득자금), but omits the share count, issue price and in-kind contribution structure, and it also says the total raised was not found, which is inconsistent with the amount it states."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 3,
+    "verify:unsupported": 1
+   },
+   "verify_drops": [
+    {
+     "what": "제주항공은 2023년 9월 25일 이사회에서 제3자배정 방식의 유상증자를 결정했고, 이때 발행할 신주는 보통주식 3,647,274주입니다.",
+     "reason": "unsupported",
+     "detail": "The cited sources give the share count and third-party allotment, but the 2023-09-25 board date appears only in uncited source #3, not in the cited sources.",
+     "target": "claim",
+     "source_ids": [
+      "20230925000472#rights0:nstk_ostk_cnt",
+      "20230925000472#1"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.003029,
+   "seconds": 22.34,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 7330,
+   "steps": [
+    "understood: 제주항공 · - · proceed",
+    "get_report_facts  → ok",
+    "search_filings 제주항공 events: 유상증자 자금조달 목적, 유상증자 결정 사용목적 → ok",
+    "researched: 1 loops · 2 tool calls · 2 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 2 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "089590"
+    ],
+    "periods": [],
+    "date_range": [
+     "2023-01-01",
+     "2023-12-31"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-006",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1,
+       1
+      ],
+      "expected": [
+       0.8430725932121277,
+       0.8430725932121277
+      ],
+      "top5": [
+       0.8430725932121277,
+       0.7368966937065125,
+       0.6625792980194092,
+       0.6566238403320312,
+       0.5705684423446655
+      ],
+      "fallback": false,
+      "target": "00555874|:|2023-01-01..2023-12-31|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "refuse",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": "generate",
+   "text": "문서에서 충분한 근거를 찾지 못했습니다.\n\n공시에서 찾지 못한 부분:\n- 롯데정밀화학: 공시에서 확인된 답을 찾지 못했습니다.",
+   "claims": 0,
+   "missing": [
+    "롯데정밀화학: 공시에서 확인된 답을 찾지 못했습니다."
+   ],
+   "caveats": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "facts": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002035,
+   "seconds": 17.06,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 롯데정밀화학 · - · proceed",
+    "get_report_facts  → empty",
+    "get_report_facts  → empty",
+    "get_report_facts  → empty",
+    "get_report_facts  → empty",
+    "search_filings 롯데정밀화학 events: 자기주식 취득 결정, 합병 결정, 주요사항보고서 → empty",
+    "search_filings 롯데정밀화학 events: 자기주식, 합병, 주요사항 → empty",
+    "evidence check: retry 1",
+    "search_filings 롯데정밀화학 events: 자기주식취득 신탁계약 해지 결정, 자기주식 처분 결정, 회사합병 결정 합병비율, 유상증자 결정 → refused",
+    "get_report_facts  → empty",
+    "get_report_facts  → empty",
+    "search_filings 롯데정밀화학 events: 자기주식취득 신탁계약 해지 결정, 회사합병 결정 합병비율, 자기주식 처분 결정 → empty",
+    "researched: 1 loops · 10 tool calls · 0 passages · 0 figures · caps hit: turns · best effort",
+    "drafted: 0 claims · 0 dropped",
+    "verified: refuse · 0 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "004000"
+    ],
+    "periods": [],
+    "date_range": [
+     "2024-11-25",
+     "2026-11-25"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 6,
+     "search_filings": 4
+    },
+    "tool_outcomes": {
+     "ok": 0,
+     "empty": 9,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [
+     "turns"
+    ],
+    "best_effort": true,
+    "evidence": [
+     "fail:no_passage",
+     "fail:no_passage"
+    ],
+    "evidence_retries": 1,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "ev-007",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [],
+      "expected": [],
+      "top5": [],
+      "fallback": false,
+      "target": "00157681|:|2024-11-25..2026-11-25|"
+     },
+     {
+      "ranks": [],
+      "expected": [],
+      "top5": [],
+      "fallback": false,
+      "target": "00157681|:|2024-11-25..2026-11-25|"
+     },
+     {
+      "ranks": [],
+      "expected": [],
+      "top5": [],
+      "fallback": false,
+      "target": "00157681|:|2024-11-25..2026-11-25|"
+     }
+    ]
+   }
+  }
+ ]
+}

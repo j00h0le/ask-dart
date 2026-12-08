@@ -14,13 +14,24 @@ The reranker reads each chunk as header + newline + content, the text both index
 scores keep the pool order. The cutoff splits the top k: those at or above it are `hits`, the rest
 `below_cutoff`; chunks past k are dropped by k, not by the cutoff. `CUTOFFS` holds the final values per
 language of the reranked text (ADR 0055, set at task 6a.14 by `evals.rerank_eval`; `cutoff_for` picks
-one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule.
+one), tied to `INSTRUCTION`; `provisional_cutoff` computes task 5.4's earlier rule. Cutoffs are kept per
+mode (task 6b.7, ADR 0060 decision 1): `MODE_CUTOFFS["pipeline"]` is `CUTOFFS`; the agent's come from ADR 0055
+decision 8's rule rerun on its own searches (task 6b.9), with the evidence check's floors (`MODE_FLOORS`).
 
 A failure never raises (ADR 0029, ADR 0043 decision 4, ADR 0048): a 429 or 5xx is retried once after a
 short wait if the 2 s total deadline still has room; a timeout, any other HTTP error, a second failure
 or a response missing a score returns the pool's top k in its own order, flagged with `fallback` and
 the error, unscored (so no cutoff applies; 6b's evidence check sends it to the LLM grade, ADR 0055), and
 logged as a `rerank_fallback` warning. `retried` marks a call that needed the retry. Callers count both.
+
+Shared across parallel loops (task 6b.5, ADR 0061 decisions 7 and 8): every Voyage request first waits
+for room in `PACER`, one token bucket per process at 80% of rerank-3's limits (2M tokens and 2,000
+requests a minute at our tier, https://docs.voyageai.com/docs/rate-limits), reserving an upper estimate
+(Voyage counts query tokens × documents + the documents' tokens, and a character is at least a token)
+that the reply's `usage.total_tokens` then replaces. `CachedReranker` keeps scores on disk keyed by
+reranker, instruction, query and each candidate's text hash in order, so a changed chunk misses; a hit
+bills nothing (`total_tokens` 0, `cached`). Failures are never cached. The waits and caches are per
+process, so eval runs go one process at a time.
 
 Voyage's REST reference (checked 2026-11-28, as in task 5.1's API spike):
 https://docs.voyageai.com/reference/reranker-api — `POST /v1/rerank` with `model`, `query`,
@@ -31,20 +42,25 @@ plus `model` and `usage.total_tokens`. Instructions go inside `query`, before th
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 import os
 import random
+import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 from dotenv import load_dotenv
 
+from backend.llm.settings import MAX_LOOPS
 from backend.search.embed import embed_text
 
 log = logging.getLogger("rerank")
@@ -67,6 +83,14 @@ INSTRUCTION = (
 # ADR 0055's rule over the resolved development run and the probes' tuning half (task 6a.14,
 # evals/results/2026-12-01T155038_cutoff.json); tied to INSTRUCTION. English: the paired offset.
 CUTOFFS = {"ko": 0.6666, "en": 0.649}
+# Agent mode's own (ADR 0055 decision 8, task 6b.9): the same rule on the research loop's searches,
+# evals/results/2026-12-03T201552_cutoff_agent.json. English: its own value.
+MODE_CUTOFFS = {"pipeline": CUTOFFS, "agent": {"ko": 0.6669, "en": 0.5714}}
+# The evidence check's floor (ADR 0055 decision 8, same run): under it a sub-question fails with no LLM
+# grade; between it and the cutoff the grader decides (task 6b.9). Pipeline mode has no evidence check.
+FLOORS = {"ko": 0.6089, "en": 0.5913}
+MODE_FLOORS = {"pipeline": FLOORS, "agent": {"ko": 0.6318, "en": 0.5363}}  # the same run
+CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache" / "rerank"  # git-ignored
 
 
 @dataclass(frozen=True)
@@ -79,6 +103,7 @@ class Scored:
     model: str | None
     total_tokens: int | None
     retried: bool = False
+    cached: bool = False  # served from the disk cache: nothing billed, `total_tokens` 0
 
 
 class Reranker(Protocol):
@@ -110,6 +135,7 @@ class Reranked:
     total_tokens: int | None
     ms: float
     retried: bool = False  # the reranker retried once (ADR 0048), whether or not the retry worked
+    cached: bool = False  # the scores came from the disk cache (no Voyage call, no tokens billed)
 
 
 def rerank(
@@ -150,7 +176,9 @@ def rerank(
     ranked = [RerankedHit(hits[i], scored.scores[i], n, i + 1) for n, i in enumerate(order[:k], start=1)]
     kept = [r for r in ranked if cutoff is None or r.score >= cutoff]
     below = [r for r in ranked if cutoff is not None and r.score < cutoff]
-    return Reranked(kept, below, False, None, scored.model, scored.total_tokens, _ms(start), scored.retried)
+    return Reranked(
+        kept, below, False, None, scored.model, scored.total_tokens, _ms(start), scored.retried, scored.cached
+    )
 
 
 def text_language(text: str) -> str:
@@ -159,9 +187,14 @@ def text_language(text: str) -> str:
     return "ko" if any("\uac00" <= ch <= "\ud7a3" for ch in text) else "en"
 
 
-def cutoff_for(text: str) -> float:
-    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2)."""
-    return CUTOFFS[text_language(text)]
+def cutoff_for(text: str, mode: str = "pipeline") -> float:
+    """The cutoff for a search whose reranked text is `text` (ADR 0055 decision 2), in `mode`'s table."""
+    return MODE_CUTOFFS[mode][text_language(text)]
+
+
+def floor_for(text: str, mode: str = "agent") -> float:
+    """The evidence check's floor for a search reranked against `text`, in `mode`'s table."""
+    return MODE_FLOORS[mode][text_language(text)]
 
 
 def provisional_cutoff(best: Sequence[float | None], keep: float = 0.95) -> float | None:
@@ -187,6 +220,130 @@ def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000, 1)
 
 
+class Pacer:
+    """A token bucket shared by every thread of the process: at most `tokens_per_window` tokens and
+    `requests_per_window` requests per `window_s`, refilled continuously. `acquire` waits for room and
+    returns the seconds waited; a request larger than the whole window waits for a full bucket."""
+
+    def __init__(
+        self,
+        tokens_per_window: int,
+        requests_per_window: int,
+        *,
+        window_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.tokens_per_window = tokens_per_window
+        self.requests_per_window = requests_per_window
+        self.window_s = window_s
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._tokens = float(tokens_per_window)
+        self._requests = float(requests_per_window)
+        self._at = clock()
+
+    def _refill(self) -> None:
+        now = self._clock()
+        share = (now - self._at) / self.window_s
+        self._at = now
+        self._tokens = min(self.tokens_per_window, self._tokens + share * self.tokens_per_window)
+        self._requests = min(self.requests_per_window, self._requests + share * self.requests_per_window)
+
+    def acquire(self, tokens: int) -> float:
+        need = min(tokens, self.tokens_per_window)
+        waited = 0.0
+        while True:
+            with self._lock:
+                self._refill()
+                if self._tokens >= need and self._requests >= 1:
+                    self._tokens -= tokens  # the whole request, so an oversized one is paid back later
+                    self._requests -= 1
+                    return waited
+                wait = (
+                    max(
+                        (need - self._tokens) / self.tokens_per_window,
+                        (1 - self._requests) / self.requests_per_window,
+                    )
+                    * self.window_s
+                )
+            self._sleep(wait)
+            waited += wait
+
+    def settle(self, estimated: int, actual: int) -> None:
+        """Replace an acquired estimate with the tokens Voyage counted."""
+        with self._lock:
+            self._tokens = min(self.tokens_per_window, self._tokens + estimated - actual)
+
+
+PACER = Pacer(1_600_000, 1_600)  # 80% of rerank-3's 2M tokens and 2,000 requests a minute (ADR 0061)
+
+
+def estimate_tokens(query: str, documents: Sequence[str]) -> int:
+    """An upper estimate of what Voyage bills: query × documents + the documents, a character each."""
+    return len(query) * len(documents) + sum(len(d) for d in documents)
+
+
+class CachedReranker:
+    """Any reranker with its successful replies kept on disk, one JSON file per key: reranker id,
+    instruction, query and each document's SHA-256 in order. An unreadable or mismatched entry is
+    scored again and replaced; files are written whole (temp file + rename), so parallel threads are safe."""
+
+    def __init__(self, inner: Reranker, directory: Path = CACHE_DIR):
+        self.inner = inner
+        self.id = inner.id
+        self.directory = Path(directory)
+
+    def _path(self, query: str, documents: Sequence[str]) -> Path:
+        key = json.dumps(
+            {
+                "reranker": self.inner.id,
+                "instruction": INSTRUCTION,
+                "query": query,
+                "documents": [hashlib.sha256(d.encode("utf-8")).hexdigest() for d in documents],
+            },
+            ensure_ascii=False,
+        )
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        return self.directory / digest[:2] / f"{digest}.json"
+
+    def score(self, query: str, documents: Sequence[str]) -> Scored:
+        documents = list(documents)
+        path = self._path(query, documents)
+        if hit := _read_entry(path, len(documents)):
+            return hit
+        scored = self.inner.score(query, documents)
+        if len(scored.scores) == len(documents):
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+                tmp.write_text(json.dumps({"scores": scored.scores, "model": scored.model}))
+                os.replace(tmp, path)
+            except OSError as exc:  # a full or read-only disk costs the cache, never the search
+                log.warning("rerank_cache_write_failed", extra={"fields": {"error": str(exc)[:300]}})
+        return scored
+
+
+def _read_entry(path: Path, n: int) -> Scored | None:
+    try:
+        body = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    scores, model = body.get("scores"), body.get("model")
+    if (
+        not isinstance(scores, list)
+        or len(scores) != n
+        or not all(
+            isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x) for x in scores
+        )
+    ):
+        return None
+    return Scored([float(x) for x in scores], model if isinstance(model, str) else None, 0, cached=True)
+
+
 class VoyageReranker:
     """Voyage rerank-3 over HTTPS with the frozen instruction, a 2 s total deadline and one retry.
 
@@ -209,14 +366,19 @@ class VoyageReranker:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         jitter: Callable[[], float] = random.random,
+        pacer: Pacer | None = None,
     ):
         self._key = api_key
+        self._pacer = pacer or PACER
         self._client = client or httpx.Client()
         self.deadline_s = deadline_s
         self._sleep = sleep
         self._clock = clock
         self._jitter = jitter
-        self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rerank")
+        # one worker per parallel research loop (ADR 0061: `MAX_LOOPS`), so loops starting together don't
+        # queue here while their deadlines run (task 6b.11); an abandoned request still holds its worker
+        # until httpx's own timeout
+        self._pool = ThreadPoolExecutor(max_workers=MAX_LOOPS, thread_name_prefix="rerank")
 
     @classmethod
     def from_env(cls) -> VoyageReranker:
@@ -228,6 +390,8 @@ class VoyageReranker:
 
     def score(self, query: str, documents: Sequence[str]) -> Scored:
         documents = list(documents)
+        estimate = estimate_tokens(f"{INSTRUCTION}\n{query}", documents)
+        self._pacer.acquire(estimate)  # before the deadline starts: a wait for room is not a timeout
         start = self._clock()
         response = self._try(query, documents, self.deadline_s)
         retried = False
@@ -236,6 +400,7 @@ class VoyageReranker:
             left = self.deadline_s - (self._clock() - start) - wait
             if left >= MIN_RETRY_S:
                 self._sleep(wait)
+                self._pacer.acquire(estimate)
                 retried = True
                 try:
                     response = self._try(query, documents, left)
@@ -254,6 +419,8 @@ class VoyageReranker:
             if retried:
                 exc.add_note(RETRIED_NOTE)
             raise
+        if scored.total_tokens is not None:
+            self._pacer.settle(estimate, scored.total_tokens)
         return replace(scored, retried=retried)
 
     def _try(self, query: str, documents: list[str], timeout_s: float) -> httpx.Response:

@@ -1,6 +1,6 @@
 # ADR 0048: The reranker retries a rate limit or server error once, inside its 2 s deadline
 
-Date: 2026-11-30 · Status: accepted (owner, 2026-11-30) · Task 6a.4 · Amends ADR 0043 decision 4 ("a 2 s timeout and no retry on the request path")
+Date: 2026-11-30 · Status: accepted (owner, 2026-11-30); decision 4 (no pacing) amended by 0061 · Task 6a.4 · Amends ADR 0043 decision 4 ("a 2 s timeout and no retry on the request path")
 
 ## Context
 - ADR 0043 gave each Voyage rerank call 2 s and no retry: a 429, a 5xx or a timeout returns the hybrid order, flagged, and the evidence check falls back to a hybrid-rank rule.

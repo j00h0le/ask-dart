@@ -17,13 +17,18 @@ A question's trace (`backend.agent.graph.answer_question`):
     └── verify-answer
         └── call-verify
 
+The lean agent (`backend.lean.agent`, task L.3a) is traced by Langfuse's LangChain callback handler
+instead (`langchain_callbacks`): a span per graph node and middleware hook, a generation per model call
+with its cost, a tool observation per call; only the on/off switch below is shared, and the rule that an
+error is its type name.
+
 A thread is a Langfuse session (`session_id` = the thread id). Cache hits on the fixed prompt part show
 as `cache_read_input_tokens` on each generation.
 
 **The switch.** Tracing runs only with `LANGFUSE_TRACING_ENABLED=true` written out (the SDK's own
 default is on; ours is off) and both keys set. The test suite forces it off (`tests/conftest.py`). With
-the flag on and a key missing, a warning is logged and nothing is traced: the deployed app's startup
-check that fails instead comes with the app (6b, step 7).
+the flag on and a key missing, a warning is logged and nothing is traced; the API refuses to start
+instead (`backend.api.app.check_tracing`).
 
 **What a trace holds** (ADR 0045 decision 3): the question, the prompts and passages each model saw
 (public filings and our own prompt files), its structured reply, source ids, model ids, prompt hashes,
@@ -140,9 +145,10 @@ def observe(
     as_type: str = "span",
     session_id: str | None = None,
     trace_name: str | None = None,
+    tags: list[str] | None = None,
     **fields,
 ) -> Iterator[Observation]:
-    """An observation nested under the current one; `session_id` and `trace_name` (on a root) apply to
+    """An observation nested under the current one; `session_id`, `trace_name` and `tags` (on a root) apply to
     every observation beneath it. An exception is recorded by type name and raised again unchanged."""
     lf = client()
     stack = ExitStack()
@@ -155,7 +161,9 @@ def observe(
             if session_id or trace_name:
                 from langfuse import propagate_attributes
 
-                stack.enter_context(propagate_attributes(session_id=session_id, trace_name=trace_name))
+                stack.enter_context(
+                    propagate_attributes(session_id=session_id, trace_name=trace_name, tags=tags)
+                )
         except Exception as exc:
             log.warning("trace_failed", extra={"fields": {"step": name, "error": type(exc).__name__}})
             _close(stack, name)
@@ -179,6 +187,44 @@ def _close(stack: ExitStack, name: str) -> None:
         stack.close()
     except Exception as exc:
         log.warning("trace_failed", extra={"fields": {"step": name, "error": type(exc).__name__}})
+
+
+def _callback_handler(**kwargs: Any) -> Any:
+    from langfuse.langchain import CallbackHandler
+
+    class TypeNameOnly(CallbackHandler):
+        """Langfuse's handler records an error's text, which can carry a password or key: it is given the
+        type's name instead."""
+
+        def on_chain_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_chain_error(_type_name(error), **kw)
+
+        def on_tool_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_tool_error(_type_name(error), **kw)
+
+        def on_llm_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_llm_error(_type_name(error), **kw)
+
+        def on_retriever_error(self, error: BaseException, **kw: Any) -> None:
+            super().on_retriever_error(_type_name(error), **kw)
+
+    return TypeNameOnly(**kwargs)  # uses the client `client()` made (the SDK keeps one per key)
+
+
+def _type_name(error: BaseException) -> BaseException:
+    return error if _is_pause(error) else RuntimeError(type(error).__name__)
+
+
+def langchain_callbacks() -> list[Any]:
+    """Langfuse's LangChain callback handler for an agent's config (the lean agent, task L.3a), or
+    nothing when tracing is off or the handler can't start."""
+    if client() is None:
+        return []
+    try:
+        return [_callback_handler()]
+    except Exception as exc:
+        log.warning("trace_failed", extra={"fields": {"step": "callbacks", "error": type(exc).__name__}})
+        return []
 
 
 def flush() -> None:

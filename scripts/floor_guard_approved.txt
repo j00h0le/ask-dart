@@ -1,0 +1,10 @@
+# Loosenings the owner approved: "<rule> <file>", reported by the floor guard instead of failed.
+# Remove each entry once its change is on main.
+# Owner, 2026-12-07 (CLAUDE.md's framework-first rule): project coverage ratchet and docs-lint format rules dropped.
+rule-removed CONSTRAINTS.md
+threshold-removed CONSTRAINTS.md
+threshold-loosened CONSTRAINTS.md
+threshold-changed CONSTRAINTS.md
+assertion-removed tests/test_docs_lint.py
+# Owner, 2026-12-07: the 90-day diskcache exception (E1).
+new-exception CONSTRAINTS.md

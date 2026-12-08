@@ -81,6 +81,30 @@ PERIOD_RE = re.compile(r"\((\d{4})\.(\d{2})\)")
 
 # reprt_code for the structured financials of each period's report.
 REPRT_CODES = {"Q1": "11013", "H1": "11012", "Q3": "11014", "FY": "11011"}
+# The report-fact endpoints ADR 0068 reads (task 6b.10d; detail pages in research/findings/dart-api.md).
+DS002_ENDPOINTS = frozenset(
+    {
+        "empSttus",
+        "hyslrSttus",
+        "alotMatter",
+        "stockTotqySttus",
+        "tesstkAcqsDspsSttus",
+        "accnutAdtorNmNdAdtOpinion",
+    }
+)
+DS005_ENDPOINTS = frozenset(
+    {"tsstkAqDecsn", "tsstkAqTrctrCnsDecsn", "piicDecsn", "tsstkDpDecsn", "tsstkAqTrctrCcDecsn", "cmpMgDecsn"}
+)
+
+
+_CORP_CODE = re.compile(r"[0-9A-Za-z_-]+")  # no path separators or dots in a cache file name
+
+
+def _corp(corp_code: str) -> str:
+    """A corp_code, checked before it becomes part of a cache path."""
+    if not _CORP_CODE.fullmatch(corp_code):
+        raise ValueError(f"not a DART corp_code: {corp_code!r}")
+    return corp_code
 
 
 def parse_filing(item: dict) -> Filing | None:
@@ -277,21 +301,69 @@ class DartClient:
         answer (the cache is keyed by period, so a corrected report can find its original's).
         """
         reprt_code = REPRT_CODES[period]
-        path = self.raw_dir / "financials" / f"{corp_code}_{fiscal_year}_{reprt_code}_{fs_div}.json"
+        path = self.raw_dir / "financials" / f"{_corp(corp_code)}_{fiscal_year}_{reprt_code}_{fs_div}.json"
+        return self._cached_list(
+            path,
+            "/fnlttSinglAcntAll.json",
+            refresh=refresh,
+            corp_code=corp_code,
+            bsns_year=str(fiscal_year),
+            reprt_code=reprt_code,
+            fs_div=fs_div,
+        )
+
+    def report_items(
+        self, endpoint: str, corp_code: str, fiscal_year: int, period: str, refresh: bool = False
+    ) -> list[dict]:
+        """One DS002 item (정기보고서 주요정보) of one regular report: DART's list rows, as given.
+
+        Docs: https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS002 (each endpoint's detail page,
+        read 2026-12-04; `research/findings/dart-api.md`). DART answers with its latest version of
+        the report for that year and period; its `rcept_no` says which. Cached per request, "no
+        data" included; an error is raised and not cached. `refresh` asks DART again and replaces the
+        cached answer, for a correction filed after it was cached (task 6b.10d, ADR 0068, 0072).
+        """
+        if endpoint not in DS002_ENDPOINTS:
+            raise ValueError(f"not a DS002 endpoint this project reads: {endpoint!r}")
+        reprt_code = REPRT_CODES[period]
+        path = (
+            self.raw_dir / "report_facts" / endpoint / f"{_corp(corp_code)}_{fiscal_year}_{reprt_code}.json"
+        )
+        return self._cached_list(
+            path,
+            f"/{endpoint}.json",
+            refresh=refresh,
+            corp_code=corp_code,
+            bsns_year=str(fiscal_year),
+            reprt_code=reprt_code,
+        )
+
+    def event_items(self, endpoint: str, corp_code: str, begin: date, end: date) -> list[dict]:
+        """One DS005 item (주요사항보고서 주요정보) for one company's filings first received in
+        [begin, end]: DART's list rows, as given, each with its `rcept_no` and no base date.
+
+        Docs: https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS005. Cached per company and range
+        like `report_items` (task 6b.10d, ADR 0068).
+        """
+        if endpoint not in DS005_ENDPOINTS:
+            raise ValueError(f"not a DS005 endpoint this project reads: {endpoint!r}")
+        bgn, end_ = begin.strftime("%Y%m%d"), end.strftime("%Y%m%d")
+        path = self.raw_dir / "report_facts" / endpoint / f"{_corp(corp_code)}_{bgn}_{end_}.json"
+        return self._cached_list(path, f"/{endpoint}.json", corp_code=corp_code, bgn_de=bgn, end_de=end_)
+
+    def _cached_list(self, path: Path, api: str, refresh: bool = False, **params) -> list[dict]:
+        """DART's list for one request, cached on disk; "no data" (013) cached too, an error raised and
+        not cached; `refresh` asks again and replaces the cached answer."""
         if path.exists() and not refresh:
             data = json.loads(path.read_text(encoding="utf-8"))
         else:
-            data = self._get(
-                "/fnlttSinglAcntAll.json",
-                corp_code=corp_code,
-                bsns_year=str(fiscal_year),
-                reprt_code=reprt_code,
-                fs_div=fs_div,
-            ).json()
+            data = self._get(api, **params).json()
             if data.get("status") not in ("000", "013"):
                 raise DartError(data.get("status", "900"), data.get("message", ""))
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            partial = path.with_suffix(".part")  # a stop mid-write never leaves half a file in the cache
+            partial.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            partial.replace(path)
         return data.get("list", [])
 
     def download_filing(self, rcept_no: str) -> Path:

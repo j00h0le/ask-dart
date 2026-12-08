@@ -37,7 +37,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from backend.agent.calculate import Calculation, CalculationError, Ledger, Op
 from backend.agent.calculate import figure as calc_figure
@@ -49,6 +49,9 @@ from backend.agent.understand import Understanding
 from backend.llm.call import Budget, CallResult, Provider, StrictOutput, call
 from backend.llm.prompts import as_data, load_prompt
 from backend.llm.settings import ROLES
+
+if TYPE_CHECKING:
+    from backend.agent.report_facts import ReportFact
 
 log = logging.getLogger("generate")
 
@@ -133,8 +136,9 @@ class Drop:
     what: str  # the claim text, the calculation name, or the id
     reason: str  # generate: empty | unknown_id | no_citation | calculation | bad_name | markup
     detail: str = ""
-    stage: str = "generate"  # cutoff | generate | verify (ADR 0051)
+    stage: str = "generate"  # cutoff | evidence | generate | verify (ADR 0051; evidence: task 6b.9)
     target: str = "claim"  # claim | calculation | citation | passage | note: what was dropped
+    source_ids: tuple[str, ...] = ()  # verify: the ids the dropped claim cited, or the dropped citation
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,9 @@ class Evidence:
     passages: tuple[str, ...]  # one block per passage
     gaps: tuple[str, ...]  # what code already knows is missing
     texts: Mapping[str, str] = field(default_factory=dict)  # id → what the model read for it
+    # a gap from a figure `get_financials` couldn't read → (company, period, the account's words): left out
+    # of the answer when a kept claim states that account for that period from that company's sources
+    soft_gaps: Mapping[str, tuple[str, str, tuple[str, ...]]] = field(default_factory=dict)
 
     @property
     def empty(self) -> bool:
@@ -208,13 +215,15 @@ def show_amount(value: Decimal | int, unit: str, *, english: bool = False) -> st
             return f"KRW {_decimal_text(v, 0)}"
         if big >= 10**12:
             return f"{_decimal_text(v / 10**12, 2)}조원"
-        if big >= 10**8:
-            return f"{_decimal_text(v / 10**8, 1)}억원"
+        if big >= 10**8:  # two places under 10억, so rounding stays within verify's 0.5 %
+            return f"{_decimal_text(v / 10**8, 2 if big < 10**9 else 1)}억원"
         return f"{_decimal_text(v, 0)}원"
     if unit == "원/주":
         return f"KRW {_decimal_text(v, 0)} per share" if english else f"{_decimal_text(v, 0)}원/주"
     if unit == "주":
         return f"{_decimal_text(v, 0)} shares" if english else f"{_decimal_text(v, 0)}주"
+    if unit == "명":
+        return f"{_decimal_text(v, 0)} people" if english else f"{_decimal_text(v, 0)}명"
     raise ValueError(f"no display rule for unit {unit!r}")
 
 
@@ -233,8 +242,9 @@ def _figure_source(f: Figure, company: str) -> Source:
             None,
             c.section_path,
             detail=f"{c.row_label} / {c.column_label}",
+            period=f.period,
         )
-    return Source(f.source_id or "", "dart_data", c.rcept_no, company, None, c.section_path)
+    return Source(f.source_id or "", "dart_data", c.rcept_no, company, None, c.section_path, period=f.period)
 
 
 def _add_figure(f: Figure, company: str, registry: Registry, ledger: Ledger) -> str:
@@ -246,18 +256,43 @@ def _add_figure(f: Figure, company: str, registry: Registry, ledger: Ledger) -> 
     return source.id
 
 
-def _calc_source(calc: Calculation, english: bool) -> Source:
+def _calc_source(calc: Calculation, ledger: Ledger, english: bool) -> Source:
+    """A calculation as a citation: its formula and result, and each cited figure's amount beside it."""
     assert calc.id is not None
     detail = f"{calc.expression} = {show_amount(calc.value, calc.unit, english=english)}"
-    return Source(calc.id, "calculation", None, None, None, (), detail=detail, inputs=calc.source_ids)
+    values = tuple(
+        show_amount(ledger.get(i).value, ledger.get(i).unit, english=english) for i in calc.source_ids
+    )
+    return Source(
+        calc.id,
+        "calculation",
+        None,
+        None,
+        None,
+        (),
+        detail=detail,
+        inputs=calc.source_ids,
+        input_values=values,
+    )
 
 
 def _fact_source(f: NoteFact, company: str) -> Source:
     c = f.citation
     if c.mapped:
         detail = " / ".join(p for p in (c.row_label, c.column_label) if p)
-        return Source(c.source_id, "cell", f.rcept_no, company, f.report_name, c.section_path, detail=detail)
-    return Source(c.source_id, "dart_data", f.rcept_no, company, f.report_name, c.section_path)
+        return Source(
+            c.source_id,
+            "cell",
+            f.rcept_no,
+            company,
+            f.report_name,
+            c.section_path,
+            detail=detail,
+            period=f.period,
+        )
+    return Source(
+        c.source_id, "dart_data", f.rcept_no, company, f.report_name, c.section_path, period=f.period
+    )
 
 
 def _add_fact(f: NoteFact, company: str, registry: Registry, ledger: Ledger, english: bool) -> str:
@@ -287,10 +322,17 @@ def gather(
     english: bool = False,
     gaps: Sequence[str] = (),
     facts: FactsResult | None = None,
+    labels: Sequence[str] = (),
+    report_facts: Sequence[ReportFact] = (),
 ) -> Evidence:
     """Number every passage and figure by its source id; work out derived figures through `calculate`.
     `names` maps corp codes to company names; `facts` are notes facts (`get_facts`), after the
-    statement figures."""
+    statement figures. `labels` (agent mode's complex route, task 6b.11) name each search result's
+    sub-question, aligned with `retrieval.results`: its passages are read under that label (a passage two
+    sub-questions found keeps the first). `report_facts` (agent mode's `get_report_facts`, task 6b.10e)
+    follow as figure lines, cited as DART data; those with a unit enter the ledger."""
+    from backend.agent import report_facts as rfacts  # it imports this module: here, not at the top
+
     registry, ledger = Registry(), Ledger()
     figure_lines: list[str] = []
     texts: dict[str, str] = {}
@@ -303,7 +345,7 @@ def gather(
             end, prev = (_add_figure(i, company, registry, ledger) for i in f.inputs)
             calc = ledger.derive(f.period, end, prev)
             assert calc.value == f.value, "calculate and get_financials agree on a derived figure"
-            registry.add(_calc_source(calc, english))
+            registry.add(_calc_source(calc, ledger, english))
             figure_id = calc.id or ""
         unit = "원/주" if f.per_share else "원"
         figure_lines.append(
@@ -315,12 +357,33 @@ def gather(
         if line := _add_fact(nf, names.get(nf.corp_code, nf.corp_code), registry, ledger, english):
             figure_lines.append(line)
             texts[line.split(" | ", 1)[0]] = line
+    latest = rfacts.latest_filings(report_facts)
+    for rf in report_facts:
+        if rf.source_id in registry:
+            continue
+        company = names.get(rf.corp_code, rf.corp_code)
+        registry.add(rfacts.source(rf, company))
+        if (op := rfacts.operand(rf, company)) is not None:
+            ledger.add(op)
+        figure_lines.append(rfacts.line(rf, company, latest=rf.rcept_no in latest, english=english))
+        texts[rf.source_id] = figure_lines[-1]
+    soft_gaps: dict[str, tuple[str, str, tuple[str, ...]]] = {}
     for m in financials.missing if financials else ():
         account = ACCOUNTS[m.account].label if m.account in ACCOUNTS else m.account
-        known_gaps.append(f"{names.get(m.corp_code, m.corp_code)} {m.period} {account}: {m.detail}")
+        company = names.get(m.corp_code, m.corp_code)
+        line = f"{company} {m.period} {account}: {m.detail}"
+        known_gaps.append(line)
+        # a bank's missing revenue line is a fact about banks: a claim stating "매출액" never covers it
+        if m.reason != "bank_account" and m.account in ACCOUNTS:
+            a = ACCOUNTS[m.account]
+            # short row names ("매출", "수익") sit inside other accounts' names: the label, longer words
+            words = (a.label, *(w for w in (*a.names, *a.aliases) if len(w) >= 3))
+            soft_gaps[line] = (company, m.period, tuple(dict.fromkeys(words)))
 
     passage_blocks: list[str] = []
-    for result in retrieval.results if retrieval else ():
+    results = retrieval.results if retrieval else ()
+    for n, result in enumerate(results):
+        heading = f"Sub-question: {labels[n]}\n" if n < len(labels) else ""
         for p in result.passages:
             if p.source_id in registry:
                 continue
@@ -333,10 +396,13 @@ def gather(
                     hit.company,
                     hit.report_name,
                     tuple(hit.section_path),
+                    period=f"{hit.fiscal_year}{hit.period}" if hit.fiscal_year and hit.period else None,
                 )
             )
-            passage_blocks.append(f"[{p.source_id}] {hit.header}\n{hit.content[:MAX_PASSAGE_CHARS]}")
-            texts[p.source_id] = passage_blocks[-1]
+            basis = f" (basis: {hit.basis})" if hit.basis in ("연결", "별도") else ""  # stored at ingest
+            block = f"[{p.source_id}] {hit.header}{basis}\n{hit.content[:MAX_PASSAGE_CHARS]}"
+            passage_blocks.append(f"{heading}{block}")
+            texts[p.source_id] = block  # what verify and the judge read: the filing's, never the label
     for t in retrieval.skipped if retrieval else ():
         known_gaps.append(
             f"{'Not searched (search cap)' if english else '검색 상한으로 찾지 않음'}: {t.label()}"
@@ -348,6 +414,7 @@ def gather(
         tuple(passage_blocks),
         tuple(dict.fromkeys(known_gaps)),
         texts,
+        soft_gaps,
     )
 
 
@@ -424,7 +491,7 @@ def _run_calculations(
             done[req.name] = str(exc)
             drops.append(Drop(req.name, "calculation", str(exc), target="calculation"))
             continue
-        evidence.registry.add(_calc_source(calc, english))
+        evidence.registry.add(_calc_source(calc, evidence.ledger, english))
         done[req.name] = calc
     return done, drops
 
@@ -468,7 +535,8 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
 
     text, numbers, lines = render(claims, evidence.registry, english=english)
     said = _lines(draft.missing, MAX_MISSING)
-    missing = tuple(dict.fromkeys((*evidence.gaps, *said)))
+    gaps = [g for g in evidence.gaps if not gap_covered(evidence.soft_gaps.get(g), claims, evidence.registry)]
+    missing = tuple(dict.fromkeys((*gaps, *said)))
     # a caveat is shown, never counted as missing (task 6a.18); one that repeats a missing line goes
     said_missing = {_key(m) for m in missing}
     caveats = [n for n in _lines(draft.notes) if _key(n) not in said_missing]
@@ -509,6 +577,54 @@ def assemble(draft: Draft, evidence: Evidence, *, language: str, notes: Sequence
         },
     )
     return answer
+
+
+def _period_words(period: str) -> list[re.Pattern[str]]:
+    """How a claim writes a period: 2025Q3 → "2025년 3분기" or "Q3 2025"; 2025FY → "2025년" not followed
+    by a quarter or half (a claim about 2025년 3분기 doesn't state the year), or "FY2025"."""
+    year, part = period[:4], period[4:]
+    if part == "FY":
+        return [
+            re.compile(rf"{year}\s*년(?!\s*(?:[1-4]\s*분기|상반기|하반기|반기))"),
+            re.compile(rf"FY\s*{year}"),
+        ]
+    ko = {"Q1": "1분기", "Q2": "2분기", "Q3": "3분기", "Q4": "4분기", "H1": "(?:상반기|반기)", "H2": "하반기"}
+    words = [re.compile(rf"{year}\s*년\s*{ko[part]}")] if part in ko else []
+    return [*words, re.compile(rf"{part}\s*{year}", re.IGNORECASE)]
+
+
+def source_companies(source_id: str, registry: Registry) -> set[str]:
+    """The companies a cited source is about; a calculation's are its inputs'."""
+    found: set[str] = set()
+    stack, seen = [source_id], set()
+    while stack:
+        i = stack.pop()
+        if i in seen or i not in registry:
+            continue
+        seen.add(i)
+        found |= {registry[i].company} - {None, ""}
+        stack += registry[i].inputs
+    return found
+
+
+def gap_covered(
+    gap: tuple[str, str, tuple[str, ...]] | None, claims: Sequence[Claim], registry: Registry
+) -> bool:
+    """Whether a claim states what a `get_financials` gap says is missing, from another source (a
+    passage, a prior year's column): it names the account and the period, and cites a source of that
+    company. Verify asks again of the claims it keeps."""
+    if gap is None:
+        return False
+    company, period, words = gap
+    patterns = _period_words(period)
+    lowered = [w.lower() for w in words]
+    for c in claims:
+        text = c.text.lower()
+        if not any(w in text for w in lowered) or not any(p.search(c.text) for p in patterns):
+            continue
+        if any(company in source_companies(i, registry) for i in c.source_ids):
+            return True
+    return False
 
 
 def _lines(said: Sequence[str], cap: int | None = None) -> list[str]:

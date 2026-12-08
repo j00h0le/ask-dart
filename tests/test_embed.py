@@ -589,3 +589,31 @@ def test_loader_pins_the_revision_and_refuses_a_model_of_another_size(monkeypatc
 
     with pytest.raises(RuntimeError, match="expected 4"):
         embed_module.load_embedder(SPEC, "cpu")
+
+
+def test_encode_runs_one_call_at_a_time_across_threads():
+    """BGE-M3's encode under one lock (ADR 0061 decision 3): parallel loops share one model."""
+    import threading
+    import time
+
+    active, peak = [0], [0]
+    lock = threading.Lock()
+
+    class SlowModel(StandInModel):
+        def encode(self, texts, batch_size, normalize_embeddings, convert_to_numpy):
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.02)
+            with lock:
+                active[0] -= 1
+            return StandInArray([[1.0, 0.0, 0.0, 0.0] for _ in texts])
+
+    a, b = SentenceTransformerEmbedder(SlowModel()), SentenceTransformerEmbedder(SlowModel())
+    threads = [threading.Thread(target=e.embed, args=(["a"],)) for e in (a, b, a, b)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+
+    assert peak[0] == 1

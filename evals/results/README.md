@@ -18,9 +18,11 @@ Generated from the runs by `uv run python -m evals.report` (rows and labels: `ro
 <!-- report:layers start -->
 | Layer | Run | n | R@5 | R@10 | R@20 | R@50 | English R@10 (n) | Search median / p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq) | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
+| 6a-rr. Pipeline search: the understand node's own filters and queries + question, reranked (task 6a.4; read beside 3ps-rq); on task 6b.3's re-chunked chunks | `2026-12-02T232354_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 85 / 128 |
+| *6a-rr-b. 6a-rr before task 6b.3's re-chunk* | `2026-11-30T122411_hybrid_rerank_resolved_development.json` | 81 | 0.77 [0.68–0.86] | 0.86 [0.79–0.93] | 0.90 [0.84–0.95] | 0.91 [0.84–0.96] | 0.88 (16) | 74 / 107 |
 | 6a-r. 6a-rr's merged pool before reranking (the outer RRF merge read again, ADR 0038) | `2026-11-30T122205_hybrid_resolved_development.json` | 81 | 0.65 [0.55–0.74] | 0.74 [0.65–0.83] | 0.85 [0.77–0.92] | 0.91 [0.84–0.96] | 0.91 (16) | 45 / 94 |
-| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041)** | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
+| **3ps-rq. 2ps-rq reranked (Voyage rerank-3 + instruction, top 50; keep rule passed, ADR 0041); on task 6b.3's re-chunked chunks** | `2026-12-02T232118_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.91 (16) | 110 / 169 |
+| *3ps-rq-b. 3ps-rq before task 6b.3's re-chunk (6b.0 chunker rules not yet applied)* | `2026-11-28T182824_hybrid_rewrites-q_rerank_periods_split_development.json` | 81 | 0.77 [0.69–0.85] | 0.91 [0.86–0.96] | 0.95 [0.91–0.99] | 0.97 [0.92–1.00] | 0.97 (16) | 106 / 148 |
 | 3ps-rq-100. 2ps-rq reranked at depth 100 (description) | `2026-11-28T174212_hybrid_rewrites-q_rerank100_periods_split_development.json` | 81 | 0.77 [0.67–0.85] | 0.92 [0.86–0.97] | 0.96 [0.93–0.99] | 0.97 [0.94–1.00] | 0.91 (16) | 106 / 138 |
 | **3ps. 2ps reranked (S1, S3 read here)** | `2026-11-28T182546_hybrid_rerank_periods_split_development.json` | 81 | 0.76 [0.66–0.84] | 0.88 [0.81–0.94] | 0.89 [0.83–0.95] | 0.90 [0.83–0.95] | 0.62 (16) | 52 / 76 |
 | 3s. 2s reranked | `2026-11-28T182249_hybrid_rerank_split_development.json` | 81 | 0.51 [0.41–0.62] | 0.58 [0.48–0.68] | 0.65 [0.56–0.74] | 0.67 [0.58–0.77] | 0.19 (16) | 86 / 116 |
@@ -164,7 +166,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Targets confirmed: A5 on asked figures, A6 basis where gold states one (task 6a.20, ADR 0057)
 
-`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read, no model call): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
+`uv run python -m evals.answer rescore <run>` and `uv run python -m evals.understand rescore <run>`, from each run's recorded misses and resolved basis (no answer re-read at the time, no model call; since task L.6b `evals.answer rescore` reads the recorded misses again): `*_rescored.json` beside each run. A5 on the 94 development and probe number questions both 6a.18–19 runs share:
 
 | Run | A5, asked figures | All figures |
 |---|---|---|
@@ -205,6 +207,352 @@ The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_devel
 - **Confidently wrong churns again** with no net move (normal: 7 new, 7 gone; oracle: 7 new, 4 gone).
 - A4 and A5 stay missed (targets ≤ 0.10 and ≥ 0.80). A9: $0.0012 a question at p50, $0.0027 at p95.
 
+### 6a measured again on the re-chunked corpus (task 6b.3)
+
+6b.0's chunker rules applied to every stored filing from the cached ZIPs, with no DART list calls (`python -m backend.ingest --rechunk`). 486 filings, the same receipts; 151,413 → 150,844 chunks; 1,283 re-embedded; financial lines unchanged. **Runs before the re-chunk can't be rescored or re-judged on today's chunks:** citations key on `rcept_no#chunk_index`, and the indexes moved. Read them as they were saved.
+
+- **Retrieval unchanged.** 3ps-rq and 6a-rr are rerun in the layer table, and the old files are kept as the "before" rows. Paired at k = 5, 10, 20 and 50, nothing moved except one question each way: 6a-rr R@5 gains my-008, and 3ps-rq English R@10 drops 0.97 → 0.91 because fu-006-en's source moved from rank 10 to rank 11.
+- **The cutoff rule was rerun** on the same tuning data (`2026-12-02T232627_hybrid_rerank_resolved_development.json`, `2026-12-02T232643_hybrid_rerank_resolved_probe-tuning.json` → `2026-12-02T232653_cutoff.json`): Korean 0.6669 (was 0.6666), English 0.6489 (was 0.649). The kept counts are the same (106/110, 19/20), and the 6b floors are 0.6091 and 0.5911. Both moves are under the rule's 0.001 margin. The owner recorded this as noise (2026-12-03): `rerank.CUTOFFS` stays at 0.6666 and 0.649, and there is no new ADR.
+- **Answer runs** on the 138 development, notes and probe-tuning questions (the judging half is left out), with the judge: `2026-12-03T000012_answer_development-probe-notes.json` and `2026-12-03T002835_answer_oracle_development-probe-notes.json`. 0 fallbacks; the oracle run has 1 `model_error` (nt-np4). Normal: outcome 0.71, A3 10/12, A4 0.090 (11/122), A5 0.656 (63/96), wrong 0.195 (22/113). Oracle: outcome 0.73, A4 0.074, A5 0.677.
+- **Paired against the 045256d runs** (`evals.compare`, 138 shared ids): normal outcome +0.014 [−0.029, +0.065], correct −0.004, numbers +0.000. Oracle outcome +0.029 [−0.029, +0.087], correct −0.014, numbers −0.021. Everything is inside noise.
+- **Misses by cause** (`evals.answer split`): 47 generation or verification, 16 search and 1 unstable understand (before: 49 and 20).
+- **Every verify drop is now logged in full** (`verify_drops` on each record). The normal run has 35: unsupported 21, unneeded citation 4, note amount 4, number period 3, and 3 others. These are 6b.3a's input.
+
+### 6b.3a: generate comparison rules and named drop lines (ADR 0064)
+
+The generate prompt's three new rules (a comparing claim cites every side, answer every side, check a `missing` line against every passage) and verify's code-built drop line, measured in pipeline mode on the same 138 questions as 6b.3: `2026-12-03T100647_answer_development-probe-notes.json` and `2026-12-03T103557_answer_oracle_development-probe-notes.json`, 0 errors, 0 fallbacks.
+
+| Run | Outcome | A3 refuse | A4 false refusal | A5 asked | A2 support | Confidently wrong | $ p50 / p95 |
+|---|---|---|---|---|---|---|---|
+| normal (100647) | 0.70 | 11/12 | 0.098 (12/122) | 0.667 | 0.95 | 0.145 (16/110) | 0.0014 / 0.0031 |
+| oracle (103557) | 0.72 | 11/12 | 0.049 (6/122) | 0.698 | 0.91 | 0.162 (19/117) | 0.0010 / 0.0023 |
+
+- **Paired against 6b.3's runs** (`evals.compare`, 138): normal outcome −0.014 [−0.072, +0.043], correct −0.004, numbers +0.010; oracle outcome −0.014 [−0.087, +0.058], correct +0.018, numbers +0.021. All inside noise.
+- **ADR 0060 decision 9's guards** (Korean development plus probe tuning, 107 questions; counts before → after). Normal: A3 misses 2 → 1, A4 9 → 8, confidently wrong 15 → 10 (4 new, 9 gone): passes. Oracle: A3 1 → 1, A4 7 → 3, confidently wrong 9 → 12 (8 new, 5 gone): over the +1 bound, so it was rerun once (`2026-12-03T110900_answer_oracle_development-probe-notes.json`: A3 1, A4 5, wrong 6). Pooled, A3 1.0, A4 4.0 and confidently wrong 9.0 against 9 before: the guard passes. **The rerun was started without the id list, so it also answered the 20 probe judging-half questions** (ADR 0060 decision 11 keeps them unread before checkpoint 6b). Their records were removed and the file's summary recomputed on the 138 (the owner's call, 2026-12-03; its `stripped` field says so, and its spend still includes them); only the overall summary line, with the 20 mixed into 158, was seen, and nothing was tuned on it. In 4 of the 8 new ones (text-004, num-005, num-007, par-003) the judge's own reason says the claim is supported, and my-013 is the judge recomputing from rounded inputs; my-010 and my-011 are real comparison overreaches ("the only new project", "no project named").
+- **What verify did with the new comparison claims** (normal run, 21 drops: unsupported 14, was 18): it dropped my-001-en's 3-year headcount claim for citing only 2 of its sides, cmp-009's "largest of the three" (the verify model asked for "all companies"), and cmp-001's comparison, which had the order backwards. A new pattern: 3 claims dropped for adding a `제N기` label no cited source gives (cmp-012 twice, qu-003). And verify's model misread 백만원 → 억원 in par-003 and dropped two correct amounts.
+- **The named drop line** appears 21 times in the normal run's answers and is kept out of the gap-statement score (`is_drop_line`).
+
+### 6b.8: the research loop, simple route, paired with pipeline mode (tuning read)
+
+Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean comparison and multi-year development questions (cmp-001…017, my-001…013; tuning questions under ADR 0060), one judged run per arm, both from the same uncommitted tree just before the 6b.8 commit: `2026-12-03T162001_answer_agent_development.json` (`--agent --max-spend 1.5`) and `2026-12-03T162931_answer_development.json` (`--max-spend 1.0`), both `uv run --group embed python -m evals.answer --set development --ids <the 30>`. 0 errors, 0 fallbacks. In-sample, one run per arm: an indicative read, not a keep read.
+
+| Run | Outcome | A4 false refusal | A5 numbers | A2 support | Confidently wrong | $ p50 / p95 | s p50 / p95 | Voyage tokens |
+|---|---|---|---|---|---|---|---|---|
+| pipeline (162931) | 0.767 | 0.10 (3/30) | 0.727 (16/22) | 1.00 | 0.148 (4/27) | 0.0022 / 0.0032 | 14.3 / 23.6 | 2.14M |
+| agent (162001) | 0.767 | 0.10 (3/30) | 0.682 (15/22) | 1.00 | 0.148 (4/27) | 0.0030 / 0.0057 | 21.1 / 32.5 | 2.16M |
+
+- **Paired** (`evals.compare`, A pipeline, B agent): correct −0.017 [−0.117, +0.083] (4 better, 5 worse), outcome +0.000 [−0.167, +0.167], numbers −0.045 [−0.273, +0.182]. All inside noise.
+- **Agent calls:** 3.43 tool calls per question (max 8): `search_filings` 73, `get_financials` 18, `calculate` 12; results ok 76, empty 13, refused 14. No loop hit a cap and best-effort never ran. Spend: pipeline $0.061 vs agent $0.089 (judge $0.22 each).
+- **The 4-searches-per-loop cap bites** multi-company and multi-year questions: in cmp-010, cmp-011 and my-011 the searches came back empty under the agent cutoff and the cap refused the rest. Input for 6b.9's evidence check and 6b.11's planner.
+
+### Checkpoint 6b-B: the simple-route agent on the tuning questions
+
+`uv run --group embed python -m evals.answer --agent --set development probe --half tuning --max-spend 2.4` at `b9dd792`, judged, traced to Langfuse (123 traces) → `2026-12-03T211645_answer_agent_development-probe-tuning.json`. 0 errors, 0 cap stops in code, 0 model, reranker or vector fallbacks. Paired with pipeline run `2026-12-03T100647_answer_development-probe-notes.json` (6b.3a, `29ba800`) on the 123 shared questions: one run per arm on different commits, so an indicative read, not ADR 0060's binding read.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Confidently wrong | Cost median / p95 | Seconds median / max | Voyage |
+|---|---|---|---|---|---|---|---|
+| pipeline (100647) | 0.707 (87/123) | 11/12 | 11/111 | 11/100 | – | 11.2 / – | – |
+| agent (211645) | 0.789 (97/123) | 11/12 | 7/111 | 14/105 | $0.0020 / $0.0047 | 14.8 / 37.2 | 3.42M |
+
+- **Paired** (`evals.compare`, A pipeline, B agent): outcome +0.081 [+0.024, +0.138] (12 better, 2 worse); correct +0.049 [+0.004, +0.098] (15 better, 7 worse); numbers +0.012 [−0.070, +0.093]. ADR 0060's 30 Korean comparison and multi-year questions: 22.5 → 24.0 (5 changed).
+- **Agent calls:** median 2 tool calls per question (max 6): `search_filings` 185, `get_financials` 70, `calculate` 16; results ok 222, empty 29, refused 20. Evidence retries on 2 questions; the turn cap once (best-effort ran).
+- **Confidently wrong rose by 3,** over ADR 0060 decision 9's +1 bound were this a binding read. The two sets differ by 9 in and 6 out, and some flags rest on a judge `wrong` item the judge marks unverifiable (my-010: both new projects right, flagged on a stage label). Read again at checkpoint 6b with repeats.
+- **The evidence check passes on one strong passage,** so a question asking for several things often ends after one search (ev-001: purpose found, scale not; cmp-003: ratios without the amounts). Input for 6b.11's planner.
+- Spend: agent $0.28, judge $0.70 (plan row: $1.6, 11M Voyage). The owner gave go for the complex route (2026-12-03).
+
+### Task 6b.11: the router, planner and parallel loops (ADR 0070)
+
+`uv run --group embed python -m evals.answer --agent --set development probe --max-spend 6` on the uncommitted 6b.11 tree (its verify prompt carried a stray "." in one line, removed before the commit), judged → `2026-12-04T124345_answer_agent_development-probe-tuning.json`. 0 errors, 0 fallbacks; 72 questions took the simple route, 37 the complex route (all 37 with planner wording, no templates), 14 stopped before research. Paired with checkpoint 6b-B's agent run (211645) on the 123 questions: one run per arm, an indicative read under ADR 0060; A10's verdict waits for checkpoint 6b.
+
+| Run | Outcome | A3 refuse | A4 false refusal | Confidently wrong | Cost median / p95 | Seconds median / p95 |
+|---|---|---|---|---|---|---|
+| agent 6b-B (211645) | 0.789 (97/123) | 11/12 | 7/107 | 14/105 | $0.0020 / $0.0047 | 14.8 / – |
+| agent 6b.11 (124345) | 0.740 (91/123) | 11/12 | 3/107 | 14/105 | – / $0.0062 | 15.3 / 33.9 |
+| ... simple route (72) | 0.667 (48/72) | | | 9/68 | $0.0020 / $0.0052 | 14.0 / 27.8 |
+| ... complex route (37) | 0.784 (29/37) | | | 5/37 | $0.0049 / $0.0146 | 23.0 / 39.9 |
+
+- **Paired** (A 6b-B, B 6b.11): outcome −0.049 [−0.106, +0.000] (3 better, 9 worse, p = 0.15); correct +0.016 [−0.016, +0.049] (11 better, 7 worse); numbers +0.000 (5 and 5). Inside noise. All 9 worse moved answer → partial, at verify, not search.
+- **Run-to-run noise:** the simple route's code is unchanged but for one generate prompt line, and it moved 51 → 48 of 72; the complex route moved 32 → 29 of 37.
+- **The starved questions got evidence:** cmp-010 and cmp-011 went refuse → partial (correct up on cmp-010), my-011 refuse → partial (its expected outcome). False refusals fell from 7 to 3.
+- **Two new failure shapes on the complex route:** a comparison sentence citing both companies' figures passes verify's 3-citation cap (cmp-001: 4 ids, dropped); and `calculate` nearly stopped (1 call, against 16 at 6b-B), since code fetches the figures and generate's own calculations use them instead. my-013's 111.32% was one of those and is right; verify's model redid it from rounded inputs (1.53조원) and dropped it (corrected at task 6b.12a, ADR 0076).
+- A9 per route (ADR 0061 decision 9): simple p95 $0.0052 (≤ $0.02), complex $0.0146 (≤ $0.05). Tool calls: `search_filings` 228, `get_financials` 60, `calculate` 1; the turn cap twice.
+- Spend: agent $0.36, judge $0.80 (plan row: $7.2, 80M Voyage).
+
+### Task 6b.10e: `get_report_facts` (ADR 0073)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids num-004 num-005 num-006 num-007 cmp-007 my-001 fu-003 ev-002` (the 8 Korean `ds002` questions) on the uncommitted 6b.10e tree, judged → `2026-12-04T173350_answer_agent_development.json`, the second of the two reads ADR 0060 decision 8 allows. The first read (before the report-name fix below; not kept) scored the same outcome and 6/8 numbers. Paired with 6b.11's run (124345) on these 8, one run per arm: indicative only, the binding read is checkpoint 6b's.
+
+- **Scores:** outcome 0.75 (6/8), A5 numbers 7/8, A2 20/20, confidently wrong 1/8, 0 errors. Paired: correct 1 better (num-006), 0 worse; outcome 0 better, 1 worse (ev-002, answer → partial); numbers the same 8. Short of the counts rule (2 better, none worse).
+- **Report facts used:** cited in 6 of the 8 answers (17 citations, counted apart from statement data).
+- **What the first read found:** a year before a report's name ("2024년 사업보고서의 기초 수량") was read as the amount's period, so an opening value (the year before) failed the period check. Fixed before the second read (ADR 0073 decision 6).
+- **What the rule drops (as written):** ev-002 adds common and preferred shares in its text (7,617,914주, 4,665,868주) instead of calling `calculate`; num-006 gives a 50.9% stake from a passage in a claim citing a share-count fact (ADR 0073's open question).
+- Spend: agent $0.03, judge $0.06 per read.
+
+### Task 6b.12: the browsing tools (ADR 0075)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids text-001 … ev-007` (the 23 Korean text, partial and event development questions, ADR 0060 decision 8's target for the section tools), judged, one run per arm: without the tools on commit 916f898 (`2026-12-04T181933_answer_agent_development.json`), with them on the uncommitted 6b.12 tree (`2026-12-04T182942_answer_agent_development.json`). The first of the two indicative reads ADR 0060 decision 8 allows; the binding read is checkpoint 6b's.
+
+- **Paired (B with − A without):** correct +0.109 [+0.000, +0.217] (6 better: ev-001, ev-006, my-011, text-001, text-002, text-006; 1 worse: ev-003; p = 0.125). Outcome −0.043 [−0.217, +0.087] (1 better, 2 worse: ev-003, text-008). Numbers +0.000 on 14 (1 and 1). Inside the keep rule's bounds (gain ≥ 0.02, lower bound ≥ −0.03): indicative pass.
+- **Use:** 17 browsing calls on 7 questions (`read_section` 7, `list_filings` 3, `list_sections` 3; my-011 6). Four of the six better questions used them; ev-001, ev-006 and the worse ev-003 didn't, so part of the gain is run noise.
+- **Evidence verdicts unchanged** (18 figure, 9 cutoff, 2 no-passage passes and fails in both arms): no loop rested on a read alone.
+- Cost $0.081 → $0.097 for the 23 (p95 $0.0059 → $0.0069, max $0.0146); 0 errors. Spend: agent $0.18, judge $0.40 for both arms (plus about $0.04 on a stopped first start of the without arm).
+
+### Task 6b.12a: comparison citations and calculation arithmetic (ADR 0076)
+
+`uv run --group embed python -m evals.answer [--agent] --set development --ids cmp-001 … cmp-017 my-001 … my-013` (the 30 Korean comparison and multi-year development questions, tuning questions under ADR 0060 decision 5) on the uncommitted 6b.12a tree, judged: agent `2026-12-05T154618_answer_agent_development.json` (`--max-spend 1.5`), pipeline `2026-12-05T155414_answer_development.json` (`--max-spend 1.0`). 0 errors. Paired with the last runs of these 30 (agent: 6b.11's 124345; pipeline: 6b.8's 162931, an older commit, so its pairing mixes in everything since). One run per arm: a tuning read, not a keep read.
+
+| Run | Outcome | A4 false refusal | A5 numbers | Confidently wrong | Cost median / p95 |
+|---|---|---|---|---|---|
+| agent 6b.11 (124345), these 30 | 0.733 (22/30) | | | 4/30 | |
+| agent 6b.12a (154618) | 0.900 (27/30) | 0/30 | 18/22 | 6/30 | $0.0047 / $0.0180 |
+| pipeline 6b.8 (162931), these 30 | 0.767 (23/30) | | | 4/30 | |
+| pipeline 6b.12a (155414) | 0.667 (20/30) | 3/30 | 17/22 | 2/27 | $0.0021 / $0.0033 |
+
+- **The two defects:** `citation_cap` drops 1 → 0 (cmp-001 now answers); calculations dropped by verify's model for arithmetic redone from rounded amounts 1 → 0 in agent mode and 2 → 0 in pipeline mode (my-013 answers in both; pipeline cmp-015's old drop was the model's misreading, its claim now kept and judged correct).
+- **Paired, agent:** outcome +0.167 [+0.000, +0.333] (6 better, 1 worse: my-009); correct +0.067 [−0.033, +0.167] (7, 3); numbers +0.091 (3, 1). **Pipeline:** outcome −0.100 [−0.300, +0.100] (3 better, 6 worse); correct +0.000 (3, 3); numbers +0.045 (2, 1). Inside noise; none of the pipeline's 6 worse questions dropped a claim for the cap or a calculation.
+- **Confidently wrong, agent 4 → 6** (new cmp-002, cmp-006, cmp-010; gone cmp-011): none from these rules. cmp-002 compares a calculated margin with another company's raw figures (3 ids, inside the old cap too; generate's placeholder rule wasn't followed); cmp-006 calls total liabilities "debt burden"; cmp-010 a period read from the header only.
+- Spend: agent $0.18 + judge $0.26; pipeline $0.06 + judge $0.20.
+
+### Task 6b.13: `get_table` and its render (ADR 0077)
+
+`uv run --group embed python -m evals.answer --agent --set development --ids <the 64 Korean development questions with gold figures> --table-render <arm> --max-spend 2.0`, judged, one run per arm, both arms of a read on the same uncommitted tree. ADR 0060 decision 8's target and metric (`number`); the two indicative reads it allows, their order and decision fixed before either ran (ADR 0077 decision 5). 0 errors in all four runs.
+
+| Read | Arm A | Arm B | number B − A | correct | outcome | Confidently wrong A → B | `get_table` used |
+|---|---|---|---|---|---|---|---|
+| 1: render | plain (`190214`) | labelled (`192442`) | +0.047 [−0.047, +0.141] (6 better, 3 worse) | +0.039 [−0.031, +0.117] | −0.031 | 9 → 10 | 1 question per arm (cmp-007) |
+| 2: the tool | off (`204533`) | plain + piece marks (`202353`) | −0.094 [−0.188, +0.000] (2 better, 8 worse) | −0.039 [−0.086, +0.008] | −0.016 | 6 → 8 | 2 questions (num-008, cmp-007) |
+
+- **Both fail the keep rule** (lower bound under −0.03): plain stays the render, and `get_table` is off by default (`tools.TABLE_RENDER`); the switch stays for checkpoint 6b's binding read.
+- **The tool is barely used.** Read 1 called it on 1 of 64 questions, so its difference is run noise. Marking split pieces in passage headings (owner's call after read 1) raised that to 2. Neither of read 2's two `get_table` questions is among its 8 worse ones, so its loss is mostly noise between runs (A5 across the three runs with `get_table` on: 0.734, 0.781, 0.719; off 0.812).
+- **Why so rarely:** 3.5% of stored tables are split (3,969 of 114,221), and `get_financials` and `get_report_facts` already supply most gold figures.
+- Spend: agent $0.81, judge $1.43 for the four runs.
+
+### Task L.6: the lean agent against today's agent
+
+The 64 Korean development questions with gold figures (6b.13's ids), all runs at `99c0cf9` (clean). Today's agent: `uv run --group embed python -m evals.answer --agent --set development --ids <the 64> --max-spend 2.0`, judged, 3 runs (`213727`, `220128`, `222411`). Lean: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7`, **1 run** (`235856`; owner, 2026-12-06: one lean run instead of three, so lean's own run-to-run spread is unknown; today's agent's spread is the noise yardstick). 0 errors in all four. Held-out set closed. Read fixed before the runs (owner, 2026-12-06): lean wins if neither `number` nor `outcome` is clearly worse (paired interval not below zero) **and** its `number` mean is at least today's.
+
+| | Today's agent (3 runs) | Lean (1 run) | Paired, lean − today |
+|---|---|---|---|
+| `number` (A5) | 0.854 (0.906, 0.812, 0.844) | 0.781 | −0.073 [−0.193, +0.031] (12 better, 11 worse) |
+| `outcome` | 0.859 (0.891, 0.844, 0.844) | 0.953 | +0.094 [+0.026, +0.172] (14 better, 3 worse) |
+| Cost a question (model) | $0.0033 | $0.049 (p50 $0.031, max $0.23) | about 15× |
+| Seconds a question, mean | 18.7 | 13.6 (p95 28) | |
+
+- **By the rule fixed in advance, lean does not win this read:** `number` isn't clearly worse, but its mean is below today's. `outcome` is clearly better. L.7 is the owner's call.
+- **Most of lean's figure deficit traces to its own number check.** 9 of its 14 figure misses are answers where the check cut sentences (18 answers had a cut). In rq-005 and rq-007 the cut sentence carried the gold figure: the model wrote `…입니다. [id] 다음 문장…` on one line, and `check.sentences()` gave the `[id]` to the next sentence, so the first looked uncited. The record keeps only the cut count, so the other 7 aren't confirmed. Today's agent got 9 of lean's 14 misses right in all 3 runs.
+- **`outcome` flatters lean somewhat:** the agent sets its outcome label before the check cuts, so an answer whose key sentence was cut still counts as "answer".
+- **The step limit bites:** 12 of 64 runs stopped at 12 steps (5 of the 14 misses). Mean 5.7 steps. Tool calls: `calculate_metric` 141, `search_filings` 83, `get_financials` 50, `get_report_facts` 33, `read_section` 3.
+- **Ragas (lean only, description):** faithfulness 0.80 (n 60), factual correctness 0.43 (n 63), context precision 0.54, context recall 0.77, answer relevancy 0.63, agent goal accuracy 0.75; 5 metric calls failed. Factual correctness marks down correct answers that add claims the gold answer lacks (cmp-001 in L.5's run: correct, 0.27), so it isn't a fair accuracy read against today's agent.
+- Spend: today's agent $0.63 + judge $1.11 for 3 runs; lean $3.11 + Ragas $1.08.
+
+### Task L.6a: why the lean agent repeated tool calls
+
+The step-limit stops in Task L.6 were mostly not research: with its evidence complete, the model called a tool again (`1+1`, the same expression, the same search) instead of answering. Three such conversations were frozen at that point and the next reply sampled 16 times per variant (Sonnet 5.5, 2026-12-07, $1.34; hand-run, no saved run file). Pointless tool calls:
+
+| Frozen conversation | Reply format on, L.6's prompt | Reply format on, prompt line against placeholder calls | Format off, L.6's prompt | Format off, with the line |
+|---|---|---|---|---|
+| rq-002 | 11 / 16 | 13 / 16 | 0 / 16 | 0 / 16 |
+| rq-005 | 13 / 16 | 6 / 16 | 0 / 16 | 0 / 16 |
+| rq-008 | 16 / 16 | 3 / 16 | 0 / 16 | 0 / 16 |
+| All | 40 / 48 | 22 / 48 | **0 / 48** | **0 / 48** |
+
+- **Cause:** the structured final reply added in L.5 (`response_format`, the provider's JSON output) was bound to every call while the tools were usable. Why the model reacts this way isn't known; that the format triggers it is what the table shows.
+- **Fix:** the agent replies in plain text, and one small call after the number check, with no tools, labels the outcome. Not chosen: the reply as a tool of its own (the model skipped it in 29 of 36 samples, 16 of 36 when told to use it, and Sonnet 5.5 rejects a forced tool choice); the format on a closing call with tools off (worked 36 of 36, but misses the prompt cache, about $0.03 more a question).
+- **Live check** (`evals.lean --no-ragas`, uncommitted tree, development and tuning probes only; not a score): 27 questions, then 17 and 8 after later period-rule edits: no step-limit stop and no repeated call in any. The 12 questions that stopped at 12 steps in L.6 took 2–7. The 10 refusal and ask-back tuning probes were all labelled right. L.6c measures the 64 properly.
+- **Period rules**, 4 runs each on the final code: num-007, fu-006, my-002, rq-005 and rq-007 all use the right periods. A tool's hint had to sit outside the data tags, whose content the prompt says never to follow.
+- **Still missing in these checks:** num-005 (the calculator can't divide 원 by 명), text-004, and key sentences cut for having no citation of their own in some runs (num-008, my-006, ev-006, fu-004).
+
+### Task L.6b: L.6's figures rescored
+
+The figure scorer now reads a unit in brackets after its number (`117(단위: 백만원)`) and accepts a shown value within half a unit of the gold's last digit (47.25% against 47.2%). All four L.6 runs rescored the same way with `uv run python -m evals.answer rescore <run>` (no model call; `*_rescored.json` beside each run; the test set untouched).
+
+| `number` (A5) | Before | After | Questions now right |
+|---|---|---|---|
+| Today's agent, `213727` | 0.906 (58/64) | 0.922 (59/64) | cmp-015 |
+| Today's agent, `220128` | 0.812 (52/64) | 0.828 (53/64) | cmp-015 |
+| Today's agent, `222411` | 0.844 (54/64) | 0.859 (55/64) | cmp-015 |
+| Lean, `235856` | 0.781 (50/64) | 0.812 (52/64) | cmp-015, num-005 |
+| Paired, lean − today | −0.073 [−0.193, +0.031] | −0.057 [−0.172, +0.042] (12 better, 10 worse) | |
+
+- **L.6's read doesn't change:** lean's `number` mean is still below today's agent's, and still not clearly worse.
+- **un-006 stays a miss for lean:** its North America figure now matches, but the answer never gives the second gold figure (Hyundai-Wia Alabama's sales).
+- **Check on the rescore:** a saved answer of today's agent also holds its notes and source list, which were never scored, so only its claims are read. Under the old scorer that text gives the recorded number check on all 256 answers.
+- Other saved runs keep the old scorer's figures: rescore one before pairing its `number` with a run made after this task.
+
+### Task L.6c: the lean agent measured again
+
+Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7` at `4b522c3` (clean), **1 run** (`2026-12-07T132818_answer_lean_development.json`), 0 errors. Today's agent is L.6's three runs, rescored (Task L.6b), not run again. Held-out set closed. L.6a's fixes were made from misses on these same questions, so this shows the fixes work here, not how lean does on new questions.
+
+| | Today's agent (3 runs, rescored) | Lean, L.6 (rescored) | Lean, L.6c | Paired, L.6c − today |
+|---|---|---|---|---|
+| `number` (A5) | 0.870 (0.922, 0.828, 0.859) | 0.812 | 0.875 (56/64) | +0.005 [−0.089, +0.089] (13 better, 6 worse) |
+| `outcome` | 0.859 (0.891, 0.844, 0.844) | 0.953 | 0.812 (52/64) | −0.047 [−0.156, +0.057] (11 better, 11 worse) |
+| Cost a question (model) | $0.0033 | $0.049 | $0.031 (p50 $0.026, max $0.092) | about 9× |
+| Seconds a question, mean | 18.7 | 13.6 | 11.3 (p95 21) | |
+| Steps a question, mean (max) | | 5.7 (12) | 3.5 (7) | |
+
+- **No clear difference from today's agent** on either score. Against L.6's lean run `number` is +0.062 [−0.047, +0.172] (9 better, 5 worse), also within noise.
+- **`outcome` fell against L.6's lean run (−0.141 [−0.250, −0.047]) because the label got stricter:** since L.6a an answer with a cut sentence is at most partial. With that rule applied to L.6's saved answers, L.6 scores 0.719 (46/64) against 0.812 now.
+- **Step limit: 12 stays.** No question stopped at it (12 did in L.6) and none took more than 7 steps, so moving it would change nothing here.
+- **Cut sentences: 16 in 9 answers** (36 in 18 in L.6). All 16 carry no citation at all. All 9 answers were expected to be `answer` and became `partial`: 9 of the 12 outcome misses. In cmp-004 and cmp-017 the cut sentence is an opening summary whose numbers stand cited further down; in my-005 and fu-003 the cut took the gold figures.
+- **The 8 figure misses:** my-005 and fu-003 (cut, above); num-005 and cmp-007 (average pay: the calculator can't divide 원 by 명, and this time the agent didn't search for the table that prints it); qu-004 (별도 instead of 연결); text-004 (the 2024 lawsuit total, not the latest); un-006 (the second gold figure never given); par-005 (states the gold figure, but was labelled a refusal, which scores no figures).
+- **Ragas (description only):** faithfulness 0.70 (n 58), factual correctness 0.45 (n 61), context precision 0.62, context recall 0.75, answer relevancy 0.62, agent goal accuracy 0.83 (n 63 each); 7 metric scores missing, and par-005, a refusal, isn't scored.
+- Spend: lean $1.97 + Ragas $0.84.
+
+### v2's reports on the report set (task L.10)
+
+`uv run --group embed python -m evals.lean_reports` at `26ae46b` (clean), **1 run** (`2026-12-07T150336_report_lean.json`), 8 requests locked before the run, 0 errors. Eight reports show what goes wrong, not a rate to compare on.
+
+| Measure | Result |
+|---|---|
+| Gold figures stated (and in the table) | 40 of 40 (40) |
+| Cited chunks stored | 71 of 71 |
+| Expected outcome | 3 of 8 |
+| Parts the check removed | 1 |
+| Ragas faithfulness, mean | 0.975 |
+| Ragas answer relevancy, mean | 0.575 |
+| Cost and time | $0.78 for the reports ($0.04–0.16 each), $0.04 for Ragas; 26 s a report |
+
+What reading all eight reports showed:
+- **All five outcome misses are complete reports labelled `partial`.** Their "not found" lists mostly name things the request didn't ask for (rep-002 and rep-004 the causes, rep-003 the result of one buyback, rep-007 a cost breakdown). In rep-001 one line is arguable (what drove net income) and one is a growth rate the agent could have calculated. The gap that was asked for (rep-008's 2027 target) is stated.
+- **rep-007 asked in English and got a Korean report.** The request names the company in Hangul too, and any Hangul makes the agent read a request as Korean (`text_language`, written for the reranker's cutoff); answers use the same rule. No measure here scores the language, so reading found it.
+- **rep-003's buybacks are right** (eight decisions and their amounts, checked against DART's data; no gold figure covers them), but "the rest were 1,000억원 each" cites one decision of the seven.
+- **Style:** rep-002 writes some amounts in raw 백만원, and rep-008's row names repeat 연결 and 누적.
+- **Relevancy reads low on good reports** (rep-003: 0.37 with every part covered): it compares the request with questions guessed back from the text, and a report answers many. Read it beside the reports, not alone.
+
+#### The same eight after the two fixes (task L.10a)
+
+Two changes: the reply language now follows the request's sentence, not any Hangul in it, and each "not found" line must quote the request's words, checked in code. Tuned on six new requests (all six as expected, hand-run, no saved file), then the locked eight unchanged at `ee2b240` (clean), **1 run** (`2026-12-07T151801_report_lean.json`), 0 errors. L.10's reports had been read before the fixes, so this shows that the two problems are gone on these requests, not how v2 does on unseen ones.
+
+| Measure | L.10 | L.10a |
+|---|---|---|
+| Expected outcome | 3 of 8 | 8 of 8 |
+| In the request's language | 7 of 8 (read by hand) | 8 of 8 |
+| Gold figures stated (and in the table) | 40 of 40 (40) | 40 of 40 (40) |
+| Cited chunks stored | 71 of 71 | 72 of 72 |
+| Parts the check removed | 1 | 0 |
+| Ragas faithfulness, mean | 0.975 | 1.0 |
+| Ragas answer relevancy, mean | 0.575 | 0.603 |
+| Cost and time | $0.78, 26 s a report | $0.73 ($0.04–0.15 each), 21 s a report; $0.04 for Ragas |
+
+- **The one real gap is still stated** (rep-008's 2027 target), and it is the only "not found" line in the eight.
+- **The small moves in Ragas, cost and time are within what one run can't tell apart;** only outcome and language were targeted.
+- **Still there:** rep-003 says what "all" the buyback decisions had in common but cites one of the eight, as in L.10. The statement is true, and so are the eight amounts and share counts (checked against the filings).
+
+### Checkpoint 6b: v1 and v2 compared
+
+The development set and both probe halves (143 questions), **1 run each**, both at `1653275` (clean), 0 errors, held-out set closed. v1: `evals.answer --set development probe --half both --ragas` → `2026-12-08T132126_answer_development-probe-both.json`. v2: `evals.lean --set development probe` → `2026-12-08T152259_answer_lean_development-probe.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Figures are read from the `*_rescored.json` files: after the runs the scorer learned two English formats (below), and both were rescored from their saved answers (`evals.answer rescore`, no model call).
+
+**Targets** (SPEC §2; both sets unless noted)
+
+| | v1 | v2 |
+|---|---|---|
+| A1 cited chunks stored | 231 of 231 | 302 of 302 (counted afterwards from the saved answers' ids) |
+| A2 Ragas faithfulness, mean | 0.90, missed | 0.85, missed (rescored, below) |
+| A3 refuses the unanswerable | 19 of 19 | 15 of 19 (0.79), missed |
+| A4 false refusals | 11 of 117 (0.094) | 5 of 117 (0.043) |
+| A5 asked figures right | 73 of 94 (0.78), missed | 84 of 94 (0.89) |
+| A5, every gold figure | 67 of 94 | 84 of 94 |
+| A6 asks back on ambiguous names (probes) | 6 of 6 | 5 of 6 |
+| A8 `number` lookups (16), seconds p50 / p95; not gated yet | 10.6 / 19.7 | 8.4 / 21.4 |
+| A9 cost a question, p50 / p95 | $0.0013 / $0.0031 | $0.027 / $0.069 (max $0.092) |
+
+**A10: by question type.** Questions expecting a refusal or an ask-back are a group of their own, whatever their type. Lookups are `text`, `number` and `recent_quarter`; the rest are follow-ups, partials, query understanding and the answerable ones among `unanswerable`.
+
+| Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Lookups (38) | 25 → 32 | +0.18 [+0.05, +0.32] | 24 → 28 of 30 | +0.13 [+0.03, +0.27] | 11.0 → 9.2 | $0.0014 → $0.032 |
+| Comparisons (19) | 16 → 18 | +0.11 [+0.00, +0.26] | 17 → 16 of 17 | −0.06 [−0.18, +0.00] | 14.3 → 12.3 | $0.0019 → $0.027 |
+| Multi-year (15) | 11 → 13 | +0.13 [−0.13, +0.40] | 7 → 8 of 8 | +0.12 [+0.00, +0.38] | 16.8 → 13.0 | $0.0025 → $0.043 |
+| Events (9) | 5 → 7 | +0.22 [+0.00, +0.56] | 3 → 7 of 7 | +0.57 [+0.29, +0.86] | 12.1 → 13.6 | $0.0016 → $0.044 |
+| Refusals and ask-backs (26) | 26 → 21 | −0.19 [−0.38, −0.04] | – | – | 1.3 → 6.8 | $0.0001 → $0.015 |
+| The rest (36) | 27 → 28 | +0.03 [−0.14, +0.19] | 22 → 25 of 32 | +0.09 [−0.09, +0.28] | 10.1 → 7.3 | $0.0010 → $0.019 |
+| **All (143)** | 110 → 119 | +0.06 [−0.01, +0.14] | 73 → 84 of 94 | +0.12 [+0.03, +0.20] | 11.0 → 8.9 | $0.0013 → $0.027 |
+| Development (103) | 79 → 90 | +0.11 [+0.02, +0.19] | 63 → 71 of 77 | +0.10 [+0.01, +0.19] | 12.3 → 9.3 | $0.0014 → $0.027 |
+| Probes (40) | 31 → 29 | −0.05 [−0.20, +0.10] | 10 → 13 of 17 | +0.18 [−0.06, +0.41] | 3.3 → 8.4 | $0.0001 → $0.027 |
+
+**Ragas** on the 105 questions both answered, from the `*_rescored.json` files:
+
+| Metric | v1 | v2 | Difference |
+|---|---|---|---|
+| Answer accuracy | 0.69 | 0.68 | −0.01 [−0.06, +0.04] |
+| Agent goal accuracy | 0.68 | 0.73 | +0.06 [−0.04, +0.16] |
+| Faithfulness | 0.90 | 0.86 | −0.04 [−0.09, +0.01] |
+| Context precision | 0.72 | 0.60 | −0.12 [−0.20, −0.04] |
+| Context recall | 0.87 | 0.81 | −0.05 [−0.12, +0.01] |
+| Answer relevancy (description only) | 0.69 | 0.67 | −0.02 [−0.05, +0.01] |
+
+- **Answer accuracy replaces factual correctness** (owner, 2026-12-08; `evals/ragas_scores.py`). Factual correctness never sees the question: its numerator counts the *reply's* claims that the gold text supports, so a reply naming the company scored 0 with the exact figure when the gold answer leaves the company out (num-007 and num-001-en in v1, num-009 in both), and more claims score higher. It gave v1 0.46 and v2 0.66 over the 105, and the same +0.20 gap on the 55 where both have the right outcome and every gold figure, so that gap says nothing about accuracy. The runs' original files keep it.
+- **Checked before use**, with the rule set first: 10 right answers all scored 0.75 or more (mean 0.91), and the same 10 with one digit, year, unit or name changed all scored 0.25 or less (mean 0.09). Nine of the ten are figure questions.
+- **On all scored answers** it averages 0.78 (v1) and 0.71 (v2) where the code checks pass, 0.48 and 0.47 where they don't. It rated 11 passing answers 0.25 or less. Read by hand: 1 is a real error the code checks can't see (v2 text-001-en says the company monitors "rather than hedging", but it uses currency forwards), 4 are incomplete or arguable (v2 cmp-010, my-003-en, my-010; v1 pr-c1-j), and 6 are right (v2 fu-001, fu-001-en, my-008, pr-c1-j; my-009 in both). It is harsh on follow-ups and on long answers that add facts gold lacks, which v2 writes more of.
+- **Answer relevancy doesn't tell right from wrong here:** right and wrong answers average the same (v1 0.68 and 0.70, v2 0.68 and 0.67). It compares the question with one guessed from the answer, sometimes in English for a Korean answer, and a changed year barely moves it (0.92 similar). English questions score about 0.83, Korean about 0.65.
+
+- **v2 gets more figures right; v1 is better at refusing and asking back, and costs about a twentieth.** v2's lead on outcome over all questions is within noise.
+- **v2's four missed refusals made nothing up** (un-001, un-008, pr-b1-j, pr-b2-j): each says the asked figure isn't available, then offers related ones, and is labelled `partial`. Its missed ask-back (pr-e3-t, "LG") compared two LG companies and said so.
+- **v1's misses, read the same way.** Its 33 wrong outcomes: about 10 are right answers labelled `partial`, 5 are mixed, 18 are real (11 of them refusals). Its checks cause many: the verify model slipped a unit and dropped right sentences (text-002, text-008: 412,339백만원 is 4,123.4억원), "January to September 2026" is refused as naming the year only (fu-006, fu-006-en, rq-001-en, rq-003-en), and a number quoted from the question drops the correction (pr-c2-t, pr-c2-j). v1 is frozen, so these are recorded, not fixed. Of its 21 figure misses 14 are real, 1 is near (ev-002), and 6 leave out a gold figure the question didn't plainly ask for (ev-003, ev-006, fu-006, rq-001-en, ev-001-en, pr-k2-t).
+- **v2's 10 figure misses, read by hand: 4 are right answers.** par-005 and un-005 state the gold figure but were labelled refusals, which score no figures; pr-d1-j gives gold's sum as its two parts; pr-d1-t is 1천원 off gold. The other 6 are real, among them par-003 and pr-b3-t (2021 and 2022 "not on file", though the 2023 report prints them) and pr-d2-t (sales per employee 1,000 times too high).
+- **Reading the misses changed no score.** Counting the arguable ones as right would give v1 79 and v2 88 of 94: both rise, and v2 still leads. Only misses were read, so wrong answers scored as right are not looked for here.
+- **The scorer's two formats:** an English unit in brackets ("117 (in millions of won)", num-005-en), and an English headcount whose unit is in a table's column header or in "headcount rose from … to …" (my-001-en, both pipelines). Tests hold the wrong number, unit and column as misses. As before, the scorer doesn't check which year or company a figure is given for.
+- **v2's 24 outcome misses, read by hand:** 8 are right answers with the wrong label (text-002, par-005, un-005, ev-003, pr-c1-t, pr-c2-t, pr-c3-t, pr-k2-j), 6 turn on a rule (the four refusals above; pr-d1-t and pr-d1-j calculate an EBITDA gold leaves uncalculated), 4 are mixed, 6 are real.
+- **v2's faithfulness, context precision and context recall were scored again** (owner, 2026-12-08). Ragas had read v2's figures and passages without the company and report the agent saw beside them; v1's carry both. `evals.lean` now passes the label, and the saved tool calls were replayed to rebuild the sources (`evals.ragas_rescore` repeats this and the answer accuracy scoring; the judge is a model, so scores land near these, not exactly on them). Over v2's 112 scored answers: faithfulness 0.72 → 0.85, context recall 0.73 → 0.81, context precision 0.61 both times. v2's context precision is the one Ragas difference outside noise. v2's scores on these three metrics in L.6, L.6c and L.8 still lack the label.
+- **The staged agent**, from its existing run (`2026-12-04T124345`, an uncommitted tree, an older commit; figures rescored with today's scorer, `*_rescored.json`; 123 questions, not a paired read): outcome 91 of 123, asked figures 60 of 86, A3 11 of 12, A4 3 of 107, p50 15.3 s and $0.0024. On the same 123, v1 has 95, 68 of 86, 12, 9, 11.5 s and $0.0014; v2 has 104, 77 of 86, 10, 4, 9.3 s and $0.027.
+- **v2's reports** are scored on their own set: tasks L.10 and L.10a, above.
+- **Limits:** one run each, so run-to-run noise isn't measured; the groups are small, and their intervals are description only. Development questions were used to fix both pipelines. Some rerank results came from the disk cache, so times on new questions may be longer.
+- Spend: v1 $0.19 + Ragas $1.10, v2 $4.63 + Ragas $1.66, the ten rescored answers $0.04, the full rescore $1.13, answer accuracy and its checks $0.17: $8.92.
+
+### Ragas for both pipelines: ten development questions (task L.8)
+
+The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
+
+| Mean over the 8 answered (the other two, an ask-back and a refusal, were right in both) | v1 | v2 |
+|---|---|---|
+| Faithfulness | 0.926 | 0.821 (n 6) |
+| Factual correctness (recall) | 0.494 | 0.794 |
+| Context precision / recall | 0.785 / 0.812 | 0.548 / 0.710 |
+| Answer relevancy | 0.687 | 0.637 |
+| Agent goal accuracy | 0.875 | 0.875 |
+| Outcome right / asked figures right (all 10) | 8 of 10 / 5 of 6 | 9 of 10 / 6 of 6 |
+| Spend: pipeline + Ragas | $0.016 + $0.087 | $0.343 + $0.114 |
+
+- **Long answers went unscored.** Faithfulness failed on v2's two longest answers at Ragas's 4,096-token reply limit. The limit is now 16,000, as the report eval already had; the two questions run again were both scored (`2026-12-08T101642_answer_lean_development.json`, $0.17, limit 16,384). Runs at the old limit don't pair with later ones.
+- **Limits of these scores.** Factual correctness looks strict on rounding: v1's 100.4% against gold 100.43% (num-002) scored 0.33, where our figure check passes it. Faithfulness marks down a true "this company isn't covered" (par-001: 0.5 and 0.0), which no filing states. One question moves a lot between runs: text-001's factual correctness in v2 was 1.0, then 0.2.
+- **Checkpoint 6b's estimate:** 143 questions (103 development, 40 probes), one run each, at these per-question costs: v1 about $1.50, v2 about $6.50, **about $8 in all**. The probes should cost less, since refusals get no Ragas scores.
+
+### Task L.6d: uncited sentences repaired, not cut
+
+L.6c's 16 cut sentences all lacked a citation. Replaying its 9 cut answers showed why the repair turn left them: the model puts one [id] at the end of a passage, and the old note said a number was unsupported but not which result shows it, then had the whole answer rewritten, which repeated the habit and sometimes broke sentences that had passed (my-005). The note now names the results that show each number and asks for the other sentences unchanged. The check is as strict as before.
+
+Live check on an uncommitted tree, hand-run with no saved run file, not a score (Sonnet 5.5, 2026-12-07, $1.77 in all):
+
+| The 9 questions, 2 runs each | Before | After |
+|---|---|---|
+| Answers with a cut sentence | 10 / 18 | 1 / 18 |
+| Sentences cut | 20 | 1 |
+| `outcome` right | 7 / 18 | 15 / 18 |
+| `number` right | 12 / 18 | 13 / 18 |
+| Cost a question | $0.037 | $0.036 |
+
+- **The added citations hold up:** read by hand against their sources in all 18 "after" answers, the numbers in the rewritten sentences are in the rows cited.
+- **Outside the 64:** 13 English development questions, one run each: 5 answers took the repair turn, none had a cut, all 13 outcomes right.
+- **What this doesn't fix:** qu-004 still gives the 별도 figure, now kept and labelled an answer (2 of the 15 right outcomes); num-005 still can't divide 원 by 명.
+- **Found on the way, fixed in L.6e:** 7 of those 13 English questions were answered in Korean, some with no repair turn, so this change isn't the cause of those. Neither `outcome` nor `number` sees it.
+
+### Task L.6e: English questions answered in English
+
+L.6d's check found 7 of 13 English questions answered in Korean: the prompt's one line on language loses to the Korean filing text. For a question with no Hangul the system prompt now ends with a line to answer in English (LangChain's `dynamic_prompt`); a Korean question's prompt is unchanged, so L.6c's Korean scores still describe it. The number check also takes the question's language: an English answer quoting one Korean term used to be read as Korean, which left amounts like "995 won" unchecked.
+
+Live check on an uncommitted tree, hand-run with no saved run file, not a score (Sonnet 5.5, 2026-12-07, $0.90): all 16 English development questions, 2 runs each.
+
+- **Language:** 32 of 32 answers in English (before: 6 of 13, one run each).
+- `outcome` right in 28 of 32, `number` in 20 of 26. The misses are num-005-en and cmp-007-en (average pay, as in Korean), my-001-en (below) and one cut in ev-003-en.
+- **my-001-en is right but scored as a miss**, before this change too: its table gives all three headcounts, and the scorer wants a people word after an English number ("2,390 employees"). A scorer gap, fixed at checkpoint 6b.
+- **The one cut is a misread:** "2024 recipients are probably employees" was taken for a count of 2,024 people by the shared English reader (`verify.read_people`). Not fixed here.
+- Amounts are sometimes shown as the tools write them (3,368.2억원), usually with the won figure in English beside them.
+
+### Task L.6f: company-wide average pay
+
+num-005 and cmp-007 missed because DART's structured employee data gives average pay by segment and sex only. Dividing 원 by 명 in the calculator, the fix first suggested, would have been wrong: NC's 2025 pay over its year-end headcount is 109백만원, and the report prints 117백만원 (Samsung's and SK hynix's reports say they divide by an average headcount). `get_report_facts` now says so beside the employee facts and gives the search for the report's own table. One live run (cmp-007, uncommitted tree, $0.07; owner: one check only): both printed averages right (185 and 158백만원) and cited. num-005 and the English pair weren't run again.
+
 ### Final score cutoff (task 6a.14, ADR 0055)
 
 `uv run python -m evals.rerank_eval` on `2026-12-01T154955_hybrid_rerank_resolved_development.json` and `2026-12-01T155016_hybrid_rerank_resolved_probe-tuning.json` (both `--resolved` with the pinned understand run, reranked; 2 first-try fallbacks, 0 after the eval's retries) → `2026-12-01T155038_cutoff.json`, now `rerank.CUTOFFS`:
@@ -216,6 +564,20 @@ The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_devel
 
 - Lost under it: cmp-009 0.6100, pr-b3-t 0.6337, cmp-013 0.6601, my-004 0.6664; text-003-en 0.5735. **text-001 is kept** (6a.8's hand run lost it 0.0013 under 0.6678).
 - No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): both tuning searches, pr-d3-t 0.7430 and pr-f2-t 0.7398, clear the cutoff, as ADR 0055 expected (scores measure topic, not answerability).
+
+### Agent mode's own cutoff and floor (task 6b.9, ADR 0055 decision 8, ADR 0067)
+
+`uv run python -m evals.rerank_eval --agent` on `2026-12-03T201125_answer_agent_development.json` and `2026-12-03T201533_answer_agent_probe-tuning.json` (agent mode, `--no-judge`, with the evidence check; $0.28 and 4.55M Voyage tokens for both) → `2026-12-03T201552_cutoff_agent.json`, now `rerank.MODE_CUTOFFS["agent"]` and `MODE_FLOORS["agent"]`. Each research search is one unit, scored on its top 5 only:
+
+| Language of the reranked text | Cutoff | Set by | Searches kept (expected source in the top 5) | Answerable questions the cutoff alone empties | Floor |
+|---|---|---|---|---|---|
+| Korean | **0.6669** | 95% keep less 0.001 (not lowered for refusals) | 98 / 101 (33 more with it past rank 5) | 3 / 74 | 0.6318 |
+| English | **0.5714** | its own value; the Korean value kept under 95% of English units (16 pairs) | 18 / 18 | 0 / 13 (under 20, reported only) | 0.5363 |
+
+- Lost under it: pr-b3-t 0.6329, my-004 0.6664, text-001 0.6665. All three sit above the floor, so the grader reads them.
+- No passage at all, not the cutoff's: ev-007, pr-c3-t. Refusal side (read only): every search of pr-d3-t (0.7424) and pr-f2-t (0.7398) clears it, as for pipeline mode.
+- English is 0.078 under pipeline mode's 0.649: with 18 units the nearest-rank value is close to the lowest English unit.
+- Indicative, unjudged (not a 6b-vs-6a read): development outcome 0.777, A4 false refusal 9/97; tuning half outcome 0.60, A3 5/7. One question in each run retried. The grader prompt's scope wording was edited mid-run (ADR 0067's review); scores the rule reads don't depend on it.
 
 ### XBRL notes facts, stage A (task 6a.15, ADR 0037)
 

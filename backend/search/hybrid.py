@@ -18,10 +18,17 @@ model is found by keyword only, and under the vector weight only keyword ranks 1
 the top 50, which is why the ingest embeds every new chunk and fails when one is left without.
 Step 5's reranker takes the top 50 of this list (ADR 0034), so the merge is judged on that pool,
 not on its own top 10 (ADR 0038).
+
+When vector search fails (the embedder or its query raises), the keyword list alone is returned, with
+`vector_error` set on the returned `HybridHits` and a `vector_fallback` warning logged (task 6b.5); the
+search node carries the flag onto its result. A keyword search failure still raises. The connection is
+in autocommit mode (`store.connect()`), so a failed vector query leaves it usable for the keyword one.
 """
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
 
@@ -30,7 +37,9 @@ import psycopg
 from backend.search.embed import ACTIVE, Embedder, EmbeddingSpec
 from backend.search.keyword import Hit, SearchFilters, search_keyword
 from backend.search.rrf import rrf
-from backend.search.vector import search_vector
+from backend.search.vector import SCANS, search_vector
+
+log = logging.getLogger("hybrid")
 
 DEPTH = 100  # chunks taken from each layer before fusion; also the largest k
 RRF_K = 40  # ADR 0038's setting B, adopted at task 4.6 (pre-registered test passed)
@@ -46,6 +55,22 @@ class HybridHit(Hit):
 
 
 _HIT_FIELDS = tuple(f.name for f in fields(Hit))
+
+
+class HybridHits(list):
+    """The fused hits; `vector_error` is set when vector search failed and these are keyword only.
+    `stages` is how many hits each stage found and its milliseconds (the question's embedding included)."""
+
+    vector_error: str | None = None
+
+    def __init__(self, hits=()):
+        super().__init__(hits)
+        self.stages: dict[str, tuple[int, float]] = {}
+
+
+# What a failed vector search raises: the database (psycopg), the model (torch raises RuntimeError,
+# missing weights OSError) or a vector it refuses (BadVector is a ValueError).
+VECTOR_ERRORS = (psycopg.Error, RuntimeError, OSError, ValueError)
 
 
 def fuse(keyword_hits: Sequence[Hit], vector_hits: Sequence[Hit], k: int) -> list[HybridHit]:
@@ -72,14 +97,39 @@ def search_hybrid(
     embedder: Embedder | None = None,
     scan: str = "hnsw",
     spec: EmbeddingSpec = ACTIVE,
-) -> list[HybridHit]:
+) -> HybridHits:
     """The k best chunks for `query` within `filters` by RRF over keyword and vector search, best
-    first. An empty list for a blank query, or when neither layer finds anything."""
+    first. An empty list for a blank query, or when neither layer finds anything; keyword only, flagged,
+    when vector search fails."""
     if not 1 <= k <= DEPTH:
         raise ValueError(f"k must be between 1 and {DEPTH}, got {k}")
+    if scan not in SCANS:  # a caller's mistake, never a keyword-only fallback
+        raise ValueError(f"Unknown scan {scan!r}; use one of {SCANS}")
     if not query.strip():
-        return []
+        return HybridHits()
     filters = filters or SearchFilters()
-    vector_hits = search_vector(conn, query, filters, DEPTH, embedder=embedder, scan=scan, spec=spec)
+    error = None
+    times = [time.perf_counter()]
+    try:
+        vector_hits = search_vector(conn, query, filters, DEPTH, embedder=embedder, scan=scan, spec=spec)
+    except VECTOR_ERRORS as exc:
+        vector_hits, error = [], f"{type(exc).__name__}: {str(exc)[:300]}"
+        log.warning(
+            "vector_fallback",
+            extra={
+                "fields": {"error_type": type(exc).__name__, "error": str(exc)[:300], "embedding": spec.name}
+            },
+        )
+    times.append(time.perf_counter())
     keyword_hits = search_keyword(conn, query, filters, DEPTH)
-    return fuse(keyword_hits, vector_hits, k)
+    times.append(time.perf_counter())
+    hits = HybridHits(fuse(keyword_hits, vector_hits, k))
+    times.append(time.perf_counter())
+    hits.vector_error = error
+    hits.stages = {
+        name: (len(found), round((end - start) * 1000, 1))
+        for name, found, start, end in zip(
+            ("dense", "bm25", "fusion"), (vector_hits, keyword_hits, hits), times, times[1:], strict=False
+        )
+    }
+    return hits

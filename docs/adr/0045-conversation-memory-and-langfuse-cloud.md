@@ -1,6 +1,6 @@
 # ADR 0045: Conversation memory through LangGraph's checkpointer (in memory in 6a, Postgres in a private schema in 6b); traces on Langfuse Cloud's free plan
 
-Date: 2026-11-28 · Status: accepted (owner, 2026-11-28) · Build step 6a, task 6a.0 · Settles SPEC §3's "conversation memory" and "observability" rows · Amends SPEC §3, §10.3 (short-term and conversation memory), §10.4
+Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); amended by 0078 (memory tables by LangGraph's `setup()`, no scheduled cleanup for now) · Build step 6a, task 6a.0 · Settles SPEC §3's "conversation memory" and "observability" rows · Amends SPEC §3, §10.3 (short-term and conversation memory), §10.4
 
 ## Context
 - **Memory.** Follow-ups ("그 전 해는?") need the thread's earlier turns, and ask-back pauses the graph with a LangGraph `interrupt` that must resume from the same point. Both need a LangGraph checkpointer keyed by `thread_id`. SPEC §3 left the store open: a checkpointer, or a Supabase table of our own.

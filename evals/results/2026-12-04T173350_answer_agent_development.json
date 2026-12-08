@@ -1,0 +1,3304 @@
+{
+ "kind": "answer",
+ "mode": "agent",
+ "created": "2026-12-04T17:33:50",
+ "sets": [
+  "development"
+ ],
+ "half": null,
+ "ids": [
+  "num-004",
+  "num-005",
+  "num-006",
+  "num-007",
+  "cmp-007",
+  "my-001",
+  "fu-003",
+  "ev-002"
+ ],
+ "limit": null,
+ "oracle": false,
+ "facts": {
+  "on": false,
+  "module_sha256": null
+ },
+ "judged": true,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "d831026797f259be35469c524a523a4dca03d500",
+   "dirty": true
+  },
+  "prompts": {
+   "hash": "ebc2bc5d97888430553cff3b379989041bf79a59deaf288324ed6de0f98c767c",
+   "data_rule_sha256": "3b132644eba236387f75db8427a3d0b65e49f2ea552df9d2a5519ce88f7ddd43",
+   "files": {
+    "backend/agent/prompts/best_effort.md": "cbd4faef553403fce5112c40b9bc166f38286acf214f56b6d88a55e8ce8f6600",
+    "backend/agent/prompts/generate.md": "20a26e79bf6edcc48793d975173db172a19885210babc4de5c58650d5e217e0d",
+    "backend/agent/prompts/grade.md": "785c178c0f93c1022629263a3fb4eb10cf07813f099968875c5ff101efc579aa",
+    "backend/agent/prompts/plan.md": "68f73740d3f8303080260e0fa3bd2b2c6e7d09c98f0f1e30a6d66496ccd2b342",
+    "backend/agent/prompts/research.md": "305370f89325835ebf4acccdfa83bfe3be6199209672dee58fc022b8205806cf",
+    "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+    "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+    "evals/prompts/judge_answer.md": "c1bc6652e8142be11cbba645c250c51c6f3aae9bbdc99e01d3af3bc0e3f18efc",
+    "evals/prompts/judge_support.md": "92b1e0b39fd259bf0f22bf207eb596b88949e95c28890dde1a78be83c75e0281"
+   }
+  },
+  "models": {
+   "understand": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "generate": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "verify": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "research": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "plan": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 15
+   },
+   "best_effort": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "grade": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 1500,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 1500,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "judge": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-sonnet-5-5",
+     "effort": "low",
+     "max_tokens": 8000,
+     "price": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write": 2.5,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "fallback": null,
+    "deadline_s": 90
+   }
+  },
+  "caps": {
+   "question_max_usd": 0.04,
+   "question_max_seconds": 60,
+   "run_max_usd": 3.0
+  },
+  "embedding": {
+   "model_id": 1,
+   "name": "BAAI/bge-m3",
+   "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+   "dims": 1024,
+   "variant": "full",
+   "skip_notes_tables": false
+  },
+  "reranker": {
+   "model": "voyage/rerank-3",
+   "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+   "cutoffs": {
+    "ko": 0.6666,
+    "en": 0.649
+   },
+   "cutoffs_by_mode": {
+    "pipeline": {
+     "ko": 0.6666,
+     "en": 0.649
+    },
+    "agent": {
+     "ko": 0.6669,
+     "en": 0.5714
+    }
+   }
+  },
+  "mode": "agent"
+ },
+ "search": {
+  "top_k": 5,
+  "mode": "agent",
+  "cutoff": {
+   "by": "language of the reranked text (ADR 0055)",
+   "ko": 0.6669,
+   "en": 0.5714
+  },
+  "rerank_depth": 50,
+  "with_question": true,
+  "max_searches": null,
+  "basis_filter": "written only"
+ },
+ "spend": {
+  "pipeline_usd": 0.029353,
+  "judge": {
+   "label": "judge",
+   "max_usd": 3.0,
+   "max_seconds": null,
+   "spent_usd": 0.062794,
+   "spent_by_provider": {
+    "anthropic": 0.062794
+   },
+   "calls": {
+    "judge": 16
+   },
+   "fallbacks": {},
+   "failures": {},
+   "invalid_tool_inputs": {},
+   "max_voyage_tokens": null,
+   "voyage_tokens": 0,
+   "voyage_usd": 0.0,
+   "cancelled": false
+  },
+  "judge_cache": {
+   "hits": 0,
+   "misses": 16
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.75,
+    "k": 6,
+    "n": 8,
+    "ci": [
+     0.409,
+     0.929
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "citations": {
+    "chunk_citations": 9,
+    "stored": 9,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 17
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 20,
+    "n": 20,
+    "ci": [
+     0.839,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 7,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 3
+   },
+   "cost_usd": {
+    "total": 0.029353,
+    "mean": 0.003669,
+    "p50": 0.002625,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 152.24,
+    "mean": 19.03,
+    "p50": 16.8,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 5,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 107754,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.5,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 12,
+     "search_filings": 9,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 22,
+     "empty": 1,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 11,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "development": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.75,
+    "k": 6,
+    "n": 8,
+    "ci": [
+     0.409,
+     0.929
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "citations": {
+    "chunk_citations": 9,
+    "stored": 9,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 17
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 20,
+    "n": 20,
+    "ci": [
+     0.839,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 7,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 3
+   },
+   "cost_usd": {
+    "total": 0.029353,
+    "mean": 0.003669,
+    "p50": 0.002625,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 152.24,
+    "mean": 19.03,
+    "p50": 16.8,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 5,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 107754,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.5,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 12,
+     "search_filings": 9,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 22,
+     "empty": 1,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 11,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "development:ko": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.75,
+    "k": 6,
+    "n": 8,
+    "ci": [
+     0.409,
+     0.929
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "citations": {
+    "chunk_citations": 9,
+    "stored": 9,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 17
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 20,
+    "n": 20,
+    "ci": [
+     0.839,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 7,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 3
+   },
+   "cost_usd": {
+    "total": 0.029353,
+    "mean": 0.003669,
+    "p50": 0.002625,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 152.24,
+    "mean": 19.03,
+    "p50": 16.8,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 5,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 107754,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.5,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 12,
+     "search_filings": 9,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 22,
+     "empty": 1,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 11,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "expected:answer": {
+   "n": 8,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.75,
+    "k": 6,
+    "n": 8,
+    "ci": [
+     0.409,
+     0.929
+    ]
+   },
+   "confusion": {
+    "answer->answer": 6,
+    "answer->partial": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 8,
+    "ci": [
+     0.0,
+     0.324
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.875,
+    "k": 7,
+    "n": 8,
+    "ci": [
+     0.529,
+     0.978
+    ]
+   },
+   "citations": {
+    "chunk_citations": 9,
+    "stored": 9,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 17
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 20,
+    "n": 20,
+    "ci": [
+     0.839,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 7,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.125,
+    "k": 1,
+    "n": 8,
+    "ci": [
+     0.022,
+     0.471
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 3
+   },
+   "cost_usd": {
+    "total": 0.029353,
+    "mean": 0.003669,
+    "p50": 0.002625,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 152.24,
+    "mean": 19.03,
+    "p50": 16.8,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 5,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 107754,
+   "agent": {
+    "questions": 8,
+    "loops": {
+     "mean": 1.5,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 12,
+     "search_filings": 9,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 22,
+     "empty": 1,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 11,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "route:complex": {
+   "n": 3,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.667,
+    "k": 2,
+    "n": 3,
+    "ci": [
+     0.208,
+     0.939
+    ]
+   },
+   "confusion": {
+    "answer->answer": 2,
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 3,
+    "ci": [
+     0.0,
+     0.562
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 3,
+    "ci": [
+     0.0,
+     0.562
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.667,
+    "k": 2,
+    "n": 3,
+    "ci": [
+     0.208,
+     0.939
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.667,
+    "k": 2,
+    "n": 3,
+    "ci": [
+     0.208,
+     0.939
+    ]
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 10
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 11,
+    "n": 11,
+    "ci": [
+     0.741,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 2,
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.333,
+    "k": 1,
+    "n": 3,
+    "ci": [
+     0.061,
+     0.792
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 2
+   },
+   "cost_usd": {
+    "total": 0.017419,
+    "mean": 0.005806,
+    "p50": 0.006215,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 74.5,
+    "mean": 24.833333,
+    "p50": 25.21,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 2,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 49619,
+   "agent": {
+    "questions": 3,
+    "loops": {
+     "mean": 2.333,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 7,
+     "search_filings": 4,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 13,
+     "empty": 0,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 7
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "route:simple": {
+   "n": 5,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.8,
+    "k": 4,
+    "n": 5,
+    "ci": [
+     0.376,
+     0.964
+    ]
+   },
+   "confusion": {
+    "answer->answer": 4,
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 5,
+    "n": 5,
+    "ci": [
+     0.566,
+     1.0
+    ]
+   },
+   "numbers_all": {
+    "rate": 1.0,
+    "k": 5,
+    "n": 5,
+    "ci": [
+     0.566,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 6,
+    "stored": 6,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 7
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 9,
+    "n": 9,
+    "ci": [
+     0.701,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 5,
+    "ci": [
+     0.0,
+     0.434
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 1
+   },
+   "cost_usd": {
+    "total": 0.011934,
+    "mean": 0.002387,
+    "p50": 0.002612,
+    "p95": 0.003385,
+    "max": 0.003385
+   },
+   "seconds": {
+    "total": 77.74,
+    "mean": 15.548,
+    "p50": 14.45,
+    "p95": 24.13,
+    "max": 24.13
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 3,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 58135,
+   "agent": {
+    "questions": 5,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_report_facts": 5,
+     "search_filings": 5
+    },
+    "tool_outcomes": {
+     "ok": 9,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 4,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:comparison": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "numbers_all": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 3,
+    "n": 3,
+    "ci": [
+     0.438,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {},
+   "cost_usd": {
+    "total": 0.006215,
+    "mean": 0.006215,
+    "p50": 0.006215,
+    "p95": 0.006215,
+    "max": 0.006215
+   },
+   "seconds": {
+    "total": 25.21,
+    "mean": 25.21,
+    "p50": 25.21,
+    "p95": 25.21,
+    "max": 25.21
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 2,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 2.0,
+     "max": 2
+    },
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 2,
+     "calculate": 2
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 2
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:event": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "confusion": {
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 7
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 4,
+    "n": 4,
+    "ci": [
+     0.51,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "partial": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 2
+   },
+   "cost_usd": {
+    "total": 0.007255,
+    "mean": 0.007255,
+    "p50": 0.007255,
+    "p95": 0.007255,
+    "max": 0.007255
+   },
+   "seconds": {
+    "total": 32.49,
+    "mean": 32.49,
+    "p50": 32.49,
+    "p95": 32.49,
+    "max": 32.49
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 49619,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 2.0,
+     "max": 2
+    },
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 2,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 2
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:follow_up": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "numbers_all": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 2,
+    "n": 2,
+    "ci": [
+     0.342,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {},
+   "cost_usd": {
+    "total": 0.002177,
+    "mean": 0.002177,
+    "p50": 0.002177,
+    "p95": 0.002177,
+    "max": 0.002177
+   },
+   "seconds": {
+    "total": 11.58,
+    "mean": 11.58,
+    "p50": 11.58,
+    "p95": 11.58,
+    "max": 11.58
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:multi_year": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "confusion": {
+    "answer->answer": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "numbers_all": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0,
+    "report_facts": 3
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 4,
+    "n": 4,
+    "ci": [
+     0.51,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 1
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {},
+   "cost_usd": {
+    "total": 0.003949,
+    "mean": 0.003949,
+    "p50": 0.003949,
+    "p95": 0.003949,
+    "max": 0.003949
+   },
+   "seconds": {
+    "total": 16.8,
+    "mean": 16.8,
+    "p50": 16.8,
+    "p95": 16.8,
+    "max": 16.8
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 3.0,
+     "max": 3
+    },
+    "tool_calls": {
+     "get_report_facts": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 3
+    },
+    "evidence_retry_questions": 0
+   }
+  },
+  "type:number": {
+   "n": 4,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.75,
+    "k": 3,
+    "n": 4,
+    "ci": [
+     0.301,
+     0.954
+    ]
+   },
+   "confusion": {
+    "answer->answer": 3,
+    "answer->partial": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 4,
+    "ci": [
+     0.0,
+     0.49
+    ]
+   },
+   "unanswered": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 4,
+    "ci": [
+     0.0,
+     0.49
+    ]
+   },
+   "false_refusal_at": {},
+   "numbers": {
+    "rate": 1.0,
+    "k": 4,
+    "n": 4,
+    "ci": [
+     0.51,
+     1.0
+    ]
+   },
+   "numbers_all": {
+    "rate": 1.0,
+    "k": 4,
+    "n": 4,
+    "ci": [
+     0.51,
+     1.0
+    ]
+   },
+   "citations": {
+    "chunk_citations": 5,
+    "stored": 5,
+    "rate": 1.0,
+    "dart_data": 0,
+    "report_facts": 5
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 7,
+    "n": 7,
+    "ci": [
+     0.646,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 4
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 4,
+    "ci": [
+     0.0,
+     0.49
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "verify:number_value": 1
+   },
+   "cost_usd": {
+    "total": 0.009757,
+    "mean": 0.002439,
+    "p50": 0.002612,
+    "p95": 0.003385,
+    "max": 0.003385
+   },
+   "seconds": {
+    "total": 66.16,
+    "mean": 16.54,
+    "p50": 14.45,
+    "p95": 24.13,
+    "max": 24.13
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 2,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 58135,
+   "agent": {
+    "questions": 4,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_report_facts": 4,
+     "search_filings": 4
+    },
+    "tool_outcomes": {
+     "ok": 7,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0,
+    "evidence": {
+     "pass:figure": 3,
+     "pass:cutoff": 1
+    },
+    "evidence_retry_questions": 0
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "num-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대자동차의 2024년(제57기) 보통주 주당 현금배당금은 12,000원입니다.[1][2] 현대자동차의 2024년(제57기) 우선주 주당 현금배당금은 12,100원입니다.[2][3]\n\n출처:\n[1] 현대자동차 사업보고서 (2024.12) · III. 재무에 관한 사항 > 6. 배당에 관한 사항 · DART 데이터: 배당 · 주당 현금배당금(원) · 보통주 · 당기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[2] 현대자동차 사업보고서 (2024.12) · III. 재무에 관한 사항 > 6. 배당에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[3] 현대자동차 사업보고서 (2024.12) · III. 재무에 관한 사항 > 6. 배당에 관한 사항 · DART 데이터: 배당 · 주당 현금배당금(원) · 우선주 · 당기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#div11:thstrm": true,
+       "20250312001148#720": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#div12:thstrm": true,
+       "20250312001148#720": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives common 12,000 won and preferred 12,100 won per share for FY2024 (57th term), matching the gold; the quarterly dividend detail is background."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002612,
+   "seconds": 14.45,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 현대자동차 · 2024FY · proceed",
+    "get_report_facts  → ok",
+    "search_filings 현대자동차 2024FY: 주당 배당금, 배당금 지급 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005380"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "num-004",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       5
+      ],
+      "expected": [
+       0.8663153648376465
+      ],
+      "top5": [
+       0.8848918080329895,
+       0.8706927299499512,
+       0.8701499104499817,
+       0.8678370118141174,
+       0.8663153648376465
+      ],
+      "fallback": false,
+      "target": "00164742|2024:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "num-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "NC의 2025년 12월 31일 기준 전체 직원 1인평균 급여액은 1.17억원입니다.[1] NC의 2025년 12월 31일 기준 남직원 1인평균 급여액은 1.3억원, 여직원 1인평균 급여액은 90,000,000원입니다.[2][3]\n\n참고:\n- 이 금액은 2025년 12월 31일 기준 직원 현황표의 1인평균급여액이며, 연결 또는 별도 기준인지는 근거에 명시되어 있지 않습니다.\n\n출처:\n[1] NC 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001448\n[2] NC 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · DART 데이터: 직원 현황 · 전사 · 남 · 1인평균 급여액 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001448\n[3] NC 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · DART 데이터: 직원 현황 · 전사 · 여 · 1인평균 급여액 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001448",
+   "claims": 2,
+   "missing": [],
+   "caveats": [
+    "이 금액은 2025년 12월 31일 기준 직원 현황표의 1인평균급여액이며, 연결 또는 별도 기준인지는 근거에 명시되어 있지 않습니다."
+   ],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001448#734": true
+      },
+      "reason": "Table shows 합계 1인평균급여액 117백만원 as of 2025-12-31, i.e. 1.17억원."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001448#emp0:jan_salary_am": true,
+       "20260318001448#emp1:jan_salary_am": true
+      },
+      "reason": "Figures show male 1.3억원 and female 90,000,000원 average salary as of 2025-12-31 for NC."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the 2025 average pay per employee as 1.17억원, which matches the gold 117백만원; the extra gender figures do not contradict it."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002625,
+   "seconds": 17.94,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: NC · 2025FY · proceed",
+    "get_report_facts  → ok",
+    "search_filings NC 2025FY: 직원 평균 연봉, 직원 현황 평균 급여 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "036570"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "num-005",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.821243166923523
+      ],
+      "top5": [
+       0.821243166923523,
+       0.764374852180481,
+       0.7238755822181702,
+       0.7147824168205261,
+       0.7106906175613403
+      ],
+      "fallback": false,
+      "target": "00261443|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "num-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "CJ CGV의 최대주주는 씨제이(주)이며, 2026년 3분기 보고서 기준 2026년 9월 30일 현재 보통주 지분율은 50.9%입니다.[1][2] 씨제이(주)의 최대주주는 이재현이며, 씨제이(주) 지분 42.07%를 보유하고 있습니다. 이는 씨제이(주)에 대한 지분이며 CJ CGV에 대한 지분이 아닙니다.[3]\n\n- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다\n\n공시에서 찾지 못한 부분:\n- 이재현의 씨제이(주) 지분을 통한 CJ CGV 간접(실질) 지분율은 근거에 없습니다.\n- CJ CGV 2026년 3분기 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] CJ CGV 분기보고서 (2026.09) · VII. 주주에 관한 사항 · DART 데이터: 최대주주 현황 · 씨제이(주) (최대주주) · 보통주 · 기말 지분율 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001326\n[2] CJ CGV 분기보고서 (2026.09) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001326\n[3] CJ CGV 분기보고서 (2026.09) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001326",
+   "claims": 2,
+   "missing": [
+    "이재현의 씨제이(주) 지분을 통한 CJ CGV 간접(실질) 지분율은 근거에 없습니다.",
+    "CJ CGV 2026년 3분기 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 1
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20261116001326#holder0:trmend_posesn_stock_qota_rt": true,
+       "20261116001326#340": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20261116001326#341": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [
+      "보통주 84,281,313주 (share count)"
+     ],
+     "wrong": [],
+     "reason": "The answer gives 씨제이(주) as the largest shareholder at 50.9% as of 2026-09-30, and says 이재현 holds 42.07% of 씨제이(주), matching the gold; only the share count is omitted, which is minor."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:number_value": 1
+   },
+   "verify_drops": [
+    {
+     "what": "CJ CGV의 2026년 3분기 말(2026년 9월 30일 기준) 최대주주 및 특수관계인 합계는 보통주 84,284,313주, 지분율 50.9%입니다.",
+     "reason": "number_value",
+     "detail": "50.9% is none of the cited values",
+     "target": "claim",
+     "source_ids": [
+      "20261116001326#holder2:trmend_posesn_stock_co",
+      "20261116001326#340"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.003385,
+   "seconds": 24.13,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 32788,
+   "steps": [
+    "understood: CJ CGV · 2026Q3 · proceed",
+    "get_report_facts  → ok",
+    "search_filings CJ CGV 2026Q3: 최대주주 및 특수관계인 지분율, 주식 소유 현황 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 2 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "079160"
+    ],
+    "periods": [
+     "2026Q3"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "num-006",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       3,
+       5
+      ],
+      "expected": [
+       0.8908109068870544,
+       0.8739074468612671
+      ],
+      "top5": [
+       0.896934986114502,
+       0.8908517360687256,
+       0.8908109068870544,
+       0.8871647715568542,
+       0.8739074468612671
+      ],
+      "fallback": false,
+      "target": "00303873|2026:Q3|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "num-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼성전자의 2026년 3분기 말(당분기말) 연결재무제표 기준 자기주식수는 보통주 127,670,794주이고, 우선주는 0주입니다.[1]\n\n- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다\n\n참고:\n- 이 수치는 2026년 3분기 말 기준이며, 그 이후의 보유 현황은 확인할 수 없습니다.\n\n출처:\n[1] 삼성전자 분기보고서 (2026.09) · III. 재무에 관한 사항 > 3. 연결재무제표 주석 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001482",
+   "claims": 1,
+   "missing": [],
+   "caveats": [
+    "이 수치는 2026년 3분기 말 기준이며, 그 이후의 보유 현황은 확인할 수 없습니다."
+   ],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20261116001482#196": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives common shares of 127,670,794 and preferred shares of 0 as of Q3 2026 end, matching the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.001135,
+   "seconds": 9.64,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 25347,
+   "steps": [
+    "understood: 삼성전자 · 2026Q3 · proceed",
+    "get_report_facts  → empty",
+    "search_filings 삼성전자 2026Q3: 자기주식 보유 현황, 자기주식 수량 기말 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: answer · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005930"
+    ],
+    "periods": [
+     "2026Q3"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 1,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:cutoff"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "num-007",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.8827311396598816
+      ],
+      "top5": [
+       0.8827311396598816,
+       0.8805003762245178,
+       0.8678961992263794,
+       0.865675151348114,
+       0.7820603847503662
+      ],
+      "fallback": false,
+      "target": "00126380|2026:Q3|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "cmp-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2025년 12월 31일 기준 삼성전자(별도, 본사 기준)의 직원 1인평균 급여액은 1.58억원입니다.[1] 2025년 12월 31일 기준 SK하이닉스(연결이 아닌 본사 재직자 기준)의 직원 1인평균 급여액은 1.85억원입니다.[2] 따라서 2025년 직원 1인평균 급여액은 SK하이닉스가 삼성전자보다 높습니다.[1][2]\n\n참고:\n- 두 회사 모두 등기임원을 제외한 직원 기준이며, 1인평균 급여액은 근로소득지급명세서 기준입니다.\n- 삼성전자 수치는 본사(별도) 기준이고 SK하이닉스 수치는 본사 재직자 기준이라 범위가 완전히 같지는 않습니다.\n\n출처:\n[1] 삼성전자 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260310002820\n[2] SK하이닉스 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635",
+   "claims": 3,
+   "missing": [],
+   "caveats": [
+    "두 회사 모두 등기임원을 제외한 직원 기준이며, 1인평균 급여액은 근로소득지급명세서 기준입니다.",
+    "삼성전자 수치는 본사(별도) 기준이고 SK하이닉스 수치는 본사 재직자 기준이라 범위가 완전히 같지는 않습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260310002820#847": true
+      },
+      "reason": "Samsung's 본사(별도) total 1인평균급여액 is 158백만원 as of 2025-12-31, which equals 1.58억원."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260317000635#855": true
+      },
+      "reason": "SK하이닉스 본사 재직자 기준 total 1인평균급여액 is 185백만원 as of 2025-12-31, which equals 1.85억원."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260310002820#847": true,
+       "20260317000635#855": true
+      },
+      "reason": "The sources show SK하이닉스 at 185백만원 versus Samsung at 158백만원, so SK하이닉스 is higher."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives SK하이닉스 1.85억원 and 삼성전자 1.58억원 (head office basis) and concludes SK하이닉스 is higher, matching the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.006215,
+   "seconds": 25.21,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 2,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 삼성전자, SK하이닉스 · 2025FY · proceed",
+    "route: complex · 2 sub-questions (planner)",
+    "[삼성전자 2025년] get_report_facts  → ok",
+    "[삼성전자 2025년] search_filings 삼성전자 2025FY: 직원 평균 연봉, 직원 현황 평균 급여 → ok",
+    "[SK하이닉스 2025년] get_report_facts  → ok",
+    "[SK하이닉스 2025년] search_filings SK하이닉스 2025FY: 직원 평균 연봉, 직원 현황 평균 급여 → ok",
+    "[삼성전자 2025년] calculate sum(20260310002820#emp4:fyer_salary_totamt, 20260310002820#emp5:fyer_salary_totamt) → ok",
+    "[삼성전자 2025년] calculate ratio(calc:1, 20260310002820#empt:sm) → refused",
+    "researched: 2 loops · 6 tool calls · 10 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005930",
+     "000660"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 2,
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 2,
+     "calculate": 2
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure",
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "cmp-007",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 2,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.8786756992340088
+      ],
+      "top5": [
+       0.8786756992340088,
+       0.8244256973266602,
+       0.7521921396255493,
+       0.7432048916816711,
+       0.6769921183586121
+      ],
+      "fallback": false,
+      "target": "00126380|2025:FY|..|"
+     },
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.8800389766693115
+      ],
+      "top5": [
+       0.8800389766693115,
+       0.8362871408462524,
+       0.7997698187828064,
+       0.7663634419441223,
+       0.759109377861023
+      ],
+      "fallback": false,
+      "target": "00164779|2025:FY|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "my-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼양식품의 2023년 말(기준일 2023-12-31) 직원 수는 회사 전체 합계 기준 2,083명입니다.[1] 삼양식품의 2024년 말 직원 수는 2,390명으로, 2023년 말보다 307명명 늘었습니다.[2] 삼양식품의 2025년 말 직원 수는 3,025명으로, 2024년 말보다 635명명 늘었습니다.[3] 삼양식품의 2023년 말부터 2025년 말까지 직원 수는 총 942명명 늘었습니다.[4]\n\n참고:\n- 직원 수는 각 연도 말 기준일(12월 31일) 기준이며, 회사 전체 수치는 사업부문·성별 행의 합계로 계산한 값입니다.\n\n출처:\n[1] 삼양식품 사업보고서 (2023.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · DART 데이터: 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240320001358\n[2] 계산: 삼양식품 2024FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 − 삼양식품 2023FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 = 307명 (입력 [5] [1])\n[3] 계산: 삼양식품 2025FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 − 삼양식품 2024FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 = 635명 (입력 [6] [5])\n[4] 계산: 삼양식품 2025FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 − 삼양식품 2023FY 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 = 942명 (입력 [6] [1])\n[5] 삼양식품 사업보고서 (2024.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · DART 데이터: 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001186\n[6] 삼양식품 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · DART 데이터: 직원 현황 · 회사 전체 (사업부문·성별 4행의 합계, 코드 계산) · 합계 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082",
+   "claims": 4,
+   "missing": [],
+   "caveats": [
+    "직원 수는 각 연도 말 기준일(12월 31일) 기준이며, 회사 전체 수치는 사업부문·성별 행의 합계로 계산한 값입니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 3
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240320001358#empt:sm": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:3": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives 2,083 → 2,390 → 3,025 and a 942 increase, matching the gold; the omitted ~45% figure and the stated trend are implied by the increases."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003949,
+   "seconds": 16.8,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 삼양식품 · 2023FY, 2024FY, 2025FY · proceed",
+    "route: complex · 3 sub-questions (planner)",
+    "[삼양식품 2025년] get_report_facts  → ok",
+    "[삼양식품 2023년] get_report_facts  → ok",
+    "[삼양식품 2024년] get_report_facts  → ok",
+    "researched: 3 loops · 3 tool calls · 0 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "003230"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 3,
+    "tool_calls": {
+     "get_report_facts": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure",
+     "pass:figure",
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "my-001",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": []
+   }
+  },
+  {
+   "id": "fu-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "세아베스틸지주의 2026년 3분기(기준일 2026년 9월 30일) 최대주주인 (주)세아홀딩스의 지분율은 61.72%입니다.[1][2] 세아베스틸지주의 2026년 3분기(기준일 2026년 9월 30일) 최대주주와 특수관계인을 합친 보통주 지분율은 62.65%입니다.[3]\n\n- 기간이 없어 최신 보고서(2026년 3분기보고서)를 기준으로 했습니다\n\n출처:\n[1] 세아베스틸지주 분기보고서 (2026.09) · VII. 주주에 관한 사항 · DART 데이터: 최대주주 현황 · (주)세아홀딩스 (최대주주) · 보통주 · 기말 지분율 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001409\n[2] 세아베스틸지주 분기보고서 (2026.09) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001409\n[3] 세아베스틸지주 분기보고서 (2026.09) · VII. 주주에 관한 사항 · DART 데이터: 최대주주 현황 · 계 · 보통주 · 기말 지분율 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001409",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 2
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20261116001409#holder0:trmend_posesn_stock_qota_rt": true,
+       "20261116001409#542": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20261116001409#holder4:trmend_posesn_stock_qota_rt": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives 61.72% for (주)세아홀딩스 as of 2026-09-30, matching the gold; the omitted share count is minor and the extra combined stake figure doesn't contradict it."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002177,
+   "seconds": 11.58,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 1,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 세아베스틸지주 · 2026Q3 · proceed",
+    "get_report_facts  → ok",
+    "search_filings 세아베스틸지주 2026Q3: 최대주주 지분율, 최대주주 및 특수관계인 지분 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "001430"
+    ],
+    "periods": [
+     "2026Q3"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_report_facts": 1,
+     "search_filings": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "simple",
+    "planner": "simple"
+   },
+   "rerank": {
+    "id": "fu-003",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 1,
+    "rerank_scores": [
+     {
+      "ranks": [
+       1
+      ],
+      "expected": [
+       0.9187629222869873
+      ],
+      "top5": [
+       0.9187629222869873,
+       0.9151891469955444,
+       0.8731648325920105,
+       0.8632103204727173,
+       0.8440975546836853
+      ],
+      "fallback": false,
+      "target": "00106669|2026:Q3|..|"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ev-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대자동차의 2024년 보통주 자기주식은 2023년 말 7,700,625주에서 2024년 말 4,468,561주로 -3,232,064주주 줄었습니다.[1] 현대자동차의 2024년 보통주 자기주식은 소각 2,115,315주와 처분 2,079,245주로 줄었고, 취득 962,496주로 일부 늘었습니다.[2][3][4] 현대자동차의 2024년 우선주 자기주식은 2023년 말 3,589,137주에서 2024년 말 3,149,353주로 -439,784주주 줄었습니다.[5] 현대자동차는 2024년 결정 물량 중 2024년에 1,149,093주를 매입했고, 나머지 3,516,775주는 2025년 1분기에 매입을 완료했습니다.[6]\n\n참고:\n- 기초 수량은 2024 사업보고서에 실린 2023년 12월 31일 기준이며, 기말 수량과 보유비율은 2024년 12월 31일 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 현대자동차 2024년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] 계산: 현대자동차 2023FY 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 기초 수량 − 현대자동차 2024FY 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 기말 수량 = 3,232,064주 (입력 [7] [8])\n[2] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 소각 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[3] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 처분 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[4] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 취득 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[5] 계산: 현대자동차 2023FY 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 우선주 · 기초 수량 − 현대자동차 2024FY 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 우선주 · 기말 수량 = 439,784주 (입력 [9] [10])\n[6] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[7] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 기초 수량 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[8] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 보통주 · 기말 수량 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[9] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 우선주 · 기초 수량 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[10] 현대자동차 사업보고서 (2024.12) · I. 회사의 개요 > 4. 주식의 총수 등 · DART 데이터: 자기주식 취득 및 처분 · 총계 / 총계 / 총계 · 우선주 · 기말 수량 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148",
+   "claims": 4,
+   "missing": [
+    "현대자동차 2024년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "기초 수량은 2024 사업보고서에 실린 2023년 12월 31일 기준이며, 기말 수량과 보유비율은 2024년 12월 31일 기준입니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "취득예정주식(보통주)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 1,
+    "stored": 1,
+    "not_stored": [],
+    "dart_data": 0,
+    "report_facts": 7
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "Calculation shows 7,700,625 to 4,468,561 with a decrease of 3,232,064주; the claim's sign and '주주' typo are cosmetic."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#treasury8:change_qy_incnr": true,
+       "20250312001148#treasury8:change_qy_dsps": true,
+       "20250312001148#treasury8:change_qy_acqs": true
+      },
+      "reason": "Cancellation 2,115,315, disposal 2,079,245 and acquisition 962,496 are all stated for common shares in 2024."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "Calculation shows preferred treasury shares from 3,589,137 to 3,149,353, a decrease of 439,784주."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312001148#31": true
+      },
+      "reason": "Passage states 1,149,093주 purchased in 2024 and remaining 3,516,775주 completed in Q1 2025 under the Nov 2024 board decision."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "Nov 27, 2024 buyback decision of 3,906,545 common and 759,323 preferred shares (~1 trillion won)",
+      "Pre-decision holding of 3,506,065 common shares",
+      "Total treasury shares including preferred 7,617,914"
+     ],
+     "wrong": [
+      "Says 1,149,093 shares were bought in 2024 and 3,516,775 in Q1 2025, which conflicts with the gold's 962,496 common shares bought in 2024"
+     ],
+     "reason": "The year-end common treasury share count of 4,468,561 and the 962,496 purchased match the gold answer, but the answer omits the decision details and the combined total, and adds a purchase breakdown that conflicts with the gold."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "verify:number_value": 2
+   },
+   "verify_drops": [
+    {
+     "what": "현대자동차의 2024년 12월 31일 기준 2024 사업보고서상 자기주식 수는 총 7,617,914주이며, 보통주 4,468,561주와 우선주 3,149,353주입니다.",
+     "reason": "number_value",
+     "detail": "7,617,914주 is none of the cited values",
+     "target": "claim",
+     "source_ids": [
+      "20250312001148#24",
+      "20250312001148#treasury8:trmend_qy",
+      "20250312001148#treasury9:trmend_qy"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "현대자동차는 2024년 11월 27일 이사회에서 자기주식 4,665,868주(보통주 3,906,545주, 기타주식 759,323주) 취득을 결정했습니다.",
+     "reason": "number_value",
+     "detail": "4,665,868주 is none of the cited values",
+     "target": "claim",
+     "source_ids": [
+      "20250312001148#25",
+      "20241127000199#buyback0:aqpln_stk_ostk"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.007255,
+   "seconds": 32.49,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 49619,
+   "steps": [
+    "understood: 현대자동차 · 2024FY · proceed",
+    "route: complex · 2 sub-questions (planner)",
+    "[현대자동차 2024년] get_report_facts  → ok",
+    "[현대자동차 주요사항보고서] get_report_facts  → ok",
+    "[현대자동차 2024년] search_filings 현대자동차 2024FY: 자기주식 보유 현황, 자기주식 취득 처분 현황 소각 → ok",
+    "[현대자동차 주요사항보고서] search_filings 현대자동차 events: 자기주식 취득 결정, 자기주식 취득 예정 주식 수, 취득 목적 → ok",
+    "[현대자동차 주요사항보고서] calculate sum(20241127000199#buyback0:aqpln_stk_ostk, 20241127000199#buyback0:aqpln_stk_estk) → ok",
+    "researched: 2 loops · 5 tool calls · 10 passages · 0 figures",
+    "drafted: 6 claims · 0 dropped",
+    "verified: partial · 4 claims · 2 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005380"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": [
+     "2024-11-01",
+     "2024-11-30"
+    ]
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 2,
+    "tool_calls": {
+     "get_report_facts": 2,
+     "search_filings": 2,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false,
+    "evidence": [
+     "pass:figure",
+     "pass:figure"
+    ],
+    "evidence_retries": 0,
+    "route": "complex",
+    "planner": "planner"
+   },
+   "rerank": {
+    "id": "ev-002",
+    "set": "development",
+    "split": null,
+    "language": "ko",
+    "rerank_language": "ko",
+    "outcome": "answer",
+    "duplicate_of": null,
+    "sources": 3,
+    "rerank_scores": [
+     {
+      "ranks": [
+       3
+      ],
+      "expected": [
+       0.8690782785415649
+      ],
+      "top5": [
+       0.932275116443634,
+       0.8780713677406311,
+       0.8690782785415649,
+       0.8561209440231323,
+       0.853705108165741
+      ],
+      "fallback": false,
+      "target": "00164742|2024:FY|..|"
+     },
+     {
+      "ranks": [
+       1,
+       1
+      ],
+      "expected": [
+       0.9238872528076172,
+       0.9238872528076172
+      ],
+      "top5": [
+       0.9238872528076172,
+       0.8863103985786438,
+       0.779561460018158,
+       0.7558650374412537,
+       0.7195603847503662
+      ],
+      "fallback": false,
+      "target": "00164742|:|2024-11-01..2024-11-30|"
+     }
+    ]
+   }
+  }
+ ]
+}

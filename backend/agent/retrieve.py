@@ -22,6 +22,9 @@ merged-pool rank, RRF score and its rank in each query's list. The cutoff is cho
 the reranked question (ADR 0055: Korean if it holds any Hangul) unless the caller passes one; the result
 records the value used. On a reranker fallback the merge order
 is kept, unscored, and no cutoff applies (6b's evidence check grades it with the LLM, ADR 0055).
+Shared across parallel loops (task 6b.5): with `budgets`, a search first checks each (cancel flag, time,
+Voyage token cap) and then charges the Voyage tokens it was billed (none for a disk-cache hit, `cached`);
+a query whose vector search failed was searched by keyword only and sets `vector_error`.
 
 Filters come from the understand node, never from the model (SPEC §10.3): corp code, then the period
 label (fiscal year + Q1/H1/Q3/FY) or the event date range on 주요사항보고서. Basis filters only when
@@ -42,9 +45,10 @@ from typing import Any
 
 from backend.agent.resolve import Company
 from backend.agent.understand import Understanding
+from backend.llm.call import Budget
 from backend.search.keyword import SearchFilters
 from backend.search.multi_query import Search, multi_query_search
-from backend.search.rerank import CUTOFFS, Reranker, cutoff_for, rerank
+from backend.search.rerank import MODE_CUTOFFS, Reranker, cutoff_for, rerank
 
 log = logging.getLogger("retrieve")
 
@@ -117,6 +121,11 @@ class SearchResult:
     rerank_ms: float
     target: Target | None = None
     cutoff: float | None = None  # the value applied (None: no cutoff)
+    cached: bool = False  # reranker scores from the disk cache (no Voyage tokens billed)
+    vector_error: str | None = None  # some query was searched by keyword only (the first error)
+    # a `read_section` result (task 6b.12): the section path read whole; no search or rerank ran, so its
+    # passages are unscored and `queries` is empty
+    read: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -131,6 +140,14 @@ class Retrieval:
     @property
     def retries(self) -> int:
         return sum(r.retried for r in self.results)
+
+    @property
+    def vector_fallbacks(self) -> int:
+        return sum(r.vector_error is not None for r in self.results)
+
+    @property
+    def cache_hits(self) -> int:
+        return sum(r.cached for r in self.results)
 
 
 def targets(u: Understanding) -> list[Target]:
@@ -176,18 +193,31 @@ def search_filings(
     reranker: Reranker,
     k: int = TOP_K,
     cutoff: float | None | _ByLanguage = BY_LANGUAGE,
+    budgets: Sequence[Budget] = (),
 ) -> SearchResult:
     """One search: question + queries merged, top 50 reranked against the question, top k by cutoff."""
     question = question.strip()
     if not question:
         raise ValueError("a search needs a question to rerank against")
+    for budget in budgets:
+        budget.check(voyage=True)
     if isinstance(cutoff, _ByLanguage):
         cutoff = cutoff_for(question)
     searched = searched_queries(question, queries)
+    vector_errors: list[str] = []
+
+    def watched(query: str, f: Any, depth: int):
+        hits = search(query, f, depth)
+        if error := getattr(hits, "vector_error", None):
+            vector_errors.append(error)
+        return hits
+
     start = time.perf_counter()
-    merged = multi_query_search(search, searched, filters, RERANK_DEPTH)
+    merged = multi_query_search(watched, searched, filters, RERANK_DEPTH)
     search_ms = round((time.perf_counter() - start) * 1000, 1)
     out = rerank(question, [m.hit for m in merged], k, cutoff, reranker=reranker)
+    for budget in budgets:
+        budget.charge_voyage(out.total_tokens or 0)
 
     def passage(r) -> Passage:
         m = merged[r.pool_rank - 1]
@@ -223,6 +253,8 @@ def search_filings(
         search_ms=search_ms,
         rerank_ms=out.ms,
         cutoff=cutoff,
+        cached=out.cached,
+        vector_error=vector_errors[0] if vector_errors else None,
     )
 
 
@@ -234,6 +266,7 @@ def retrieve(
     base: SearchFilters | None = None,
     k: int = TOP_K,
     cutoff: float | None | _ByLanguage = BY_LANGUAGE,
+    budgets: Sequence[Budget] = (),
 ) -> Retrieval:
     """One `search_filings` per target, with the standalone question and its report-term queries.
     `base` narrows every search (the eval passes its corpus snapshot)."""
@@ -243,7 +276,14 @@ def retrieve(
     results = tuple(
         replace(
             search_filings(
-                u.question, u.queries, t.filters(base), search=search, reranker=reranker, k=k, cutoff=cutoff
+                u.question,
+                u.queries,
+                t.filters(base),
+                search=search,
+                reranker=reranker,
+                k=k,
+                cutoff=cutoff,
+                budgets=budgets,
             ),
             target=t,
         )
@@ -254,13 +294,14 @@ def retrieve(
     return Retrieval(results, tuple(skipped))
 
 
-def settings() -> dict:
-    """What a trace or eval result records about the search node."""
+def settings(mode: str = "pipeline") -> dict:
+    """What a trace or eval result records about searching in `mode` (its own cutoffs, task 6b.7)."""
     return {
         "top_k": TOP_K,
-        "cutoff": {"by": "language of the reranked text (ADR 0055)", **CUTOFFS},
+        "mode": mode,
+        "cutoff": {"by": "language of the reranked text (ADR 0055)", **MODE_CUTOFFS[mode]},
         "rerank_depth": RERANK_DEPTH,
         "with_question": True,
-        "max_searches": MAX_SEARCHES,
+        "max_searches": MAX_SEARCHES if mode == "pipeline" else None,  # agent caps: the research loop's
         "basis_filter": "written only",
     }

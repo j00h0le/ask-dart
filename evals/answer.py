@@ -2,7 +2,8 @@
 the probes, each answer scored in code and by the AI judge.
 
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
-        [--oracle] [--facts] [--no-judge] [--max-spend 8]
+        [--agent [--table-render off|plain|labelled]] [--oracle] [--facts] [--no-judge | --ragas]
+        [--max-spend 8]
     uv run python -m evals.answer split <run>.json <oracle run>.json
     uv run python -m evals.answer rescore <run>.json
 
@@ -16,11 +17,14 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   drafted) or verify (every claim dropped).
 - **numbers (A5):** each gold figure the question asked for must appear in the published claims (figures
   it didn't ask for are listed in `context_figures.json`, ADR 0057; `numbers_all` still counts every gold
-  figure, reported beside A5, and `rescore` recomputes a saved run's A5 from its recorded misses), read
-  with verify's amount reader
+  figure, reported beside A5, and `rescore` recomputes a saved run's A5, reading its recorded misses
+  again), read with verify's amount reader
   (`read_amounts`) after unit normalisation and matched within display rounding (`matches`), of its
   dimension (money, or money too when the label says per share, shares, percent or %p); an answer
-  more precise than its gold figure (48.59% against 48.6%) matches at the gold's last digit, and the
+  more precise than its gold figure (48.59% against 48.6%) matches within half a unit of the gold's last
+  digit, a unit in brackets after its number (117(단위: 백만원), 117 (in millions of won)) is that
+  number's unit, an English headcount may take its unit from a table's column header or "headcount rose
+  from … to …", and the
   pipeline's own display rounding (-7.5억원 for -754 백만원) within 5 %. Units the reader skips (명,
   배, 사, US$/MT) match a number followed by that unit word (or, with none, any number not a date),
   citation markers removed first. A refusal or an error matches nothing. **Not checked** (the judge's
@@ -36,7 +40,16 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   accuracy on partials also moves with drops.
 - **judge (A2, correctness):** on answers and partials only (a refusal has nothing to judge, task 6a.12's
   finding): support per published claim, correctness of the published answer against gold (a follow-up
-  with its earlier turns). Unscored items (a model error) are counted, never folded into a rate.
+  with its earlier turns). Unscored items (a model error) are re-judged once (ADR 0060 decision 1; the
+  record lists what was, `rejudged`), then counted, never folded into a rate. Verdicts are cached in
+  `data/cache/judge/` by what was sent (`judge.cache_key`); the run records hits and misses.
+- **agent fields** (`--agent`, task 6b.7): research loops, tool calls and their outcomes per tool, the
+  caps hit and whether the best-effort step ran; zeros for a question that never reached research. The
+  route and who wrote the sub-questions (task 6b.11), and every summary split by route (`route:simple`,
+  `route:complex`), so cost and latency are read per route (ADR 0061 decision 9).
+  Pipeline runs and runs saved before 6b.7 carry none and still load, summarise and compare.
+- **ragas** (`--ragas`, task L.8): v2's metrics and settings (`evals/ragas_scores.py`) in place of our judge,
+  for the v1–v2 comparison; its spend counts toward `--max-spend`.
 - **confidently wrong:** an answer or partial with a claim judged unsupported or an item judged wrong;
   its own headline number, never merged with refusals; unknown while any judge item is unscored.
 - cost, seconds, model fallbacks, reranker fallbacks and retries, and drops by stage and reason
@@ -45,6 +58,12 @@ searches only the frozen corpus snapshot's filings. Never the held-out set (step
   a fact cited by the notes section alone (`#xbrlN`, no cell) counted apart; the run records the
   `get_facts` module's hash (frozen before scoring). Off, the run says so. The notes set (`notes`) runs
   like the others.
+
+**Agent mode** (`--agent`): `answer_question(mode="agent")` with the research loop (task 6b.8); refused
+until that step exists, and with `--facts` (the research step reads no notes facts). Its parallel loops
+borrow connections from a pool. The run, its record and its file name (`_agent`) name the mode, and its
+search settings carry agent mode's own cutoffs. `--table-render` sets `get_table`'s render (task 6b.13;
+`off` drops the tool, for its keep reads); the run records it (`table_render`, null in pipeline mode).
 
 **The run:** one question after another on one connection, each logged as an `answer_scored` JSON line;
 before each question the run stops if one more could pass `--max-spend` (a question's cap plus a judge
@@ -68,6 +87,7 @@ understand, unstable understand (the runs resolved it differently) or generation
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -86,12 +106,13 @@ from typing import Any
 
 from backend.agent.generate import Answer, Drop
 from backend.agent.graph import PROVIDER_STOP, Result
-from backend.agent.understand import Turn
+from backend.agent.tools import TABLE_RENDER
+from backend.agent.understand import Turn, Understanding
 from backend.agent.verify import (
-    DROPPED_LINE,
     EN_NUM,
     Amount,
     date_like,
+    is_drop_line,
     matches,
     read_amounts,
     read_english_won,
@@ -100,6 +121,7 @@ from backend.llm.call import LLMStop
 from backend.llm.settings import QUESTION_MAX_USD, RUN_MAX_USD
 from backend.search.keyword import Hit, SearchFilters
 from backend.search.rerank import Scored
+from evals import ragas_scores
 from evals.scoring import normalise
 from evals.testset import Figure, Question, Source, load_testset
 from evals.understand import gold_candidates, rate
@@ -111,9 +133,11 @@ FILES = {
     "development": EVALS / "testset.jsonl",
     "probe": EVALS / "probes.jsonl",
     "notes": EVALS / "notes_set.jsonl",
+    "research": EVALS / "research_set.jsonl",
 }
 RESULTS_DIR = EVALS / "results"
 ANSWERED = ("answer", "partial")
+TOOL_OUTCOMES = ("ok", "empty", "refused", "invalid", "failed")  # `tools.ToolCounts`, summed per question
 
 # ---------------------------------------------------------------- numbers (A5)
 
@@ -122,6 +146,7 @@ _PER_SHARE_LABEL = re.compile(r"주당|per share", re.IGNORECASE)
 _NUMBER = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _PLAIN = re.compile(rf"(?<![\d.,]){_NUMBER}")
 _MARKER = re.compile(r"\[\d+\]")  # a citation number in the published text
+_BRACKET_UNIT = re.compile(r"(?<=[\d)])\s?\(단위\s?:?\s?([^\s(),]+)\)")  # "117(단위: 백만원)" is 117백만원
 # a plain figure's unit word must follow it; a unit with none (US$/MT) takes any number but a date's
 PLAIN_UNIT_WORDS = {"명": r"\s?명", "배": r"\s?배", "사": r"\s?(?:개\s?)?사"}
 _NOT_A_DATE = r"(?!\s?(?:년|월|일|분기))"
@@ -142,13 +167,48 @@ _EN_PEOPLE = (
     r"|shareholders|directors|officers|executives)\b(?!'))"
 )
 
+# "117 (in millions of won)" is 117 million won
+_EN_BRACKET_UNIT = re.compile(
+    r"(?<=\d)\s?\(in (million|billion|trillion)s? of (?:Korean )?won\)", re.IGNORECASE
+)
+_EN_HEADCOUNT_CHANGE = re.compile(  # "headcount rose from 2,083 at December 31, 2023 to 3,025"
+    rf"\bheadcount\b[^.|\n]*?\bfrom\s{_EN_NUM.replace('<n>', '<start>')}"
+    rf"[^.|\n]*?\bto\s{_EN_NUM.replace('<n>', '<end>')}",
+    re.IGNORECASE,
+)
+_EN_PEOPLE_HEADER = re.compile(r"(?:(?:total|number of)\s)?(?:employees|headcount|staff)", re.IGNORECASE)
+_TABLE_RULE = re.compile(r"\|[\s:|-]+\|")
+_BARE_YEAR = re.compile(r"(?:19|20)\d{2}")
+
+
+def _english_headcounts(text: str) -> list[str]:
+    """Headcounts in an English answer with no people word after them: both ends of a stated change, and
+    the cells of a markdown table's column headed as a number of people."""
+    found = [m.group(g) for m in _EN_HEADCOUNT_CHANGE.finditer(text) for g in ("start", "end")]
+    lines = [[c.strip() for c in line.strip().strip("|").split("|")] for line in text.splitlines()]
+    raw = [line.strip() for line in text.splitlines()]
+    columns: list[int] = []
+    for i, cells in enumerate(lines):
+        if not raw[i].startswith("|"):
+            columns = []
+        elif _TABLE_RULE.fullmatch(raw[i]) and i:
+            columns = [k for k, head in enumerate(lines[i - 1]) if _EN_PEOPLE_HEADER.fullmatch(head)]
+        else:
+            found += [m.group() for k in columns if k < len(cells) and (m := _PLAIN.match(cells[k]))]
+    return [n for n in found if not _BARE_YEAR.fullmatch(n)]
+
+
+def _last_digit(written: Decimal) -> Decimal:
+    """The value of a written number's last digit (47.2 → 0.1)."""
+    exponent = written.as_tuple().exponent
+    return Decimal(1).scaleb(exponent if isinstance(exponent, int) else 0)
+
 
 def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
     """A gold figure's magnitude in verify's base units, the value of its last written digit in those
     units, and the dimensions it may be written in; None for a unit the amount reader doesn't read."""
     written = abs(Decimal(str(f.value)))
-    exponent = written.as_tuple().exponent
-    last_digit = Decimal(1).scaleb(exponent if isinstance(exponent, int) else 0)
+    last_digit = _last_digit(written)
     if f.unit in MONEY_UNITS:
         # a per-share label: the reader marks 주당 only within 12 characters, so money counts too
         dims = {"per_share", "money"} if _PER_SHARE_LABEL.search(f.label) else {"money"}
@@ -163,18 +223,21 @@ def figure_target(f: Figure) -> tuple[Decimal, Decimal, frozenset[str]] | None:
 
 def _plain_match(value: Decimal, unit: str, text: str, english: bool = False) -> bool:
     """A number followed by its unit word (or, for a unit without one, any number that isn't a date)
-    that shows `value` rounded half up at its own precision; in English answers, people may be named
-    with a word ("2,083 employees")."""
+    that shows `value` rounded half up at its own precision, or is within half a unit of
+    its last digit; in English answers, people may be named with a word ("2,083 employees")."""
     shown = [
         m.group("n")
         for m in re.finditer(f"(?P<n>{_PLAIN.pattern}){PLAIN_UNIT_WORDS.get(unit, _NOT_A_DATE)}", text)
     ]
     if english and unit == "명":
         shown += [m.group("n") for m in re.finditer(f"{_EN_NUM}{_EN_PEOPLE}", text) if not date_like(text, m)]
+        shown += _english_headcounts(text)
     for written in shown:
         raw = written.lstrip("-").replace(",", "")
         step = Decimal(1).scaleb(-(len(raw.split(".")[1]) if "." in raw else 0))
-        if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP):
+        if Decimal(raw) == value.quantize(step, rounding=ROUND_HALF_UP) or _at_gold_precision(
+            Decimal(raw), value, _last_digit(value)
+        ):
             return True
     return False
 
@@ -187,9 +250,9 @@ def _display_rounding(shown: Decimal, step: Decimal, value: Decimal) -> bool:
 
 
 def _at_gold_precision(shown: Decimal, value: Decimal, last_digit: Decimal) -> bool:
-    """An answer more precise than its gold figure (48.59% against gold 48.6%): the shown amount rounded
-    half up to the gold's last written digit."""
-    return (shown / last_digit).quantize(Decimal(1), rounding=ROUND_HALF_UP) * last_digit == value
+    """An answer more precise than its gold figure (48.59% against gold 48.6%): within half a unit
+    of the gold's last written digit, both ends included (47.2468% is 47.2% in gold and 47.25% shown)."""
+    return abs(shown - value) <= last_digit / 2
 
 
 def english_amounts(text: str) -> list[Amount]:
@@ -207,7 +270,13 @@ def english_amounts(text: str) -> list[Amount]:
 
 
 def figure_matched(f: Figure, text: str, english: bool = False) -> bool:
-    text = _MARKER.sub(" ", text)
+    text = _BRACKET_UNIT.sub(r"\1", _MARKER.sub(" ", text))
+    if english:
+        text = _EN_BRACKET_UNIT.sub(r" \1 won", text)
+    if f.unit == "배":  # a ratio in times may be written as a percentage (1.145배 is 114.5%)
+        percent = Figure(f.label, float(Decimal(str(f.value)) * 100), "%")
+        if figure_matched(percent, text, english):
+            return True
     target = figure_target(f)
     if target is None:
         return _plain_match(abs(Decimal(str(f.value))), f.unit, text, english)
@@ -318,18 +387,22 @@ def _cited_ids(answer: Answer, evidence: Any) -> list[str]:
 
 
 def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, Any] | None:
-    """Cited chunks found stored (one lookup), and figures cited as DART's structured data apart."""
+    """Cited chunks found stored (one lookup); figures cited as DART's structured statement data apart, and
+    DART report facts (`get_report_facts`, task 6b.10e) apart from both."""
     if not answer.claims:
         return None
     chunks: dict[str, ChunkKey] = {}
-    dart_data = 0
+    dart_data = report_facts = 0
     unknown: list[str] = []
     for i in _cited_ids(answer, evidence):
         if i not in evidence.registry or "#" not in i:  # can't happen through generate; never crash a run
             unknown.append(i)
             continue
         if evidence.registry[i].kind == "dart_data":
-            dart_data += 1
+            if evidence.registry[i].dataset == "report_facts":
+                report_facts += 1
+            else:
+                dart_data += 1
             continue
         rcept_no, rest = i.split("#", 1)
         chunks[i] = (rcept_no, int(rest.split(":", 1)[0]))
@@ -340,6 +413,7 @@ def citation_check(answer: Answer, evidence: Any, stored: Stored) -> dict[str, A
         "stored": len(chunks) + len(unknown) - len(not_stored),
         "not_stored": not_stored,
         "dart_data": dart_data,
+        "report_facts": report_facts,
     }
 
 
@@ -390,8 +464,8 @@ def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
     (a gap the model filed as a caveat, task 6a.18)."""
     if q.outcome != "partial" or answer is None or answer.outcome not in ANSWERED:
         return None
-    # verify adds a generic line whenever it drops a claim: that names no gap
-    lines = [m for m in answer.missing if m not in DROPPED_LINE.values()]
+    # verify adds a line whenever it drops a claim (generic or naming what it was about): no gap
+    lines = [m for m in answer.missing if not is_drop_line(m)]
     stated = " ".join(lines)
     terms = [t for m in q.missing for t in _terms(m)]
     found = sum(t in stated for t in terms)
@@ -407,6 +481,29 @@ def gap_check(q: Question, answer: Answer | None) -> dict[str, Any] | None:
 
 def drop_counts(drops: Iterable[Drop]) -> dict[str, int]:
     return dict(sorted(Counter(f"{d.stage}:{d.reason}" for d in drops).items()))
+
+
+def verify_drops(drops: Iterable[Drop], evidence: Any = None) -> list[dict[str, Any]]:
+    """Every verify drop in full (task 6b.3), so whether it was right can be read: the claim, note or
+    citation, the reason, its detail, the ids cited as written, and each cited calculation's inputs
+    (a calculation id means nothing outside its run). Runs before 6b.3 have no `verify_drops` key, only
+    `drops` counts: read it with `.get`, since a missing key is not an empty list. Passage ids are
+    `rcept_no#chunk_index`, so they point at other text across a re-chunk."""
+    registry = getattr(evidence, "registry", None)
+    out = []
+    for d in (d for d in drops if d.stage == "verify"):
+        known = [i for i in d.source_ids if registry is not None and i in registry]
+        out.append(
+            {
+                "what": d.what,
+                "reason": d.reason,
+                "detail": d.detail,
+                "target": d.target,
+                "source_ids": list(d.source_ids),
+                "calc_inputs": {i: list(registry[i].inputs) for i in known if registry[i].inputs},
+            }
+        )
+    return out
 
 
 def confidently_wrong(outcome: str, judged: Mapping[str, Any] | None) -> bool | None:
@@ -427,7 +524,38 @@ def confidently_wrong(outcome: str, judged: Mapping[str, Any] | None) -> bool | 
 # ---------------------------------------------------------------- one question
 
 
-def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stored: Stored) -> dict[str, Any]:
+def cutoff_record(q: Question, result: Result, snapshot: Any) -> dict[str, Any] | None:
+    """An agent-mode question's searches in the form ADR 0055's rule reads (`evals.rerank_eval --agent`,
+    task 6b.9): each search's top-5 scores and the gold sources its target covers. None in pipeline mode
+    or without a snapshot."""
+    if result.mode != "agent" or snapshot is None:
+        return None
+    from backend.search.rerank import text_language
+    from evals.rerank_eval import agent_scores
+
+    searches = result.research.retrieval.results if result.research else ()
+    text = result.understanding.question if result.understanding else q.question
+    return {
+        "id": q.id,
+        "set": q.set,
+        "split": q.split,
+        "language": q.language,
+        "rerank_language": text_language(text),  # the loop's question: what its searches are reranked against
+        "outcome": q.outcome,
+        "duplicate_of": q.duplicate_of,
+        "sources": len(q.sources),
+        "rerank_scores": agent_scores(q, searches, snapshot),
+    }
+
+
+def score(
+    q: Question,
+    result: Result,
+    *,
+    judged: Mapping[str, Any] | None,
+    stored: Stored,
+    snapshot: Any = None,
+) -> dict[str, Any]:
     error = result.reason if result.outcome == "error" else None
     u = result.understanding
     candidates = {c.stock_code for m in u.ambiguous for c in m.companies} if u else set()
@@ -459,13 +587,90 @@ def score(q: Question, result: Result, *, judged: Mapping[str, Any] | None, stor
         "judge": dict(judged) if judged is not None else None,
         "confidently_wrong": None if error else confidently_wrong(result.outcome, judged),
         "drops": drop_counts(result.drops),
+        "verify_drops": verify_drops(result.drops, result.evidence),
         "cost_usd": round(spend.get("spent_usd", 0.0), 6),
         "seconds": result.seconds,
         "llm_fallbacks": sum(spend.get("fallbacks", {}).values()),
         "reranker_fallbacks": retrieval.fallbacks if retrieval else 0,
         "reranker_retries": retrieval.retries if retrieval else 0,
+        "rerank_cache_hits": retrieval.cache_hits if retrieval else 0,
+        "vector_fallbacks": retrieval.vector_fallbacks if retrieval else 0,
+        "voyage_tokens": spend.get("voyage_tokens", 0),
         "steps": list(result.steps),
         "resolved": _resolved(result),
+        "mode": result.mode,
+        "agent": agent_fields(result),
+        "rerank": cutoff_record(q, result, snapshot),
+    }
+
+
+def agent_fields(result: Result) -> dict[str, Any] | None:
+    """Agent mode's counts for one question (task 6b.7); None in pipeline mode. A question that never
+    reached the research step (an ask-back, a refusal by understand, an error before it) has zeros."""
+    if result.mode != "agent":
+        return None
+    out = result.research
+    if out is None:
+        return {
+            "loops": 0,
+            "tool_calls": {},
+            "tool_outcomes": {},
+            "caps_hit": [],
+            "best_effort": False,
+            "evidence": [],
+            "evidence_retries": 0,
+            # a question stopped before research reported: its route from the understanding (pure code),
+            # so it still counts in its route's cost and latency
+            "route": route_of(result.understanding),
+            "planner": None,
+        }
+    outcomes = Counter()
+    for c in out.tool_calls.values():
+        outcomes.update({k: getattr(c, k) for k in TOOL_OUTCOMES})
+    return {
+        "loops": out.loops,
+        "tool_calls": {name: c.calls for name, c in out.tool_calls.items()},
+        "tool_outcomes": {k: outcomes[k] for k in TOOL_OUTCOMES},
+        "caps_hit": list(out.caps_hit),
+        "best_effort": out.best_effort,
+        "evidence": list(out.evidence),  # every evidence check, "verdict:reason" (task 6b.9)
+        "evidence_retries": out.retries,
+        "route": out.route,  # the router's (task 6b.11): the summary is also split by it
+        "planner": out.planner,
+    }
+
+
+def route_of(u: Understanding | None) -> str | None:
+    """The router's route for an understanding that proceeded; None otherwise (an ask-back, a refusal)."""
+    if u is None or u.decision != "proceed":
+        return None
+    from backend.agent.route import route
+
+    return route(u).kind
+
+
+def _agent_summary(records: Sequence[dict]) -> dict[str, Any] | None:
+    """Agent counts over a group; None when no record has them (pipeline mode, or a run saved before
+    task 6b.7)."""
+    agent = [a for r in records if (a := r.get("agent"))]
+    if not agent:
+        return None
+    calls: Counter[str] = Counter()
+    outcomes: Counter[str] = Counter()
+    for a in agent:
+        calls.update(a["tool_calls"])
+        outcomes.update(a["tool_outcomes"])
+    loops = [a["loops"] for a in agent]
+    return {
+        "questions": len(agent),
+        "loops": {"mean": round(statistics.fmean(loops), 3), "max": max(loops)},
+        "tool_calls": dict(calls),
+        "tool_outcomes": {k: outcomes[k] for k in TOOL_OUTCOMES},
+        "caps_hit_questions": sum(bool(a["caps_hit"]) for a in agent),
+        "caps_hit": dict(Counter(c for a in agent for c in a["caps_hit"])),
+        "best_effort_questions": sum(a["best_effort"] for a in agent),
+        "evidence": dict(Counter(e for a in agent for e in a.get("evidence", []))),
+        "evidence_retry_questions": sum(bool(a.get("evidence_retries")) for a in agent),
     }
 
 
@@ -546,12 +751,20 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
             "stored": stored,
             "rate": round(stored / chunk_citations, 4) if chunk_citations else None,
             "dart_data": sum(c["dart_data"] for c in cited),
+            "report_facts": sum(c.get("report_facts", 0) for c in cited),  # runs before 6b.10e have none
         },
         "support": rate(support),
         "support_unscored": sum(s is None for s in support),
         "correctness": dict(Counter(v for v in verdicts if v)),
         "correctness_unscored": sum(v is None for v in verdicts),
         "confidently_wrong": rate(r["confidently_wrong"] for r in scored if r["outcome"] in ANSWERED),
+        # the judge calls the answer correct, yet the outcome or the number check counts it a miss: how
+        # often our own checks disagree with the judge
+        "marked_wrong": rate(
+            not r["outcome_ok"] or not (r["numbers"] or {}).get("ok", True)
+            for r in judged_answers
+            if (r["judge"].get("correctness") or {}).get("verdict") == "correct"
+        ),
         "gap_stated": rate(r["gap"]["stated"] for r in scored if r["gap"]),
         # an expected partial published as a whole answer, its gold gap named in a note (task 6a.18)
         "gap_in_notes": sum(
@@ -566,6 +779,12 @@ def summarise_group(records: Sequence[dict]) -> dict[str, Any]:
         "llm_fallbacks": sum(r["llm_fallbacks"] for r in records),
         "reranker_fallbacks": sum(r["reranker_fallbacks"] for r in records),
         "reranker_retries": sum(r["reranker_retries"] for r in records),
+        # task 6b.5: absent from earlier runs' records, so read with a default (a rescore keeps working)
+        "rerank_cache_hits": sum(r.get("rerank_cache_hits", 0) for r in records),
+        "vector_fallbacks": sum(r.get("vector_fallbacks", 0) for r in records),
+        "voyage_tokens": sum(r.get("voyage_tokens", 0) for r in records),
+        "agent": _agent_summary(records),
+        "ragas": ragas_scores.means(records),
     }
 
 
@@ -575,6 +794,8 @@ def summarise(records: Sequence[dict]) -> dict[str, dict[str, Any]]:
         keys = [r["set"], f"{r['set']}:{r['language']}", f"type:{r['type']}", f"expected:{r['expected']}"]
         if r["split"]:
             keys.append(f"probe:{r['split']}")
+        if route := (r.get("agent") or {}).get("route"):  # agent mode: cost and latency by route (6b.11)
+            keys.append(f"route:{route}")
         for key in keys:
             groups.setdefault(key, []).append(r)
     return {name: summarise_group(rs) for name, rs in sorted(groups.items())}
@@ -633,6 +854,53 @@ class OracleSearch:
             if (not filters.corp_codes or h.corp_code in filters.corp_codes)
             and (not filters.rcept_nos or h.rcept_no in filters.rcept_nos)
         ][:k]
+
+
+class OracleBrowse:
+    """The browsing reads limited to the question's gold filings (ADR 0060 decision 6): other filings are
+    neither listed nor opened (each read refuses them itself, not only through the tools' filing check),
+    and every read is logged with what it touched. A read of a gold filing still brings that filing's
+    other chunks under the section (ADR 0075's known limits)."""
+
+    def __init__(self, real: Any, gold: set[str]):
+        self.real, self.gold = real, gold
+
+    def _log(self, call: str, rcept_no: str) -> bool:
+        gold = rcept_no in self.gold
+        log.info("oracle_browse", extra={"fields": {"call": call, "rcept_no": rcept_no, "gold": gold}})
+        return gold
+
+    def filings(self, conn: Any, corp_code: str, rcept_nos: Sequence[str] = ()) -> list[Any]:
+        found = [f for f in self.real.filings(conn, corp_code, rcept_nos) if f.rcept_no in self.gold]
+        fields = {"call": "filings", "corp_code": corp_code, "returned": [f.rcept_no for f in found]}
+        log.info("oracle_browse", extra={"fields": fields})
+        return found
+
+    def filing(self, conn: Any, rcept_no: str) -> Any:
+        return self.real.filing(conn, rcept_no) if self._log("filing", rcept_no) else None
+
+    def sections(self, conn: Any, rcept_no: str) -> Any:
+        return self.real.sections(conn, rcept_no) if self._log("sections", rcept_no) else []
+
+    def read(
+        self, conn: Any, rcept_no: str, path: Sequence[str], limit: int, basis: str | None = None
+    ) -> Any:
+        if not self._log("read", rcept_no):
+            from backend.agent.sections import Read
+
+            return Read((), 0)
+        return self.real.read(conn, rcept_no, path, limit, basis)
+
+    def table(self, conn: Any, rcept_no: str, chunk_index: int, limit: int, basis: str | None = None) -> Any:
+        if not self._log("table", rcept_no):
+            from backend.agent.sections import Read
+
+            return Read((), 0)
+        return self.real.table(conn, rcept_no, chunk_index, limit, basis)
+
+    def table_pieces(self, conn: Any, keys: Sequence[tuple[str, int]]) -> Any:
+        """Piece counts of tables the run already showed (gold chunks only): a hint, not a read."""
+        return self.real.table_pieces(conn, keys)
 
 
 class OracleReranker:
@@ -708,7 +976,24 @@ Asker = Callable[[Question], Result]
 Judge = Callable[[Question, Result], dict[str, Any] | None]
 
 
+RAGAS_RESERVE_USD = 0.03  # the same for a question's Ragas calls (v2's took about $0.013)
 JUDGE_RESERVE_USD = 0.03  # a question's judge calls, kept free under the run cap (measured ~$0.0065)
+
+
+def ragas_inputs(q: Question, result: Result) -> dict[str, Any] | None:
+    """What Ragas reads of an answer: the reply without its source list (v2's has none) or the lines
+    code adds (notes on basis and period, dropped claims), and everything the writing step read, its
+    calculations included."""
+    from backend.agent.verify import source_text
+
+    answer, evidence = result.answer, result.evidence
+    if answer is None or evidence is None:
+        return None
+    calculations = [source_text(c.id, evidence, answer.language == "en") for c in answer.calculations if c.id]
+    contexts = [*evidence.texts.values(), *calculations]
+    gaps = tuple(m for m in answer.missing if not is_drop_line(m))
+    reply = replace(answer, citations=(), notes=(), missing=gaps).markdown()
+    return ragas_scores.inputs(q, result.outcome, reply, contexts)
 
 
 def run(
@@ -718,6 +1003,9 @@ def run(
     *,
     stored: Stored,
     max_spend: float,
+    question_usd: float = QUESTION_MAX_USD,
+    snapshot: Any = None,
+    ragas: Any = None,  # a `ragas_scores.RagasScorer`
 ) -> tuple[list[dict], str | None]:
     """Answer, judge and score each question in turn; stop before one more could pass `max_spend`, and
     on a provider stop (billing, auth) in the pipeline or the judge, keeping the question in hand."""
@@ -730,7 +1018,10 @@ def run(
 
     for i, q in enumerate(questions, 1):
         judge_usd = judge.spent_usd if judge is not None else 0.0
-        reserve = QUESTION_MAX_USD + (JUDGE_RESERVE_USD if judge is not None else 0.0)
+        reserve = question_usd + (JUDGE_RESERVE_USD if judge is not None else 0.0)
+        if ragas is not None:
+            judge_usd += ragas.usd
+            reserve += RAGAS_RESERVE_USD
         if pipeline_usd + judge_usd + reserve > max_spend:
             return stop(f"run spend cap ${max_spend} reached before {q.id}")
         result = ask(q)
@@ -740,9 +1031,11 @@ def run(
             judged = judge(q, result) if judge is not None and result.outcome != "error" else None
         except LLMStop as exc:
             judge_stop = f"judge stopped: {exc}"
-        rec = score(q, result, judged=judged, stored=stored)
+        rec = score(q, result, judged=judged, stored=stored, snapshot=snapshot)
+        rec["ragas"] = ragas(ragas_inputs(q, result)) if ragas is not None else None
         records.append(rec)
         spent = pipeline_usd + (judge.spent_usd if judge is not None else 0.0)
+        spent += ragas.usd if ragas is not None else 0.0
         log.info(
             json.dumps(
                 {
@@ -777,10 +1070,10 @@ def judge_question(q: Question) -> str:
 class ModelJudge:
     """The AI judge (task 6a.12) on one published answer: support per claim, correctness against gold."""
 
-    def __init__(self, providers: Mapping[str, Any], max_spend: float, as_of: str):
+    def __init__(self, providers: Mapping[str, Any], max_spend: float, as_of: str, cache: Any = None):
         from backend.llm.call import Budget
 
-        self.providers, self.as_of = providers, as_of
+        self.providers, self.as_of, self.cache = providers, as_of, cache  # cache: `judge.JudgeCache`
         self.budget = Budget("judge", max_spend)
 
     @property
@@ -792,24 +1085,36 @@ class ModelJudge:
 
         if result.outcome not in ANSWERED or result.answer is None or result.evidence is None:
             return None
-        budgets = [self.budget]
-        scores = judge_support(
-            claims_for_judge(result.answer, result.evidence), providers=self.providers, budgets=budgets
-        )
-        verdict = judge_correctness(
-            judge_question(q), q.answer, result.text, self.as_of, providers=self.providers, budgets=budgets
-        )
+        kw = {"providers": self.providers, "budgets": [self.budget], "cache": self.cache}
+        claims = claims_for_judge(result.answer, result.evidence)
+        rejudged = []
+        # an unscored item is judged once more, then left unscored (ADR 0060 decision 1)
+        scores = judge_support(claims, **kw)
+        if any(s.supported is None for s in scores):
+            rejudged.append("support")
+            scores = judge_support(claims, **kw)
+        args = (judge_question(q), q.answer, result.text, self.as_of)
+        verdict = judge_correctness(*args, **kw)
+        if verdict is None:
+            rejudged.append("correctness")
+            verdict = judge_correctness(*args, **kw)
         return {
             "support": [asdict(s) for s in scores],
             "correctness": verdict.model_dump() if verdict else None,
+            "rejudged": rejudged,
         }
 
 
-def select(sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None) -> list[Question]:
-    """The questions to run, in file order; the held-out set is refused."""
+def select(
+    sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None, half: str | None = None
+) -> list[Question]:
+    """The questions to run, in file order; the held-out set is refused. `half` keeps one half of the
+    probes unless it is "both" (the other sets are kept whole)."""
     if unknown := [s for s in sets if s not in FILES]:
         raise ValueError(f"not a set this eval runs: {unknown} (the held-out set is for steps 7 and 9)")
     questions = [q for name in sets for q in load_testset(FILES[name]) if q.set == name]
+    if half and half != "both":
+        questions = [q for q in questions if q.set != "probe" or q.split == half]
     if ids:
         if unknown_ids := sorted(set(ids) - {q.id for q in questions}):
             raise ValueError(f"no such question in {list(sets)}: {unknown_ids}")
@@ -840,7 +1145,8 @@ def print_summary(result: Mapping[str, Any]) -> None:
             f"{name:<14} n={s['n']:<3} err={s['errors']} outcome {cell(s['outcome'])}"
             f" | A3 refuse {cell(s['refusal'])} | A4 false refusal {cell(s['false_refusal'])}"
             f" | A5 numbers {cell(s['numbers'])} | A1 {s['citations']['rate']} | A2 {cell(s['support'])}"
-            f" | wrong {cell(s['confidently_wrong'])} | ${s['cost_usd']['p50']}/{s['cost_usd']['p95']}"
+            f" | wrong {cell(s['confidently_wrong'])} | correct but marked wrong {cell(s['marked_wrong'])}"
+            f" | ${s['cost_usd']['p50']}/{s['cost_usd']['p95']}"
             f" | {s['seconds']['p50']}/{s['seconds']['p95']} s"
         )
     for r in result["questions"]:
@@ -848,22 +1154,47 @@ def print_summary(result: Mapping[str, Any]) -> None:
             print(f"  {r['id']}: expected {r['expected']}, got {r['outcome']} {r['reason'] or ''}".rstrip())
 
 
-def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Callable[..., Any]) -> int:
-    from backend.agent.graph import answer_question
+def run_main(
+    args: argparse.Namespace,
+    connect: Callable[[], Any],
+    deps_for: Callable[..., Any],
+    open_pool: Callable[[], Any] | None = None,
+) -> int:
+    from backend.agent.graph import MODE_CAPS, answer_question
     from backend.agent.retrieve import settings as search_settings
     from backend.llm.record import run_record
     from evals.snapshot import SNAPSHOT_PATH, load_snapshot
 
-    questions = select(args.set, args.ids, args.limit)
+    if args.agent and args.facts:  # the research step reads no notes facts: the flag would do nothing
+        print("--facts is pipeline mode only (ADR 0037 stage A); nothing was run", file=sys.stderr)
+        return 2
+    questions = select(args.set, args.ids, args.limit, args.half)
     snapshot = load_snapshot()
-    record = run_record(run_max_usd=args.max_spend)  # before the run: what produced the answers
-    with connect() as conn:
-        deps = replace(deps_for(conn), base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+    mode = "agent" if args.agent else "pipeline"
+    record = run_record(run_max_usd=args.max_spend) | {"mode": mode}  # before the run
+    with connect() as conn, contextlib.ExitStack() as stack:
+        # agent mode's parallel loops each borrow a connection from a pool (ADR 0061 decision 3)
+        built = (
+            deps_for(conn, stack.enter_context((open_pool or _open_pool)())) if args.agent else deps_for(conn)
+        )
+        if args.agent and built.research is None:
+            print("agent mode needs the research loop (task 6b.8); nothing was run", file=sys.stderr)
+            return 2
+        deps = replace(built, base=SearchFilters(rcept_nos=snapshot.rcept_nos))
+        if args.agent:
+            deps = replace(deps, table_render=args.table_render)
         if args.facts:
             from backend.agent.facts import get_facts
 
             deps = replace(deps, get_facts=get_facts)
-        judge = None if args.no_judge else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
+        ragas = ragas_scores.RagasScorer() if args.ragas else None
+        if ragas is not None:
+            record["models"] = record["models"] | {"ragas": ragas_scores.SETTINGS}
+        judge = (
+            None
+            if args.no_judge or args.ragas
+            else args.judge_factory(args.max_spend, snapshot.as_of.isoformat())
+        )
         gold = {loc.rcept_no for q in questions for s in q.sources for loc in (s, *s.also)}
         filings = load_filing_hits(conn, gold) if args.oracle else {}
         unlocated = {q.id: u for q in questions if args.oracle and (u := unlocated_sources(q, filings))}
@@ -872,30 +1203,48 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
             turns = tuple(Turn(t.role, t.text) for t in q.turns)
             d = deps
             if args.oracle:
-                d = replace(deps, search=OracleSearch(gold_hits(q, filings)), reranker=OracleReranker())
-            return answer_question(q.question, turns, deps=d)
+                golds = {loc.rcept_no for s in q.sources for loc in (s, *s.also)}
+                d = replace(
+                    deps,
+                    search=OracleSearch(gold_hits(q, filings)),
+                    reranker=OracleReranker(),
+                    browse=OracleBrowse(deps.browse, golds),
+                )
+            return answer_question(q.question, turns, deps=d, mode=mode)
 
         records, stopped = run(
-            questions, ask, judge, stored=stored_chunks(conn, snapshot.rcept_nos), max_spend=args.max_spend
+            questions,
+            ask,
+            judge,
+            stored=stored_chunks(conn, snapshot.rcept_nos),
+            max_spend=args.max_spend,
+            question_usd=MODE_CAPS[mode][0],  # a question's own cap, kept free under the run's
+            snapshot=snapshot,
+            ragas=ragas,
         )
     result = {
         "kind": "answer",
+        "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"),
         "sets": args.set,
+        "half": args.half,
         "ids": args.ids,
         "limit": args.limit,
         "oracle": args.oracle,
         "facts": _facts_record(args.facts),
+        "table_render": args.table_render if args.agent else None,
         "judged": judge is not None,
         "testset": {"sha256": testset_sha256(args.set)},
         "snapshot": {"sha256": _sha256([SNAPSHOT_PATH])},
         "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])},
         "record": record,
-        "search": search_settings()
+        "search": search_settings(mode)
         | ({"oracle": True, "unlocated_gold_sources": unlocated} if args.oracle else {}),
         "spend": {
             "pipeline_usd": round(sum(r["cost_usd"] for r in records), 6),
             "judge": judge.budget.summary() if judge is not None else None,
+            "judge_cache": _cache_counts(judge),
+            "ragas_usd": ragas.usd if ragas is not None else 0.0,
         },
         "stopped": stopped,
         "complete": stopped is None and len(records) == len(questions),
@@ -904,13 +1253,22 @@ def run_main(args: argparse.Namespace, connect: Callable[[], Any], deps_for: Cal
     }
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-    tag = ("_oracle" if args.oracle else "") + ("_facts" if args.facts else "")
-    name = f"{stamp}_answer{tag}_{'-'.join(args.set)}.json"
+    tag = (
+        ("_agent" if args.agent else "")
+        + ("_oracle" if args.oracle else "")
+        + ("_facts" if args.facts else "")
+    )
+    name = f"{stamp}_answer{tag}_{'-'.join(args.set)}{f'-{args.half}' if args.half else ''}.json"
     path = args.out / name
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8")
     print_summary(result)
     print(f"saved {path}" + (f" (stopped: {stopped})" if stopped else ""))
     return 0 if result["complete"] else 1
+
+
+def _cache_counts(judge: Any) -> dict[str, int] | None:
+    cache = getattr(judge, "cache", None)
+    return {"hits": cache.hits, "misses": cache.misses} if cache is not None else None
 
 
 def _facts_record(on: bool) -> dict[str, Any]:
@@ -928,6 +1286,8 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
     for what in ("testset", "snapshot"):
         if normal[what]["sha256"] != oracle[what]["sha256"]:
             print(f"warning: the runs used different {what}s", file=sys.stderr)
+    if (a := normal.get("mode", "pipeline")) != (b := oracle.get("mode", "pipeline")):
+        print(f"warning: the runs used different modes ({a}, {b})", file=sys.stderr)
     if unlocated := oracle["search"].get("unlocated_gold_sources"):
         print(f"oracle had no chunk for some gold sources (read those misses with care): {sorted(unlocated)}")
     out = miss_split(normal["questions"], oracle["questions"])
@@ -939,17 +1299,35 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
 
 
 def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
-    """A saved run's A5 on asked figures (task 6a.20), from the gold figures each answer was recorded
-    missing: no answer text is read again, so the matching is the run's own."""
+    """A saved run's A5 under today's rules: the asked figures (task 6a.20), and each gold figure the
+    answer was recorded missing read again in its published claims (task L.6b). A recorded match stays
+    one, so this suits a matcher that got looser, not one that got stricter."""
     questions = {q.id: q for path in FILES.values() for q in load_testset(path)}
+    lean = run.get("mode") == "lean"
     records = []
     for r in run["questions"]:
         if r.get("numbers"):
-            r = r | {"numbers": numbers_record(questions[r["id"]], r["numbers"]["unmatched"])}
+            q = questions[r["id"]]
+            text = (r.get("text") or "") if r["outcome"] in ANSWERED and not r["error"] else ""
+            if (
+                not lean
+            ):  # the claims come first in `Answer.markdown`; its notes and sources were never scored
+                text = text.split("\n\n", 1)[0]
+            missed = set(r["numbers"]["unmatched"])
+            unmatched = [
+                f.label
+                for f in q.figures
+                if f.label in missed and not figure_matched(f, text, english=q.language == "en")
+            ]
+            r = r | {"numbers": numbers_record(q, unmatched)}
         records.append(r)
+    if lean:
+        from evals.lean import summarise as summary_of  # evals.lean imports this module
+    else:
+        summary_of = summarise
     return run | {
         "rescored": {"from": name, "context_figures": {"sha256": _sha256([CONTEXT_FIGURES])}},
-        "summary": summarise(records),
+        "summary": summary_of(records),
         "questions": records,
     }
 
@@ -958,8 +1336,8 @@ def rescore_main(path: Path) -> int:
     out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
     target = path.with_name(f"{path.stem}_rescored.json")
     target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    s = out["summary"]["all"]
-    asked, every = s["numbers"], s["numbers_all"]
+    checks = [r["numbers"] for r in out["questions"] if r.get("numbers")]
+    asked, every = (rate([c[key] for c in checks]) for key in ("ok", "all_ok"))
     print(
         f"{target.name}: A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
         f" all figures {every['rate']} ({every['k']}/{every['n']})"
@@ -970,9 +1348,10 @@ def rescore_main(path: Path) -> int:
 def _real_judge(max_spend: float, as_of: str) -> ModelJudge:
     from backend.llm.call import providers_from_env, require_keys
     from backend.llm.settings import ROLES
+    from evals.judge import JudgeCache
 
     require_keys([ROLES["judge"]])
-    return ModelJudge(providers_from_env(), max_spend, as_of)
+    return ModelJudge(providers_from_env(), max_spend, as_of, cache=JudgeCache())
 
 
 def _connect() -> Any:  # the local stack
@@ -981,10 +1360,19 @@ def _connect() -> Any:  # the local stack
     return store.connect()
 
 
-def _real_deps(conn: Any) -> Any:
+def _real_deps(conn: Any, pool: Any = None) -> Any:
+    # pipeline mode: one question after another, so the run's own connection serves the graph too;
+    # agent mode: its parallel loops borrow from `pool` (task 6b.7)
     from backend.agent.__main__ import real_deps
+    from backend.ingest.store import OneConnection
 
-    return real_deps(conn)
+    return real_deps(pool if pool is not None else OneConnection(conn))
+
+
+def _open_pool() -> Any:  # the local stack
+    from backend.ingest import store
+
+    return store.open_pool()
 
 
 def main(
@@ -993,6 +1381,7 @@ def main(
     connect: Callable[[], Any] = _connect,
     deps_for: Callable[..., Any] = _real_deps,
     judge_factory: Callable[[float, str], Any] = _real_judge,
+    open_pool: Callable[[], Any] = _open_pool,
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["rescore"]:
@@ -1008,20 +1397,32 @@ def main(
     parser = argparse.ArgumentParser(prog="python -m evals.answer", description=__doc__.splitlines()[0])
     parser.add_argument("--set", nargs="+", default=["development", "probe"])
     parser.add_argument("--ids", nargs="+")
+    parser.add_argument(
+        "--half",
+        choices=["tuning", "judging", "both"],
+        help="which half of the probe set (default tuning: the judging half is read only at checkpoints)",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--oracle", action="store_true", help="answer from the gold sources' chunks")
     parser.add_argument("--no-judge", action="store_true")
+    parser.add_argument("--ragas", action="store_true", help="score with Ragas, as v2 is, not our judge")
     parser.add_argument("--facts", action="store_true", help="read XBRL notes facts (task 6a.15)")
+    parser.add_argument("--agent", action="store_true", help="agent mode: the research loop (task 6b.7)")
+    parser.add_argument(
+        "--table-render", choices=["off", "plain", "labelled"], default=TABLE_RENDER, help="agent mode only"
+    )
     parser.add_argument("--max-spend", type=float, default=RUN_MAX_USD)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
+    if "probe" in args.set and args.half is None:  # ADR 0060 decision 11: never the judging half by default
+        args.half = "tuning"
     args.judge_factory = judge_factory
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
     log.setLevel(logging.INFO)
     from dotenv import load_dotenv
 
     load_dotenv(EVALS.parent / ".env")
-    return run_main(args, connect, deps_for)
+    return run_main(args, connect, deps_for, open_pool)
 
 
 if __name__ == "__main__":

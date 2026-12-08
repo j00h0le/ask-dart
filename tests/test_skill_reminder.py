@@ -41,3 +41,8 @@ def test_build_still_gets_its_reminder():
     result = run_hook("/build")
     assert result.returncode == 0
     assert "incremental-implementation" in result.stdout
+
+
+def test_build_reminder_points_to_the_framework_first_rule():
+    result = run_hook("/build")
+    assert "framework's standard way" in result.stdout

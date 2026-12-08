@@ -1,6 +1,6 @@
 # Tasks
 
-The only place work gets ticked. Each task ends with one commit (change + tests + ticked boxes + a 1–3 line done note). Phases and the outline for later steps: `tasks/plan.md`. Finished steps (1–6a, setup) move to `tasks/done.md` at their checkpoint.
+The only place work gets ticked. Each task ends with one commit (change + tests + ticked boxes + a 1–3 line done note). Phases and the outline for later steps: `tasks/plan.md`. Finished steps (setup, 1–6b, and step 7's first part) move to `tasks/done.md` at their checkpoint.
 
 Each task's `Skills:` line lists what to load before starting it, on top of the `/build` pair (`agent-skills:incremental-implementation` + `agent-skills:test-driven-development`), which every task uses even when started without `/build`.
 
@@ -8,4 +8,55 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-Later build steps (6b–10): tasks are added here from `tasks/plan.md` when each step starts.
+## v2's fixes, then v1 in the UI (build step 7, second part)
+
+Planned 2026-12-08 (`/agent-skills:plan`), before deployment (owner). v1's answers stay frozen: these tasks score it, serve it and show it, and change nothing about how it searches, writes or checks. Order and choices: `tasks/plan.md`, Phase 5b and Phase 6. L.8, L.15, L.16, L.18 and checkpoint 6b are done (`tasks/done.md`). Still deferred: 6b.3b, kept there with the staged agent's record.
+
+### Task L.17: v2's labels and number check (owner, 2026-12-08)
+Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It changes what v2 answers, so checkpoint 6b's v2 scores stop describing it.
+- [ ] The label: correcting a false premise is an `answer`; something nobody asked for and not found doesn't make an answer `partial`; a reply that gives related figures isn't a `refuse`. The owner decides what "not available, but here are related figures" counts as
+- [ ] The number check lets a sentence repeat a number from the question only when it also cites a figure that holds; everything else stays as strict. Find out why it passed pr-d2-t's figure, 1,000 times too high, and close that
+- [ ] Tuned and checked on new questions, not the development or probe questions read at the checkpoint, nor the research set (ADR 0079); the owner agrees the spend before v2 is run again in full (about $4.60, plus Ragas)
+- Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_check.py`, then the new questions live
+- Files: `backend/lean/agent.py`, `backend/lean/check.py`, their tests
+- Skills: `langchain-build-agent`
+- Depends on: checkpoint 6b · Size: M
+
+### Task L.19: v1 and v2 on the research set
+- [ ] The owner agrees the spend, priced from checkpoint 6b's cost per question
+- [ ] One run each on the same commit, after L.17; read under ADR 0079 decision 7 and written up in `evals/results/README.md`, whichever way it falls
+- Depends on: L.17, L.18 · Size: S
+
+### Task U.9: v1's space in the UI
+- [ ] A v1 / v2 switch in the top bar. Each pipeline keeps its own conversation while the other is in front, and a running question goes on; "new chat" clears only the one in front
+- [ ] v1's four steps show live, then fold above the answer as v2's do. Citations, sources, outcomes, ask-back choices, time and cost work as for v2; the report choice and the report example are v2 only
+- Verify: `npm test` (`stage` events; two conversations kept apart), then in the browser: a v1 question, a follow-up, an ask-back, and a switch while a question runs, at desktop and phone width
+- Files: `frontend/src/lib/ask.ts`, `frontend/src/lib/use-conversation.ts`, `frontend/src/lib/labels.ts`, `frontend/src/components/turn.tsx`, `frontend/src/app/page.tsx`
+- Skills: `astryx`, `agent-skills:frontend-ui-engineering`
+- Depends on: checkpoint 6b · Size: M
+
+### Task U.10: v1's searches in the debug panel
+- [ ] Each of v1's searches (one per company and period) sends the existing `search` event once it is done: its queries, candidates, reranking and times, and the passages under the score cutoff, greyed out
+- [ ] The panel shows v1's own stages (several queries merged before reranking) without changing v2's
+- Verify: `uv run pytest tests/test_api.py`, `npm test`; then a comparison question on v1 in the browser
+- Files: `backend/api/v1.py`, `backend/lean/trace.py`, `backend/api/events.py`, `frontend/src/lib/ask.ts`, `frontend/src/components/retrieval-trace.tsx`
+- Skills: `astryx`, `agent-skills:api-and-interface-design`
+- Depends on: U.9 · Size: S
+
+### Task U.11: The pipelines page
+- [ ] A page linked from the top bar: the shared foundation, then v1's fixed steps and v2's loop side by side, in Korean and English, readable on a phone and by a screen reader
+- [ ] Below them, checkpoint 6b's comparison in one small table, with no winner declared and a link to the full results
+- Verify: `npm test`, `npm run build`; the page in the browser at desktop and phone width, and going there and back keeps the conversations
+- Files: `frontend/src/app/pipelines/page.tsx` (new), `frontend/src/components/` (the diagram, new), `frontend/src/lib/labels.ts`, `frontend/src/app/layout.tsx`
+- Skills: `astryx`, `accessibility-engineering`
+- Depends on: checkpoint 6b, U.9 · Size: S
+
+### Checkpoint 7b: both pipelines in the UI
+- [ ] `scripts/check.sh full` passes; `npm run astryx -- doctor` is clean
+- [ ] `/test` (the changed flows in a real browser), then `/review`; `/code-simplify` on flagged files if needed
+- [ ] The owner approves; deployment is planned next (hosting, scheduled ingest, security pass, `/ship`)
+- Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`)
+
+---
+
+Later build steps (7–10): tasks are added here from `tasks/plan.md` when each step starts.

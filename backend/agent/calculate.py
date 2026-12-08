@@ -51,11 +51,17 @@ DIMENSIONS = {
     **dict.fromkeys(MONEY, "money"),
     "원/주": "per_share",
     "주": "shares",
+    "명": "people",  # ADR 0063 decision 9 (built with report facts, task 6b.10e)
     "%": "percent",
     "%p": "pp",
 }
-BASE_UNIT = {"money": "원", "per_share": "원/주", "shares": "주", "percent": "%", "pp": "%p"}
-ADDITIVE = ("money", "per_share", "shares")  # dimensions a sum, ratio or growth rate means something in
+BASE_UNIT = {"money": "원", "per_share": "원/주", "shares": "주", "people": "명", "percent": "%", "pp": "%p"}
+ADDITIVE = (
+    "money",
+    "per_share",
+    "shares",
+    "people",
+)  # dimensions a sum, ratio or growth rate means something in
 PERIOD = re.compile(r"^((?:19|20)\d{2})(Q1|Q2|H1|Q3|Q4|H2|FY)$")
 PERIOD_END = {"Q1": 1, "Q2": 2, "H1": 2, "Q3": 3, "Q4": 4, "H2": 4, "FY": 4}  # quarter it ends in
 # a period inside a report, worked out from two of the same year's: (end, earlier), and what it is
@@ -492,6 +498,10 @@ class Ledger:
         """`derive_period` on two figures the ledger holds, registered as `calc:N`."""
         self._known([end_id, prev_id])
         return self._register(derive_period(period, self._items[end_id], self._items[prev_id]))
+
+    def ids(self) -> tuple[str, ...]:
+        """Every id the ledger holds, figures first in the order they came, then results."""
+        return tuple(self._items)
 
     def get(self, id: str) -> Operand:
         """A figure or result the ledger holds (verification reruns calculations from these)."""

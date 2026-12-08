@@ -4,6 +4,7 @@ calls, a fake search and reranker, a fake financials tool (no database, no netwo
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -14,6 +15,7 @@ from backend.agent.generate import Draft, DraftClaim, assemble
 from backend.agent.graph import Deps, _answered, answer_question, financial_accounts
 from backend.agent.understand import QueryForm, Turn
 from backend.agent.verify import ClaimVerdict, Verdicts
+from backend.ingest import store
 from backend.llm.call import BadRequest, Reply, Usage
 from tests.test_generate import REV, REV_ID
 from tests.test_generate import draft as make_draft
@@ -64,7 +66,7 @@ def deps(provider, *, search=None, financials=None, providers=None, reranker=Non
         providers=providers or {"anthropic": provider},
         search=search or Search(),
         reranker=reranker or Reranker(),
-        conn=None,
+        db=store.OneConnection(None),
         get_financials=financials or Financials(),
     )
 
@@ -285,6 +287,14 @@ def test_the_result_carries_the_searches_for_the_eval_to_count_reranker_fallback
     assert r.retrieval.results[0].cutoff is not None
 
 
+def test_the_questions_budget_counts_the_voyage_tokens_of_its_searches_under_a_cap():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+
+    searches = len(r.retrieval.results)
+    assert searches and r.spend["voyage_tokens"] == sum(x.total_tokens for x in r.retrieval.results)
+    assert r.spend["max_voyage_tokens"] == 1_000_000
+
+
 def test_passages_under_the_rerank_cutoff_are_recorded_as_cutoff_drops():
     r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT), reranker=Reranker({2: 0.01})))
     cutoff = [d for d in r.drops if d.stage == "cutoff"]
@@ -355,3 +365,230 @@ def test_the_trace_output_carries_the_notes_and_what_each_drop_was():
     out = _answered(assemble(d, make_evidence(), language="ko"))
     assert out["caveats"] == ["기준일 참고"]
     assert out["drops"] == [{"what": "<b>x</b>", "reason": "markup", "stage": "generate", "target": "note"}]
+
+
+# ---- agent mode beside pipeline mode (task 6b.7) ----------------------------------------------------
+
+
+def research_outcome(**changes):
+    from backend.agent.retrieve import Retrieval
+    from backend.agent.tools import ResearchOutcome, ToolCounts
+
+    base = ResearchOutcome(
+        retrieval=Retrieval((), ()),
+        financials=FinancialsResult((REV,), ()),
+        loops=2,
+        tool_calls={"get_financials": ToolCounts(calls=1, ok=1)},
+        caps_hit=("turns",),
+        best_effort=True,
+    )
+    return replace(base, **changes)
+
+
+class Research:
+    """A stand-in for 6b.8's research loop: records the understanding, returns `outcome`."""
+
+    def __init__(self, outcome=None):
+        self.outcome = outcome or research_outcome()
+        self.asked = []
+
+    def __call__(self, u, *, deps, budget, guard, report, step):
+        guard()
+        self.asked.append(u)
+        return self.outcome
+
+
+def test_agent_mode_runs_research_in_place_of_search_and_feeds_generate():
+    provider, research, s = Provider(form(), DRAFT), Research(), Search()
+    d = replace(deps(provider, search=s), research=research)
+    steps = []
+
+    r = answer_question(QUESTION, deps=d, mode="agent", on_step=lambda n, _: steps.append(n))
+
+    assert steps == ["understand", "research", "generate", "verify"]
+    assert [c.name for c in research.asked[0].companies] == ["삼성전자"]
+    assert s.calls == []  # the pipeline's search node didn't run
+    assert r.mode == "agent" and r.research is research.outcome
+    assert REV_ID in r.evidence.registry  # research's figures reached generate
+
+
+def test_agent_mode_step_summary_counts_loops_and_tool_calls():
+    d = replace(deps(Provider(form(), DRAFT)), research=Research())
+    seen = []
+
+    answer_question(QUESTION, deps=d, mode="agent", on_step=lambda n, s: seen.append(s))
+
+    assert (
+        seen[1]
+        == "researched: 2 loops · 1 tool calls · 0 passages · 1 figures · caps hit: turns · best effort"
+    )
+
+
+def test_pipeline_mode_is_the_default_and_records_itself():
+    r = answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)))
+
+    assert r.mode == "pipeline" and r.research is None
+
+
+def test_agent_mode_without_a_research_step_is_refused_up_front():
+    with pytest.raises(ValueError, match="research"):
+        answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)), mode="agent")
+
+
+def test_an_unknown_mode_is_refused():
+    with pytest.raises(ValueError, match="mode"):
+        answer_question(QUESTION, deps=deps(Provider(form(), DRAFT)), mode="loop")
+
+
+def test_agent_mode_asks_back_without_research():
+    research = Research()
+    d = replace(deps(Provider(form(companies=["LG"]), DRAFT)), research=research)
+
+    r = answer_question("LG 매출은?", deps=d, mode="agent")
+
+    assert r.outcome == "clarify" and research.asked == []
+    assert r.mode == "agent"
+
+
+def test_a_research_failure_is_an_internal_error_result(caplog):
+    class Broken(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            raise RuntimeError("loop broke")
+
+    d = replace(deps(Provider(form(), DRAFT)), research=Broken())
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert r.outcome == "error" and r.reason == "internal_error" and r.mode == "agent"
+    assert "loop broke" not in r.text
+
+
+def test_the_cli_runs_agent_mode_with_the_flag(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
+    research = Research()
+    code = cli.main(
+        ["--agent", QUESTION], deps=lambda db: replace(deps(Provider(form(), DRAFT)), research=research)
+    )
+
+    assert code == 0 and research.asked
+    assert "· researched: 2 loops" in capsys.readouterr().err
+
+
+def test_a_failure_mid_research_keeps_the_counts_it_reported():
+    partial = research_outcome(loops=1, caps_hit=(), best_effort=False)
+
+    class StopsHalfway(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            report(partial)
+            raise RuntimeError("cap hit mid-loop")
+
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=StopsHalfway()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.research is partial
+
+
+def test_build_graph_refuses_an_unknown_mode_and_agent_mode_without_research():
+    import threading
+
+    from backend.agent.graph import build_graph
+    from backend.llm.call import Budget
+
+    d, b = deps(Provider(form(), DRAFT)), Budget("question", 1.0, 60)
+    with pytest.raises(ValueError, match="mode"):
+        build_graph(d, b, threading.Event(), mode="loop")
+    with pytest.raises(ValueError, match="research"):
+        build_graph(d, b, threading.Event(), mode="agent")
+
+
+def test_the_cli_refuses_agent_mode_without_a_research_loop(monkeypatch, capsys):
+    from contextlib import nullcontext
+
+    from backend.agent import __main__ as cli
+
+    monkeypatch.setattr(store, "open_pool", lambda: nullcontext(None))
+
+    assert cli.main(["--agent", QUESTION], deps=lambda db: deps(Provider(form(), DRAFT))) == 2
+    assert "research loop" in capsys.readouterr().err
+
+
+# ---- the complex route's caps and labels (task 6b.11) ------------------------------------------------
+
+
+def test_agent_mode_s_hard_stop_is_the_complex_route_s_cap():
+    from backend.llm.settings import AGENT_COMPLEX_MAX_SECONDS, AGENT_MAX_USD
+
+    assert graph.MODE_CAPS["agent"] == (AGENT_MAX_USD, AGENT_COMPLEX_MAX_SECONDS)
+
+
+def test_a_time_cap_after_the_router_narrowed_the_budget_names_the_narrowed_cap():
+    from backend.llm.call import BudgetExceeded
+
+    class NarrowsThenStops(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            budget.limit_seconds(150)
+            raise BudgetExceeded("question time cap", label="question", kind="time")
+
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=NarrowsThenStops()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.reason == "time_cap"
+    assert "150초" in r.text
+
+
+def test_each_search_result_s_label_reaches_generate():
+    from backend.agent.retrieve import Retrieval, retrieve
+    from tests.test_retrieve import Reranker as RetrieveReranker
+    from tests.test_retrieve import Search as RetrieveSearch
+    from tests.test_retrieve import understanding
+
+    found = retrieve(understanding(), search=RetrieveSearch(), reranker=RetrieveReranker())
+    outcome = research_outcome(
+        retrieval=Retrieval(found.results, ()), labels=("삼성전자 2025년",), route="complex"
+    )
+    d = replace(deps(Provider(form(), DRAFT)), research=Research(outcome))
+
+    r = answer_question(QUESTION, deps=d, mode="agent")
+
+    assert r.evidence.passages and all(
+        b.startswith("Sub-question: 삼성전자 2025년\n") for b in r.evidence.passages
+    )
+
+
+def test_a_cap_the_router_narrows_is_the_hard_stop_too():
+    import time as _time
+
+    class NarrowsThenStalls(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            budget.limit_seconds(0.5)
+            _time.sleep(3)
+            return self.outcome
+
+    start = _time.monotonic()
+    r = answer_question(
+        QUESTION, deps=replace(deps(Provider(form(), DRAFT)), research=NarrowsThenStalls()), mode="agent"
+    )
+
+    assert r.outcome == "error" and r.reason == "time_cap"
+    assert _time.monotonic() - start < 2.5
+
+
+def test_a_worker_s_own_timeout_error_is_an_internal_error_not_the_time_cap():
+    class RaisesTimeout(Research):
+        def __call__(self, u, *, deps, budget, guard, report, step):
+            raise TimeoutError("socket timed out")
+
+    r = answer_question(
+        QUESTION,
+        deps=replace(deps(Provider(form(), DRAFT)), research=RaisesTimeout()),
+        mode="agent",
+        max_seconds=5,
+    )
+
+    assert r.outcome == "error" and r.reason == "internal_error" and r.seconds < 2

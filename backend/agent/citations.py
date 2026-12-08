@@ -10,6 +10,8 @@ Source ids (one per thing cited, ADR 0042, 0049):
 - a passage: `rcept_no#chunk_index`
 - a statement figure's table cell: `rcept_no#chunk_index:rNcM`
 - a figure from DART's structured data (no cell found): `rcept_no#finN:kind`
+- a DART report fact (DS002 / DS005, task 6b.10e): `rcept_no#<item code><row number>:<DART field>`, a
+  derived headcount `rcept_no#empt:sm` (`backend.agent.report_facts`)
 - a calculation: `calc:N` (`backend.agent.calculate`)
 
 **Repair before the unknown-id rule.** Models write a known id in near-miss shapes; RAGFlow repairs
@@ -22,7 +24,8 @@ caller drops the claim and counts both.
 
 **Rendering:** section path plus a link to the filing in DART's viewer (ADR 0021); a cell names its row
 and column, structured data is marked as such, and a calculation shows its formula with its inputs
-cited by number. Never a page: no filing's page breaks match the pages a reader can open (ADR 0052).
+cited by number. A report fact is marked as DART data with its item, row and key. Never a page: no
+filing's page breaks match the pages a reader can open (ADR 0052).
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 SourceKind = Literal["passage", "cell", "dart_data", "calculation"]
@@ -60,6 +63,13 @@ class Source:
     section_path: tuple[str, ...]
     detail: str = ""  # a cell: "row / column"; a calculation: its formula and result
     inputs: tuple[str, ...] = ()  # a calculation's input ids
+    input_values: tuple[str, ...] = ()  # a calculation: each input's amount as shown, beside `inputs`
+    # dart_data only: "" for DART's structured financial statements, "report_facts" for a DS002 / DS005
+    # fact (task 6b.10e, ADR 0068), labelled apart and counted apart by the answer eval
+    dataset: str = ""
+    # the period the source is about, as figures write it ("2025FY", "2026Q1"); None when not known (an
+    # event filing, a calculation). Verify counts a comparison's sides by it (ADR 0076)
+    period: str | None = field(default=None, compare=False)  # describes the source, never names it
 
     @property
     def url(self) -> str | None:
@@ -160,7 +170,12 @@ def _section(source: Source) -> str:
 
 def _line(source: Source, n: int, numbers: dict[str, int], english: bool) -> str:
     if source.kind == "calculation":
-        refs = " ".join(f"[{numbers[i]}]" for i in source.inputs)
+        if len(source.input_values) == len(source.inputs):
+            refs = ", ".join(
+                f"[{numbers[i]}] {v}" for i, v in zip(source.inputs, source.input_values, strict=True)
+            )
+        else:
+            refs = " ".join(f"[{numbers[i]}]" for i in source.inputs)
         return (
             f"[{n}] Calculation: {source.detail} (inputs {refs})"
             if english
@@ -170,6 +185,8 @@ def _line(source: Source, n: int, numbers: dict[str, int], english: bool) -> str
     parts = [name, _section(source)]
     if source.kind == "cell":
         parts.append(f"{'table' if english else '표'}: {_plain(source.detail or '')}")
+    elif source.kind == "dart_data" and source.dataset == "report_facts":
+        parts.append(f"{'DART data' if english else 'DART 데이터'}: {_plain(source.detail)}")
     elif source.kind == "dart_data":
         parts.append("DART structured financial data" if english else "DART 구조화 재무데이터")
     parts.append(source.url or "")

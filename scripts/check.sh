@@ -6,10 +6,11 @@
 #   scripts/check.sh hook          same, reading the Claude Code PostToolUse JSON on stdin
 #   scripts/check.sh task          end of every /build task: fast on the repo, tests with
 #                                  coverage, changed-line coverage, semgrep and secrets
-#                                  on changed files, floor guard, docs lint,
-#                                  results table check                                (< 90 s)
+#                                  on changed files, floor guard, docs lint, results table
+#                                  check; the frontend's lint, types and tests if a file in
+#                                  frontend/ changed                                  (< 90 s)
 #   scripts/check.sh full          CI: task + whole-repo semgrep + dependency vulnerabilities
-#                                  + secrets in the full git history
+#                                  + secrets in the full git history + the frontend's build
 #
 # Base for "changed": $CHECK_BASE (default main; CI sets origin/main).
 # Works with macOS bash 3.2 (no mapfile; no `set -u`, which breaks empty arrays there).
@@ -96,25 +97,32 @@ case "${1:-}" in
     ;;
   task | full)
     list="$(changed_files)" || exit 2
-    CHANGED=() CHANGED_PY=()
+    CHANGED=() CHANGED_PY=() FRONTEND=""
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       CHANGED+=("$f")
       [[ "$f" == *.py ]] && CHANGED_PY+=("$f")
+      [[ "$f" == frontend/* ]] && FRONTEND=1
     done <<<"$list"
 
     step "lint (ruff)" uv run --quiet ruff check .
     step "format (ruff)" uv run --quiet ruff format --check .
-    step "tests + project coverage (pytest)" uv run --quiet pytest -q --cov --cov-report=xml:.coverage.xml
+    step "tests + coverage report (pytest)" uv run --quiet pytest -q --cov --cov-report=xml:.coverage.xml
     step "changed-line coverage >= 80% (diff-cover)" \
       uv run --quiet diff-cover .coverage.xml --compare-branch="$BASE" --include-untracked --fail-under=80
     step "floor guard" uv run --quiet python scripts/floor_guard.py --base "$BASE"
-    step "docs lint (one home per fact)" uv run --quiet python scripts/docs_lint.py --base "$BASE"
+    step "docs lint" uv run --quiet python scripts/docs_lint.py
     step "results table matches the runs" uv run --quiet python -m evals.report --check
+    if [[ -n "$FRONTEND" || "$1" == full ]]; then # needs `npm ci` in frontend/ first
+      step "frontend lint (eslint)" npm --prefix frontend run --silent lint
+      step "frontend types (tsc)" npm --prefix frontend run --silent typecheck
+      step "frontend tests (vitest)" npm --prefix frontend run --silent test
+    fi
     if [[ "$1" == task ]]; then
       step "semgrep on changed files" semgrep_on --allow-empty ${CHANGED_PY[@]+"${CHANGED_PY[@]}"}
       step "secrets in changed files (gitleaks)" secrets_in ${CHANGED[@]+"${CHANGED[@]}"}
     else
+      step "frontend build (next)" npm --prefix frontend run --silent build
       step "semgrep on the repo" semgrep_on backend tests scripts
       step "dependency vulnerabilities (osv-scanner)" osv-scanner scan source -r .
       step "secrets in git history (gitleaks)" gitleaks git --redact --verbose --no-banner --log-level error --exit-code 1

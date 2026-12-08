@@ -333,6 +333,7 @@ def test_the_settings_record_the_search_shape():
 
     assert retrieve.settings() == {
         "top_k": 5,
+        "mode": "pipeline",
         "cutoff": {
             "by": "language of the reranked text (ADR 0055)",
             "ko": CUTOFFS["ko"],
@@ -343,3 +344,76 @@ def test_the_settings_record_the_search_shape():
         "max_searches": 6,
         "basis_filter": "written only",
     }
+
+
+# ---- shared budget, cache hits and the keyword fallback (task 6b.5) ----------------------------
+
+
+def test_a_search_charges_the_voyage_tokens_it_was_billed_to_every_budget():
+    from backend.llm.call import Budget
+
+    question, run = Budget("question", 1.0, max_voyage_tokens=1000), Budget("run", 5.0)
+
+    search_filings("q", [], SearchFilters(), search=Search(), reranker=Reranker(), budgets=[question, run])
+
+    assert question.voyage_tokens == 7 and run.voyage_tokens == 7
+
+
+def test_a_cache_hit_charges_nothing_and_is_marked(tmp_path):
+    from backend.llm.call import Budget
+    from backend.search.rerank import CachedReranker
+
+    budget = Budget("question", 1.0)
+    reranker = CachedReranker(Reranker(), tmp_path)
+    search_filings("q", [], SearchFilters(), search=Search(), reranker=reranker, budgets=[budget])
+
+    out = search_filings("q", [], SearchFilters(), search=Search(), reranker=reranker, budgets=[budget])
+
+    assert out.cached is True and budget.voyage_tokens == 7
+
+
+def test_a_budget_past_its_voyage_cap_or_cancelled_stops_the_search_before_it_runs():
+    from backend.llm.call import Budget, BudgetExceeded, Cancelled
+
+    spent = Budget("question", 1.0, max_voyage_tokens=7)
+    spent.charge_voyage(7)
+    cancelled = Budget("question", 1.0)
+    cancelled.cancel()
+    search = Search()
+
+    with pytest.raises(BudgetExceeded, match="Voyage"):
+        search_filings("q", [], SearchFilters(), search=search, reranker=Reranker(), budgets=[spent])
+    with pytest.raises(Cancelled):
+        search_filings("q", [], SearchFilters(), search=search, reranker=Reranker(), budgets=[cancelled])
+    assert search.calls == []
+
+
+class _HitsWithError(list):
+    vector_error: str | None = "RuntimeError: MPS out of memory"
+
+
+def test_a_keyword_only_search_is_flagged_on_the_result_and_counted_by_the_node():
+    def search(query, filters, k):
+        return _HitsWithError([replace(hit(1), content="c1", header="[h1]")])
+
+    out = search_filings("q", ["보고서 용어"], SearchFilters(), search=search, reranker=Reranker())
+    node = retrieve.retrieve(understanding(), search=search, reranker=Reranker())
+
+    assert out.vector_error == "RuntimeError: MPS out of memory" and out.passages
+    assert node.vector_fallbacks == 1
+
+
+def test_a_normal_search_has_no_vector_error():
+    out = search_filings("q", [], SearchFilters(), search=Search(), reranker=Reranker())
+
+    assert out.vector_error is None and out.cached is False
+
+
+def test_the_settings_record_the_cutoffs_of_their_mode(monkeypatch):
+    from backend.search import rerank
+
+    monkeypatch.setitem(rerank.MODE_CUTOFFS, "agent", {"ko": 0.5, "en": 0.4})
+    s = retrieve.settings("agent")
+    assert (s["mode"], s["cutoff"]["ko"], s["cutoff"]["en"]) == ("agent", 0.5, 0.4)
+    assert s["max_searches"] is None  # agent mode's caps are the research loop's
+    assert retrieve.settings()["max_searches"] == retrieve.MAX_SEARCHES

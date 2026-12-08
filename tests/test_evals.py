@@ -309,6 +309,20 @@ def test_a_locked_set_line_still_parses_with_no_probe_fields():
     assert q.query.missing_periods == ()
 
 
+@pytest.mark.parametrize("kind", ["grid", "find_explain", "what_why", "event_trace"])
+def test_a_research_question_uses_the_test_set_format(kind):
+    q = parse_question(_line(id="rs-001", set="research", type=kind), "t")
+
+    assert (q.set, q.type) == ("research", kind)
+
+
+def test_research_types_and_the_research_set_go_together():
+    with pytest.raises(InvalidTestset, match="research"):
+        parse_question(_line(set="research"), "t")
+    with pytest.raises(InvalidTestset, match="research"):
+        parse_question(_line(type="grid"), "t")
+
+
 def test_a_notes_set_question_uses_the_test_set_format():
     q = parse_question(_line(id="nt-001", set="notes"), "t")
 
@@ -1103,6 +1117,21 @@ def test_a_vector_slice_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsy
     assert seen["scan"] == "hnsw"
     assert seen["filters"].corp_codes == (SAMSUNG,)
     assert result["latency"]["embed_median_ms"] is None  # one question: its embedding loads the model
+
+
+def test_a_hybrid_run_whose_vector_search_fell_back_is_not_saved(tmp_path, monkeypatch, capsys):
+    # task 6b.5's keyword-only fallback must not be scored as a hybrid row
+    def fell_back(conn, query, filters, k, *, embedder, scan, spec):
+        hits = run.hybrid.HybridHits([Retrieved(FILING, 0, "총 계 | 3,336,059")])
+        hits.vector_error = "QueryCanceled: statement timeout"
+        return hits
+
+    monkeypatch.setattr(run.hybrid, "search_hybrid", fell_back)
+    code, _ = _run_main(tmp_path, monkeypatch, extra=["--layer", "hybrid"])
+
+    assert code == 1
+    assert not list((tmp_path / "results").glob("*.json"))
+    assert "keyword only" in capsys.readouterr().err
 
 
 def test_an_exact_scan_run_is_saved_as_its_own_row(tmp_path, monkeypatch, capsys):

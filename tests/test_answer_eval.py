@@ -5,7 +5,11 @@ only (no database, no network)."""
 from __future__ import annotations
 
 import json
+import logging
+from collections import Counter
+from contextlib import nullcontext
 from dataclasses import replace
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -90,6 +94,28 @@ def test_an_answer_more_precise_than_its_gold_figure_matches_at_the_golds_precis
     assert ae.number_check(q_with(figures=q.figures[:1]), "영업이익률은 48.49%입니다.")["ok"] is False
 
 
+def test_a_shown_value_matches_up_to_half_a_unit_of_the_golds_last_digit():
+    margin = q_with(figures=(Figure("휴젤 영업이익률(계산)", 47.2, "%"),))  # cmp-015
+    assert ae.number_check(margin, "휴젤은 47.25%입니다.")["ok"] is True
+    assert ae.number_check(margin, "휴젤은 47.15%입니다.")["ok"] is True
+    for wrong in ("47.26%", "47.14%", "47.3%", "47.1%", "50.65%"):
+        assert ae.number_check(margin, f"휴젤은 {wrong}입니다.")["ok"] is False, wrong
+    ratio = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"),))  # a unit the amount reader skips
+    assert ae.number_check(ratio, "부채비율은 1.1455배입니다.")["ok"] is True
+    assert ae.number_check(ratio, "부채비율은 1.1456배입니다.")["ok"] is False
+
+
+def test_a_number_followed_by_its_unit_in_brackets_is_read_with_that_unit():
+    pay = q_with(figures=(Figure("1인평균급여액", 117, "백만원"),))  # num-005
+    assert ae.number_check(pay, "합계 행에 117(단위: 백만원)로 나와 있습니다.")["ok"] is True
+    assert ae.number_check(pay, "합계 행에 118(단위: 백만원)로 나와 있습니다.")["ok"] is False
+    assert ae.number_check(pay, "합계 행에 117(단위: 천원)로 나와 있습니다.")["ok"] is False
+    sales = q_with(figures=(Figure("북미 매출액", 631573, "백만원"),))  # un-006
+    assert ae.number_check(sales, "북미 매출은 631,573 (단위: 백만원)입니다 [1].")["ok"] is True
+    staff = q_with(figures=(Figure("직원 수", 2083, "명"),))
+    assert ae.number_check(staff, "직원은 2,083 (단위: 명)입니다.")["ok"] is True
+
+
 def test_a_money_figure_is_normalised_from_its_unit():
     q = q_with(figures=(Figure("매출액", 3336059, "억원"),))
     assert ae.number_check(q, "매출액은 333조 6,059억원입니다.")["ok"] is True
@@ -107,6 +133,14 @@ def test_units_the_amount_reader_skips_match_a_plain_number_at_its_shown_precisi
     out = ae.number_check(q, "직원은 2,083명이고 부채비율은 1.15배입니다.")
     assert out["ok"] is True
     assert ae.number_check(q, "직원은 2,000명입니다.")["unmatched"] == ["직원 수", "부채비율(D/E)"]
+
+
+def test_a_times_figure_matches_the_same_ratio_written_as_a_percentage():
+    q = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"),))
+
+    assert ae.number_check(q, "부채비율은 114.5%입니다.")["ok"] is True
+    assert ae.number_check(q, "부채비율은 1.145%입니다.")["ok"] is False
+    assert ae.number_check(q, "부채비율은 120.5%입니다.")["ok"] is False
 
 
 def test_a5_counts_the_asked_figures_and_reports_every_figure_beside_them():
@@ -146,7 +180,7 @@ def test_a_bad_context_file_is_refused(tmp_path, context, error):
         ae.load_context(path)
 
 
-def test_rescore_reads_the_recorded_misses_not_the_text(tmp_path, capsys):
+def test_rescore_keeps_the_recorded_matches_and_applies_todays_asked_figures(tmp_path, capsys):
     old = {"figures": 2, "matched": 1, "ok": False, "unmatched": ["영업이익 누적"]}  # an old record
     run = {"kind": "answer", "questions": [record(id="rq-003", numbers=old, text="no figures")]}
     out = ae.rescore(run, "run.json")
@@ -161,6 +195,41 @@ def test_rescore_reads_the_recorded_misses_not_the_text(tmp_path, capsys):
     assert saved["questions"][0]["numbers"]["ok"] is True
     assert "A5 asked 1.0 (1/1), all figures 0.0 (0/1)" in capsys.readouterr().out
     assert ae.main(["rescore"]) == 2
+
+
+MISSED = {
+    "figures": 1,
+    "matched": 0,
+    "asked": 1,
+    "ok": False,
+    "all_ok": False,
+    "unmatched": ["1인평균급여액"],
+}
+PAY = "합계 행에 117(단위: 백만원)로 나와 있습니다."
+
+
+def rescored_ok(**changes):
+    run = {"kind": "answer", "questions": [record(id="num-005", numbers=MISSED, **changes)]}
+    return ae.rescore(run, "run.json")["questions"][0]["numbers"]["ok"]
+
+
+def test_rescore_reads_a_recorded_miss_again_in_the_published_claims():
+    assert rescored_ok(text=f"{PAY}[1]\n\n출처:\n[1] 한 회사") is True
+    # the source list and notes were never scored, nor was a refusal's or an error's text
+    assert rescored_ok(text=f"급여는 공시되어 있습니다.[1]\n\n출처:\n[1] {PAY}") is False
+    assert rescored_ok(text=PAY, outcome="refuse") is False
+    assert rescored_ok(text=PAY, error="timeout") is False
+
+
+def test_rescore_reads_a_lean_answer_whole_and_keeps_its_own_summary(tmp_path, capsys):
+    lean = record(id="num-005", numbers=MISSED, text=f"요약입니다.\n\n{PAY}", mode="lean", ragas=None)
+    path = tmp_path / "lean.json"
+    path.write_text(json.dumps({"kind": "answer", "mode": "lean", "questions": [lean]}), encoding="utf-8")
+    assert ae.main(["rescore", str(path)]) == 0
+    saved = json.loads((tmp_path / "lean_rescored.json").read_text(encoding="utf-8"))
+    assert saved["questions"][0]["numbers"]["ok"] is True
+    assert saved["summary"]["all"]["numbers"] == 1.0 and "ragas" in saved["summary"]["all"]
+    assert "A5 asked 1.0 (1/1), all figures 1.0 (1/1)" in capsys.readouterr().out
 
 
 def test_a_question_without_figures_has_no_number_check():
@@ -211,7 +280,19 @@ def test_cited_chunks_are_looked_up_and_structured_data_is_counted_apart():
 
     out = ae.citation_check(ans, ev, stored)
     assert asked == [[(R, 4), (R, 9), (R, 40)]]
-    assert out == {"chunk_citations": 3, "stored": 2, "not_stored": [f"{R}#9"], "dart_data": 1}
+    assert out == {
+        "chunk_citations": 3, "stored": 2, "not_stored": [f"{R}#9"], "dart_data": 1, "report_facts": 0
+    }  # fmt: skip
+
+
+def test_report_facts_are_counted_apart_from_statement_data_and_chunks():
+    fact = Source(f"{R}#empt:sm", "dart_data", R, "삼성전자", None, (), dataset="report_facts")
+    ev = registry(Source(f"{R}#fin1:ytd", "dart_data", R, "삼성전자", None, ()), fact)
+    ans = answer(claims=(("a", (f"{R}#fin1:ytd", f"{R}#empt:sm")),))
+
+    out = ae.citation_check(ans, ev, lambda keys: set())
+
+    assert out == {"chunk_citations": 0, "stored": 0, "not_stored": [], "dart_data": 1, "report_facts": 1}
 
 
 def test_an_answer_without_claims_has_no_citations_to_check():
@@ -278,6 +359,44 @@ def test_refusals_are_never_confidently_wrong_and_unjudged_answers_are_unknown()
 # ---------- one question's record ----------
 
 
+def test_a_record_logs_every_verify_drop_in_full_and_only_counts_the_others():
+    claim = "영업이익은 30조원입니다. " * 40
+    r = result(
+        drops=(
+            Drop("P9", "cutoff", "rerank score 0.1", stage="cutoff", target="passage"),
+            Drop(claim, "unsupported", "no passage says so", stage="verify", source_ids=("P1", "F2")),
+        )
+    )
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda keys: set(keys))
+
+    assert rec["verify_drops"] == [
+        {
+            "what": claim,
+            "reason": "unsupported",
+            "detail": "no passage says so",
+            "target": "claim",
+            "source_ids": ["P1", "F2"],
+            "calc_inputs": {},
+        }
+    ]
+    assert rec["drops"] == {"cutoff:cutoff": 1, "verify:unsupported": 1}
+
+
+def test_a_verify_drop_citing_a_calculation_records_the_calculations_inputs():
+    calc = Source(
+        "calc:1", "calculation", None, "삼성전자", None, (), detail="a / b", inputs=(f"{R}#1", f"{R}#2")
+    )
+    r = result(
+        drops=(Drop("x", "unsupported", stage="verify", source_ids=("calc:1", f"{R}#4")),),
+        evidence=registry(calc, passage_source(f"{R}#4")),
+    )
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda keys: set(keys))
+
+    assert rec["verify_drops"][0]["calc_inputs"] == {"calc:1": [f"{R}#1", f"{R}#2"]}
+
+
 def test_a_record_holds_outcome_numbers_citations_judge_cost_and_drops():
     q = q_with(figures=(Figure("부채비율", 100.43, "%"),))
     search = SearchResult(("q",), (), (), 0, True, "x", True, None, None, 1.0, 1.0)
@@ -331,7 +450,7 @@ def record(**changes):
         "outcome_ok": True,
         "error": None,
         "numbers": {"ok": True, "all_ok": True},
-        "citations": {"chunk_citations": 2, "stored": 2, "not_stored": [], "dart_data": 1},
+        "citations": {"chunk_citations": 2, "stored": 2, "not_stored": [], "dart_data": 1, "report_facts": 1},
         "judge": {"support": [{"supported": True}], "correctness": {"verdict": "correct", "wrong": []}},
         "confidently_wrong": False,
         "gap": None,
@@ -384,11 +503,24 @@ def test_the_summary_reports_refusal_false_refusal_and_headline_rates_with_inter
     assert s["false_refusal"]["k"] == 1 and s["false_refusal"]["n"] == 2  # A4
     assert s["false_refusal_at"] == {"verify": 1}
     assert s["numbers"]["k"] == 1 and s["numbers"]["n"] == 2  # A5, a false refusal counts as a miss
-    assert s["citations"] == {"chunk_citations": 4, "stored": 4, "rate": 1.0, "dart_data": 2}  # A1
+    assert s["citations"] == {
+        "chunk_citations": 4, "stored": 4, "rate": 1.0, "dart_data": 2, "report_facts": 2
+    }  # A1  # fmt: skip
     assert s["support"]["n"] == 2 and s["confidently_wrong"]["k"] == 1
     assert s["outcome"]["ci"] is not None and s["drops"] == {"cutoff:cutoff": 4}
     assert s["cost_usd"]["total"] == pytest.approx(0.16) and s["seconds"]["p50"] == 5.0
     assert s["gap_in_notes"] == 0
+
+
+def test_the_summary_counts_answers_the_judge_calls_correct_that_our_checks_mark_wrong():
+    partial = {"outcome": "partial", "outcome_ok": False}
+    no_number = {"numbers": {"ok": False, "all_ok": False}}
+    judged_partial = {"judge": {"support": [], "correctness": {"verdict": "partial", "wrong": []}}}
+    records = [record(), record(**partial), record(**no_number), record(**partial, **judged_partial)]
+
+    s = ae.summarise_group(records)
+
+    assert (s["marked_wrong"]["k"], s["marked_wrong"]["n"]) == (2, 3)  # of the 3 the judge calls correct
 
 
 def test_the_summary_counts_expected_partials_answered_with_their_gap_in_a_note():
@@ -462,6 +594,55 @@ def test_the_oracle_search_returns_the_gold_chunks_of_each_search_company():
     assert got == []  # the snapshot still is
 
 
+def test_the_oracle_browsing_opens_only_gold_filings_and_logs_each_read(caplog):
+    """ADR 0060 decision 6: in an oracle run the browsing tools see only the gold sources' filings."""
+    from backend.agent.sections import Filing
+
+    gold = Filing("G", "00126380", "r", "사업보고서", date(2026, 3, 1), 2025, "FY", None)
+    other = Filing("X", "00126380", "r", "사업보고서", date(2025, 3, 1), 2024, "FY", None)
+
+    class Real:
+        def filings(self, conn, corp_code, rcept_nos=()):
+            return [gold, other]
+
+        def filing(self, conn, rcept_no):
+            return {"G": gold, "X": other}[rcept_no]
+
+        def sections(self, conn, rcept_no):
+            return ["s"]
+
+        def read(self, conn, rcept_no, path, limit, basis=None):
+            return "read"
+
+        def table(self, conn, rcept_no, chunk_index, limit, basis=None):
+            return "table"
+
+        def table_pieces(self, conn, keys):
+            return {k: (1, 2) for k in keys}
+
+    browse = ae.OracleBrowse(Real(), {"G"})
+    with caplog.at_level(logging.INFO, logger="answer"):
+        assert browse.filings(None, "00126380") == [gold]
+        assert browse.filing(None, "X") is None and browse.filing(None, "G") == gold
+        assert browse.read(None, "G", ("II",), 10) == "read"
+        assert browse.read(None, "X", ("II",), 10).total == 0 and browse.sections(None, "X") == []
+        assert browse.table(None, "G", 3, 10) == "table" and browse.table(None, "X", 3, 10).total == 0
+        assert browse.table_pieces(None, [("G", 1)]) == {("G", 1): (1, 2)}
+    logged = [r.fields for r in caplog.records if r.msg == "oracle_browse"]
+    assert [f["call"] for f in logged] == [
+        "filings",
+        "filing",
+        "filing",
+        "read",
+        "read",
+        "sections",
+        "table",
+        "table",
+    ]
+    assert logged[0]["corp_code"] == "00126380" and logged[0]["returned"] == ["G"]
+    assert [f["gold"] for f in logged[1:]] == [False, True, True, False, False, True, False]
+
+
 def test_the_oracle_reranker_keeps_every_gold_chunk():
     scored = ae.OracleReranker().score("q", ["a", "b"])
     assert scored.scores == [1.0, 1.0] and scored.model == "oracle"
@@ -520,6 +701,15 @@ def test_the_run_stops_before_a_question_could_pass_the_spend_cap():
     assert len(records) == 1 and "spend cap" in stopped
 
 
+def test_an_agent_run_keeps_agent_modes_larger_question_cap_free():
+    qs = [q_with(id=f"q{i}") for i in range(5)]
+    records, stopped = ae.run(
+        qs, lambda q: result(), None, stored=lambda k: set(), max_spend=0.07, question_usd=0.08
+    )
+    # agent mode's $0.08 question cap doesn't fit under $0.07, so nothing runs
+    assert records == [] and "spend cap" in stopped
+
+
 def test_a_judge_stop_ends_the_run_with_what_was_scored():
     qs = [q_with(id=f"q{i}") for i in range(3)]
     records, stopped = ae.run(
@@ -568,20 +758,28 @@ def test_filing_chunks_load_as_hits_grouped_by_filing():
     assert [(h.rcept_no, h.chunk_index, h.content) for h in out[R]] == [(R, 3, "본문")]
 
 
-def fake_deps(conn):
-    return SimpleNamespace(base=None, search=None, reranker=None)
+def fake_deps(conn, pool=None):
+    return SimpleNamespace(base=None, search=None, reranker=None, research=None, db=pool, browse=None)
 
 
-def run_cli(tmp_path, monkeypatch, *extra, asked=None):
-    def answer_question(question, turns, *, deps):
+def run_cli(tmp_path, monkeypatch, *extra, asked=None, deps_for=fake_deps, modes=None):
+    def answer_question(question, turns, *, deps, mode="pipeline"):
         if asked is not None:
             asked.append((question, turns, deps))
-        return result()
+        if modes is not None:
+            modes.append(mode)
+        return result(mode=mode)
 
     monkeypatch.setattr("backend.agent.graph.answer_question", answer_question)
     monkeypatch.setattr(ae, "replace", lambda obj, **kw: SimpleNamespace(**(vars(obj) | kw)))
     argv = ["--set", "development", "--ids", "num-002", "fu-001", "--out", str(tmp_path), *extra]
-    return ae.main(argv, connect=FakeConn, deps_for=fake_deps, judge_factory=lambda spend, as_of: FakeJudge())
+    return ae.main(
+        argv,
+        connect=FakeConn,
+        deps_for=deps_for,
+        judge_factory=lambda spend, as_of: FakeJudge(),
+        open_pool=lambda: nullcontext("pool"),
+    )
 
 
 def test_a_run_saves_its_records_summary_and_run_record(tmp_path, monkeypatch, capsys):
@@ -604,6 +802,7 @@ def test_an_oracle_run_answers_from_gold_chunks(tmp_path, monkeypatch):
     assert saved["oracle"] and not saved["judged"]
     deps = asked[0][2]
     assert isinstance(deps.search, ae.OracleSearch) and isinstance(deps.reranker, ae.OracleReranker)
+    assert isinstance(deps.browse, ae.OracleBrowse)
 
 
 def test_split_reads_a_normal_and_an_oracle_run(tmp_path, capsys):
@@ -698,7 +897,7 @@ def test_a_retrieval_and_an_answer_run_do_not_compare():
 
 def test_citation_markers_and_years_never_stand_in_for_a_plain_figure():
     q = q_with(figures=(Figure("부채비율(D/E)", 1.145, "배"), Figure("직원 수", 2025, "명")))
-    out = ae.number_check(q, "LG화학의 부채비율은 114.5%입니다 [1]. 2025년 기준 직원은 2,024명입니다 [2].")
+    out = ae.number_check(q, "LG화학의 부채비율은 높습니다 [1]. 2025년 기준 직원은 2,024명입니다 [2].")
     assert out["unmatched"] == ["부채비율(D/E)", "직원 수"]
     assert ae.number_check(q, "부채비율은 1.15배, 직원은 2,025명입니다 [1].")["ok"] is True
 
@@ -767,6 +966,15 @@ def test_verifys_generic_dropped_line_is_not_a_gap_statement():
 
     out = ae.gap_check(QUESTIONS["par-001"], answer("partial", missing=[DROPPED_LINE["ko"]]))
     assert out["stated"] is False
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_verifys_named_dropped_line_is_not_a_gap_statement_either(refused):
+    from backend.agent.verify import DROPPED_ABOUT
+
+    line = DROPPED_ABOUT["ko"][int(refused)].format(about="삼성전자 2024년")
+    out = ae.gap_check(QUESTIONS["par-001"], answer("partial", missing=[line]))
+    assert out["stated"] is False and out["terms_found"] in (0, None)
 
 
 def test_an_unknown_cited_id_counts_as_not_stored_instead_of_crashing():
@@ -858,6 +1066,17 @@ def test_a_run_without_facts_says_so(tmp_path, monkeypatch):
     assert saved["facts"] == {"on": False, "module_sha256": None}
 
 
+def test_the_research_set_holds_six_questions_of_each_type_one_of_them_partial():
+    qs = ae.select(["research"])
+    kinds = Counter(q.type for q in qs)
+    partial = Counter(q.type for q in qs if q.outcome == "partial")
+
+    assert kinds == {"grid": 6, "find_explain": 6, "what_why": 6, "event_trace": 6}
+    assert partial == dict.fromkeys(kinds, 1) and {q.outcome for q in qs} == {"answer", "partial"}
+    assert all(len({s.rcept_no for s in q.sources}) >= 2 for q in qs)
+    assert max(Counter(c for q in qs for c in q.query.companies).values()) <= 4
+
+
 def test_the_notes_set_can_be_selected():
     qs = ae.select(["notes"])
     assert qs and {q.set for q in qs} == {"notes"}
@@ -912,6 +1131,40 @@ def test_a_won_amount_without_a_scale_word_matches():
     assert ae.number_check(q, "for a planned amount of 53,453,142,300 KRW.")["ok"] is True
     assert ae.number_check(q, "for a planned amount of 53,453,142,300 Korean won.")["ok"] is True
     assert ae.number_check(q, "for a planned amount of 53,453,142,300.[1]")["ok"] is False  # no unit
+
+
+def test_an_english_amount_with_its_unit_in_brackets_is_read_with_that_unit():
+    pay = q_with(figures=(Figure("1인평균급여액", 117, "백만원"),), language="en")  # num-005-en
+    assert ae.number_check(pay, "The average was 117 (in millions of won) [1].")["ok"] is True
+    for wrong in ("118 (in millions of won)", "117 (in billions of won)", "117 (in millions of dollars)"):
+        assert ae.number_check(pay, f"The average was {wrong} [1].")["ok"] is False, wrong
+
+
+HEADCOUNT = q_with(figures=(Figure("2024년 직원 수", 2390, "명"),), language="en")  # my-001-en
+
+
+def test_an_english_headcount_in_a_table_is_read_by_its_column_header():
+    table = "| Year-end | {} |\n|---|---|\n| 2023 | 2,083 [1#empt:sm] |\n| 2024 | {} [2#empt:sm] |"
+    assert ae.number_check(HEADCOUNT, table.format("Total employees", "2,390"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, table.format("Headcount", "2,390"))["ok"] is True
+    for header, cell in (
+        ("Total employees", "2,391"),
+        ("Revenue (KRW million)", "2,390"),
+        ("Pay per employee", "2,390"),
+        ("Average salary of employees", "2,390"),
+        ("Employees (%)", "2,390"),
+    ):
+        assert ae.number_check(HEADCOUNT, table.format(header, cell))["ok"] is False, (header, cell)
+
+
+def test_an_english_headcount_stated_as_a_change_is_read_at_both_ends():
+    said = "Samyang Foods' {} rose from {} at December 31, 2023 to {} at December 31, 2025 [1][3]."
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,083", "2,390"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,390", "3,025"))["ok"] is True
+    assert ae.number_check(HEADCOUNT, said.format("headcount", "2,083", "2,391"))["ok"] is False
+    assert ae.number_check(HEADCOUNT, said.format("revenue", "2,083", "2,390"))["ok"] is False
+    year = q_with(figures=(Figure("직원 수", 2025, "명"),), language="en")
+    assert ae.number_check(year, "Headcount rose from 2023 to 2025.")["ok"] is False
 
 
 def test_a_per_share_won_amount_in_english_matches():
@@ -1000,3 +1253,521 @@ def test_a_number_beside_people_that_is_not_a_headcount_does_not_match(text):
 def test_share_class_words_include_own_and_stock():
     q = en(Figure("처분예정주식", 28600, "주"))
     assert ae.number_check(q, "28,600 treasury stock shares")["ok"] is True
+
+
+# ---------- agent mode beside pipeline mode (task 6b.7) ----------
+
+
+def outcome_of_research(**changes):
+    from backend.agent.retrieve import Retrieval
+    from backend.agent.tools import ResearchOutcome, ToolCounts
+
+    base = ResearchOutcome(
+        retrieval=Retrieval((), ()),
+        financials=None,
+        loops=2,
+        tool_calls={
+            "search_filings": ToolCounts(calls=3, ok=2, empty=1),
+            "calculate": ToolCounts(calls=1, refused=1),
+        },
+        caps_hit=("turns",),
+        best_effort=True,
+    )
+    return replace(base, **changes)
+
+
+def test_a_pipeline_record_names_its_mode_and_carries_no_agent_fields():
+    rec = ae.score(q_with(), result(), judged=None, stored=lambda k: set(k))
+
+    assert rec["mode"] == "pipeline" and rec["agent"] is None
+
+
+def test_an_agent_record_carries_loops_tool_calls_caps_and_best_effort():
+    r = result(mode="agent", research=outcome_of_research())
+
+    rec = ae.score(q_with(), r, judged=None, stored=lambda k: set(k))
+
+    assert rec["mode"] == "agent"
+    assert rec["agent"] == {
+        "loops": 2,
+        "tool_calls": {"search_filings": 3, "calculate": 1},
+        "tool_outcomes": {"ok": 2, "empty": 1, "refused": 1, "invalid": 0, "failed": 0},
+        "caps_hit": ["turns"],
+        "best_effort": True,
+        "evidence": [],
+        "evidence_retries": 0,
+        "route": "simple",
+        "planner": "simple",
+    }
+
+
+def test_an_agent_question_that_never_reached_research_has_empty_agent_fields():
+    rec = ae.score(
+        q_with(), result(outcome="refuse", ans=None, mode="agent"), judged=None, stored=lambda k: set()
+    )
+
+    assert rec["agent"] == {
+        "loops": 0,
+        "tool_calls": {},
+        "tool_outcomes": {},
+        "caps_hit": [],
+        "best_effort": False,
+        "evidence": [],
+        "evidence_retries": 0,
+        "route": None,
+        "planner": None,
+    }
+
+
+def test_the_summary_adds_up_the_agent_fields():
+    recs = [
+        ae.score(q_with(), result(mode="agent", research=outcome_of_research()), judged=None, stored=set),
+        ae.score(
+            q_with(id="b"),
+            result(mode="agent", research=outcome_of_research(caps_hit=(), best_effort=False, loops=1)),
+            judged=None,
+            stored=set,
+        ),
+    ]
+
+    agent = ae.summarise_group(recs)["agent"]
+
+    assert agent["questions"] == 2
+    assert agent["loops"] == {"mean": 1.5, "max": 2}
+    assert agent["tool_calls"] == {"search_filings": 6, "calculate": 2}
+    assert agent["tool_outcomes"]["refused"] == 2
+    assert (agent["caps_hit_questions"], agent["best_effort_questions"]) == (1, 1)
+
+
+def test_agent_records_are_also_summarised_by_route():
+    simple = outcome_of_research(loops=1)
+    complex_ = outcome_of_research(loops=3, route="complex", planner="planner")
+    recs = [
+        ae.score(q_with(), result(mode="agent", research=simple), judged=None, stored=set),
+        ae.score(q_with(id="b"), result(mode="agent", research=complex_), judged=None, stored=set),
+        ae.score(q_with(id="c"), result(mode="agent", research=complex_), judged=None, stored=set),
+    ]
+
+    groups = ae.summarise(recs)
+
+    assert groups["route:simple"]["n"] == 1 and groups["route:complex"]["n"] == 2
+    assert groups["route:complex"]["agent"]["loops"] == {"mean": 3.0, "max": 3}
+    assert "seconds" in groups["route:complex"] and "cost_usd" in groups["route:complex"]
+
+
+def test_an_agent_question_stopped_before_research_reported_keeps_its_route():
+    from backend.agent.graph import Result
+    from tests.test_retrieve import HYNIX, SAMSUNG, understanding
+
+    u = understanding(companies=(SAMSUNG, HYNIX))
+    r = Result("error", "x", "time_cap", mode="agent", understanding=u)
+
+    assert ae.agent_fields(r)["route"] == "complex"
+
+
+def test_a_pipeline_run_has_no_route_groups():
+    groups = ae.summarise([ae.score(q_with(), result(), judged=None, stored=set)])
+
+    assert not any(k.startswith("route:") for k in groups)
+
+
+def test_a_run_saved_before_agent_mode_still_summarises_and_rescores(tmp_path):
+    old = ae.score(q_with(), result(), judged=None, stored=set)
+    for key in ("mode", "agent"):
+        old.pop(key)
+
+    s = ae.summarise_group([old])
+
+    assert s["agent"] is None and s["n"] == 1
+
+
+def test_an_agent_run_records_its_mode_cutoffs_and_tags_its_file(tmp_path, monkeypatch):
+    modes = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", "--no-judge", deps_for=agent_deps, modes=modes) == 0
+
+    saved = json.loads(next(tmp_path.glob("*_answer_agent_development.json")).read_text())
+    assert modes == ["agent", "agent"]
+    assert saved["mode"] == "agent" and saved["search"]["mode"] == "agent"
+    assert saved["record"]["reranker"]["cutoffs_by_mode"]["agent"]
+    assert saved["record"]["mode"] == "agent"
+    assert [r["mode"] for r in saved["questions"]] == ["agent", "agent"]
+    assert saved["table_render"] == ae.TABLE_RENDER
+
+
+def test_an_agent_run_takes_and_records_the_table_render(tmp_path, monkeypatch):
+    asked = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    args = ("--agent", "--no-judge", "--table-render", "off")
+    assert run_cli(tmp_path, monkeypatch, *args, deps_for=agent_deps, asked=asked) == 0
+
+    assert asked[0][2].table_render == "off"
+    saved = json.loads(next(tmp_path.glob("*_answer_agent_development.json")).read_text())
+    assert saved["table_render"] == "off"
+
+
+def test_an_agent_run_borrows_connections_from_a_pool(tmp_path, monkeypatch):
+    asked = []
+
+    def agent_deps(conn, pool=None):
+        return SimpleNamespace(base=None, search=None, reranker=None, research=lambda *a, **k: None, db=pool)
+
+    run_cli(tmp_path, monkeypatch, "--agent", "--no-judge", deps_for=agent_deps, asked=asked)
+
+    assert asked[0][2].db == "pool"
+
+
+def test_a_pipeline_run_records_its_mode(tmp_path, monkeypatch):
+    modes = []
+    assert run_cli(tmp_path, monkeypatch, "--no-judge", modes=modes) == 0
+    saved = json.loads(next(tmp_path.glob("*_answer_development.json")).read_text())
+    assert saved["mode"] == "pipeline" and modes == ["pipeline", "pipeline"]
+    assert saved["table_render"] is None
+
+
+def test_agent_mode_without_a_research_loop_stops_before_any_question(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", asked=asked) == 2
+
+    assert asked == [] and "research loop" in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_agent_mode_with_notes_facts_is_refused_before_any_question(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    assert run_cli(tmp_path, monkeypatch, "--agent", "--facts", asked=asked) == 2
+
+    assert asked == [] and "--facts is pipeline mode only" in capsys.readouterr().err
+
+
+def test_split_warns_when_the_runs_used_different_modes(tmp_path, capsys):
+    same = {"testset": {"sha256": "t"}, "snapshot": {"sha256": "s"}, "search": {}}
+    normal = same | {"oracle": False, "mode": "agent", "questions": [record(id="a")]}
+    oracle = same | {"oracle": True, "questions": [record(id="a")]}  # saved before modes: pipeline
+    (tmp_path / "n.json").write_text(json.dumps(normal))
+    (tmp_path / "o.json").write_text(json.dumps(oracle))
+
+    assert ae.main(["split", str(tmp_path / "n.json"), str(tmp_path / "o.json")]) == 0
+    assert "different modes (agent, pipeline)" in capsys.readouterr().err
+
+
+# ---------- several runs per arm (task 6b.7, ADR 0060 decisions 1, 3 and 4) ----------
+
+JUDGE_RECORD = {
+    "git": {"commit": "c1", "dirty": False},
+    "models": {"judge": {"primary": {"model": "claude-sonnet-5-5"}}},
+    "prompts": {
+        "files": {"evals/prompts/judge_answer.md": "j1", "evals/prompts/judge_support.md": "j2"},
+        "data_rule_sha256": "d1",
+    },
+}
+
+
+def arm_run(verdicts: dict[str, str | None], *, mode="pipeline", commit="c1", judge_prompt="j1", **extra):
+    """An answer run whose question `id` got correctness `verdict` (None: the judge left it unscored)."""
+    record_ = json.loads(json.dumps(JUDGE_RECORD))
+    record_["git"]["commit"] = commit
+    record_["prompts"]["files"]["evals/prompts/judge_answer.md"] = judge_prompt
+    questions = [
+        record(id=qid, judge={"support": [], "correctness": {"verdict": v} if v else None})
+        for qid, v in verdicts.items()
+    ]
+    return (
+        answer_run(*questions) | {"mode": mode, "judged": True, "complete": True, "record": record_} | extra
+    )
+
+
+def test_each_arm_scores_a_question_by_its_mean_over_the_runs():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "wrong", "y": "correct"}), arm_run({"x": "correct", "y": "correct"})]
+    b = [
+        arm_run({"x": "correct", "y": "partial"}, mode="agent"),
+        arm_run({"x": "correct", "y": "correct"}, mode="agent"),
+    ]
+
+    out, warnings = compare_arms(a, b, metric="correct")
+
+    # x: 0.5 → 1.0 (+0.5); y: 1.0 → 0.75 (−0.25)
+    assert out.paired.n == 2 and out.paired.mean_difference == pytest.approx(0.125)
+    assert (out.paired.better, out.paired.worse) == (["x"], ["y"])
+    assert out.run_means == ([0.5, 1.0], [0.75, 1.0])
+    assert out.modes == (["pipeline"], ["agent"]) and warnings == []
+
+
+def test_a_missing_verdict_scores_0_for_that_run():
+    # ADR 0060 decision 1: the eval re-judges once; still missing, it counts 0 for that run
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct"}), arm_run({"x": None})]
+    b = [arm_run({"x": "correct"}), arm_run({"x": "correct"})]
+
+    out, _ = compare_arms(a, b, metric="correct")
+
+    assert out.paired.mean_difference == pytest.approx(0.5)
+    assert out.unscored == (1, 0)
+
+
+def test_the_99_percent_interval_is_wider_than_the_95_percent_one():
+    from evals.compare import compare_arms
+
+    ids = [f"q{i}" for i in range(30)]
+    a = [arm_run({q: ("correct" if i % 3 else "wrong") for i, q in enumerate(ids)})]
+    b = [arm_run({q: ("correct" if i % 2 else "partial") for i, q in enumerate(ids)})]
+
+    p95, _ = compare_arms(a, b, metric="correct", confidence=0.95)
+    p99, _ = compare_arms(a, b, metric="correct", confidence=0.99)
+
+    assert p99.paired.ci_low < p95.paired.ci_low and p99.paired.ci_high > p95.paired.ci_high
+    assert p99.confidence == 0.99
+
+
+def test_a_run_with_no_judge_record_does_not_skip_the_check_on_the_others():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"}) | {"record": {"git": {"commit": "c1", "dirty": False}}}
+    with pytest.raises(ValueError, match="different judge"):
+        compare_arms(
+            [old, arm_run({"x": "correct"})], [arm_run({"x": "correct"}, judge_prompt="j9")], metric="correct"
+        )
+
+
+def test_a_run_with_no_judge_record_is_warned_about():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"}) | {"record": {"git": {"commit": "c1", "dirty": False}}}
+    _, warnings = compare_arms([old], [arm_run({"x": "correct"})], metric="correct")
+
+    assert any("records no judge" in w for w in warnings)
+
+
+def test_arms_judged_with_different_judge_prompts_are_refused():
+    from evals.compare import compare_arms
+
+    with pytest.raises(ValueError, match="judge"):
+        compare_arms(
+            [arm_run({"x": "correct"})], [arm_run({"x": "correct"}, judge_prompt="j9")], metric="correct"
+        )
+
+
+def test_an_unjudged_run_cannot_be_read_on_correctness():
+    from evals.compare import compare_arms
+
+    with pytest.raises(ValueError, match="judged"):
+        compare_arms([arm_run({"x": "correct"}, judged=False)], [arm_run({"x": "correct"})], metric="correct")
+
+
+def test_arms_on_different_commits_or_a_dirty_tree_are_flagged():
+    from evals.compare import compare_arms
+
+    dirty = arm_run({"x": "correct"})
+    dirty["record"]["git"]["dirty"] = True
+    _, warnings = compare_arms(
+        [arm_run({"x": "correct"})], [arm_run({"x": "correct"}, commit="c2")], metric="correct"
+    )
+    assert any("commit" in w for w in warnings)
+    _, warnings = compare_arms([arm_run({"x": "correct"})], [dirty], metric="correct")
+    assert any("uncommitted" in w for w in warnings)
+
+
+def test_an_arm_mixing_modes_or_an_incomplete_run_is_flagged():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct"}), arm_run({"x": "correct"}, mode="agent")]
+    _, warnings = compare_arms(a, [arm_run({"x": "correct"}, complete=False)], metric="correct")
+    assert any("mixes modes" in w for w in warnings) and any("incomplete" in w for w in warnings)
+
+
+def test_an_arm_whose_questions_have_different_run_counts_is_flagged_and_uses_each_mean():
+    from evals.compare import compare_arms
+
+    a = [arm_run({"x": "correct", "y": "wrong"}), arm_run({"x": "wrong"})]  # y ran once
+    out, warnings = compare_arms(a, [arm_run({"x": "correct", "y": "correct"})], metric="correct")
+
+    assert any("different numbers of runs" in w for w in warnings)
+    # x: 0.5 → 1.0, y: 0.0 → 1.0
+    assert out.paired.n == 2 and out.paired.mean_difference == pytest.approx(0.75)
+
+
+def test_a_run_saved_before_modes_counts_as_pipeline():
+    from evals.compare import compare_arms
+
+    old = arm_run({"x": "correct"})
+    old.pop("mode")
+    out, _ = compare_arms([old], [arm_run({"x": "correct"}, mode="agent")], metric="outcome")
+    assert out.modes == (["pipeline"], ["agent"])
+
+
+def test_numbers_stay_unscored_where_no_figure_was_asked():
+    from evals.compare import compare_arms
+
+    a = [answer_run(record(id="x", numbers=None), record(id="y")) | {"judged": False}]
+    b = [answer_run(record(id="x", numbers=None), record(id="y", numbers={"ok": False})) | {"judged": False}]
+    out, _ = compare_arms(a, b, metric="number")
+    assert out.paired.n == 1 and out.paired.worse == ["y"]
+
+
+def test_the_compare_command_reads_several_runs_per_arm(tmp_path, capsys):
+    from evals.compare import main
+
+    paths = {}
+    for name, run in {
+        "a1": arm_run({"x": "wrong"}),
+        "a2": arm_run({"x": "correct"}),
+        "b1": arm_run({"x": "correct"}, mode="agent"),
+        "b2": arm_run({"x": "correct"}, mode="agent"),
+    }.items():
+        paths[name] = tmp_path / f"{name}.json"
+        paths[name].write_text(json.dumps(run))
+
+    code = main(
+        [
+            "--a",
+            str(paths["a1"]),
+            str(paths["a2"]),
+            "--b",
+            str(paths["b1"]),
+            str(paths["b2"]),
+            "--metric",
+            "correct",
+            "--confidence",
+            "0.99",
+        ]
+    )
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "2 runs (pipeline) vs 2 runs (agent)" in out and "99% CI" in out
+    assert "run means: A [0.000, 1.000] · B [1.000, 1.000]" in out
+
+
+def test_the_compare_command_refuses_runs_given_both_ways(tmp_path, capsys):
+    from evals.compare import main
+
+    p = tmp_path / "a.json"
+    p.write_text(json.dumps(arm_run({"x": "correct"})))
+    with pytest.raises(SystemExit):
+        main([str(p), str(p), "--a", str(p), "--b", str(p)])
+    with pytest.raises(SystemExit):
+        main([str(p)])
+
+
+# ---------- one re-judge of a missing verdict (task 6b.7, ADR 0060 decision 1) ----------
+
+
+def test_a_missing_verdict_is_judged_once_more(monkeypatch):
+    from evals import judge
+    from evals.judge import ClaimScore, Correctness
+
+    verdict = Correctness(verdict="correct", missing=[], wrong=[], reason="")
+    replies = iter([None, verdict])
+    monkeypatch.setattr(judge, "judge_support", lambda claims, **kw: [ClaimScore(True, {f"{R}#4": True})])
+    monkeypatch.setattr(judge, "judge_correctness", lambda *a, **kw: next(replies))
+
+    out = ae.ModelJudge({}, 1.0, "2026-11-30")(q_with(), result())
+
+    assert out["correctness"]["verdict"] == "correct" and out["rejudged"] == ["correctness"]
+
+
+def test_a_verdict_missing_twice_stays_missing(monkeypatch):
+    from evals import judge
+    from evals.judge import ClaimScore
+
+    calls = []
+    monkeypatch.setattr(
+        judge, "judge_support", lambda claims, **kw: calls.append("s") or [ClaimScore(None, {})]
+    )
+    monkeypatch.setattr(judge, "judge_correctness", lambda *a, **kw: calls.append("c"))
+
+    out = ae.ModelJudge({}, 1.0, "2026-11-30")(q_with(), result())
+
+    assert out["correctness"] is None and out["rejudged"] == ["support", "correctness"]
+    assert calls == ["s", "s", "c", "c"]
+
+
+def test_a_judged_run_records_its_cache_hits(tmp_path, monkeypatch):
+    class CachingJudge(FakeJudge):
+        cache = SimpleNamespace(hits=3, misses=1)
+
+    monkeypatch.setattr("backend.agent.graph.answer_question", lambda q, t, *, deps, mode: result())
+    monkeypatch.setattr(ae, "replace", lambda obj, **kw: SimpleNamespace(**(vars(obj) | kw)))
+    argv = ["--set", "development", "--ids", "num-002", "--out", str(tmp_path)]
+    ae.main(argv, connect=FakeConn, deps_for=fake_deps, judge_factory=lambda s, a: CachingJudge())
+
+    saved = json.loads(next(tmp_path.glob("*.json")).read_text())
+    assert saved["spend"]["judge_cache"] == {"hits": 3, "misses": 1}
+
+
+# ---- the agent's own searches for the cutoff rule (task 6b.9) ----------------------------------------
+
+
+def test_half_keeps_only_that_half_of_the_probes():
+    qs = ae.select(["development", "probe"], half="tuning")
+
+    assert {q.split for q in qs if q.set == "probe"} == {"tuning"}
+    assert any(q.set == "development" for q in qs)
+
+
+@pytest.mark.parametrize(
+    ("argv", "half"),
+    [
+        ([], "tuning"),
+        (["--set", "probe"], "tuning"),
+        (["--set", "probe", "--half", "judging"], "judging"),
+        (["--set", "development"], None),
+    ],
+)
+def test_the_probe_set_runs_its_tuning_half_unless_judging_is_asked_for(monkeypatch, argv, half):
+    # ADR 0060 decision 11: a run with the default sets must not read the judging half
+    seen = {}
+
+    def fake_run_main(args, *rest):
+        seen["half"] = args.half
+        return 0
+
+    monkeypatch.setattr(ae, "run_main", fake_run_main)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
+
+    assert ae.main(argv) == 0
+    assert seen["half"] == half
+
+
+def test_an_agent_record_carries_its_searches_for_the_cutoff_rule():
+    from backend.agent.tools import ResearchOutcome
+    from evals.snapshot import load_snapshot
+    from tests.test_cutoff import agent_search
+
+    q = QUESTIONS["num-002"]
+    company = __import__("backend.agent.resolve", fromlist=["Company"]).Company(
+        "005930", "00126380", "삼성전자"
+    )
+    s = agent_search(company, "2025FY", kept=[(1, 0.9)])
+    research = ResearchOutcome(ae_retrieval((s,)), None, 1, {})
+    r = result(mode="agent", research=research, retrieval=research.retrieval)
+
+    rec = ae.score(q, r, judged=None, stored=lambda keys: set(keys), snapshot=load_snapshot())
+
+    cut = rec["rerank"]
+    assert (cut["id"], cut["outcome"], cut["sources"]) == (q.id, q.outcome, len(q.sources))
+    assert cut["rerank_language"] == "ko" and len(cut["rerank_scores"]) == 1
+    assert cut["rerank_scores"][0]["top5"] == [0.9]
+
+
+def test_a_pipeline_record_carries_no_cutoff_record():
+    rec = ae.score(q_with(), result(), judged=None, stored=lambda keys: set(keys))
+
+    assert rec["rerank"] is None
+
+
+def ae_retrieval(results):
+    from backend.agent.retrieve import Retrieval
+
+    return Retrieval(tuple(results), ())

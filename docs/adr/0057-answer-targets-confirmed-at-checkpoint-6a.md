@@ -1,6 +1,6 @@
 # ADR 0057: Answer targets confirmed at checkpoint 6a: A5 counts the asked figures, A6 basis where gold states one, A8 gated from step 7, A9 set
 
-Date: 2026-12-02 · Status: accepted (owner, 2026-12-02) · Task 6a.20 · Amends ADR 0034 (the answer targets), ADR 0044 decision 9 (A9), SPEC §2
+Date: 2026-12-02 · Status: accepted (owner, 2026-12-02); amended by 0078 (A9's bar is v1's; v2's cost is reported) · Task 6a.20 · Amends ADR 0034 (the answer targets), ADR 0044 decision 9 (A9), SPEC §2
 
 ## Context
 - SPEC §2's answer targets were drafts to be confirmed or moved at checkpoint 6a, the first answer-level eval. Scores: `evals/results/README.md`, checkpoint 6a sections.
@@ -27,4 +27,4 @@ Date: 2026-12-02 · Status: accepted (owner, 2026-12-02) · Task 6a.20 · Amends
 - **A5 rests on the computed figure where the inputs are context.** A short percentage (2.7%, 68.6%) is easier to match by accident than a nine-digit amount, and a margin computed from wrong inputs can round the same. The judge's correctness and the all-figures score sit beside A5 for that reason.
 - **The labeller had seen the 2026-12-02 runs.** A fresh-context reviewer checked every multi-figure question against the rule. Three first-draft labels that turned failing questions into passes were reverted (ev-006, pr-k2-t, the "최근 분기" pair qu-002 and rq-007), along with text-002, and the rule was narrowed.
 - **A5 covers every question with gold figures,** text and probe questions included, as before.
-- **Baseline runs from before task 6a.17** rescore with that run's English matching, since `rescore` reads recorded misses.
+- **Baseline runs from before task 6a.17** rescore with that run's English matching, since `rescore` reads recorded misses. (Since task L.6b it also looks for each recorded miss again with today's matcher.)

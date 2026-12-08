@@ -1,0 +1,115 @@
+{
+ "rule": "ADR 0055",
+ "keep": 0.95,
+ "top_k": 5,
+ "margin": 0.001,
+ "refusal_share": 0.05,
+ "understand_run": "evals/results/2026-11-30T152750_understand_development-probe.json",
+ "one_value": false,
+ "ko": {
+  "units": 110,
+  "past_top_k": 21,
+  "outside_depth": 5,
+  "fallbacks_left_out": 0,
+  "percentile_value": 0.6679266691207886,
+  "cutoff": 0.6669,
+  "lowered_for_refusals": false,
+  "floor": 0.6091,
+  "kept": 106,
+  "lost": [
+   {
+    "id": "cmp-009",
+    "score": 0.6101704835891724
+   },
+   {
+    "id": "pr-b3-t",
+    "score": 0.6327512264251709
+   },
+   {
+    "id": "cmp-013",
+    "score": 0.660244882106781
+   },
+   {
+    "id": "my-004",
+    "score": 0.6661761999130249
+   }
+  ],
+  "questions": 88,
+  "bound_applies": true,
+  "cutoff_refusals": [
+   "cmp-011",
+   "my-011",
+   "cmp-010"
+  ],
+  "no_passages": [
+   "ev-007",
+   "pr-c3-t"
+  ]
+ },
+ "en": {
+  "units": 20,
+  "past_top_k": 3,
+  "outside_depth": 0,
+  "fallbacks_left_out": 0,
+  "percentile_value": 0.6595808863639832,
+  "cutoff": 0.6489,
+  "own_value": 0.6585,
+  "kept_by_korean_value": 18,
+  "pairs": 15,
+  "unpaired_duplicates": [
+   "text-001-en",
+   "cmp-001-en",
+   "fu-001-en",
+   "fu-002-en",
+   "fu-006-en"
+  ],
+  "offset": 0.017909646034240723,
+  "by": "paired offset",
+  "lowered_for_refusals": false,
+  "floor": 0.5911,
+  "kept": 19,
+  "lost": [
+   {
+    "id": "text-003-en",
+    "score": 0.572443425655365
+   }
+  ],
+  "questions": 17,
+  "bound_applies": false,
+  "cutoff_refusals": [
+   "text-003-en"
+  ],
+  "no_passages": []
+ },
+ "refusal_side": [
+  {
+   "id": "pr-d3-t",
+   "language": "ko",
+   "top": 0.7423642873764038,
+   "clears": true
+  },
+  {
+   "id": "pr-f2-t",
+   "language": "ko",
+   "top": 0.7397528290748596,
+   "clears": true
+  }
+ ],
+ "refusal_cleared": 2,
+ "fallback_searches": 0,
+ "searches": 163,
+ "runs": [
+  {
+   "path": "evals/results/2026-12-02T232627_hybrid_rerank_resolved_development.json",
+   "sha256": "a5787ee288e850f5c11fb7530abcb006077cad3ccb580bd1078c6dff89b73e8d"
+  },
+  {
+   "path": "evals/results/2026-12-02T232643_hybrid_rerank_resolved_probe-tuning.json",
+   "sha256": "250376ce1b33a7430f7a9dcb05be84d3961f998b563205b6cdb71fe6f2e9513a"
+  }
+ ],
+ "reranker": {
+  "id": "voyage/rerank-3",
+  "instruction": "Rank passages from Korean company filings. A passage is relevant only if it contains the specific figure, table row or statement that answers the question; a general overview of the same topic is not relevant."
+ }
+}

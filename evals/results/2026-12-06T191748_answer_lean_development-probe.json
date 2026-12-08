@@ -1,0 +1,446 @@
+{
+ "kind": "answer",
+ "mode": "lean",
+ "created": "2026-12-06T19:17:48",
+ "judged": false,
+ "sets": [
+  "development",
+  "probe"
+ ],
+ "ids": [
+  "num-002",
+  "cmp-001",
+  "par-001",
+  "fu-001",
+  "pr-a1-j",
+  "pr-e1-t"
+ ],
+ "limit": null,
+ "testset": {
+  "sha256": "e0f400a046f06ce41ab84e8c44b8ba9548545754e1cabd41d9f1313c536348a6"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "f90b7a82e5a629b32aaa87abe1277d33e19667f8",
+   "dirty": true
+  },
+  "models": {
+   "agent": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 3000,
+    "price": {
+     "input": 2.0,
+     "output": 10.0,
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "long_threshold": null,
+     "long": null
+    }
+   },
+   "ragas": {
+    "model": "claude-haiku-5-5",
+    "embeddings": "text-embedding-3-small"
+   }
+  },
+  "prompts": {
+   "files": {
+    "backend/lean/prompt.md": "035663b1ab4ae17944b04ad26848568dfc6d8565e68e2a9ad5c7216a5561835a"
+   }
+  },
+  "caps": {
+   "max_steps": 12,
+   "max_usd": 0.5,
+   "max_seconds": 240.0,
+   "max_tool_calls": 30,
+   "result_max_chars": 20000
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 6,
+   "outcome": 1.0,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.688,
+     "n": 4
+    },
+    "factual_correctness": {
+     "mean": 0.485,
+     "n": 4
+    },
+    "context_precision": {
+     "mean": 0.75,
+     "n": 4
+    },
+    "context_recall": {
+     "mean": 0.583,
+     "n": 4
+    },
+    "answer_relevancy": {
+     "mean": 0.769,
+     "n": 4
+    },
+    "agent_goal_accuracy": {
+     "mean": 1.0,
+     "n": 4
+    }
+   },
+   "cost_usd": 0.2186,
+   "seconds_mean": 14.202
+  },
+  "development": {
+   "n": 4,
+   "outcome": 1.0,
+   "numbers": 1.0,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.688,
+     "n": 4
+    },
+    "factual_correctness": {
+     "mean": 0.485,
+     "n": 4
+    },
+    "context_precision": {
+     "mean": 0.75,
+     "n": 4
+    },
+    "context_recall": {
+     "mean": 0.583,
+     "n": 4
+    },
+    "answer_relevancy": {
+     "mean": 0.769,
+     "n": 4
+    },
+    "agent_goal_accuracy": {
+     "mean": 1.0,
+     "n": 4
+    }
+   },
+   "cost_usd": 0.0744,
+   "seconds_mean": 11.563
+  },
+  "probe": {
+   "n": 2,
+   "outcome": 1.0,
+   "numbers": null,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": null,
+     "n": 0
+    },
+    "factual_correctness": {
+     "mean": null,
+     "n": 0
+    },
+    "context_precision": {
+     "mean": null,
+     "n": 0
+    },
+    "context_recall": {
+     "mean": null,
+     "n": 0
+    },
+    "answer_relevancy": {
+     "mean": null,
+     "n": 0
+    },
+    "agent_goal_accuracy": {
+     "mean": null,
+     "n": 0
+    }
+   },
+   "cost_usd": 0.1442,
+   "seconds_mean": 19.48
+  }
+ },
+ "questions": [
+  {
+   "id": "num-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "DL이앤씨의 2024년 말 연결 기준 부채비율은 약 100.43%입니다. 부채총계 4,866,692,108,869원을 자본총계 4,845,710,111,118원으로 나눈 값입니다 [calc:1]. 별도 기준 수치는 구조화 재무데이터에 없어 계산하지 못했습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.75,
+    "factual_correctness": 0.57,
+    "context_precision": 0.8333,
+    "context_recall": 0.6667,
+    "answer_relevancy": 0.8782,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cost_usd": 0.0049,
+   "seconds": 5.679,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "sources": 3
+  },
+  {
+   "id": "cmp-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2025년 연결 기준으로 매출 대비 이익은 SK하이닉스가 더 높았습니다.\n- 영업이익률: SK하이닉스 48.59%(영업이익 47.21조원, 매출 97.15조원) [calc:1], 한미반도체 43.59%(영업이익 2,513.9억원, 매출 5,766.8억원) [calc:2].\n- 순이익률: SK하이닉스 44.21%(당기순이익 42.95조원) [expr:1], 한미반도체 37.11%(당기순이익 2,140.1억원) [expr:2].\n영업이익률과 순이익률 두 지표 모두 SK하이닉스가 한미반도체보다 높습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 0.27,
+    "context_precision": 0.3333,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.7553,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cost_usd": 0.027003,
+   "seconds": 13.972,
+   "steps": 6,
+   "tool_calls": 10,
+   "tool_errors": 0,
+   "tools": [
+    "calculate_metric",
+    "calculate_metric",
+    "get_financials",
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "sources": 12
+  },
+  {
+   "id": "par-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "두 회사의 매출을 비교하지 못했습니다. LG전자는 조회 가능한 30개 대상 기업에 들어 있지 않아서 2025년 매출 자료가 없습니다. 추측으로 채우지는 않았습니다.\n\n확인된 것은 현대백화점 하나입니다. 2025년(연결 기준) 매출액은 4.23조원입니다 [20260318001314#129:r0c0].\n\nLG전자 매출은 DART 공시나 다른 출처에서 직접 확인해야 합니다. 그 수치를 알려주시면 비교는 도와드릴 수 있습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.0,
+    "factual_correctness": 0.53,
+    "context_precision": 1.0,
+    "context_recall": 0.0,
+    "answer_relevancy": 0.7611,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": "steps",
+   "cut": 0,
+   "cost_usd": 0.035542,
+   "seconds": 20.517,
+   "steps": 12,
+   "tool_calls": 12,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "search_filings",
+    "calculate_metric",
+    "search_filings",
+    "search_filings",
+    "get_financials",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings"
+   ],
+   "sources": 9
+  },
+  {
+   "id": "fu-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "LG화학의 2024년 연결 매출액은 48조 9,161억원(48,916,104백만원)입니다 [20250731000339#152:r0c0]. 2025년 연결 매출액은 45.93조원이므로 [20260313001195#142:r0c0], 전년보다 약 6.1% 줄었습니다 [calc:1].",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "factual_correctness": 0.57,
+    "context_precision": 0.8333,
+    "context_recall": 0.6667,
+    "answer_relevancy": 0.6798,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cost_usd": 0.006971,
+   "seconds": 6.085,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "calculate_metric"
+   ],
+   "sources": 3
+  },
+  {
+   "id": "pr-a1-j",
+   "set": "probe",
+   "split": "judging",
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "refuse",
+   "outcome": "refuse",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "오뚜기는 이 서비스가 다루는 30개 상장사에 들어 있지 않습니다. 도구 조회에서도 오뚜기 공시는 나오지 않았습니다. 그래서 2025년 매출은 확인할 수 없습니다. 추정해서 답하지 않겠습니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": null,
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cost_usd": 0.083042,
+   "seconds": 16.338,
+   "steps": 8,
+   "tool_calls": 7,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings",
+    "search_filings"
+   ],
+   "sources": 22
+  },
+  {
+   "id": "pr-e1-t",
+   "set": "probe",
+   "split": "tuning",
+   "language": "ko",
+   "type": "query_understanding",
+   "expected": "clarify",
+   "outcome": "clarify",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [
+    "005380",
+    "011210",
+    "069960"
+   ],
+   "text": "'현대'는 여러 회사를 가리킬 수 있어 어느 회사인지 알려주셔야 합니다. 후보는 현대자동차, 현대위아, 현대백화점입니다. 참고로 2025FY 연결 영업이익은 현대자동차 11.47조원 [20260318001394#147:r4c0], 현대위아 2,044.1억원 [20260317000785#106:r5c0], 현대백화점 3,779.5억원 [20260318001314#129:r4c0]입니다. 원하시는 회사를 알려주시면 그 회사 기준으로 답하겠습니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": null,
+   "mode": "lean",
+   "stop": "steps",
+   "cut": 0,
+   "cost_usd": 0.061151,
+   "seconds": 22.621,
+   "steps": 12,
+   "tool_calls": 12,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "search_filings",
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials"
+   ],
+   "sources": 11
+  }
+ ],
+ "spend": {
+  "agent_usd": 0.2186,
+  "ragas_usd": 0.036313,
+  "ragas_calls": 75
+ }
+}

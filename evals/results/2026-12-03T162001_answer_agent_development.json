@@ -1,0 +1,4838 @@
+{
+ "kind": "answer",
+ "mode": "agent",
+ "created": "2026-12-03T16:20:01",
+ "sets": [
+  "development"
+ ],
+ "ids": [
+  "cmp-001",
+  "cmp-002",
+  "cmp-003",
+  "cmp-004",
+  "cmp-005",
+  "cmp-006",
+  "cmp-007",
+  "cmp-008",
+  "cmp-009",
+  "cmp-010",
+  "cmp-011",
+  "cmp-012",
+  "cmp-013",
+  "cmp-014",
+  "cmp-015",
+  "cmp-016",
+  "cmp-017",
+  "my-001",
+  "my-002",
+  "my-003",
+  "my-004",
+  "my-005",
+  "my-006",
+  "my-007",
+  "my-008",
+  "my-009",
+  "my-010",
+  "my-011",
+  "my-012",
+  "my-013"
+ ],
+ "limit": null,
+ "oracle": false,
+ "facts": {
+  "on": false,
+  "module_sha256": null
+ },
+ "judged": true,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "07019974037c3abc2a56e10ff14a89d55edda96b",
+   "dirty": true
+  },
+  "prompts": {
+   "hash": "abc5f1fc8dfccc495a731c84250b26532045280e4198caf07689098710c2650f",
+   "data_rule_sha256": "3b132644eba236387f75db8427a3d0b65e49f2ea552df9d2a5519ce88f7ddd43",
+   "files": {
+    "backend/agent/prompts/best_effort.md": "cbd4faef553403fce5112c40b9bc166f38286acf214f56b6d88a55e8ce8f6600",
+    "backend/agent/prompts/generate.md": "6aff12875b68f0a4472138576d025ac4fd8085ff98f1373268ce51dd72c01f4d",
+    "backend/agent/prompts/research.md": "412b5b87fe0253cfe3e8d183f6bb5f1d9ff6a3ad666a9ed98a14f83c4ab45bfc",
+    "backend/agent/prompts/understand.md": "961593554348308b841fad8a4e6329b7ce4d7ccdeb8aa1f50f1030978b057c69",
+    "backend/agent/prompts/verify.md": "df7f014dc00826f2cc7f90f3a86b2d495cb3e27f68aac0d17284dbc3f81aaab8",
+    "evals/prompts/judge_answer.md": "c1bc6652e8142be11cbba645c250c51c6f3aae9bbdc99e01d3af3bc0e3f18efc",
+    "evals/prompts/judge_support.md": "92b1e0b39fd259bf0f22bf207eb596b88949e95c28890dde1a78be83c75e0281"
+   }
+  },
+  "models": {
+   "understand": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "low",
+     "max_tokens": 4000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 10
+   },
+   "generate": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "verify": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 6000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "research": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 3000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 20
+   },
+   "best_effort": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-haiku-5-5",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125,
+      "long_threshold": 100000,
+      "long": {
+       "input": 0.5,
+       "output": 2.5,
+       "cache_read": 0.05,
+       "cache_write": 0.625,
+       "long_threshold": null,
+       "long": null
+      }
+     }
+    },
+    "fallback": {
+     "provider": "openai",
+     "model": "gpt-5-mini-2025-08-07",
+     "effort": "medium",
+     "max_tokens": 8000,
+     "price": {
+      "input": 0.25,
+      "output": 2.0,
+      "cache_read": 0.025,
+      "cache_write": 0.25,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "deadline_s": 25
+   },
+   "judge": {
+    "primary": {
+     "provider": "anthropic",
+     "model": "claude-sonnet-5-5",
+     "effort": "low",
+     "max_tokens": 8000,
+     "price": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write": 2.5,
+      "long_threshold": null,
+      "long": null
+     }
+    },
+    "fallback": null,
+    "deadline_s": 90
+   }
+  },
+  "caps": {
+   "question_max_usd": 0.04,
+   "question_max_seconds": 60,
+   "run_max_usd": 1.5
+  },
+  "embedding": {
+   "model_id": 1,
+   "name": "BAAI/bge-m3",
+   "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+   "dims": 1024,
+   "variant": "full",
+   "skip_notes_tables": false
+  },
+  "reranker": {
+   "model": "voyage/rerank-3",
+   "instruction_sha256": "3a4f17c8eefbee67b9ae918ec48d2471b3cf663884694e4fe8afaf63f21fa843",
+   "cutoffs": {
+    "ko": 0.6666,
+    "en": 0.649
+   },
+   "cutoffs_by_mode": {
+    "pipeline": {
+     "ko": 0.6666,
+     "en": 0.649
+    },
+    "agent": {
+     "ko": 0.6666,
+     "en": 0.649
+    }
+   }
+  },
+  "mode": "agent"
+ },
+ "search": {
+  "top_k": 5,
+  "mode": "agent",
+  "cutoff": {
+   "by": "language of the reranked text (ADR 0055)",
+   "ko": 0.6666,
+   "en": 0.649
+  },
+  "rerank_depth": 50,
+  "with_question": true,
+  "max_searches": null,
+  "basis_filter": "written only"
+ },
+ "spend": {
+  "pipeline_usd": 0.088941,
+  "judge": {
+   "label": "judge",
+   "max_usd": 1.5,
+   "max_seconds": null,
+   "spent_usd": 0.220174,
+   "spent_by_provider": {
+    "anthropic": 0.220174
+   },
+   "calls": {
+    "judge": 54
+   },
+   "fallbacks": {},
+   "failures": {},
+   "invalid_tool_inputs": {},
+   "max_voyage_tokens": null,
+   "voyage_tokens": 0,
+   "voyage_usd": 0.0,
+   "cancelled": false
+  },
+  "judge_cache": {
+   "hits": 0,
+   "misses": 54
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 30,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.767,
+    "k": 23,
+    "n": 30,
+    "ci": [
+     0.591,
+     0.882
+    ]
+   },
+   "confusion": {
+    "answer->answer": 23,
+    "answer->partial": 4,
+    "answer->refuse": 2,
+    "partial->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "unanswered": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 3
+   },
+   "numbers": {
+    "rate": 0.682,
+    "k": 15,
+    "n": 22,
+    "ci": [
+     0.473,
+     0.836
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.636,
+    "k": 14,
+    "n": 22,
+    "ci": [
+     0.43,
+     0.803
+    ]
+   },
+   "citations": {
+    "chunk_citations": 85,
+    "stored": 85,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 72,
+    "n": 72,
+    "ci": [
+     0.949,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 17,
+    "partial": 10
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.148,
+    "k": 4,
+    "n": 27,
+    "ci": [
+     0.059,
+     0.325
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 135,
+    "verify:note_amount": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.088941,
+    "mean": 0.002965,
+    "p50": 0.003027,
+    "p95": 0.005695,
+    "max": 0.0066
+   },
+   "seconds": {
+    "total": 664.07,
+    "mean": 22.135667,
+    "p50": 21.08,
+    "p95": 32.51,
+    "max": 37.5
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 2164581,
+   "agent": {
+    "questions": 30,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 18,
+     "calculate": 12,
+     "search_filings": 73
+    },
+    "tool_outcomes": {
+     "ok": 76,
+     "empty": 13,
+     "refused": 14,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "development": {
+   "n": 30,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.767,
+    "k": 23,
+    "n": 30,
+    "ci": [
+     0.591,
+     0.882
+    ]
+   },
+   "confusion": {
+    "answer->answer": 23,
+    "answer->partial": 4,
+    "answer->refuse": 2,
+    "partial->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "unanswered": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 3
+   },
+   "numbers": {
+    "rate": 0.682,
+    "k": 15,
+    "n": 22,
+    "ci": [
+     0.473,
+     0.836
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.636,
+    "k": 14,
+    "n": 22,
+    "ci": [
+     0.43,
+     0.803
+    ]
+   },
+   "citations": {
+    "chunk_citations": 85,
+    "stored": 85,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 72,
+    "n": 72,
+    "ci": [
+     0.949,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 17,
+    "partial": 10
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.148,
+    "k": 4,
+    "n": 27,
+    "ci": [
+     0.059,
+     0.325
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 135,
+    "verify:note_amount": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.088941,
+    "mean": 0.002965,
+    "p50": 0.003027,
+    "p95": 0.005695,
+    "max": 0.0066
+   },
+   "seconds": {
+    "total": 664.07,
+    "mean": 22.135667,
+    "p50": 21.08,
+    "p95": 32.51,
+    "max": 37.5
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 2164581,
+   "agent": {
+    "questions": 30,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 18,
+     "calculate": 12,
+     "search_filings": 73
+    },
+    "tool_outcomes": {
+     "ok": 76,
+     "empty": 13,
+     "refused": 14,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "development:ko": {
+   "n": 30,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.767,
+    "k": 23,
+    "n": 30,
+    "ci": [
+     0.591,
+     0.882
+    ]
+   },
+   "confusion": {
+    "answer->answer": 23,
+    "answer->partial": 4,
+    "answer->refuse": 2,
+    "partial->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "unanswered": {
+    "rate": 0.1,
+    "k": 3,
+    "n": 30,
+    "ci": [
+     0.035,
+     0.256
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 3
+   },
+   "numbers": {
+    "rate": 0.682,
+    "k": 15,
+    "n": 22,
+    "ci": [
+     0.473,
+     0.836
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.636,
+    "k": 14,
+    "n": 22,
+    "ci": [
+     0.43,
+     0.803
+    ]
+   },
+   "citations": {
+    "chunk_citations": 85,
+    "stored": 85,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 72,
+    "n": 72,
+    "ci": [
+     0.949,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 17,
+    "partial": 10
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.148,
+    "k": 4,
+    "n": 27,
+    "ci": [
+     0.059,
+     0.325
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 135,
+    "verify:note_amount": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.088941,
+    "mean": 0.002965,
+    "p50": 0.003027,
+    "p95": 0.005695,
+    "max": 0.0066
+   },
+   "seconds": {
+    "total": 664.07,
+    "mean": 22.135667,
+    "p50": 21.08,
+    "p95": 32.51,
+    "max": 37.5
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 2164581,
+   "agent": {
+    "questions": 30,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 18,
+     "calculate": 12,
+     "search_filings": 73
+    },
+    "tool_outcomes": {
+     "ok": 76,
+     "empty": 13,
+     "refused": 14,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "expected:answer": {
+   "n": 29,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.793,
+    "k": 23,
+    "n": 29,
+    "ci": [
+     0.616,
+     0.902
+    ]
+   },
+   "confusion": {
+    "answer->answer": 23,
+    "answer->partial": 4,
+    "answer->refuse": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.069,
+    "k": 2,
+    "n": 29,
+    "ci": [
+     0.019,
+     0.22
+    ]
+   },
+   "unanswered": {
+    "rate": 0.069,
+    "k": 2,
+    "n": 29,
+    "ci": [
+     0.019,
+     0.22
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 2
+   },
+   "numbers": {
+    "rate": 0.682,
+    "k": 15,
+    "n": 22,
+    "ci": [
+     0.473,
+     0.836
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.636,
+    "k": 14,
+    "n": 22,
+    "ci": [
+     0.43,
+     0.803
+    ]
+   },
+   "citations": {
+    "chunk_citations": 85,
+    "stored": 85,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 72,
+    "n": 72,
+    "ci": [
+     0.949,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 17,
+    "partial": 10
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.148,
+    "k": 4,
+    "n": 27,
+    "ci": [
+     0.059,
+     0.325
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 115,
+    "verify:note_amount": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.087764,
+    "mean": 0.003026,
+    "p50": 0.003112,
+    "p95": 0.005695,
+    "max": 0.0066
+   },
+   "seconds": {
+    "total": 650.78,
+    "mean": 22.44069,
+    "p50": 21.21,
+    "p95": 32.51,
+    "max": 37.5
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 1985299,
+   "agent": {
+    "questions": 29,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 18,
+     "calculate": 12,
+     "search_filings": 67
+    },
+    "tool_outcomes": {
+     "ok": 76,
+     "empty": 9,
+     "refused": 12,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "expected:partial": {
+   "n": 1,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 1,
+    "ci": [
+     0.0,
+     0.793
+    ]
+   },
+   "confusion": {
+    "partial->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "unanswered": {
+    "rate": 1.0,
+    "k": 1,
+    "n": 1,
+    "ci": [
+     0.207,
+     1.0
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "numbers_all": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "citations": {
+    "chunk_citations": 0,
+    "stored": 0,
+    "rate": null,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "support_unscored": 0,
+   "correctness": {},
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 20
+   },
+   "cost_usd": {
+    "total": 0.001177,
+    "mean": 0.001177,
+    "p50": 0.001177,
+    "p95": 0.001177,
+    "max": 0.001177
+   },
+   "seconds": {
+    "total": 13.29,
+    "mean": 13.29,
+    "p50": 13.29,
+    "p95": 13.29,
+    "max": 13.29
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 179282,
+   "agent": {
+    "questions": 1,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "search_filings": 6
+    },
+    "tool_outcomes": {
+     "ok": 0,
+     "empty": 4,
+     "refused": 2,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "type:comparison": {
+   "n": 17,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.706,
+    "k": 12,
+    "n": 17,
+    "ci": [
+     0.469,
+     0.867
+    ]
+   },
+   "confusion": {
+    "answer->answer": 12,
+    "answer->partial": 3,
+    "answer->refuse": 2
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.118,
+    "k": 2,
+    "n": 17,
+    "ci": [
+     0.033,
+     0.343
+    ]
+   },
+   "unanswered": {
+    "rate": 0.118,
+    "k": 2,
+    "n": 17,
+    "ci": [
+     0.033,
+     0.343
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 2
+   },
+   "numbers": {
+    "rate": 0.733,
+    "k": 11,
+    "n": 15,
+    "ci": [
+     0.48,
+     0.891
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.667,
+    "k": 10,
+    "n": 15,
+    "ci": [
+     0.417,
+     0.848
+    ]
+   },
+   "citations": {
+    "chunk_citations": 46,
+    "stored": 46,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 33,
+    "n": 33,
+    "ci": [
+     0.896,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 10,
+    "partial": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.133,
+    "k": 2,
+    "n": 15,
+    "ci": [
+     0.037,
+     0.379
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 57,
+    "verify:note_amount": 1,
+    "verify:unneeded_citation": 2,
+    "verify:unsupported": 3
+   },
+   "cost_usd": {
+    "total": 0.043222,
+    "mean": 0.002542,
+    "p50": 0.002566,
+    "p95": 0.004417,
+    "max": 0.004417
+   },
+   "seconds": {
+    "total": 358.24,
+    "mean": 21.072941,
+    "p50": 19.26,
+    "p95": 32.51,
+    "max": 32.51
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 885571,
+   "agent": {
+    "questions": 17,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "get_financials": 15,
+     "calculate": 11,
+     "search_filings": 30
+    },
+    "tool_outcomes": {
+     "ok": 41,
+     "empty": 8,
+     "refused": 7,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  },
+  "type:multi_year": {
+   "n": 13,
+   "errors": 0,
+   "outcome": {
+    "rate": 0.846,
+    "k": 11,
+    "n": 13,
+    "ci": [
+     0.578,
+     0.957
+    ]
+   },
+   "confusion": {
+    "answer->answer": 11,
+    "answer->partial": 1,
+    "partial->refuse": 1
+   },
+   "refusal": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "false_refusal": {
+    "rate": 0.077,
+    "k": 1,
+    "n": 13,
+    "ci": [
+     0.014,
+     0.333
+    ]
+   },
+   "unanswered": {
+    "rate": 0.077,
+    "k": 1,
+    "n": 13,
+    "ci": [
+     0.014,
+     0.333
+    ]
+   },
+   "false_refusal_at": {
+    "generate": 1
+   },
+   "numbers": {
+    "rate": 0.571,
+    "k": 4,
+    "n": 7,
+    "ci": [
+     0.25,
+     0.842
+    ]
+   },
+   "numbers_all": {
+    "rate": 0.571,
+    "k": 4,
+    "n": 7,
+    "ci": [
+     0.25,
+     0.842
+    ]
+   },
+   "citations": {
+    "chunk_citations": 39,
+    "stored": 39,
+    "rate": 1.0,
+    "dart_data": 0
+   },
+   "support": {
+    "rate": 1.0,
+    "k": 39,
+    "n": 39,
+    "ci": [
+     0.91,
+     1.0
+    ]
+   },
+   "support_unscored": 0,
+   "correctness": {
+    "correct": 7,
+    "partial": 5
+   },
+   "correctness_unscored": 0,
+   "confidently_wrong": {
+    "rate": 0.167,
+    "k": 2,
+    "n": 12,
+    "ci": [
+     0.047,
+     0.448
+    ]
+   },
+   "gap_stated": {
+    "rate": null,
+    "k": 0,
+    "n": 0,
+    "ci": null
+   },
+   "gap_in_notes": 0,
+   "facts": null,
+   "drops": {
+    "cutoff:cutoff": 78
+   },
+   "cost_usd": {
+    "total": 0.045719,
+    "mean": 0.003517,
+    "p50": 0.00381,
+    "p95": 0.0066,
+    "max": 0.0066
+   },
+   "seconds": {
+    "total": 305.83,
+    "mean": 23.525385,
+    "p50": 24.16,
+    "p95": 37.5,
+    "max": 37.5
+   },
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 1279010,
+   "agent": {
+    "questions": 13,
+    "loops": {
+     "mean": 1.0,
+     "max": 1
+    },
+    "tool_calls": {
+     "search_filings": 43,
+     "get_financials": 3,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 35,
+     "empty": 5,
+     "refused": 7,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit_questions": 0,
+    "caps_hit": {},
+    "best_effort_questions": 0
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "cmp-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "SK하이닉스의 2025년 연간 영업이익률(연결 기준)은 48.59%입니다.[1] 한미반도체의 2025년 연간 영업이익률(연결 기준)은 43.59%입니다.[2] 따라서 2025년 매출 대비 영업이익은 SK하이닉스(48.59%)가 한미반도체(43.59%)보다 높습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- 이익은 영업이익 기준으로 계산했으며, 당기순이익 기준 비교는 포함하지 않습니다.\n\n출처:\n[1] 계산: SK하이닉스 2025FY 영업이익(손실) / SK하이닉스 2025FY 매출액 × 100 = 48.59% (입력 [3] [4])\n[2] 계산: 한미반도체 2025FY 영업이익(손실) / 한미반도체 2025FY 수익(매출액) × 100 = 43.59% (입력 [5] [6])\n[3] SK하이닉스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익(손실) / 제 78 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635\n[4] SK하이닉스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 (주4,24,31) / 제 78 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635\n[5] 한미반도체 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익(손실) / 제 46 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260312001230\n[6] 한미반도체 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 수익(매출액) / 제 46 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260312001230",
+   "claims": 3,
+   "missing": [],
+   "caveats": [
+    "이익은 영업이익 기준으로 계산했으며, 당기순이익 기준 비교는 포함하지 않습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true,
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer names SK하이닉스 and gives operating margins of 48.59% vs 43.59%, which match the gold's 48.6% and 43.6%."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003112,
+   "seconds": 19.26,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: SK하이닉스, 한미반도체 · 2025FY · proceed",
+    "get_financials SK하이닉스, 한미반도체 2025FY: 매출액, 영업이익 → ok",
+    "calculate ratio(20260317000635#104:r4c0, 20260317000635#104:r0c0) → ok",
+    "calculate ratio(20260312001230#64:r5c0, 20260312001230#64:r0c0) → ok",
+    "researched: 1 loops · 3 tool calls · 0 passages · 4 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "000660",
+     "042700"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "calculate": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대자동차의 2024년 연결 기준 매출 대비 영업이익률은 8.13%입니다.[1] 현대위아의 2024년 연결 기준 매출 대비 영업이익률은 2.67%입니다.[2] 따라서 2024년 연결 기준 매출 대비 영업이익률은 현대자동차(8.13%)가 현대위아(2.67%)보다 높습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: 현대자동차 2024FY 영업이익 / 현대자동차 2024FY 매출액 × 100 = 8.13% (입력 [3] [4])\n[2] 계산: 현대위아 2024FY 영업이익 / 현대위아 2024FY 매출액 × 100 = 2.67% (입력 [5] [6])\n[3] 현대자동차 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익 / 제 57 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[4] 현대자동차 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 57 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312001148\n[5] 현대위아 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익 / 제 49 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250313000158\n[6] 현대위아 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 49 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250313000158",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 6,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": false,
+    "unmatched": [
+     "현대자동차 매출액",
+     "현대자동차 영업이익",
+     "현대위아 매출액",
+     "현대위아 영업이익"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true,
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer names 현대자동차 as higher with operating margins of 8.13% vs 2.67%, consistent with the gold's ~8.1% and ~2.7%; absolute figures were omitted but not asked."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002208,
+   "seconds": 21.21,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 현대자동차, 현대위아 · 2024FY · proceed",
+    "get_financials 현대자동차, 현대위아 2024FY: 매출액, 영업이익 → ok",
+    "calculate ratio(20250312001148#125:r4c0, 20250312001148#125:r0c0) → ok",
+    "calculate ratio(20250313000158#110:r5c0, 20250313000158#110:r0c0) → ok",
+    "researched: 1 loops · 3 tool calls · 0 passages · 4 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005380",
+     "011210"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "calculate": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "NAVER의 2025년(제27기) 연결 기준 연구개발비는 영업수익의 18.5%입니다.[1] 카카오의 2025년(제31기) 연결 기준 연구개발비는 매출액의 16.0%입니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- 네이버 비율은 영업수익, 카카오 비율은 매출액을 기준으로 하므로 두 비율은 직접 비교할 수 없습니다.\n\n공시에서 찾지 못한 부분:\n- 카카오의 2025년 연구개발비를 영업수익으로 나눈 비율은 근거에 없습니다.\n\n출처:\n[1] NAVER 사업보고서 (2025.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001021\n[2] 카카오 사업보고서 (2025.12) · II. 사업의 내용 > 6. (제조서비스업)주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001423",
+   "claims": 2,
+   "missing": [
+    "카카오의 2025년 연구개발비를 영업수익으로 나눈 비율은 근거에 없습니다."
+   ],
+   "caveats": [
+    "네이버 비율은 영업수익, 카카오 비율은 매출액을 기준으로 하므로 두 비율은 직접 비교할 수 없습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260313001021#80": true
+      },
+      "reason": "supported: the 연결 제27기 R&D-to-revenue ratio is 18.5%."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001423#97": true
+      },
+      "reason": "supported: the 연결 제31기 R&D-to-sales ratio is 16.0%."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "R&D expense amounts (NAVER 2조 2,218억원, Kakao 1조 2,992억원)",
+      "NAVER is 2.5%p higher than Kakao"
+     ],
+     "wrong": [],
+     "reason": "Both percentages (18.5% and 16.0%) match the gold answer, but the amounts and the 2.5%p gap are omitted, and the answer says the two ratios cannot be directly compared."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 4
+   },
+   "verify_drops": [],
+   "cost_usd": 0.002045,
+   "seconds": 21.75,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 147701,
+   "steps": [
+    "understood: NAVER, 카카오 · 2025FY · proceed",
+    "get_financials NAVER, 카카오 2025FY: 매출액, 연구개발비 → ok",
+    "search_filings NAVER 2025FY: 연구개발비용, 연구개발비 총액 매출액 대비 비율 → ok",
+    "search_filings 카카오 2025FY: 연구개발비용, 연구개발비 총액 매출액 대비 비율 → ok",
+    "researched: 1 loops · 3 tool calls · 6 passages · 2 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: partial · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035420",
+     "035720"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "리가켐바이오의 2025년(제20기) 연결 기준 연구개발비는 영업수익의 153.23%입니다.[1] 셀트리온의 2025년(제35기) 연결 기준 연구개발비 / 매출액 비율은 11.59%입니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: 리가켐바이오 2025FY 연구개발비 / 리가켐바이오 2025FY 영업수익 × 100 = 153.23% (입력 [3] [4])\n[2] 셀트리온 사업보고서 (2025.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316001415\n[3] 리가켐바이오 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 연구개발비 (주28,29) / 제 20 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001538\n[4] 리가켐바이오 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업수익 (주27,37) / 제 20 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001538",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "리가켐바이오 연구개발비/매출액 비율"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported: the calculation gives 153.23% from 연결 2025FY R&D expense over 영업수익, matching the claim."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260316001415#98": true
+      },
+      "reason": "supported: the 연결기준 table shows 11.59% for 제35기 R&D expense to revenue."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "리가켐바이오 연구개발비 약 2,171억원 및 셀트리온 약 4,824억원 금액"
+     ],
+     "wrong": [
+      "리가켐바이오 비율 153.23% (정답 153.37%)"
+     ],
+     "reason": "셀트리온 11.59%는 정확하고 리가켐바이오 153.23%는 정답 153.37%와 0.14%p 차이로 근사하지만 반올림 수준을 넘어 소폭 불일치하며, 금액은 누락되었습니다."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003269,
+   "seconds": 24.19,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 65040,
+   "steps": [
+    "understood: 리가켐바이오, 셀트리온 · 2025FY · proceed",
+    "get_financials 리가켐바이오, 셀트리온 2025FY: 매출액, 연구개발비 → ok",
+    "search_filings 리가켐바이오 2025FY: 연구개발비 매출액 대비 비율, 연구개발비용 총계 → ok",
+    "search_filings 셀트리온 2025FY: 연구개발비 매출액 대비 비율, 연구개발비용 총계 → ok",
+    "researched: 1 loops · 3 tool calls · 7 passages · 3 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "141080",
+     "068270"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LG화학의 2025년 말 연결 부채비율은 114.54%입니다.[1] 롯데정밀화학의 2025년 말 연결 부채비율은 12.74%입니다.[2] 2025년 말 연결 기준 부채비율은 LG화학(114.54%)이 롯데정밀화학(12.74%)보다 높습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: LG화학 2025FY 부채 총계 / LG화학 2025FY 자본총계 × 100 = 114.54% (입력 [3] [4])\n[2] 계산: 롯데정밀화학 2025FY 부채총계 / 롯데정밀화학 2025FY 자본총계 × 100 = 12.74% (입력 [5] [6])\n[3] LG화학 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 부채 총계 / 제 25 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001195\n[4] LG화학 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 자본총계 / 제 25 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001195\n[5] 롯데정밀화학 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 부채총계 / 제 62 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002211\n[6] 롯데정밀화학 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 자본총계 / 제 62 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002211",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "LG화학 부채비율(D/E)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true,
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives LG화학 at 114.54% and 롯데정밀화학 at 12.74%, matching the gold's 114.5% and 12.7%, and correctly says LG화학's debt burden is higher."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:unneeded_citation": 2
+   },
+   "verify_drops": [
+    {
+     "what": "20260313001195#217",
+     "reason": "unneeded_citation",
+     "detail": "2025년 말 연결 기준 부채비율은 LG화학(114.54%)이 롯데정밀화학(12.74%)보다 높습니다.",
+     "target": "citation",
+     "source_ids": [
+      "20260313001195#217"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "20260814002211#558",
+     "reason": "unneeded_citation",
+     "detail": "2025년 말 연결 기준 부채비율은 LG화학(114.54%)이 롯데정밀화학(12.74%)보다 높습니다.",
+     "target": "citation",
+     "source_ids": [
+      "20260814002211#558"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.004417,
+   "seconds": 32.51,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 63800,
+   "steps": [
+    "understood: LG화학, 롯데정밀화학 · 2025FY · proceed",
+    "get_financials LG화학, 롯데정밀화학 2025FY: 부채총계, 자본총계 → ok",
+    "search_filings LG화학 2025FY: 부채비율 → ok",
+    "search_filings 롯데정밀화학 2025FY: 부채비율 → ok",
+    "researched: 1 loops · 3 tool calls · 10 passages · 4 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 2 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "051910",
+     "004000"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "제주항공의 2024년 말 연결 기준 부채비율(부채총계÷자본총계)은 516.68%입니다.[1] CJ CGV의 2024년 말 연결 기준 부채비율(부채총계÷자본총계)은 593.03%입니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- 부채비율은 증권의 부채총계를 자본총계로 나눈 값으로 계산한 것이며, 근거 자료에 이 산식이 직접 명시되어 있지는 않습니다.\n- 두 수치는 모두 2024년 말 기말 잔액 기준입니다.\n\n출처:\n[1] 계산: 제주항공 2024FY 부채총계 / 제주항공 2024FY 자본총계 × 100 = 516.68% (입력 [3] [4])\n[2] 계산: CJ CGV 2024FY 부채총계 / CJ CGV 2024FY 자본총계 × 100 = 593.03% (입력 [5] [6])\n[3] 제주항공 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 부채총계 / 제 20 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001006\n[4] 제주항공 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 자본총계 / 제 20 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001006\n[5] CJ CGV · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 부채총계 / 제 26 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321001474\n[6] CJ CGV · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 자본총계 / 제 26 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321001474",
+   "claims": 2,
+   "missing": [],
+   "caveats": [
+    "부채비율은 증권의 부채총계를 자본총계로 나눈 값으로 계산한 것이며, 근거 자료에 이 산식이 직접 명시되어 있지는 않습니다.",
+    "두 수치는 모두 2024년 말 기말 잔액 기준입니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "Explicit conclusion that CJ CGV has the greater debt burden"
+     ],
+     "wrong": [],
+     "reason": "The answer gives debt ratios of 516.68% for 제주항공 and 593.03% for CJ CGV, matching the gold figures, but it never explicitly says which company has the larger debt burden."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002566,
+   "seconds": 25.68,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 제주항공, CJ CGV · 2024FY · proceed",
+    "get_financials 제주항공, CJ CGV 2024FY: 부채총계, 자본총계 → ok",
+    "calculate ratio(20250318001006#88:r36c0, 20250318001006#88:r45c0) → ok",
+    "calculate ratio(20250321001474#158:r40c0, 20250321001474#159:r5c0) → ok",
+    "researched: 1 loops · 3 tool calls · 0 passages · 4 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "089590",
+     "079160"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "calculate": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "2025년 12월 31일 기준 직원 1인평균급여액은 SK하이닉스가 1.9억원으로, 삼성전자(1.6억원)보다 높습니다.[1][2]\n\n참고:\n- 삼성전자 수치는 본사(별도) 기준이며 휴직자를 포함하고 등기임원 9명(사내이사 3명, 사외이사 6명)은 제외했습니다.\n- SK하이닉스 수치는 본사 재직자 기준이며 회장, 부회장 및 등기임원을 제외했고, 표는 반도체 사업부문 행을 담고 있습니다.\n- 두 회사 모두 1인평균급여액은 근로소득지급명세서의 근로소득 기준이며, 산출에 쓴 평균 인원 기준은 서로 다릅니다.\n\n출처:\n[1] SK하이닉스 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635\n[2] 삼성전자 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260310002820",
+   "claims": 1,
+   "missing": [],
+   "caveats": [
+    "삼성전자 수치는 본사(별도) 기준이며 휴직자를 포함하고 등기임원 9명(사내이사 3명, 사외이사 6명)은 제외했습니다.",
+    "SK하이닉스 수치는 본사 재직자 기준이며 회장, 부회장 및 등기임원을 제외했고, 표는 반도체 사업부문 행을 담고 있습니다.",
+    "두 회사 모두 1인평균급여액은 근로소득지급명세서의 근로소득 기준이며, 산출에 쓴 평균 인원 기준은 서로 다릅니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260317000635#855": true,
+       "20260310002820#847": true
+      },
+      "reason": "SK하이닉스 합계 1인평균급여액 185백만원 (≈1.9억원) and 삼성전자 158백만원 (≈1.6억원) as of 2025-12-31 are stated, so SK hynix is higher."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer says SK하이닉스 is higher, with 1.9억 (185백만원 rounded) vs 1.6억 (158백만원 rounded) for 삼성전자, both on a 본사 basis, which matches the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 5
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003671,
+   "seconds": 24.05,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 54052,
+   "steps": [
+    "understood: 삼성전자, SK하이닉스 · 2025FY · proceed",
+    "search_filings 삼성전자 2025FY: 직원 평균 연봉, 직원 현황 평균 급여 → ok",
+    "search_filings SK하이닉스 2025FY: 직원 평균 연봉, 직원 현황 평균 급여 → ok",
+    "researched: 1 loops · 2 tool calls · 5 passages · 0 figures",
+    "drafted: 1 claims · 0 dropped",
+    "verified: answer · 1 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005930",
+     "000660"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-008",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼양식품의 2025년 연결 매출액 2.35조원은 에이피알의 2025년 연결 매출액 1.53조원, 한섬의 2025년 연결 수익(매출액) 1.49조원보다 큽니다.[1][2][3]\n\n- 재무 수치는 연결 기준입니다.\n\n공시에서 찾지 못한 부분:\n- 일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다.\n\n출처:\n[1] 삼양식품 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 65 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082\n[2] 에이피알 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 12 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001257\n[3] 한섬 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 수익(매출액) / 제 39 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001074",
+   "claims": 1,
+   "missing": [
+    "일부 내용은 공시로 확인되지 않아 답변에서 제외했습니다."
+   ],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#107:r0c0": true,
+       "20260323001257#61:r0c0": true,
+       "20260313001074#99:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer names 삼양식품 as the largest and gives 2.35조, 1.53조 and 1.49조원, which match the gold figures (2조 3,518억, 1조 5,273억, 1조 4,918억) after rounding."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:unsupported": 1
+   },
+   "verify_drops": [
+    {
+     "what": "2025년 연결 매출액이 가장 큰 곳은 삼양식품이며, 2025년 연결 매출액은 2.35조원입니다.",
+     "reason": "unsupported",
+     "detail": "The cited figure supports Samyang Foods' 2025 consolidated revenue of 2.35조원, but nothing cited shows it is the largest among companies.",
+     "target": "claim",
+     "source_ids": [
+      "20260318001082#107:r0c0"
+     ],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.0011,
+   "seconds": 11.88,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 삼양식품, 에이피알, 한섬 · 2025FY · proceed",
+    "get_financials 삼양식품, 에이피알, 한섬 2025FY: 매출액 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 3 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: partial · 1 claims · 1 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "003230",
+     "278470",
+     "020000"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-009",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "NAVER의 2024년 당기순이익(연결)은 1.93조원으로, 세 회사 중 가장 많습니다.[1][2][3] 카카오의 2024년 당기순이익(손실)(연결)은 -1,618.7억원으로 적자입니다.[2] 2024년 영업수익(연결)을 많은 순서대로 보면 NAVER 10.74조원, 카카오 7.87조원, NC 1.58조원입니다.[4][5][6]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] NAVER · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 당기순이익 / 제 26 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318000645\n[2] 카카오 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 당기순이익(손실) / 제 30 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250324000901\n[3] NC · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 연결당기순이익(손실) / 제 28 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250328002285\n[4] NAVER · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업수익 (주35) / 제 26 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318000645\n[5] 카카오 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업수익 / 제 30 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250324000901\n[6] NC · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업수익 / 제 28 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250328002285",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 6,
+    "stored": 6,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250318000645#111:r11c0": true,
+       "20250324000901#172:r13c0": true,
+       "20250328002285#106:r11c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250324000901#172:r13c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318000645#111:r0c0": true,
+       "20250324000901#172:r0c0": true,
+       "20250328002285#106:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer names NAVER as the top company and ranks the 2024 consolidated revenue as NAVER 10.74조, 카카오 7.87조, NC 1.58조, which matches the gold amounts after rounding; the extra net income figures do not contradict the gold answer."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.001678,
+   "seconds": 17.38,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: NAVER, 카카오, NC · 2024FY · proceed",
+    "get_financials NAVER, 카카오, NC 2024FY: 매출액, 당기순이익 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 6 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035420",
+     "035720",
+     "036570"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-010",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "refuse",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": "generate",
+   "text": "문서에서 충분한 근거를 찾지 못했습니다.\n\n- 연도가 없어 최신 사업보고서(2025년)를 기준으로 했습니다\n\n공시에서 찾지 못한 부분:\n- KB금융 사업보고서가 꼽은 주요 위험\n- JB금융지주 사업보고서가 꼽은 주요 위험\n- 두 회사 주요 위험의 차이",
+   "claims": 0,
+   "missing": [
+    "KB금융 사업보고서가 꼽은 주요 위험",
+    "JB금융지주 사업보고서가 꼽은 주요 위험",
+    "두 회사 주요 위험의 차이"
+   ],
+   "caveats": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "facts": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 20
+   },
+   "verify_drops": [],
+   "cost_usd": 0.001287,
+   "seconds": 18.03,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 128880,
+   "steps": [
+    "understood: KB금융, JB금융지주 · 2025FY · proceed",
+    "search_filings KB금융 2025FY: 주요 위험, 위험관리 → empty",
+    "search_filings JB금융지주 2025FY: 주요 위험, 위험관리 → empty",
+    "search_filings KB금융 2025FY: 신용위험 시장위험 유동성위험, 위험요인, 운영위험 관리 → empty",
+    "search_filings JB금융지주 2025FY: 신용위험 시장위험 유동성위험, 위험요인, 운영위험 관리 → empty",
+    "search_filings KB금융 2025FY: 위험, 리스크 관리 → refused",
+    "search_filings JB금융지주 2025FY: 위험, 리스크 관리 → refused",
+    "get_financials KB금융, JB금융지주 2025FY: 자산총계 → ok",
+    "researched: 1 loops · 7 tool calls · 0 passages · 2 figures",
+    "drafted: 0 claims · 0 dropped",
+    "verified: refuse · 0 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "105560",
+     "175330"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 6,
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 4,
+     "refused": 2,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-011",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "refuse",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": "generate",
+   "text": "문서에서 충분한 근거를 찾지 못했습니다.\n\n- 연도가 없어 최신 사업보고서(2025년)를 기준으로 했습니다\n\n공시에서 찾지 못한 부분:\n- LG에너지솔루션: 공시에서 확인된 답을 찾지 못했습니다.\n- 에코프로비엠: 공시에서 확인된 답을 찾지 못했습니다.",
+   "claims": 0,
+   "missing": [
+    "LG에너지솔루션: 공시에서 확인된 답을 찾지 못했습니다.",
+    "에코프로비엠: 공시에서 확인된 답을 찾지 못했습니다."
+   ],
+   "caveats": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "facts": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 20
+   },
+   "verify_drops": [],
+   "cost_usd": 0.001511,
+   "seconds": 16.09,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 123848,
+   "steps": [
+    "understood: LG에너지솔루션, 에코프로비엠 · 2025FY · proceed",
+    "search_filings LG에너지솔루션 2025FY: 주요 위험, 사업위험, 위험요인 원재료 가격 변동 → empty",
+    "search_filings 에코프로비엠 2025FY: 주요 위험, 사업위험, 위험요인 원재료 가격 변동 → empty",
+    "search_filings LG에너지솔루션 2025FY: 위험관리 및 파생거래, 시장위험 환율 변동, 위험요인 리스크, 원재료 수급 리스크 → refused",
+    "search_filings 에코프로비엠 2025FY: 위험관리 및 파생거래, 시장위험 환율 변동, 위험요인 리스크, 원재료 수급 리스크 → refused",
+    "search_filings LG에너지솔루션 2025FY: 위험관리 및 파생거래, 시장위험 환율 변동, 원재료 수급 리스크 → empty",
+    "search_filings 에코프로비엠 2025FY: 위험관리 및 파생거래, 시장위험 환율 변동, 원재료 수급 리스크 → empty",
+    "search_filings LG에너지솔루션 events: 사업위험, 주요 위험, 전방 사업 위험 → refused",
+    "search_filings 에코프로비엠 events: 사업위험, 주요 위험, 양극재 사업 위험 → refused",
+    "researched: 1 loops · 8 tool calls · 0 passages · 0 figures",
+    "drafted: 0 claims · 0 dropped",
+    "verified: refuse · 0 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "373220",
+     "247540"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 8
+    },
+    "tool_outcomes": {
+     "ok": 0,
+     "empty": 4,
+     "refused": 4,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-012",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "하이브와 JYP Ent.의 2025년(연결) 매출액 차이는 1.83조원입니다.[1] 하이브의 2025년(연결) 매출액은 2.65조원입니다.[2] JYP Ent.의 2025년(연결) 매출액은 8,218.5억원입니다.[3]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: 하이브 2025FY 매출액 − JYP Ent. 2025FY 매출액 = 1.83조원 (입력 [2] [3])\n[2] 하이브 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 21 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000802\n[3] JYP Ent. · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 (주23,36) / 제 31 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001519",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported: the calculation gives 2.65조 − 0.82185조 = 1.83조원, matching the claim with both inputs named."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260320000802#81:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001519#64:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives a difference of 1.83조원, matching the gold ~1조 8,280억원, and its HYBE (2.65조) and JYP (8,218.5억) revenues match the gold figures after rounding."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.001301,
+   "seconds": 16.59,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 하이브, JYP Ent. · 2025FY · proceed",
+    "get_financials 하이브, JYP Ent. 2025FY: 매출액 → ok",
+    "calculate difference(20260320000802#81:r0c0, 20260318001519#64:r0c0) → ok",
+    "researched: 1 loops · 2 tool calls · 0 passages · 2 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "352820",
+     "035900"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-013",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LG에너지솔루션과 에코프로비엠의 2024년 연결 매출액 차이는 22.85조원입니다.[1] LG에너지솔루션의 2024년 연결 매출액은 25.62조원이고, 에코프로비엠의 2024년 연결 매출액은 2.77조원입니다.[2][3]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 계산: LG에너지솔루션 2024FY 매출액 − 에코프로비엠 2024FY 매출액 = 22.85조원 (입력 [2] [3])\n[2] LG에너지솔루션 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 5 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250312000405\n[3] 에코프로비엠 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 (주22) / 제 9 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250325000761",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250312000405#89:r0c0": true,
+       "20250325000761#120:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer's difference of 22.85 trillion won and the revenue figures of 25.62 trillion and 2.77 trillion match the gold answer when rounded."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.001093,
+   "seconds": 14.13,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 에코프로비엠, LG에너지솔루션 · 2024FY · proceed",
+    "get_financials 에코프로비엠, LG에너지솔루션 2024FY: 매출액 → ok",
+    "calculate difference(20250312000405#89:r0c0, 20250325000761#120:r0c0) → ok",
+    "researched: 1 loops · 2 tool calls · 0 passages · 2 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "247540",
+     "373220"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 2,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-014",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "KB금융의 2025년 연간 순이자손익(연결)은 13.07조원입니다.[1] JB금융지주의 2025년 연간 순이자손익(연결)은 2.04조원입니다.[2] 2025년 순이자손익은 KB금융이 JB금융지주보다 많습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] KB금융 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 순이자손익 / 제 18 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260619000667\n[2] JB금융지주 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 순이자손익 / 제 13 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001225",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260619000667#521:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001225#247:r1c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260619000667#521:r0c0": true,
+       "20260318001225#247:r1c0": true
+      },
+      "reason": "supported: 13.07조원 for KB금융 exceeds 2.04조원 for JB금융지주 for 2025FY consolidated."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "KB금융이 약 6.4배 많음",
+      "차이 11조 282억원"
+     ],
+     "wrong": [],
+     "reason": "Both amounts (13.07조, 2.04조) match the gold figures when rounded and the direction is right, but the answer omits the 6.4x ratio and the 11.03조 difference."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.002738,
+   "seconds": 15.64,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 78949,
+   "steps": [
+    "understood: KB금융, JB금융지주 · 2025FY · proceed",
+    "get_financials KB금융, JB금융지주 2025FY: 순이자이익 → ok",
+    "search_filings KB금융 2025FY: 순이자이익 → ok",
+    "search_filings JB금융지주 2025FY: 순이자이익 → ok",
+    "researched: 1 loops · 3 tool calls · 10 passages · 2 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "105560",
+     "175330"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-015",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "클래시스의 2025년(1월~12월) 연결 기준 영업이익률은 50.65%입니다.[1] 휴젤의 2025년(1월~12월) 연결 기준 영업이익률은 47.25%입니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- 이익은 매출 대비 영업이익(영업이익률)으로 비교했으며, 순이익 기준 비교는 포함하지 않았습니다.\n\n출처:\n[1] 계산: 클래시스 2025FY 영업이익 / 클래시스 2025FY 매출액 × 100 = 50.65% (입력 [3] [4])\n[2] 계산: 휴젤 2025FY 영업이익 / 휴젤 2025FY 수익(매출액) × 100 = 47.25% (입력 [5] [6])\n[3] 클래시스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익 / 제 11 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001541\n[4] 클래시스 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 (주5,25) / 제 11 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001541\n[5] 휴젤 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 영업이익 / 제 25 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000349\n[6] 휴젤 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 수익(매출액) / 제 25 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000349",
+   "claims": 2,
+   "missing": [],
+   "caveats": [
+    "이익은 매출 대비 영업이익(영업이익률)으로 비교했으며, 순이익 기준 비교는 포함하지 않았습니다."
+   ],
+   "numbers": {
+    "figures": 4,
+    "matched": 1,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "휴젤 매출액",
+     "휴젤 영업이익",
+     "휴젤 영업이익률(계산)"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported: 1,706/3,368.2 = 50.65%, consolidated 2025FY, matching the calculation."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported: 2,008.5/4,251.1 = 47.25%, consolidated 2025FY, matching the calculation."
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives operating margins of 50.65% for 클래시스 and 47.25% for 휴젤, consistent with the gold's 50.7% and ~47.2%. It implies 클래시스 is higher, though it never says so outright in a final sentence."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 2
+   },
+   "verify_drops": [],
+   "cost_usd": 0.004194,
+   "seconds": 31.61,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 85217,
+   "steps": [
+    "understood: 클래시스, 휴젤 · 2025FY · proceed",
+    "get_financials 클래시스, 휴젤 2025FY: 매출액, 영업이익 → ok",
+    "search_filings 클래시스 2025FY: 영업이익률, 매출액 대비 영업이익 → ok",
+    "search_filings 휴젤 2025FY: 영업이익률, 매출액 대비 영업이익 → ok",
+    "calculate ratio(invalid) → refused",
+    "calculate ratio(20260323001541#68:r4c0, 20260323001541#68:r0c0) → ok",
+    "calculate ratio(20260320000349#121:r4c0, 20260320000349#121:r0c0) → ok",
+    "researched: 1 loops · 6 tool calls · 8 passages · 4 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "214150",
+     "145020"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2,
+     "calculate": 3
+    },
+    "tool_outcomes": {
+     "ok": 5,
+     "empty": 0,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-016",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "따라서 2025년 말 부채비율은 세아베스틸지주가 POSCO홀딩스보다 높습니다.[1][2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- POSCO홀딩스 사업보고서의 주요경영지표 표에는 이와 다른 부채비율이 적혀 있으나, 이 답변은 연결 재무상태표에 적힌 부채비율을 기준으로 합니다.\n\n공시에서 찾지 못한 부분:\n- POSCO홀딩스 2025년 관련 일부 내용은 확인되지 않아 제외했습니다.\n- 세아베스틸지주 2025년 관련 일부 내용은 확인되지 않아 제외했습니다.\n\n출처:\n[1] POSCO홀딩스 사업보고서 (2025.12) · IV. 이사의 경영진단 및 분석의견 > 3. 재무상태 및 영업실적 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260311004517\n[2] 세아베스틸지주 사업보고서 (2025.12) · II. 사업의 내용 > 5. 위험관리 및 파생거래 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316001503",
+   "claims": 1,
+   "missing": [
+    "POSCO홀딩스 2025년 관련 일부 내용은 확인되지 않아 제외했습니다.",
+    "세아베스틸지주 2025년 관련 일부 내용은 확인되지 않아 제외했습니다."
+   ],
+   "caveats": [
+    "POSCO홀딩스 사업보고서의 주요경영지표 표에는 이와 다른 부채비율이 적혀 있으나, 이 답변은 연결 재무상태표에 적힌 부채비율을 기준으로 합니다."
+   ],
+   "numbers": {
+    "figures": 4,
+    "matched": 0,
+    "asked": 2,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "POSCO홀딩스 부채총계",
+     "POSCO홀딩스 자본총계",
+     "POSCO홀딩스 부채비율(계산)",
+     "세아베스틸지주 부채비율"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260311004517#904": true,
+       "20260316001503#50": true
+      },
+      "reason": "POSCO홀딩스 연결 부채비율 68.6% and 세아베스틸지주 100.44% at FY2025 year-end are both stated, so 세아베스틸지주 is higher."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "POSCO홀딩스 부채비율 약 68.6%",
+      "세아베스틸지주 부채비율 100.44%",
+      "부채총계/자본총계 수치"
+     ],
+     "wrong": [],
+     "reason": "The answer gives only the correct direction (세아베스틸지주 higher) but states no actual ratios, and it notes a differing ratio in the POSCO report without giving figures."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "verify:note_amount": 1,
+    "verify:unsupported": 2
+   },
+   "verify_drops": [
+    {
+     "what": "POSCO홀딩스의 2025년 말 연결 부채비율은 68.6%입니다.",
+     "reason": "unsupported",
+     "detail": "The only cited source is Seah Besteel's 100.44% table; it does not state POSCO Holdings' 68.6% consolidated ratio.",
+     "target": "claim",
+     "source_ids": [
+      "20260316001503#50"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "세아베스틸지주의 2025년 말 연결 부채비율은 100.44%입니다.",
+     "reason": "unsupported",
+     "detail": "The cited table gives 100.44% for the current period-end but does not state that it is on a consolidated (연결) basis.",
+     "target": "claim",
+     "source_ids": [
+      "20260316001503#50"
+     ],
+     "calc_inputs": {}
+    },
+    {
+     "what": "세아베스틸지주의 100.44%는 위험관리 절의 표에서 가져왔으며, 표에 연결이나 별도 구분은 없고 금액은 연결 기말 잔액과 일치합니다.",
+     "reason": "note_amount",
+     "detail": "",
+     "target": "note",
+     "source_ids": [],
+     "calc_inputs": {}
+    }
+   ],
+   "cost_usd": 0.004005,
+   "seconds": 29.19,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 73339,
+   "steps": [
+    "understood: POSCO홀딩스, 세아베스틸지주 · 2025FY · proceed",
+    "get_financials POSCO홀딩스, 세아베스틸지주 2025FY: 부채총계, 자본총계 → ok",
+    "search_filings POSCO홀딩스 2025FY: 부채비율 → ok",
+    "search_filings 세아베스틸지주 2025FY: 부채비율 → ok",
+    "researched: 1 loops · 3 tool calls · 10 passages · 4 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: partial · 1 claims · 3 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "005490",
+     "001430"
+    ],
+    "periods": [
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "cmp-017",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LIG디펜스앤에어로스페이스의 2024년(제23기) 연구개발비 / 매출액 비율은 2.4%입니다.[1] 한미반도체의 2024년(제45기) 연구개발비 / 매출액 비율은 4.0%입니다.[2]\n\n- 재무 수치는 연결 기준입니다.\n\n참고:\n- LIG디펜스앤에어로스페이스의 비율이 연결 기준인지 별도 기준인지는 근거 문단에 명시되어 있지 않습니다.\n\n출처:\n[1] LIG디펜스앤에어로스페이스 사업보고서 (2024.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321002001\n[2] 한미반도체 사업보고서 (2024.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250313001171",
+   "claims": 2,
+   "missing": [],
+   "caveats": [
+    "LIG디펜스앤에어로스페이스의 비율이 연결 기준인지 별도 기준인지는 근거 문단에 명시되어 있지 않습니다."
+   ],
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20250321002001#86": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250313001171#42": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [
+      "한미반도체가 더 높다는 비교 결론",
+      "한미반도체 비율이 별도 매출액 기준이라는 점"
+     ],
+     "wrong": [
+      "재무 수치는 연결 기준이라는 일반 진술이 한미반도체(별도 기준)에는 맞지 않음"
+     ],
+     "reason": "Both ratios (2.4% and 4.0%) match the gold answer; the basis note is slightly off for Hanmi and the comparison is not stated, but the main points asked are correct."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003027,
+   "seconds": 19.05,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 64745,
+   "steps": [
+    "understood: LIG디펜스앤에어로스페이스, 한미반도체 · 2024FY · proceed",
+    "get_financials LIG디펜스앤에어로스페이스, 한미반도체 2024FY: 매출액, 연구개발비용 → ok",
+    "search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발비용 매출액 대비 비율, 연구개발비용 총액 당기 전기 → ok",
+    "search_filings 한미반도체 2024FY: 연구개발비용 매출액 대비 비율, 연구개발비용 총액 당기 전기 → ok",
+    "researched: 1 loops · 3 tool calls · 7 passages · 2 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "079550",
+     "042700"
+    ],
+    "periods": [
+     "2024FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1,
+     "search_filings": 2
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-001",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "삼양식품의 2023년 12월 31일 기준 직원 수 합계는 2,083입니다.[1] 삼양식품의 2024년 12월 31일 기준 직원 수 합계는 2,390입니다.[2] 삼양식품의 2025년 12월 31일 기준 직원 수 합계는 3,025입니다.[3] 삼양식품의 직원 수 합계는 2023년 말 2,083에서 2025년 말 3,025로 늘었습니다.[1][3]\n\n참고:\n- 직원 수는 각 연도 12월 31일 기준 재직인원입니다.\n- 2025년 수치는 등기임원을 제외한 수치이며, 미등기임원은 기간제근로자에 포함되었습니다.\n\n출처:\n[1] 삼양식품 사업보고서 (2023.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240320001358\n[2] 삼양식품 사업보고서 (2024.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001186\n[3] 삼양식품 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001082",
+   "claims": 4,
+   "missing": [],
+   "caveats": [
+    "직원 수는 각 연도 12월 31일 기준 재직인원입니다.",
+    "2025년 수치는 등기임원을 제외한 수치이며, 미등기임원은 기간제근로자에 포함되었습니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 0,
+    "asked": 3,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "2023년 직원 수",
+     "2024년 직원 수",
+     "2025년 직원 수"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240320001358#603": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318001186#824": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001082#809": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240320001358#603": true,
+       "20260318001082#809": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives the same year-end headcounts (2,083, 2,390, 3,025) and says they increased; it omits the 942 / 45% figure, which is only a derived total."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 9
+   },
+   "verify_drops": [],
+   "cost_usd": 0.00381,
+   "seconds": 20.66,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 81802,
+   "steps": [
+    "understood: 삼양식품 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings 삼양식품 2023FY: 직원 현황, 직원 수 → ok",
+    "search_filings 삼양식품 2024FY: 직원 현황, 직원 수 → ok",
+    "search_filings 삼양식품 2025FY: 직원 현황, 직원 수 → ok",
+    "researched: 1 loops · 3 tool calls · 6 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "003230"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-002",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "partial",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": null,
+   "text": "SK하이닉스의 2023년 12월 31일 기준 직원 수 합계는 32,065입니다.[1] SK하이닉스의 2025년 12월 31일 기준 직원 수 합계는 34,549로, 2023년 말보다 늘었습니다.[1][2]\n\n참고:\n- 직원 수는 기준일 현재 본사 재직자 기준이며, 회장 및 등기임원 등은 제외되어 있습니다.\n\n공시에서 찾지 못한 부분:\n- 2023년부터 2025년까지 직원 수가 늘어난 인원 수(차이)\n\n출처:\n[1] SK하이닉스 사업보고서 (2023.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240319000684\n[2] SK하이닉스 사업보고서 (2025.12) · VIII. 임원 및 직원 등에 관한 사항 > 1. 임원 및 직원 등의 현황 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000635",
+   "claims": 2,
+   "missing": [
+    "2023년부터 2025년까지 직원 수가 늘어난 인원 수(차이)"
+   ],
+   "caveats": [
+    "직원 수는 기준일 현재 본사 재직자 기준이며, 회장 및 등기임원 등은 제외되어 있습니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 0,
+    "asked": 3,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "2023년 직원 수",
+     "2024년 직원 수",
+     "2025년 직원 수"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240319000684#825": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260317000635#855": true,
+       "20240319000684#825": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "2024년 직원 수 32,390명",
+      "2년간 증가 인원 2,484명"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly gives the 2023 (32,065) and 2025 (34,549) headcounts and says they rose, but omits the 2024 figure and the 2,484 increase, which it says it could not find."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 6
+   },
+   "verify_drops": [],
+   "cost_usd": 0.004145,
+   "seconds": 27.96,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 115188,
+   "steps": [
+    "understood: SK하이닉스 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings SK하이닉스 2023FY: 직원 수, 임직원 현황 → ok",
+    "search_filings SK하이닉스 2024FY: 직원 수, 임직원 현황 → ok",
+    "search_filings SK하이닉스 2025FY: 직원 수, 임직원 현황 → ok",
+    "get_financials SK하이닉스 2023FY, 2025FY: 직원수 → empty",
+    "calculate difference(34549, 32065) → refused",
+    "researched: 1 loops · 5 tool calls · 9 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: partial · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "000660"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3,
+     "get_financials": 1,
+     "calculate": 1
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 1,
+     "refused": 1,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-003",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "셀트리온의 회계감사인은 2023년(제33기)에 한영회계법인에서 삼일회계법인으로 변경되었습니다.[1][2] 셀트리온의 2024년(제34기)과 2025년(제35기) 회계감사인도 삼일회계법인이었습니다.[3][4] 셀트리온의 2023년(제33기) 감사인 변경 사유는 증권선물위원회의 감리결과에 의한 감사인 지정조치였습니다.[2]\n\n출처:\n[1] 셀트리온 사업보고서 (2023.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000913\n[2] 셀트리온 사업보고서 (2023.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000913\n[3] 셀트리온 사업보고서 (2024.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250317000929\n[4] 셀트리온 사업보고서 (2025.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316001415",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240318000913#872": false,
+       "20240318000913#876": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250317000929#943": true,
+       "20260316001415#934": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240318000913#876": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer states the 2023 change from 한영회계법인 to 삼일회계법인 and that 삼일 audited in 2024 and 2025, matching the gold answer; the added reason for the change does not contradict it."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.003826,
+   "seconds": 20.43,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 127670,
+   "steps": [
+    "understood: 셀트리온 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings 셀트리온 2023FY: 감사인 변경, 감사인 선임 → ok",
+    "search_filings 셀트리온 2024FY: 감사인 변경, 감사인 선임 → ok",
+    "search_filings 셀트리온 2025FY: 감사인 변경, 감사인 선임 → ok",
+    "researched: 1 loops · 3 tool calls · 15 passages · 0 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "068270"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-004",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "하이브의 제19기(2023년)부터 제21기(2025년)까지 연결과 별도 감사는 모두 삼일회계법인이 맡았으므로, 최근 3년간 외부감사인은 바뀌지 않았습니다.[1][2] 하이브의 가장 최근 감사인 변경은 2021년 2월 15일 한영회계법인과의 계약이 2020년(제16기) 결산기로 만료된 뒤 삼일회계법인을 외부감사인으로 선정한 것이며, 2023년 12월 29일 외부감사인 계약을 연장했습니다.[3]\n\n출처:\n[1] 하이브 사업보고서 (2025.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000802\n[2] 하이브 ［기재정정］사업보고서 (2023.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240322001002\n[3] 하이브 ［기재정정］사업보고서 (2023.12) · V. 회계감사인의 감사의견 등 > 1. 외부감사에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240322001002",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260320000802#739": true,
+       "20240322001002#653": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240322001002#658": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer says the auditor did not change and that 삼일회계법인 audited fiscal years 2023–2025, matching the gold answer; it omits the 적정 opinion, which the question did not ask for, and its extra details do not contradict the gold."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 3
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003411,
+   "seconds": 24.37,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 93287,
+   "steps": [
+    "understood: 하이브 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings 하이브 2023FY: 감사인 변경, 회계감사인, 감사인 선임 → ok",
+    "search_filings 하이브 2024FY: 감사인 변경, 회계감사인, 감사인 선임 → ok",
+    "search_filings 하이브 2025FY: 감사인 변경, 회계감사인, 감사인 선임 → ok",
+    "researched: 1 loops · 3 tool calls · 12 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "352820"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-005",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "NAVER의 2023년(사업연도) 최대주주 및 특수관계인 지분율은 국민연금기금 기준으로 기초 8.45%에서 기말 9.30%로 올랐으며, 장내매수에 따른 변동입니다.[1] NAVER의 2023년 공시대상기간 중 최대주주 변동사실은 없었습니다.[2] NAVER의 2024년(사업연도) 최대주주 및 특수관계인 지분율은 국민연금기금 기준으로 기초 9.30%에서 기말 8.93%로 내렸으며, 장내매도에 따른 변동입니다.[3] NAVER의 2025년(사업연도) 최대주주 및 특수관계인 지분율은 국민연금기금 기준으로 기초 8.93%에서 기말 9.25%로 올랐으며, 장내매수에 따른 변동입니다.[4]\n\n참고:\n- 지분율은 각 사업연도 말 기준일(12월 31일) 기준이며, 표의 보유분은 특수관계인인 국민연금기금의 것이고 최대주주 본인인 국민연금공단의 보유는 0입니다.\n\n출처:\n[1] NAVER 사업보고서 (2023.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000844\n[2] NAVER 사업보고서 (2023.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000844\n[3] NAVER 사업보고서 (2024.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318000645\n[4] NAVER 사업보고서 (2025.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260313001021",
+   "claims": 4,
+   "missing": [],
+   "caveats": [
+    "지분율은 각 사업연도 말 기준일(12월 31일) 기준이며, 표의 보유분은 특수관계인인 국민연금기금의 것이고 최대주주 본인인 국민연금공단의 보유는 0입니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240318000844#964": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240318000844#969": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318000645#982": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260313001021#985": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives year-end stakes of 9.30% (2023), 8.93% (2024, on-market sale) and 9.25% (2025, on-market purchase) for the National Pension fund, matching the gold answer's figures and direction."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 9
+   },
+   "verify_drops": [],
+   "cost_usd": 0.003167,
+   "seconds": 21.08,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 125304,
+   "steps": [
+    "understood: NAVER · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings NAVER 2023FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 → ok",
+    "search_filings NAVER 2024FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 → ok",
+    "search_filings NAVER 2025FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 → ok",
+    "researched: 1 loops · 3 tool calls · 6 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035420"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-006",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대백화점의 2023년 12월 31일 기준 최대주주 및 특수관계인 합계 지분율은 36.08%입니다.[1] 현대백화점의 최대주주는 2023년 9월 6일 (주)현대지에프홀딩스로 변경되었고, 이때 지분율은 36.08%이며 변동원인은 공개매수입니다.[2] 현대백화점의 최대주주 지분율은 2024년 11월 14일 자기주식 소각으로 36.08%에서 37.31%로 올랐습니다.[3] 현대백화점의 최대주주 지분율은 2024년 12월 6일부터 12월 16일까지 장내매수로 37.31%에서 37.78%까지 올랐습니다.[3] 현대백화점의 2024년 12월 31일 기준 최대주주 및 특수관계인 합계 지분율은 37.78%입니다.[4] 현대백화점의 공시서류 작성기준일 현재 최대주주와 특수관계인의 합산 지분율은 41.34%이며, 2024년 12월 6일부터 2025년 9월 30일까지 장내매매로 37.31%에서 올랐습니다.[5]\n\n참고:\n- 2025년 41.34%는 2025년 12월 31일 기준이 아니라 공시서류 작성기준일 현재 수치입니다.\n- 일부 공시는 최대주주 개인 기준의 지분율을 따로 적고 있어 표기 기준이 다릅니다.\n\n출처:\n[1] 현대백화점 사업보고서 (2023.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000213\n[2] 현대백화점 사업보고서 (2023.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000213\n[3] 현대백화점 사업보고서 (2024.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001045\n[4] 현대백화점 사업보고서 (2024.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250318001045\n[5] 현대백화점 사업보고서 (2025.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001314",
+   "claims": 6,
+   "missing": [],
+   "caveats": [
+    "2025년 41.34%는 2025년 12월 31일 기준이 아니라 공시서류 작성기준일 현재 수치입니다.",
+    "일부 공시는 최대주주 개인 기준의 지분율을 따로 적고 있어 표기 기준이 다릅니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 0,
+    "asked": 3,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "2023년 말 최대주주 지분율",
+     "2024년 말 최대주주 지분율",
+     "2025년 말 최대주주 지분율"
+    ]
+   },
+   "citations": {
+    "chunk_citations": 5,
+    "stored": 5,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240318000213#1035": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240318000213#1048": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318001045#1081": true
+      },
+      "reason": "supported: table shows 36.08 to 37.31 on 2024-11-14 via 주식소각, with 36.08 on the previous row."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318001045#1081": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250318001045#1068": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001314#1076": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "최대주주 (주)현대지에프홀딩스 단독 지분율: 2023년 30.00%, 2024년 31.49%, 2025년 35.06%"
+     ],
+     "wrong": [
+      "2023년 최대주주 지분율을 36.08%로 기재했으나 이는 특수관계인 합산 수치이며 최대주주 단독 지분율은 30.00%임"
+     ],
+     "reason": "The answer gives the combined (with related parties) ratios 36.08%, 37.78% and 41.34% correctly, but omits the largest shareholder's own ratios (30.00/31.49/35.06) and mislabels 36.08% as the largest shareholder's ratio."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.005695,
+   "seconds": 37.5,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 132206,
+   "steps": [
+    "understood: 현대백화점 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings 현대백화점 2023FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 변동 → ok",
+    "search_filings 현대백화점 2024FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 변동 → ok",
+    "search_filings 현대백화점 2025FY: 최대주주 지분율, 최대주주 및 특수관계인 지분 변동 → ok",
+    "search_filings 현대백화점 2025FY: 최대주주 및 특수관계인의 주식소유 현황 기말 지분율, 현대지에프홀딩스 장내매수 지분율 → ok",
+    "researched: 1 loops · 4 tool calls · 20 passages · 0 figures",
+    "drafted: 6 claims · 0 dropped",
+    "verified: answer · 6 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "069960"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 4
+    },
+    "tool_outcomes": {
+     "ok": 4,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-007",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "JYP Ent.의 최대주주는 2023년 말 기준 박진영이며, 지분율은 15.2%입니다.[1] JYP Ent.의 최대주주 박진영의 지분율은 2024년 말 15.37%로, 2023년 말보다 높아졌습니다.[1][2] JYP Ent.의 최대주주 박진영은 2024년 1월 중 60,200주를 추가 취득해 2024년 말 기준 5,462,511주를 보유했습니다.[2][3] JYP Ent.의 최대주주 박진영의 지분율은 2025년 말 15.37%로, 2024년 말과 같습니다.[2][4]\n\n참고:\n- 2023년 말 지분율은 2024년 1월 취득분이 반영되기 전 수치입니다.\n\n출처:\n[1] JYP Ent. 사업보고서 (2023.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240318000479\n[2] JYP Ent. 사업보고서 (2024.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250317000598\n[3] JYP Ent. 사업보고서 (2024.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250317000598\n[4] JYP Ent. 사업보고서 (2025.12) · VII. 주주에 관한 사항 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318001519",
+   "claims": 4,
+   "missing": [],
+   "caveats": [
+    "2023년 말 지분율은 2024년 1월 취득분이 반영되기 전 수치입니다."
+   ],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 4,
+    "stored": 4,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240318000479#398": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250317000598#433": true,
+       "20240318000479#398": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250317000598#433": true,
+       "20250317000598#434": false
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260318001519#589": true,
+       "20250317000598#433": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [
+      "특수관계인 포함 지분율 15.7% → 15.82% → 15.82%"
+     ],
+     "wrong": [],
+     "reason": "The answer gives Park Jin-young's year-end stake as 15.2%, 15.37% and 15.37%, matching the gold trajectory (up in 2024, flat in 2025); it omits only the combined related-party stake, which the question did not ask for."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 2
+   },
+   "verify_drops": [],
+   "cost_usd": 0.004258,
+   "seconds": 26.72,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 102505,
+   "steps": [
+    "understood: JYP Ent. · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings JYP Ent. 2023FY: 최대주주 지분율 변동, 최대주주 및 특수관계인 지분 → ok",
+    "search_filings JYP Ent. 2024FY: 최대주주 지분율 변동, 최대주주 및 특수관계인 지분 → ok",
+    "search_filings JYP Ent. 2025FY: 최대주주 지분율 변동, 최대주주 및 특수관계인 지분 → ok",
+    "researched: 1 loops · 3 tool calls · 13 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "035900"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-008",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "LG에너지솔루션의 2023년(제4기) 사업보고서 기준 주요 제품은 EV용 배터리, ESS용 배터리, 소형 Application용 배터리 등이며 구체적 용도는 2차전지입니다.[1] LG에너지솔루션의 2025년(제6기) 사업보고서 기준 주요 제품도 EV용 배터리, ESS용 배터리, 소형 Application용 배터리 등으로 2023년과 같습니다.[1][2]\n\n출처:\n[1] LG에너지솔루션 사업보고서 (2023.12) · II. 사업의 내용 > 2. 주요 제품 및 서비스 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240314001110\n[2] LG에너지솔루션 사업보고서 (2025.12) · II. 사업의 내용 > 2. 주요 제품 및 서비스 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260312000217",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 2,
+    "stored": 2,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240314001110#31": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240314001110#31": true,
+       "20260312000217#31": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "가격 공시 품목명이 '전동공구용 배터리'(2023년, 1.89달러)에서 '소형 Application 배터리'(2025년, 0.98달러)로 바뀐 점"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly says the main product lineup (EV, ESS, small application batteries) was unchanged, but omits the change in the priced item name and its price."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 16
+   },
+   "verify_drops": [],
+   "cost_usd": 0.002292,
+   "seconds": 24.16,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 108001,
+   "steps": [
+    "understood: LG에너지솔루션 · 2023FY, 2025FY · proceed",
+    "search_filings LG에너지솔루션 2023FY: 주요 제품 및 서비스, 매출 실적 주요 제품 → ok",
+    "search_filings LG에너지솔루션 2025FY: 주요 제품 및 서비스, 매출 실적 주요 제품 → ok",
+    "search_filings LG에너지솔루션 2023FY: ESS 배터리 원통형 46시리즈 LFP 주요 제품, 사업의 개요 주요 제품 전략 수주 → ok",
+    "search_filings LG에너지솔루션 2025FY: ESS 배터리 원통형 46시리즈 LFP 주요 제품, 사업의 개요 주요 제품 전략 수주 → ok",
+    "search_filings LG에너지솔루션 2025FY: 신제품 개발 원통형 배터리, 신사업 투자 제품 도입 양산 → refused",
+    "search_filings LG에너지솔루션 2023FY: 신제품 개발 원통형 배터리, 신사업 투자 제품 도입 양산 → refused",
+    "researched: 1 loops · 6 tool calls · 4 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "373220"
+    ],
+    "periods": [
+     "2023FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 6
+    },
+    "tool_outcomes": {
+     "ok": 4,
+     "empty": 0,
+     "refused": 2,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-009",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "클래시스의 2023년 사업보고서(FY2023)에서 주요 제품으로 제시된 것은 슈링크(ULTRAFORMER III), 슈링크 유니버스, 볼뉴머, 알파, 사이저 등 클래시스 브랜드 의료기기였습니다.[1] 클래시스의 2025년 사업보고서(FY2025)에서 주요 제품으로 제시된 것은 슈링크 유니버스, 울핏, 볼뉴머, 쿼드세이, 리팟, 큐라스 하이브리드, 벨로체 등 미용의료기기입니다.[2] 클래시스는 2025년 사업보고서에서 기존 HIFU(슈링크 시리즈)와 RF(볼뉴머) 중심 사업 구조에 마이크로니들 RF(쿼드세이)와 레이저 장비(리팟)를 신규 출시해 EBD 전반을 포괄하는 제품 포트폴리오를 구축했다고 밝혔습니다.[3] 클래시스의 슈링크 계열과 볼뉴머는 2023년 사업보고서와 2025년 사업보고서 모두에서 주요 제품으로 제시되어, 두 시점에 공통된 주력 제품입니다.[1][2][3]\n\n참고:\n- 2023년 표는 브랜드별, 2025년 표는 기술별 구분으로 작성되어 있어 두 시점의 제품은 제품명 기준으로 비교했습니다.\n\n출처:\n[1] 클래시스 사업보고서 (2023.12) · II. 사업의 내용 > 2. 주요 제품 및 서비스 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240320000675\n[2] 클래시스 사업보고서 (2025.12) · II. 사업의 내용 > 2. 주요 제품 및 서비스 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001541\n[3] 클래시스 사업보고서 (2025.12) · IV. 이사의 경영진단 및 분석의견 > 2. 개요 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001541",
+   "claims": 4,
+   "missing": [],
+   "caveats": [
+    "2023년 표는 브랜드별, 2025년 표는 기술별 구분으로 작성되어 있어 두 시점의 제품은 제품명 기준으로 비교했습니다."
+   ],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240320000675#28": true
+      },
+      "reason": "supported: the FY2023 table lists 슈링크, 슈링크 유니버스, 볼뉴머, 알파 and 사이저 under the 클래시스 brand."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260323001541#40": true
+      },
+      "reason": "supported: the FY2025 table lists all named products under 미용의료기기."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260323001541#545": true
+      },
+      "reason": "supported: the MD&A passage states this almost verbatim."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20240320000675#28": true,
+       "20260323001541#40": true,
+       "20260323001541#545": false
+      },
+      "reason": "supported: both tables list 슈링크 and 볼뉴머, and the FY2025 table lists 슈링크 유니버스; the MD&A passage adds nothing needed."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "2023 table centered on HIFU equipment and Cludderm brand products",
+      "Shrink (ULTRAFORMER III) dropped from the 2025 table"
+     ],
+     "wrong": [
+      "Shrink series stated as a main product at both points in time, which contradicts the gold's claim that ULTRAFORMER III was dropped from the 2025 table",
+      "2023 list described as Volnewmer, Alpha, Sizer, which the gold does not mention"
+     ],
+     "reason": "The answer correctly lists the new 2025 products (Quadsay, Rifat, Curas Hybrid, Veloce), but it says Shrink remained a main product in both years, whereas the gold says ULTRAFORMER III left the 2025 table, and it omits the Cludderm brand."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": true,
+   "drops": {
+    "cutoff:cutoff": 7
+   },
+   "verify_drops": [],
+   "cost_usd": 0.004731,
+   "seconds": 28.49,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 91427,
+   "steps": [
+    "understood: 클래시스 · 2023FY, 2025FY · proceed",
+    "search_filings 클래시스 2023FY: 주요 제품 및 서비스, 매출 실적 주요 제품 → ok",
+    "search_filings 클래시스 2025FY: 주요 제품 및 서비스, 매출 실적 주요 제품 → ok",
+    "search_filings 클래시스 2025FY: 매출액 분포 품목 의료기기 소모품, 슈링크 볼뉴머 매출 비중 → ok",
+    "researched: 1 loops · 3 tool calls · 8 passages · 0 figures",
+    "drafted: 4 claims · 0 dropped",
+    "verified: answer · 4 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "214150"
+    ],
+    "periods": [
+     "2023FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 3
+    },
+    "tool_outcomes": {
+     "ok": 3,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-010",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "리가켐바이오의 FY2025 사업보고서 기준 ADC 연구개발과제 중 LCB93(CA242, 전임상, Iksuda 파트너, ACC platform 기술이전에 따른 파트너사 후보물질)은 FY2023·FY2024 사업보고서의 과제 목록에 없던 새 과제입니다.[1][2][3] 리가켐바이오의 FY2025 사업보고서 기준 ADC 플랫폼 과제 중 LCB78A(고형암, 발굴 단계, ONO PHARMACEUTICAL 기술이전)도 FY2023·FY2024 사업보고서의 과제 목록에 없던 새 과제입니다.[1][2][3]\n\n출처:\n[1] 리가켐바이오 사업보고서 (2025.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001538\n[2] 리가켐바이오 사업보고서 (2023.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240321001910\n[3] 리가켐바이오 사업보고서 (2024.12) · II. 사업의 내용 > 6. 주요계약 및 연구개발활동 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321001484",
+   "claims": 2,
+   "missing": [],
+   "caveats": [],
+   "numbers": null,
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20260323001538#74": true,
+       "20240321001910#65": true,
+       "20250321001484#78": true
+      },
+      "reason": "FY2025 lists LCB93 (CA242, 전임상, Iksuda, ACC platform 파트너사 후보물질) while neither the FY2023 nor FY2024 list includes LCB93."
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260323001538#74": true,
+       "20240321001910#65": true,
+       "20250321001484#78": true
+      },
+      "reason": "FY2025 lists LCB78A (고형암, Discovery, ONO 기술이전) under ADCPlatform and it is absent from the FY2023 and FY2024 lists."
+     }
+    ],
+    "correctness": {
+     "verdict": "partial",
+     "missing": [
+      "2024 had no new projects relative to 2023",
+      "LCB36A was dropped in 2024"
+     ],
+     "wrong": [],
+     "reason": "The answer correctly names LCB93 and LCB78A as new in 2025 but omits that 2024 added no new projects and that LCB36A was removed."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 6
+   },
+   "verify_drops": [],
+   "cost_usd": 0.0066,
+   "seconds": 28.02,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 122338,
+   "steps": [
+    "understood: 리가켐바이오 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings 리가켐바이오 2023FY: 연구개발 과제, ADC 연구개발, 신규 연구과제 → ok",
+    "search_filings 리가켐바이오 2024FY: 연구개발 과제, ADC 연구개발, 신규 연구과제 → ok",
+    "search_filings 리가켐바이오 2025FY: 연구개발 과제, ADC 연구개발, 신규 연구과제 → ok",
+    "search_filings 리가켐바이오 2025FY: ADC 연구개발과제 진행현황 ADCPlatform LCB, LCB93 LCB20A LCB78A LCB42A → ok",
+    "search_filings 리가켐바이오 2023FY: ADC 연구개발과제 진행현황 ADCPlatform LCB, LCB69 LCB85 Discovery 플랫폼 → refused",
+    "search_filings 리가켐바이오 2024FY: ADC 연구개발과제 진행현황 ADCPlatform LCB, LCB93 LCB20A LCB78A LCB42A → refused",
+    "researched: 1 loops · 6 tool calls · 14 passages · 0 figures",
+    "drafted: 2 claims · 0 dropped",
+    "verified: answer · 2 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "141080"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 6
+    },
+    "tool_outcomes": {
+     "ok": 4,
+     "empty": 0,
+     "refused": 2,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-011",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "partial",
+   "outcome": "refuse",
+   "reason": "",
+   "error": null,
+   "outcome_ok": false,
+   "candidates": [],
+   "refused_at": "generate",
+   "text": "문서에서 충분한 근거를 찾지 못했습니다.\n\n공시에서 찾지 못한 부분:\n- LIG디펜스앤에어로스페이스: 공시에서 확인된 답을 찾지 못했습니다.",
+   "claims": 0,
+   "missing": [
+    "LIG디펜스앤에어로스페이스: 공시에서 확인된 답을 찾지 못했습니다."
+   ],
+   "caveats": [],
+   "numbers": null,
+   "citations": null,
+   "gap": null,
+   "facts": null,
+   "judge": null,
+   "confidently_wrong": false,
+   "drops": {
+    "cutoff:cutoff": 20
+   },
+   "verify_drops": [],
+   "cost_usd": 0.001177,
+   "seconds": 13.29,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 179282,
+   "steps": [
+    "understood: LIG디펜스앤에어로스페이스 · 2023FY, 2024FY, 2025FY · proceed",
+    "search_filings LIG디펜스앤에어로스페이스 2023FY: 연구개발 과제, 신규 연구개발 과제 → empty",
+    "search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발 과제, 신규 연구개발 과제 → empty",
+    "search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발 과제, 신규 연구개발 과제 → empty",
+    "search_filings LIG디펜스앤에어로스페이스 2023FY: 연구개발활동, 연구개발비용, 주요 연구개발 과제 참여연구자 → empty",
+    "search_filings LIG디펜스앤에어로스페이스 2024FY: 연구개발활동, 연구개발비용, 주요 연구개발 과제 참여연구자 → refused",
+    "search_filings LIG디펜스앤에어로스페이스 2025FY: 연구개발활동, 연구개발비용, 주요 연구개발 과제 참여연구자 → refused",
+    "researched: 1 loops · 6 tool calls · 0 passages · 0 figures",
+    "drafted: 0 claims · 0 dropped",
+    "verified: refuse · 0 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "079550"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "search_filings": 6
+    },
+    "tool_outcomes": {
+     "ok": 0,
+     "empty": 4,
+     "refused": 2,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-012",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "현대위아의 2023년 연결 매출액은 8.59조원입니다.[1] 현대위아의 2024년 연결 매출액은 8.18조원으로 2023년보다 낮습니다.[1][2] 현대위아의 2025년 연결 매출액은 8.48조원으로 2024년보다 높습니다.[2][3]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 현대위아 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 48 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240329002076\n[2] 현대위아 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 49 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250313000158\n[3] 현대위아 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 50 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260317000785",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240329002076#577:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20250313000158#110:r0c0": true,
+       "20240329002076#577:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "20260317000785#106:r0c0": true,
+       "20250313000158#110:r0c0": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer's 2023 (8.59조), 2024 (8.18조) and 2025 (8.48조) consolidated revenues match the gold figures when rounded, and the direction of change is correct."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.00096,
+   "seconds": 16.06,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 현대위아 · 2023FY, 2024FY, 2025FY · proceed",
+    "get_financials 현대위아 2023FY, 2024FY, 2025FY: 매출액 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 3 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "011210"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  },
+  {
+   "id": "my-013",
+   "set": "development",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "reason": "",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "refused_at": null,
+   "text": "에이피알의 2023년 매출액(연결)은 5,238.1억원입니다.[1] 에이피알의 2024년 매출액(연결)은 전년 대비 37.98% 증가한 7,227.5억원입니다.[2] 에이피알의 2025년 매출액(연결)은 전년 대비 111.32% 증가한 1.53조원입니다.[3]\n\n- 재무 수치는 연결 기준입니다.\n\n출처:\n[1] 에이피알 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 10 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20240321000964\n[2] 계산: (에이피알 2024FY 매출액 − 에이피알 2023FY 매출액) / 에이피알 2023FY 매출액 × 100 = 37.98% (입력 [1] [4])\n[3] 계산: (에이피알 2025FY 매출액 − 에이피알 2024FY 매출액) / 에이피알 2024FY 매출액 × 100 = 111.32% (입력 [4] [5])\n[4] 에이피알 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 11 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250321001576\n[5] 에이피알 · III. 재무에 관한 사항 > 2. 연결재무제표 · 표: 매출액 / 제 12 기 · https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260323001257",
+   "claims": 3,
+   "missing": [],
+   "caveats": [],
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "citations": {
+    "chunk_citations": 3,
+    "stored": 3,
+    "not_stored": [],
+    "dart_data": 0
+   },
+   "gap": null,
+   "facts": null,
+   "judge": {
+    "support": [
+     {
+      "supported": true,
+      "needed": {
+       "20240321000964#94:r0c0": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:1": true
+      },
+      "reason": "supported"
+     },
+     {
+      "supported": true,
+      "needed": {
+       "calc:2": true
+      },
+      "reason": "supported"
+     }
+    ],
+    "correctness": {
+     "verdict": "correct",
+     "missing": [],
+     "wrong": [],
+     "reason": "The answer gives 2023 at 5,238.1억원, 2024 at 7,227.5억원 and 2025 at about 1.53조원 (+111.32%), all matching the gold figures and the roughly 111% growth."
+    },
+    "rejudged": []
+   },
+   "confidently_wrong": false,
+   "drops": {},
+   "verify_drops": [],
+   "cost_usd": 0.001647,
+   "seconds": 17.09,
+   "llm_fallbacks": 0,
+   "reranker_fallbacks": 0,
+   "reranker_retries": 0,
+   "rerank_cache_hits": 0,
+   "vector_fallbacks": 0,
+   "voyage_tokens": 0,
+   "steps": [
+    "understood: 에이피알 · 2023FY, 2024FY, 2025FY · proceed",
+    "get_financials 에이피알 2023FY, 2024FY, 2025FY: 매출액 → ok",
+    "researched: 1 loops · 1 tool calls · 0 passages · 3 figures",
+    "drafted: 3 claims · 0 dropped",
+    "verified: answer · 3 claims · 0 dropped"
+   ],
+   "resolved": {
+    "decision": "proceed",
+    "companies": [
+     "278470"
+    ],
+    "periods": [
+     "2023FY",
+     "2024FY",
+     "2025FY"
+    ],
+    "date_range": null
+   },
+   "mode": "agent",
+   "agent": {
+    "loops": 1,
+    "tool_calls": {
+     "get_financials": 1
+    },
+    "tool_outcomes": {
+     "ok": 1,
+     "empty": 0,
+     "refused": 0,
+     "invalid": 0,
+     "failed": 0
+    },
+    "caps_hit": [],
+    "best_effort": false
+   }
+  }
+ ]
+}

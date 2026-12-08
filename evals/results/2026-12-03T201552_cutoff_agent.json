@@ -1,0 +1,120 @@
+{
+ "rule": "ADR 0055",
+ "keep": 0.95,
+ "top_k": 5,
+ "margin": 0.001,
+ "refusal_share": 0.05,
+ "understand_run": null,
+ "one_value": false,
+ "ko": {
+  "units": 101,
+  "past_top_k": 0,
+  "outside_depth": 33,
+  "fallbacks_left_out": 0,
+  "percentile_value": 0.6679266691207886,
+  "cutoff": 0.6669,
+  "lowered_for_refusals": false,
+  "floor": 0.6318,
+  "kept": 98,
+  "lost": [
+   {
+    "id": "pr-b3-t",
+    "score": 0.6328639984130859
+   },
+   {
+    "id": "my-004",
+    "score": 0.6664084196090698
+   },
+   {
+    "id": "text-001",
+    "score": 0.6665133833885193
+   }
+  ],
+  "questions": 74,
+  "bound_applies": true,
+  "cutoff_refusals": [
+   "cmp-011",
+   "my-011",
+   "cmp-010"
+  ],
+  "no_passages": [
+   "ev-007",
+   "pr-c3-t"
+  ]
+ },
+ "en": {
+  "units": 18,
+  "past_top_k": 0,
+  "outside_depth": 4,
+  "fallbacks_left_out": 0,
+  "percentile_value": 0.572443425655365,
+  "cutoff": 0.5714,
+  "own_value": 0.5714,
+  "kept_by_korean_value": 14,
+  "pairs": 16,
+  "unpaired_duplicates": [
+   "text-001-en",
+   "num-001-en",
+   "cmp-001-en",
+   "fu-001-en",
+   "fu-002-en",
+   "fu-006-en"
+  ],
+  "offset": 0.04866716265678406,
+  "by": "own value",
+  "lowered_for_refusals": false,
+  "floor": 0.5363,
+  "kept": 18,
+  "lost": [],
+  "questions": 13,
+  "bound_applies": false,
+  "cutoff_refusals": [],
+  "no_passages": []
+ },
+ "refusal_side": [
+  {
+   "id": "pr-d3-t",
+   "language": "ko",
+   "top": 0.7423642873764038,
+   "clears": true
+  },
+  {
+   "id": "pr-d3-t",
+   "language": "ko",
+   "top": 0.7423642873764038,
+   "clears": true
+  },
+  {
+   "id": "pr-d3-t",
+   "language": "ko",
+   "top": 0.7423642873764038,
+   "clears": true
+  },
+  {
+   "id": "pr-f2-t",
+   "language": "ko",
+   "top": 0.7397545576095581,
+   "clears": true
+  },
+  {
+   "id": "pr-f2-t",
+   "language": "ko",
+   "top": 0.7397528290748596,
+   "clears": true
+  }
+ ],
+ "refusal_cleared": 5,
+ "fallback_searches": 0,
+ "searches": 168,
+ "mode": "agent",
+ "runs": [
+  {
+   "path": "evals/results/2026-12-03T201125_answer_agent_development.json",
+   "sha256": "f374c43a5320a56d613b24dcb2a5d11b54671d54becfb0fdc7289fef00b1e7d6"
+  },
+  {
+   "path": "evals/results/2026-12-03T201533_answer_agent_probe-tuning.json",
+   "sha256": "66b4a28e74d4979fa0201d2d753a537eb24b6e4a11133ce3b5a2a04e708e428a"
+  }
+ ]
+}

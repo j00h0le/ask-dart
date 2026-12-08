@@ -11,6 +11,8 @@ existed** (ADR 0020, 0024), so neither can be bent to fit the numbers.
 | `corpus_snapshot.json` | The 486 filings every eval runs on, as of 2026-11-25 (ADR 0015, 0030) |
 | `probes.jsonl` | The probe set: 40 refuse / clarify / correct probes and answerable look-alikes, split tuning / judging (task 6a.2a, ADR 0047) |
 | `notes_set.jsonl` | The notes diagnostic set: 15 questions answered in the financial statement notes (task 6a.2b, ADR 0037) |
+| `report_set.jsonl` | The report set: 8 requests for v2's reports with gold figures from DART's stored statements (task L.10), scored by `lean_reports.py` |
+| `research_set.jsonl` | The research set: 24 multi-step questions (task L.18, ADR 0079), read apart from every other set |
 | `context_figures.json` | Gold figures a question didn't ask for, left out of A5 (task 6a.20, ADR 0057); its rule is written in the file |
 | `templates.md` | The question templates per type, approved by the owner before drafting |
 | `sample_questions.jsonl` | Three smoke-test questions for the harness. Not part of the test set |
@@ -38,6 +40,8 @@ uv run --group embed python -m evals.run --layer hybrid --periods --split --rera
                                               # default 3, eval only), then keeps the pool order, counted
 uv run python -m evals.compare A.json B.json  # paired comparison, B minus A
 uv run python -m evals.compare A.json B.json --language ko  # Korean questions only (en: the English ones)
+uv run python -m evals.compare --a A1.json A2.json --b B1.json B2.json --metric correct  # several answer
+                                              # runs per arm, ADR 0060 (options: docs/COMMANDS.md)
 ```
 
 Every run first checks that each test-set quote is still in its stored filing and stops if one
@@ -46,7 +50,7 @@ same check after a parser or chunker change.
 
 ## The lock
 
-The test set, the snapshot, the probe set and the notes set are **locked**. Any edit to any of them (a question, an answer, a
+The test set, the snapshot, the probe set, the notes set, the report set and the research set are **locked**. Any edit to any of them (a question, an answer, a
 quote, a filing) needs the owner's OK, with the reason recorded in the commit message and in the
 change log below. Never edit them to make scores look better: fix the system, and log the failure
 for the write-up. A new snapshot starts a new results series. The floor guard flags any changed
@@ -59,6 +63,8 @@ or removed line in any of them (`locked-eval-edited`).
 | 2026-11-30 | `probes.jsonl` | Created: 40 probes (ADR 0047) | Refusal and ask-back scoring (A3, 6a.3, 6a.13) | Yes, every expected outcome checked, 2026-11-30 |
 | 2026-11-30 | `notes_set.jsonl` | Created: 15 notes questions (ADR 0047) | Notes diagnostic for `get_facts` (ADR 0037) | Yes, every answer checked, 2026-11-30 |
 | 2026-12-02 | `context_figures.json` (new; locked files unchanged) | 13 questions' context figures, held-out included (ADR 0057) | A5 counted figures the questions didn't ask for; labelled under a written rule, checked by a fresh reviewer, 3 rescuing labels reverted | Yes, 2026-12-02 |
+| 2026-12-07 | `report_set.jsonl` | Created: 8 report requests, 40 gold figures (task L.10) | Scoring v2's reports; written and locked before any of them was run | Yes, 2026-12-07 |
+| 2026-12-08 | `research_set.jsonl` | Created: 24 research questions, 92 gold figures (task L.18, ADR 0079) | Comparing v1 and v2 on multi-step questions; locked before either ran on it | Yes, 2026-12-08 |
 
 ## Writing rules (ADR 0020, 0024)
 
@@ -134,3 +140,6 @@ or removed line in any of them (`locked-eval-edited`).
 5. **Held-out scores are reported separately,** never merged into development numbers; a gap
    between the two is read as overfitting.
 6. **Notable failures are logged for the write-up** (SPEC §12.5), not fixed by editing questions.
+7. **Step 6b (the agent) is read under ADR 0060:** A10's measure, questions, repeats per arm and
+   same-commit baseline, each component's keep rule and the guards, all fixed before any agent
+   result was read.

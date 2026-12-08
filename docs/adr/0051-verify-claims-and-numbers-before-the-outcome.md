@@ -1,6 +1,6 @@
 # ADR 0051: Verify checks each claim's citations with one model call and its numbers in code, then picks answer, partial or refuse
 
-Date: 2026-12-01 · Status: accepted (owner, 2026-12-01); amended by ADR 0053, 0056 · Task 6a.9 · Details SPEC §10.3 step 6 and ADR 0042's verification
+Date: 2026-12-01 · Status: accepted (owner, 2026-12-01); amended by ADR 0053, 0056, 0063, 0064, 0076 · Task 6a.9 · Details SPEC §10.3 step 6 and ADR 0042's verification
 
 ## Context
 - Generate (task 6a.8) keeps only claims whose ids are known and writes every derived number through `calculate` (ADR 0042, 0050), but nothing checks that the cited sources say what the claim says, or that a number the model typed is the figure it cites. Its outcome is provisional.
