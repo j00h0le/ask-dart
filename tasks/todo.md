@@ -8,10 +8,10 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Build step 7, third part: deployment
+## Build step 9: final scoring, the comparison write-up and the portfolio
 
-Not planned yet: `/agent-skills:plan` writes its tasks here (outline: `tasks/plan.md`, Phase 6). Still deferred: 6b.3b, kept in `tasks/done.md` with the staged agent's record.
+Not planned yet: `/agent-skills:plan` writes its tasks here (outline: `tasks/plan.md`, Phase 8; ADR 0080). Deployment and the eval gate come after it. Still deferred: 6b.3b, kept in `tasks/done.md` with the staged agent's record.
 
 ---
 
-Later build steps (7–10): tasks are added here from `tasks/plan.md` when each step starts.
+Later build steps (the hosted version: the rest of 7, and 8; then 10): tasks are added here from `tasks/plan.md` when each step starts.

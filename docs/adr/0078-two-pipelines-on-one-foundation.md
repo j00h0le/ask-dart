@@ -1,6 +1,6 @@
 # ADR 0078: Two pipelines on one foundation, compared with no winner; the framework's way first
 
-Date: 2026-12-07 · Status: accepted (owner, 2026-12-06 and 2026-12-07) · Task L.7 · Supersedes ADR 0014, 0062 and 0069 · Amends ADR 0015 (ablations), 0029 (fallbacks), 0035 (6b must beat 6a), 0042 (tool set), 0045 (memory tables, cleanup), 0057 (A9), 0060 (A10, keep rules), 0061 (roles and caps), 0068 (its keep read), 0074 (process)
+Date: 2026-12-07 · Status: accepted (owner, 2026-12-06 and 2026-12-07) · Task L.7 · Supersedes ADR 0014, 0062 and 0069 · Amends ADR 0015 (ablations), 0029 (fallbacks), 0035 (6b must beat 6a), 0042 (tool set), 0045 (memory tables, cleanup), 0057 (A9), 0060 (A10, keep rules), 0061 (roles and caps), 0068 (its keep read), 0074 (process) · Amended by ADR 0080 (no v2 ablations)
 
 ## Context
 - ADR 0014 made one agentic system with a router, and ADR 0035 built it in two steps: a plain pipeline (6a), then a staged agent (6b) that had to beat it or lose its place (A10, ADR 0060).

@@ -62,7 +62,7 @@ When `/agent-skills:plan` writes or extends `tasks/plan.md`, include these as ta
 - **Scaffold first**, so build, test and lint commands exist. (Both exist: the uv project, and Next.js in `frontend/`.)
 - **"User runs `/constraints`"** right after the scaffold. When it's done, check that its fast check runs as a post-edit hook in `.claude/settings.json` and its task check at the end of every `/build` task. Add whichever is missing.
 - **CI** right after that: a GitHub Actions workflow running the full check on every push (`agent-skills:ci-cd-and-automation`). Build step 8 later adds the eval gate to this same workflow.
-- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6a, 6b, 7 and 9 it includes the full eval run on the corpus snapshot, with scores saved to `evals/results/` (layer-by-layer and, from 6b, the v1–v2 comparison).
+- **A checkpoint at the end of every build step.** After steps 3, 4, 5, 6a and 6b it includes the full eval run on the corpus snapshot, and after step 9 ADR 0080's smaller one, with scores saved to `evals/results/` (layer-by-layer and, from 6b, the v1–v2 comparison).
 - **`/review`** at every checkpoint, before the owner's own review.
 - **`/code-simplify`** right after that `/review`, on the files it flagged, when it found unnecessary complexity. Run the full test suite afterwards.
 - **Security pass** (`agent-skills:security-and-hardening`) before the first checkpoint with a public endpoint, deployment, or user-entered data (step 7).
@@ -118,9 +118,9 @@ These skills load only when the work looks like their description, so use them e
 6. The two pipelines (ADR 0035, 0078):
    - ~~6a. v1, the plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval~~ (done)
    - ~~6b. v2 and serving: the agent (one ReAct agent, five tools, a number check), Ragas for both, v2's reports, then memory, FastAPI with streaming and guardrails for both → v1 and v2 compared~~ (done)
-7. Next.js UI with v1 and v2 as separate spaces and live steps; security pass; `/ship`; deployment
-8. GitHub Actions eval gate, for both pipelines
-9. The comparison write-up (v1 vs. v2 by question type, a few v2 ablations) + judge check + failures + portfolio deliverables
+7. ~~Next.js UI with v1 and v2 as separate spaces and live steps~~ (done, on the local stack). *Hosted version, after 9:* hosting, scheduled ingest, security pass, `/ship`, deployment
+8. *Hosted version, after 9:* GitHub Actions eval gate, for both pipelines
+9. **Next, on the local stack (ADR 0080):** final scoring (about $6) + the comparison write-up (v1 vs. v2 by question type) + judge check + failures + portfolio deliverables
 10. Optional: caching
 
 ## Rules

@@ -1,6 +1,6 @@
 # Portfolio notes
 
-Framing and talking points for step 9's write-up, README and portfolio card (SPEC §14). Scores live in
+Framing and talking points for step 9's write-up, README and case-study page (SPEC §14). Scores live in
 [`evals/results/README.md`](../evals/results/README.md); this file links to them and never restates them.
 
 ## v1 is not naive RAG
@@ -44,7 +44,7 @@ Measured on v1 and the staged agent (ADR 0078), before v2; checkpoint 6b reads i
   leave a multi-company question empty, and more time and cost per question.
 - **Agents help most where the next step depends on the last one:** an empty search to retry with other
   words, a contract mention to follow into its section, figures to check against the notes. The test
-  set holds few of those; real users of the deployed app (step 7) may ask more.
+  set holds few of those; real users of a hosted version may ask more.
 
 ## The story to tell
 
@@ -58,6 +58,26 @@ Measured on v1 and the staged agent (ADR 0078), before v2; checkpoint 6b reads i
 - v2 also writes reports, which v1 can't.
 
 **Open:** the v1–v2 numbers come at checkpoint 6b; fill this section from those runs, with links.
+
+## Bookmark: the case-study page (paused 2026-12-08)
+
+The page will be one project on the owner's portfolio site, a separate repo with its own design. Its
+"Product, System, Insight" sections are placeholders; each project can have its own.
+
+**Proposed sections, not decided yet** (numbers in brackets: the outline below)
+- Opening: the cost question, a two-sentence answer, three numbers (1)
+- 1\. A number you can trace: who needs this and why filings are hard (2, 4)
+- 2\. One foundation: the shared filings and search, layer by layer (5)
+- 3\. Two ways to answer: one question traced through both (6)
+- 4\. What the extra cost buys: results by question type, with cost (7, 8)
+- 5\. How each one fails: two or three real failures (9)
+- 6\. When my scoring was wrong (10)
+- 7\. Which one I'd use: by job, then limits and next steps (11, 13, part of 12)
+- Left out for now: other tools (3, untested) and how it might make money (part of 12)
+
+**Still to settle:** these sections; the role and dates shown; the main user; readable images on phones;
+the site's home-page tags, which name the placeholder sections. A throwaway prototype and its screenshots are in
+`data/portfolio-prototype/` (git-ignored; it still uses the placeholder sections).
 
 ## Page outline (draft, 2026-12-08)
 
@@ -73,7 +93,7 @@ checkpoint 6b's section of [`evals/results/README.md`](../evals/results/README.m
 **1. Opening**
 - The headline and a two-sentence answer
 - v1 and v2 side by side: figures right {score}, correct refusals {score}, average cost per question {score}
-- `[Buttons: live demo, GitHub]` `[Screen recording: one question, both systems]`
+- `[Buttons: demo video, GitHub; live demo later (ADR 0080)]` `[Screen recording: one question, both systems]`
 
 **2. Who this is for, and why** ("this would be useful for X because…")
 
@@ -152,12 +172,12 @@ checkpoint 6b's section of [`evals/results/README.md`](../evals/results/README.m
 
 | Question | Ready to answer? |
 |---|---|
-| How accurate is it, and what does it cost? | Yes, after repeat runs |
+| How accurate is it, and what does it cost? | Yes, from one run each, with that limit stated (ADR 0080) |
 | What happens when it's wrong? | Yes |
 | Is it better than a general chatbot? | No: needs the five-question test |
 | Does it save time? | No: needs timed tasks |
 | Would anyone use it? | No: needs user conversations |
-| Does the agent pay off on real research? | No: needs a research question set (multi-year, cross-company) |
+| Does the agent pay off on real research? | Yes, on 24 research questions, one run each (task L.19, `evals/results/README.md`) |
 
 **Cheapest big improvement:** show the demo to three to five people who read filings for work, and time
 them on a few tasks.

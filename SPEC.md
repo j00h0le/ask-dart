@@ -10,8 +10,8 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 ### What and why
 - **Portfolio goal:** show I can build production-grade RAG, both as a fixed pipeline and as an agent, and measure where each one fits.
-- **Proof points:** a live demo where v1 and v2 each have their own space and their steps stream as they work, a layer-by-layer retrieval table, a v1–v2 comparison by question type (accuracy, cost and latency), and a failure analysis.
-- **Differentiators:** Korean financial filings (messy tables, Korean search), query understanding that resolves companies and periods before searching, a numbers tool backed by DART's structured financials, claim-level citation checks, and built-in evaluation with a CI gate.
+- **Proof points:** a demo (a video and a local app first, a live link with the hosted version, ADR 0080) where v1 and v2 each have their own space and their steps stream as they work, a layer-by-layer retrieval table, a v1–v2 comparison by question type (accuracy, cost and latency), and a failure analysis.
+- **Differentiators:** Korean financial filings (messy tables, Korean search), query understanding that resolves companies and periods before searching, a numbers tool backed by DART's structured financials, claim-level citation checks, and built-in evaluation (a CI gate with the hosted version).
 
 ### Who it's for
 - **Primary audience (the portfolio):** hiring managers and engineers reviewing the repo, demo and write-up, in Korean or English.
@@ -38,17 +38,17 @@ The source of truth for what we build, how we check it, and in what order. Secti
 
 ## 2. Success criteria
 
-The project is done when all of these hold (checked at the step 9 checkpoint):
+The portfolio version is done when all of these hold, except those marked *hosted version* (checked at the step 9 checkpoint; ADR 0080):
 
 1. **Citations:** every answered claim in the full eval run cites at least one passage (section path and a link to the filing on DART, no page, ADR 0052) that exists in the stored chunks; numbers from the numbers tool cite the statement table they appear in (figure → chunk mapping, ADR 0035); figures with no matching chunk are counted separately.
 2. **Four outcomes scored:** answers, partial answers, refusals and ask-backs each scored against the expected outcome (refusal rate on unanswerable, false-refusal rate on answerable, gap-statement accuracy on partial, clarify rate on ambiguous), on the locked test set plus the refusal and clarify probe set (ADR 0034), with confidence intervals.
 3. **Ask-backs and refusals scored:** ambiguous names get an ask-back and uncovered companies a refusal (probe set), for both pipelines. Company, period and basis resolution is scored for v1 only; v2 has no separate understanding step.
 4. **Layer-by-layer retrieval table:** passage recall after each search layer (BM25 → + vector + RRF → + reranker), on the same locked test set and corpus snapshot, scored per sub-question (ADR 0034).
-5. **v1–v2 comparison:** both pipelines on the same commit and questions, by question type: our evals and Ragas, cost and latency, with paired intervals and no winner declared (A10, ADR 0078). A few v2 ablations (the number check off, the structured-data tools off) where they explain a difference. v2's reports scored on their own set.
+5. **v1–v2 comparison:** both pipelines on the same questions, by question type: our evals and Ragas, cost and latency, with paired intervals and no winner declared (A10, ADR 0078); one run each, with the commit of each run named (ADR 0080). v2's reports scored on their own set.
 6. **Number answers** checked automatically against DART structured financials, with unit normalisation.
 7. **Judge check:** about 20 answers scored by hand, with agreement against the AI judge reported.
-8. **CI:** every push runs tests and lint; from step 8, a small eval subset blocks a change whose scores drop.
-9. **Deployed:** a public demo with the three-column UI and live step streaming, rate limits and a cost cap, and Langfuse traces for every query.
+8. **CI:** every push runs tests and lint. *Hosted version (step 8):* a small eval subset blocks a change whose scores drop.
+9. **Deployed** (*hosted version*): a public demo with the three-column UI and live step streaming, rate limits and a cost cap, and Langfuse traces for every query.
 10. **Write-up:** what the comparison shows, and the worst failures of each pipeline: why each happened, and the fix.
 
 ### Numeric targets (ADR 0033, restated by ADR 0034; step 5's gate by ADR 0041)
@@ -76,9 +76,9 @@ Reported, not gated: English vs. Korean R@10 on the 16 English questions (was S4
 | A4 | False-refusal rate on answerable questions | ≤ 10% |
 | A5 | Number answers matching DART figures after unit normalisation, on the figures the question asked for (`evals/context_figures.json`; every gold figure reported beside it) | ≥ 80% |
 | A6 | Ask-back on ambiguous names (probe set); company / period / basis resolution reported for v1 only, since v2 has no understanding step | ≥ 80% |
-| A8 | First streamed step ≤ 2 s; full answer to a simple lookup p50 ≤ 8 s, p95 ≤ 15 s (other question types reported) | gated from step 7 on the deployed setup; reported before |
+| A8 | First streamed step ≤ 2 s; full answer to a simple lookup p50 ≤ 8 s, p95 ≤ 15 s (other question types reported) | gated on the deployed setup (hosted version); reported before |
 | A9 | Cost per question (judge and Ragas excluded) | v1: p95 ≤ $0.01 (ADR 0057); v2: reported, under its per-question limit in code |
-| A10 | v2 minus v1 by question type: outcome, asked figures right, Ragas scores, cost and latency; paired, with 95% intervals (ADR 0078) | reported, no bar; read at checkpoint 6b and step 9, and on the held-out set at step 7 |
+| A10 | v2 minus v1 by question type: outcome, asked figures right, Ragas scores, cost and latency; paired, with 95% intervals (ADR 0078) | reported, no bar; read at checkpoint 6b and step 9, where the held-out set is run too |
 
 Reported, not gated: the held-out set beside the development set (was A7; 20 questions carry about ±0.20 of noise); the confidently-wrong rate (answers given with a wrong figure or an unsupported claim), a headline number of its own, never merged with refusals, for v1 only (it needs our AI judge, which can't score v2; owner, 2026-12-08); and an oracle-evidence run, the same questions answered from their gold sources, which splits each miss and each false refusal (A4) into search vs. generation or verification (`research/findings/agentic-rag-references.md`).
 
@@ -104,7 +104,7 @@ A missed target is reported as a miss with its reason; a target is lowered only 
 | LLM | v1: Haiku 5.5 with a `gpt-5-mini` fallback (ADR 0029, 0044). v2: Claude Sonnet 5.5 (`langchain-anthropic`), no fallback model (ADR 0078). Spend limits per question, per run and per month | in use |
 | Backend | FastAPI (its own server-sent events) on uvicorn, both pipelines on `POST /ask`; a rate limit per client (`limits`) and a daily cost cap over both; in Docker | in use |
 | Frontend | Next.js + TypeScript + Astryx (ADR 0008) | step 7 |
-| Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; eval gate at step 8 |
+| Evaluation | Own harness (`evals/`, pytest; ADR 0024, 0030, 0034) with the gold-figure check, Ragas for answer, retrieval and agent metrics, GitHub Actions | in use; eval gate with the hosted version (step 8) |
 | Observability | Langfuse Cloud, free Hobby plan, switched by an explicit flag (ADR 0045) | step 6a (traces), 6b (live app) |
 | Optional | Caching (Supabase table or Redis) | step 10 |
 
@@ -119,7 +119,7 @@ The working commands live in `docs/COMMANDS.md` (one home, so they can't drift).
 Planned (become real when their task lands):
 
 ```
-Evals:        a fast subset for both pipelines (step 8); v2 with one component off (step 9)
+Evals:        the held-out set in both answer evals (step 9); a fast subset for both pipelines (step 8, hosted version)
 ```
 
 ---
@@ -190,7 +190,7 @@ class DartClient:
 - **LLM-dependent nodes:** tested with recorded model responses (fixtures) for logic, and through the eval set for quality. Tests never need a live API key.
 - **Fixtures:** small, hand-trimmed DART XML samples in `tests/fixtures/` (public data), so tests run in CI where `data/raw/` doesn't exist. Tests never call the live DART API.
 - **Integration tests:** against the local Supabase stack (`supabase start`), marked `integration` and deselected by default, so CI runs them only when asked (`uv run pytest -m integration`). Deselecting is not skipping: `CONSTRAINTS.md` forbids skip markers. Schema and access rules are tested with pgTAP (`supabase test db`). After any parser or chunker change, `tests/test_testset_quotes.py` checks every test-set quote is still in its stored filing (ADR 0034).
-- **Evals (`evals/`):** the locked 123-question test set (development + held-out, ADR 0020) and the refusal and clarify probe set (from step 6a, ADR 0034) on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6a, 6b, 7 and 9, scores saved to `evals/results/`; a small fast subset in CI from step 8.
+- **Evals (`evals/`):** the locked 123-question test set (development + held-out, ADR 0020) and the refusal and clarify probe set (from step 6a, ADR 0034) on a frozen corpus snapshot (section 12). Full runs at the checkpoints of steps 3, 4, 5, 6a and 6b, a smaller final scoring at step 9 (ADR 0080), scores saved to `evals/results/`; a small fast subset in CI from step 8.
 - **Frontend (step 7):** Vitest for the code with logic; pages looked at in a real browser, with accessibility checks (`accessibility-engineering`); `npm run astryx -- doctor`.
 - **Coverage and other thresholds:** set in `CONSTRAINTS.md` by `/constraints`; never lowered to make a change pass.
 
@@ -388,7 +388,7 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 | Follow-up | 8 | "And what about last year?" (after a revenue question) | Conversation memory |
 | Event / cross-document | 8 | "Why did A decide to buy back shares in 2026, and how did its treasury stock change?" | An event filing plus a regular report |
 
-- The counts cover both sets; the held-out questions (~20, spread over the types) are scored only at the step 7 and step 9 runs and reported separately (ADR 0020).
+- The counts cover both sets; the held-out questions (~20, spread over the types) are scored once, at step 9, and reported separately (ADR 0020, 0080).
 - **Written blind to the system:** questions come from each report's table of contents and analyst-style templates before any search runs on them; answers and sources come from the filing and the structured financials, never from our search results (ADR 0020). The owner approves the templates; a fresh agent, blind to the search code and the development questions, picks and writes the held-out questions, and the owner checks every answer (ADR 0024 amendment).
 - **Sources carry a verbatim quote** (a sentence, or a figure with its row label) next to the filing, section and page; a retrieved chunk is a hit when it contains the quote, so scores don't depend on the chunking (ADR 0024).
 - About 15 development questions also appear in English (scored separately, not counted twice).
@@ -417,14 +417,14 @@ Evaluations run against a frozen corpus snapshot: a committed list of filing IDs
 
 ### 12.4 When it runs
 - **After each retrieval layer** (full set, at the checkpoints of steps 3, 4, 5): keyword only → + vector + RRF → + reranker; each layer four ways: company filters only, with the expected periods (`--periods`, ADR 0030 amendment), per sub-question (`--split`), and both (`--periods --split`, the targets row, ADR 0034); from step 4 also the rewrite + question pool (`-rq`), which decides step 5 (ADR 0041)
-- **After v1** (step 6a): full set and probe set. **After v2** (checkpoint 6b): both pipelines on the development set and the probe set, the held-out set left out. **After deployment** (step 7): both on the full set, held-out included, and the probe set
-- **The comparison** (checkpoint 6b, final at step 9): v1 and v2 on the same commit, on our evals and Ragas; a few v2 ablations at step 9
+- **After v1** (step 6a): full set and probe set. **After v2** (checkpoint 6b): both pipelines on the development set and the probe set, the held-out set left out. **Final** (step 9, ADR 0080): v2 again on the development and probe sets, without Ragas, and both pipelines on the held-out set
+- **The comparison** (checkpoint 6b, final at step 9): v1 and v2 on the same questions, one run each, on our evals and Ragas. v1's answers haven't changed since checkpoint 6b, so its run there stands
 - **On every code change** (small fast subset, via GitHub Actions, from step 8): blocks the change if scores drop
 - **Full set by hand** otherwise, since each run costs money in API calls
 
 ### 12.5 Outputs
 1. Layer-by-layer retrieval table (`evals/results/README.md`), four rows per layer (company only, `p`, `s`, `ps`), plus vector-only (`-v`) and rewrite (`-r`, `-rq`) rows where measured
-2. v1–v2 comparison table by question type (accuracy, Ragas, cost, latency, with paired intervals), the staged agent as one row from its existing runs, and the few v2 ablations
+2. v1–v2 comparison table by question type (accuracy, Ragas, cost, latency, with paired intervals), and the staged agent as one row from its existing runs
 3. Failure write-up: the worst mistakes of each pipeline, why each happened, and the fix
 
 Every saved result records what produced it: git commit (prompts included), model id per role, embedding model, reranker, and how many answers came from a fallback model (§10.4, ADR 0029).
@@ -445,9 +445,9 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 6. The two pipelines (ADR 0035, 0078):
    - ~~**6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed~~ (done)
    - ~~**6b. v2 and serving:** the agent (one ReAct agent on `create_agent`, five tools, a number check), Ragas for both pipelines, v2's reports, then memory, FastAPI with streaming, guardrails and Docker for both → v1 and v2 compared (A10)~~ (done)
-7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams; security pass; `/ship`; deployment → full eval on the deployed system
-8. Eval gate in GitHub Actions, for both pipelines
-9. The comparison write-up: v1 against v2 by question type, a few v2 ablations, judge check, failures, README and portfolio deliverables
+7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams (done, on the local stack). *Hosted version, after step 9 (ADR 0080):* hosting, scheduled ingest, security pass, `/ship`, deployment
+8. *Hosted version, after step 9:* eval gate in GitHub Actions, for both pipelines
+9. **Next, on the local stack:** the final scoring, the comparison write-up (v1 against v2 by question type), judge check, failures, README and portfolio deliverables
 10. Optional: caching
 
 **Learning reference:** the course jamwithai/production-agentic-rag-course (MIT) follows a similar path (BM25 → hybrid + RRF → RAG → Langfuse/caching → LangGraph). Use it as a textbook, not as code to copy.
@@ -456,11 +456,11 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 
 ## 14. Portfolio deliverables
 
-- **Portfolio card:** project name, one-line description, stack and framework badges, headline metric (e.g. accuracy on comparison questions and how v1 and v2 differ on them, with cost), links to demo, repo and write-up
+- **Case-study page:** this project's page on the owner's portfolio site, a separate repo; its contents are planned in `docs/portfolio-notes.md`
 - **README:** what it does, how to run it, both pipelines as diagrams, results (retrieval table, v1–v2 comparison)
 - **`docs/DECISIONS.md`:** why each tool was chosen
 - **60-second demo video:** one comparison question in v1 and v2 with live steps, a partial answer, and one failure and its fix
-- **Live deployment**
+- **Live deployment:** later, with the hosted version (ADR 0080)
 
 Framing and the portfolio page's draft outline: [`docs/portfolio-notes.md`](docs/portfolio-notes.md).
 
@@ -484,5 +484,5 @@ Still open:
 5. ~~**Structured report facts**~~ (DS002, DS005, §9): v2's `get_report_facts` tool for the most-asked items, cited as DART data (ADR 0068, 0072, 0073).
 6. **Near-duplicate results:** 22% of regular-report chunks are verbatim copies of a chunk in another filing from the same company (business descriptions repeat across years; quarterlies repeat the annual report). Options: collapse identical results to the newest filing, or diversify (MMR), beyond query understanding's period filters. Owner's call (2026-11-25): no change now; measured again in task 5.3.
 7. ~~**Number citations**~~ settled by ADR 0049: statement figures are cited by the table cell that prints them; XBRL notes facts reuse it at task 6a.15.
-8. **Data freshness for the deployed app:** when the rolling ingest runs (e.g. a weekly scheduled job, never triggered by visitors) and the rule for event corrections (`[기재정정]` beside the stored version). Decided in step 7.
+8. **Data freshness for the deployed app:** when the rolling ingest runs (e.g. a weekly scheduled job, never triggered by visitors) and the rule for event corrections (`[기재정정]` beside the stored version). Decided with the hosted version.
 9. **DART terms and copyright** (`research/findings/opendart-terms.md`): OpenDART's terms say nothing on storage, redistribution, attribution or commercial use; they forbid sharing the key and abusive traffic. Whether filings are copyrighted by their filers is unsettled. For the demo: key server-side only, no general DART proxy, short cited excerpts with DART links, the §11 footer, non-commercial. Ask FSS if the demo grows beyond a portfolio piece.

@@ -1,6 +1,6 @@
 # ADR 0079: A 24-question research set, and few repeat runs
 
-Date: 2026-12-08 · Status: accepted (owner, 2026-12-08); the set was locked the same day · Tasks L.18, L.19 · Relates to ADR 0020, 0024, 0060, 0078 · Replaces the idea behind ADR 0069
+Date: 2026-12-08 · Status: accepted (owner, 2026-12-08); the set was locked the same day · Tasks L.18, L.19 · Relates to ADR 0020, 0024, 0060, 0078 · Replaces the idea behind ADR 0069 · Amended by ADR 0080 (no second read)
 
 ## Context
 - The development set asks mostly one-step questions, and its comparisons split into one search per company × period, which v1 does in code. It says little about research: several companies over several years, or a second step that depends on what the first one found.

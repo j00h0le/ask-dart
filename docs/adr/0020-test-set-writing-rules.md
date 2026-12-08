@@ -1,6 +1,6 @@
 # ADR 0020: How test questions are written, and a held-out set
 
-Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0015 (test set) · Amended by ADR 0024 (sources carry a verbatim quote; held-out set drafted by a fresh agent blind to the system and checked by the owner, per ADR 0024's own amendment)
+Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0015 (test set) · Amended by ADR 0024 (sources carry a verbatim quote; held-out set drafted by a fresh agent blind to the system and checked by the owner, per ADR 0024's own amendment) · Amended by ADR 0080 (the held-out set is scored once, at step 9, on the local stack)
 
 ## Context
 We write the test set (task 3.4) after building the parser, chunker and keyword search, so questions can drift toward what our system already handles well: phrased like our section titles, about tables our chunker keeps whole. The scores would then flatter the system. And every component is tuned against the same questions it's scored on (steps 4–6), so later scores can overfit them.

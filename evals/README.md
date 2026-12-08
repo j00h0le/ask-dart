@@ -97,7 +97,7 @@ or removed line in any of them (`locked-eval-edited`).
    questions only from approved templates. The owner checks **every** answer, source and quote,
    development and held-out alike.
 5. **The held-out set is kept apart:** never used while building or tuning anything; scored only
-   at the step 7 run (deployed system) and the step 9 final run, reported separately.
+   once, in step 9's final scoring (ADR 0080), reported separately.
 6. **Mix (SPEC §12.2), both sets together:** text 10, number 12, comparison 20, multi-year 15,
    recent quarter 10, query understanding 8, partial 7, unanswerable 10, follow-up 8, event /
    cross-document 8. Spread across the 30 companies; the held-out ~20 spread over the types.

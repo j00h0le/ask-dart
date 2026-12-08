@@ -3,10 +3,10 @@
 Phases = build steps from `SPEC.md` §13. Tasks with acceptance boxes live in `tasks/todo.md`, the only place work gets ticked. `todo.md` holds the current step's tasks only, written from the outline below when the step starts, each with a `Skills:` line; finished steps move to `tasks/done.md`.
 
 ## Overview
-Ask DART answers questions over 30 companies' DART filings (486 filings: regular reports and major-event reports), citing its sources and refusing when the filings don't support an answer. **The project shows two pipelines built on one foundation and how they compare** (owner, 2026-12-07): ingestion, chunking, embeddings and hybrid search with rerank are shared; what differs is everything between the question and the answer. **v1** is the non-agentic pipeline (step 6a: understand, one search per sub-question, generate, verify); **v2** is the agentic one (the lean agent: one ReAct agent, five tools, a number check). They are compared on the same questions by our evals and Ragas, from simple lookups to comparisons, multi-year and event questions and refusals, with no winner declared (ADR 0078); v2 alone also writes reports. Built layer by layer, each layer scored on a locked test set and a frozen corpus snapshot: ingestion → keyword search → vector search + RRF → reranker → v1 (6a) → v2 and serving (6b) → UI with v1 and v2 as separate spaces, and deployment → eval gate → the comparison write-up. Decisions already made are indexed in `docs/DECISIONS.md`; scores live in `evals/results/README.md`.
+Ask DART answers questions over 30 companies' DART filings (486 filings: regular reports and major-event reports), citing its sources and refusing when the filings don't support an answer. **The project shows two pipelines built on one foundation and how they compare** (owner, 2026-12-07): ingestion, chunking, embeddings and hybrid search with rerank are shared; what differs is everything between the question and the answer. **v1** is the non-agentic pipeline (step 6a: understand, one search per sub-question, generate, verify); **v2** is the agentic one (the lean agent: one ReAct agent, five tools, a number check). They are compared on the same questions by our evals and Ragas, from simple lookups to comparisons, multi-year and event questions and refusals, with no winner declared (ADR 0078); v2 alone also writes reports. Built layer by layer, each layer scored on a locked test set and a frozen corpus snapshot: ingestion → keyword search → vector search + RRF → reranker → v1 (6a) → v2 and serving (6b) → UI with v1 and v2 as separate spaces → the comparison write-up → a hosted version with the eval gate (ADR 0080). Decisions already made are indexed in `docs/DECISIONS.md`; scores live in `evals/results/README.md`.
 
 ## Decisions still to make (each gets options + the owner's OK, and an ADR where a future reader would ask why)
-- **Hosting** for the API, embedding model, reranker and frontend (step 7); the database likely needs Supabase Pro (ADR 0018).
+- **Hosting** for the API, embedding model, reranker and frontend (the hosted version, after step 9; ADR 0080); the database likely needs Supabase Pro (ADR 0018).
 - ~~Ragas answer accuracy for both pipelines, in place of factual correctness (owner, 2026-12-08), confidently wrong left out of the comparison (owner, 2026-12-08), the two-pipeline framing (ADR 0078), models and caps for 6b's roles (6b.2), A10's measure (ADR 0060), number citations (ADR 0049), XBRL facts stage B (ADR 0037), structured report facts (ADR 0068)~~ (decided).
 
 ## Phases
@@ -58,13 +58,13 @@ The rest of v1 (planned 2026-12-08):
 - **One result shape for both pipelines.** The API turns v1's answer into v2's `result` event, so the UI's citations, sources and outcomes work for both. v1's steps get their own small event, because they are fixed stages, not tool calls.
 - **Ragas first**, because its small run prices checkpoint 6b's runs.
 - **One run of each pipeline at checkpoint 6b**, with the noise stated; the final read is at step 9.
-- **A research question set** (L.18, L.19; ADR 0079): written and locked before L.17 changes v2, run once on each pipeline after it, and again at checkpoint 9.
-- **Few repeat runs** (ADR 0079): checkpoints 7 and 9 already run both pipelines in full, and serve as the two runs each if the answers' code hasn't changed between them.
+- **A research question set** (L.18, L.19; ADR 0079): written and locked before L.17 changes v2, run once on each pipeline after it.
+- **No repeat runs** (ADR 0079, 0080): each pipeline is read from one run per set, and the write-up says so.
 
 Skills: `langchain-build-agent` (no Deep Agents), `source-driven-development` (Ragas, LangGraph checkpointer and streaming, FastAPI), `api-and-interface-design` (report schema, endpoint, event contract), `security-and-hardening` (rate limits, input handling), `observability-and-instrumentation`, `langfuse`, `documentation-and-adrs`.
 
 ### Phase 6 = Build step 7: UI + deployment
-**First part: v2's UI on the local API** (tasks U.1–U.8, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). Deployment is planned after checkpoint 7b.
+**First part: v2's UI on the local API** (tasks U.1–U.8, branch `step7/v2-ui` from `lean/agent`, since checkpoint 6b waits for v1). Deployment moved after step 9 (ADR 0080).
 ```
 U.1 scaffold and checks ─ U.2 ask, steps, answer ─┬─ U.3 citations and sources ─ checkpoint 7-A (owner tries it) ─ U.4 reports and outcomes ─┬─ U.6 finish ─ U.7 retrieval trace ─ U.8 citation marks ─ checkpoint 7a
                                                   └─ U.5 filings list, examples, footer ──────────────────────────────────────────────────────┘
@@ -80,17 +80,23 @@ Choices:
 
 Waits: the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
 
-Later in this step, before anything is public: hosting, the scheduled ingest, the security pass, `/ship`, and the full eval with the held-out set at checkpoint 7.
+**Last part: the hosted version, after Phase 8 (ADR 0080):** hosting, the scheduled ingest, the security pass, `/ship`, then deployment and checkpoint 7, where the targets on the deployed setup (S5, A8) are read. What to run there is decided then.
 
 Astryx's setup is done (U.1); its three packages stay on the same exact version (ADR 0008).
 
 **The whole step, as outlined before the split:** frontend scaffold (Next.js + Astryx in `frontend/`) → three-column UI with **v1 and v2 as separate spaces** (a switch brings one to the front; a conversation never changes pipeline), live steps for either pipeline, v2's report view, citations with DART links, partial/refusal/clarify states, source viewer and retrieval trace (Korean + English labels) → a page that shows both pipelines as diagrams (the shared foundation and where they split) → footer (DART source, no accuracy guarantee, not investment advice) and the OpenDART must-dos (`research/findings/opendart-terms.md`: key server-side, no DART proxy, short cited excerpts, non-commercial) → scheduled rolling ingest for the hosted database, report facts included (never triggered by visitors) + the event-correction rule → one-page README with results so far → accessibility check → **security pass** (`security-and-hardening`) → **The owner runs `/ship`** → deploy → **checkpoint 7** with a full eval run of both pipelines against the deployed system, including the held-out set (ADR 0020): v1 and v2 compared out of sample. Skills: `astryx`, `agent-skills:frontend-ui-engineering`, `accessibility-engineering`, `security-and-hardening`, `shipping-and-launch` (via `/ship`), `browser-testing-with-devtools` (`/test` before `/review`), `observability-and-instrumentation`, `doubt-driven-development` (offered to the owner for the security pass and the hosted ingest that deletes filings).
 
-### Phase 7 = Build step 8: Eval gate
+### Phase 7 = Build step 8: Eval gate (hosted version, after Phase 8: GitHub can't reach the local database)
 Fast eval subset for both pipelines → add it to the CI workflow, failing the build when either drops below its saved baseline → **checkpoint 8**. Skills: `ci-cd-and-automation`.
 
-### Phase 8 = Build step 9: The comparison write-up
-v1 against v2 by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) on our evals and Ragas, with cost and latency, and v2's reports on their own set → a few v2 ablations where they explain the comparison (the number check off, the structured-data tools off) → the staged agent as one row (its existing runs) → judge check (~20 hand-scored answers) → held-out vs. development scores side by side (ADR 0020) → failure write-up (the worst misses of each pipeline) → the owner's reflections on what the comparison shows → README with both pipelines as diagrams, portfolio card, demo video → **checkpoint 9** with the final full eval run, the research set included, read together with checkpoint 7's as two runs per pipeline (ADR 0079). Skills: `documentation-and-adrs` (write-up, README).
+### Phase 8 = Build step 9: Final scoring, the comparison write-up and the portfolio (next, on the local stack; ADR 0080)
+Order: any last change to how v1 or v2 answers → **freeze the answer code** → final scoring → write-up → deliverables → **checkpoint 9**.
+- **Final scoring (about $6; the owner OKs each run, with `--max-spend` set):** let `evals.answer` and `evals.lean` run the held-out set (both refuse it today) → v2 once on the development and probe sets, `--no-ragas` → v1 and v2 once each on the held-out set, with Ragas → v1's saved checkpoint 6b outcomes rescored under L.17's rule, then paired with v2's new run → the owner scores about 20 saved answers by hand, against the AI judge.
+- **Write-up:** v1 against v2 by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with cost and latency, the research set and v2's reports from their existing runs, the staged agent as one row → held-out beside development scores (ADR 0020) → the worst misses of each pipeline → the limits ADR 0080 lists → the owner's reflections.
+- **Deliverables:** README with both pipelines as diagrams and how to run it, the pipelines page's scores, the case-study page on the owner's portfolio site (a separate repo; contents paused, bookmark in `docs/portfolio-notes.md`), 60-second demo video and screenshots.
+- **Then, on the owner's say-so, the repo goes public,** after a check for secrets and personal details in the files and the history.
+
+Skills: `documentation-and-adrs` (write-up, README).
 
 ### Phase 9 = Build step 10 (optional): Caching
 
@@ -103,13 +109,13 @@ Open risks only; settled ones are in `tasks/done.md` and the ADRs.
 |---|---|---|
 | Search scores assume perfect routing: the `ps` rows search the expected sources' company × period, so real recall is lower once query understanding picks them | High | Labelled as a ceiling in `evals/results/README.md`; step 6a measures recall with its own resolved filters beside the ceiling |
 | Query understanding resolves the wrong company or period, and everything after it is confidently wrong | High | Resolution in code (alias list, date rules), not the model; its own test-set type and metric; ask back when ambiguous |
-| BGE-M3 and the reranker run on CPU in the deployed app; latency there is unmeasured | Med | Step 5 uses an M5 CPU proxy (ADR 0041); step 7 measures on the chosen host and retunes input length if needed |
+| BGE-M3 and the reranker run on CPU in the deployed app; latency there is unmeasured | Med | Step 5 uses an M5 CPU proxy (ADR 0041); the hosted version measures on the chosen host and retunes input length if needed |
 | v2's latency and cost on a public demo (cost per question: `evals/results/README.md`) | Med | Per-question step, time and cost caps in code; a daily cost cap across both pipelines (L.13); v1 stays available in its own space; cost and latency reported for both |
 | Notes tables flood or hide results (hardest passages for search) | Med | Section and basis metadata; XBRL facts staged at 6a (ADR 0037) |
 | Quarterly reports mix three-month and year-to-date figures | Med | Both labelled in chunks and the `financials` table; recent-quarter questions check it |
-| 81 Korean questions decide every layer, so the system slowly tunes to them | Med | Paired tests, rules fixed before results, held-out set scored only at steps 7 and 9 |
+| 81 Korean questions decide every layer, so the system slowly tunes to them | Med | Paired tests, rules fixed before results, held-out set scored once, at step 9 |
 | Test questions drift toward what the system already handles | Med | Written blind; locked; held-out written by a fresh agent (ADR 0020, 0024) |
-| The v1–v2 comparison is read on few runs and one question set, so run-to-run noise or tuning to the 81 Korean questions can pass for a difference | High | Paired intervals, both pipelines scored by the same evals and Ragas settings, the held-out read at step 7, and no winner declared, so the write-up reports differences with their intervals |
+| The v1–v2 comparison is read on few runs and one question set, so run-to-run noise or tuning to the 81 Korean questions can pass for a difference | High | Paired intervals, both pipelines scored by the same evals and Ragas settings, the held-out read at step 9, one run each stated as a limit (ADR 0080), and no winner declared, so the write-up reports differences with their intervals |
 | Reports have no gold answers, so their scores are softer than the test set's | Med | A small report set written once (L.10); claim-level checks (citations stored, numbers traced, key figures from structured data) and Ragas carry the read |
 | Full eval runs cost money; v2 and Ragas cost far more per run than v1, and parallel work hits Voyage's rate limit | High | Spend fixed with the owner before each checkpoint's runs; rerank, judge and Ragas costs recorded per run; caches on disk; Voyage pacing in process (6b.5); full runs only at checkpoints |
 | Astryx is young and its `ai-chat` template is a demo: a part may not behave as its docs say | Low | U.2 and U.3 use the risky parts first, and checkpoint 7-A comes right after; exact versions pinned (ADR 0008) |
