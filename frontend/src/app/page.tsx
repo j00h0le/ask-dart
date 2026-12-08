@@ -119,20 +119,27 @@ export default function Home() {
         <Layout
           content={
             <LayoutContent padding={0}>
-              {Object.values(conversations).map((conversation) => (
-                // the one behind keeps what was typed and unfolded in it
-                <Activity key={conversation.pipeline} mode={conversation === front ? "visible" : "hidden"}>
-                  <Chat conversation={conversation} t={t} />
-                </Activity>
-              ))}
+              <Layout
+                content={
+                  <LayoutContent padding={0}>
+                    {Object.values(conversations).map((conversation) => (
+                      // the one behind keeps what was typed and unfolded in it
+                      <Activity key={conversation.pipeline} mode={conversation === front ? "visible" : "hidden"}>
+                        <Chat conversation={conversation} t={t} />
+                      </Activity>
+                    ))}
+                  </LayoutContent>
+                }
+                footer={
+                  // in here, so it stays centred under the chat when the side panel is open
+                  <LayoutFooter padding={2}>
+                    <Text type="supporting" justify="center" display="block">
+                      {t.footer}
+                    </Text>
+                  </LayoutFooter>
+                }
+              />
             </LayoutContent>
-          }
-          footer={
-            <LayoutFooter padding={2}>
-              <Text type="supporting" justify="center" display="block">
-                {t.footer}
-              </Text>
-            </LayoutFooter>
           }
           end={
             <SidePanel
