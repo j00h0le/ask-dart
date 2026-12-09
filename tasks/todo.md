@@ -42,14 +42,16 @@ All three on one clean commit, back to back, one task commit at the end. Priced 
 | 2. v1, held-out (20) | `evals.answer --set held_out --held-out-run step9 --ragas` | $0.20 | 0.50 |
 | 3. v2, held-out (20) | `evals.lean --set held_out --held-out-run step9` | $0.90 | 1.50 |
 
-- [ ] Before run 1: the freeze check is clean, the local stack is up, the corpus matches the snapshot
-- [ ] Each question counts once. If a run stops early, only the questions it never reached are run, by `--ids`; a question that errored stays an error
-- [ ] Results in `evals/results/README.md`: the targets, v2's new run against v1's rescored one by type (9.2), and held-out beside development, never merged (ADR 0020), with ADR 0080's limits
-- [ ] Nothing in the answer code changes because of these results (ADR 0080 decision 4)
+- [x] Before run 1: the freeze check is clean, the local stack is up, the corpus matches the snapshot
+- [x] Each question counts once. If a run stops early, only the questions it never reached are run, by `--ids`; a question that errored stays an error
+- [x] Results in `evals/results/README.md`: the targets, v2's new run against v1's rescored one by type (9.2), and held-out beside development, never merged (ADR 0020), with ADR 0080's limits
+- [x] Nothing in the answer code changes because of these results (ADR 0080 decision 4)
 - Verify: three result files with `complete: true`, the same commit and `dirty: false`; the freeze check
 - Files: `evals/results/*` (new), `evals/results/README.md`
 - Skills: `agent-skills:debugging-and-error-recovery` (if a run fails)
 - Depends on: 9.1, 9.2 · Size: S, plus about 45 minutes of runs
+- Done 2026-12-09: three complete runs on `dfba2d5`, 0 errors, $5.66. v1 → v2: outcome 110 → 134 of 143 and 14 → 20 of 20 held-out; asked figures 73 → 86 of 94 and 11 → 16 of 18.
+- Surprise: on the 15 held-out questions both answered, Ragas answer accuracy favours v1 (0.80 against 0.70), where checkpoint 6b had them level.
 
 ### Task 9.4: The judge check, scored by the owner
 The judge checked is Ragas answer accuracy, the AI score the comparison reports. (Our own judge was checked against another model in 6a.12, and never scored v2.)

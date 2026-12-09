@@ -544,6 +544,74 @@ Other Ragas metrics, on the same 23: agent goal accuracy 0.13 → 0.74 (+0.61 [+
 - **Limits:** one run each; 24 questions, six a type; the writer had read both pipelines' checkpoint 6b misses (ADR 0079).
 - Spend: v1 $0.07 + Ragas $0.30, v2 $1.30 + Ragas $0.51: $2.18 of the $4 agreed.
 
+### Final scoring: v1 and v2 (task 9.3, ADR 0080)
+
+**1 run each**, 0 errors, none stopped by its spend limit. The three new runs are on one clean commit (`dfba2d5`), with the answer code frozen at `196e2aa`:
+
+- v2 on the development set and both probe halves (143), no Ragas: `2026-12-09T102634_answer_lean_development-probe.json`. Read against v1's checkpoint 6b run (`2026-12-08T132126_answer_development-probe-both_rescored.json`, at `1653275`).
+- v1 on the held-out set (20), with Ragas: `2026-12-09T121408_answer_held_out.json`.
+- v2 on the held-out set, with Ragas: `2026-12-09T123509_answer_lean_held_out.json`.
+
+Differences are v2 − v1, paired, with 95% bootstrap intervals. Expected refusals may also be partials (L.17).
+
+**Targets** (SPEC §2). The targets are read on the 143; the held-out set is reported beside them and never merged (ADR 0020).
+
+| | v1, 143 | v2, 143 | v1, held-out | v2, held-out |
+|---|---|---|---|---|
+| A1 cited chunks stored | 231 of 231 | 313 of 313 | 35 of 35 | 41 of 41 |
+| A2 Ragas faithfulness, mean | 0.90, missed | not scored again | 0.91 (15 answers) | 0.80 (19 answers) |
+| A3 declines the unanswerable | 19 of 19 | 19 of 19 (8 refusals, 11 partials) | 1 of 1 | 1 of 1 |
+| A4 false refusals | 11 of 117 (0.094) | 1 of 117 (0.009) | 4 of 19 (0.21) | 0 of 19 |
+| A5 asked figures right | 73 of 94 (0.78), missed | 86 of 94 (0.91) | 11 of 18 (0.61) | 16 of 18 (0.89) |
+| A5, every gold figure | 67 of 94 | 86 of 94 | 10 of 18 | 16 of 18 |
+| A6 asks back on ambiguous names (probes) | 6 of 6 | 5 of 6 | – | – |
+| A8 `number` lookups, seconds p50 / p95; not gated yet | 10.6 / 19.7 (16) | 7.6 / 17.1 (16) | 10.0, 12.8 (only 2) | 10.0, 12.3 (only 2) |
+| A9 cost a question, p50 / p95 | $0.0013 / $0.0031 | $0.028 / $0.071 (max $0.102) | $0.0009 / $0.0026 | $0.029 / $0.053 (max $0.067) |
+
+v2's A1 is counted afterwards from the saved answers: each chunk once per question, figure cells included.
+
+**A10: by question type, on the 143** (`evals.compare --by-type`; groups as at checkpoint 6b)
+
+| Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Lookups (38) | 25 → 36 | +0.29 [+0.16, +0.45] | 24 → 29 of 30 | +0.17 [+0.03, +0.30] | 11.0 → 8.2 | $0.0014 → $0.029 |
+| Comparisons (19) | 16 → 18 | +0.11 [−0.11, +0.32] | 17 → 16 of 17 | −0.06 [−0.18, +0.00] | 14.3 → 10.7 | $0.0019 → $0.028 |
+| Multi-year (15) | 11 → 14 | +0.20 [−0.07, +0.47] | 7 → 8 of 8 | +0.12 [+0.00, +0.38] | 16.8 → 12.0 | $0.0025 → $0.043 |
+| Events (9) | 5 → 8 | +0.33 [+0.00, +0.67] | 3 → 7 of 7 | +0.57 [+0.29, +0.86] | 12.1 → 12.0 | $0.0016 → $0.046 |
+| Refusals and ask-backs (26) | 26 → 25 | −0.04 [−0.12, +0.00] | – | – | 1.3 → 6.5 | $0.0001 → $0.016 |
+| The rest (36) | 27 → 33 | +0.17 [+0.00, +0.33] | 22 → 26 of 32 | +0.12 [−0.06, +0.31] | 10.1 → 6.2 | $0.0010 → $0.017 |
+| **All (143)** | 110 → 134 | +0.17 [+0.08, +0.25] | 73 → 86 of 94 | +0.14 [+0.04, +0.23] | 11.0 → 7.8 | $0.0013 → $0.028 |
+| Development (103) | 79 → 97 | +0.17 [+0.09, +0.27] | 63 → 72 of 77 | +0.12 [+0.03, +0.21] | 12.3 → 8.3 | $0.0014 → $0.028 |
+| Probes (40) | 31 → 37 | +0.15 [+0.00, +0.33] | 10 → 14 of 17 | +0.24 [+0.00, +0.47] | 3.3 → 7.6 | $0.0001 → $0.027 |
+
+**Held-out beside development**
+
+| | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Development (103) | 79 → 97 | +0.17 [+0.09, +0.27] | 63 → 72 of 77 | +0.12 [+0.03, +0.21] | 12.3 → 8.3 | $0.0014 → $0.028 |
+| Held-out (20) | 14 → 20 | +0.30 [+0.10, +0.50] | 11 → 16 of 18 | +0.28 [+0.11, +0.50] | 10.0 → 10.0 | $0.0009 → $0.029 |
+
+The held-out groups by type hold 1 to 7 questions each, too few to read.
+
+**Ragas, held-out,** on the 15 questions both answered (v1 refused 4 that v2 answered; the expected refusal isn't scored):
+
+| Metric | v1 | v2 | Difference |
+|---|---|---|---|
+| Answer accuracy | 0.80 | 0.70 | −0.10 [−0.20, −0.02] |
+| Agent goal accuracy | 0.60 | 0.87 | +0.27 [+0.00, +0.53] |
+| Faithfulness | 0.91 | 0.83 | −0.09 [−0.17, −0.01] |
+| Context precision | 0.77 | 0.54 | −0.24 [−0.41, −0.06] |
+| Context recall | 0.83 | 0.71 | −0.12 [−0.28, +0.03] |
+| Answer relevancy (description only) | 0.60 | 0.58 | −0.03 [−0.07, +0.02] |
+
+- **v2 gets more outcomes and figures right on both sets; v1 costs about a twentieth to a thirtieth.** On refusals and ask-backs the two are now level within noise (26 and 25 of 26), where checkpoint 6b had v1 ahead under the stricter rule.
+- **v2's lead holds on questions nobody tuned on.** Its held-out scores are near its development ones; v1's are lower, figures most of all. With 20 questions, v1's drop may be chance (its outcome rate's own interval is 0.48 to 0.86).
+- **Ragas points the other way where both answered:** v1 scores higher on answer accuracy, faithfulness and context precision. At checkpoint 6b answer accuracy was level over 105 questions, and the judge was found harsh on long answers that add facts gold lacks, which v2 writes more of. Whether that explains these 15 hasn't been checked.
+- **v2's 20 of 20 is the label (answer, partial, refuse), not proof that every answer is right:** two of its figures are misses (ho-001, ho-002, which v1 misses too).
+- **v1's 6 held-out outcome misses:** 4 refusals (ho-005, ho-013, ho-015, ho-016) and 2 partials where gold has a full answer (ho-002, ho-020). The misses of all three runs are read by hand in task 9.5.
+- **Limits** (ADR 0080): one run each, so run-to-run noise isn't measured, and small differences aren't read as real. On the 143, v1 and v2 come from different commits and days. Both pipelines were fixed on development questions, and v2's last fixes came from reading its misses on these same 143, so that score may flatter it. No Ragas on the 143 for today's v2: checkpoint 6b's describes it before its last changes. A partial that wrongly stated the asked figure would still pass A3. Times are from the owner's machine. Nothing here says how much each part of v2 contributes.
+- Spend: $4.61, then v1 $0.03 + Ragas $0.12, v2 $0.65 + Ragas $0.26: $5.66.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
