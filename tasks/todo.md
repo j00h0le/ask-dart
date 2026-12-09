@@ -55,12 +55,14 @@ All three on one clean commit, back to back, one task commit at the end. Priced 
 
 ### Task 9.4: The judge check, scored by the owner
 The judge checked is Ragas answer accuracy, the AI score the comparison reports. (Our own judge was checked against another model in 6a.12, and never scored v2.)
-- [ ] A sheet of 20 saved checkpoint 6b answers, 10 per pipeline, drawn with a fixed seed across low, middle and high scores: question, gold answer and reply, without the judge's score or the pipeline's name
-- [ ] The owner marks each right, partly right or wrong (about 45 minutes), before seeing any judge score
-- [ ] Agreement reported with its count, and every disagreement listed, in `evals/results/README.md`. How the judge's 0–1 score maps to the three marks is fixed before the owner scores. Stated limit: the sample is spread over the scores on purpose, so it isn't the agreement rate over all answers
+- [x] A sheet of 20 saved checkpoint 6b answers, 10 per pipeline, drawn with a fixed seed across low, middle and high scores: question, gold answer and reply, without the judge's score or the pipeline's name
+- [x] The owner marks each right, partly right or wrong (about 45 minutes), before seeing any judge score
+- [x] Agreement reported with its count, and every disagreement listed, in `evals/results/README.md`. How the judge's 0–1 score maps to the three marks is fixed before the owner scores. Stated limit: the sample is spread over the scores on purpose, so it isn't the agreement rate over all answers
 - Verify: `uv run pytest tests/test_hand_check.py` (the draw, the hidden fields, the agreement count)
 - Files: `evals/hand_check.py` (new), `evals/hand_check/` (new), `tests/test_hand_check.py` (new), `evals/results/README.md`, `docs/COMMANDS.md`
 - Depends on: nothing; can be scored while 9.3 runs · Size: S
+- Done 2026-12-09: the owner marked 20 answers blind; 9 of 20 agree with Ragas answer accuracy (v1 5, v2 4).
+- Surprise: all 11 disagreements have the judge lower than the owner; the owner marked none wrong.
 
 ### Checkpoint 9-A: the scores are in
 - [ ] `scripts/check.sh task` passes; the freeze check is clean

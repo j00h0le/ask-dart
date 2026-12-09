@@ -612,6 +612,22 @@ The held-out groups by type hold 1 to 7 questions each, too few to read.
 - **Limits** (ADR 0080): one run each, so run-to-run noise isn't measured, and small differences aren't read as real. On the 143, v1 and v2 come from different commits and days. Both pipelines were fixed on development questions, and v2's last fixes came from reading its misses on these same 143, so that score may flatter it. No Ragas on the 143 for today's v2: checkpoint 6b's describes it before its last changes. A partial that wrongly stated the asked figure would still pass A3. Times are from the owner's machine. Nothing here says how much each part of v2 contributes.
 - Spend: $4.61, then v1 $0.03 + Ragas $0.12, v2 $0.65 + Ragas $0.26: $5.66.
 
+### Judge check: the owner against Ragas answer accuracy (task 9.4)
+
+The owner marked 20 saved checkpoint 6b answers right, partly or wrong against the gold answer, blind to the pipeline and the judge's score (`evals.hand_check`, sheet in `evals/hand_check/sheet.md`). Fixed before marking: 10 answers per pipeline, 3 the judge scored low, 3 middle and 4 high, drawn with a fixed seed; the judge's 0 and 0.25 read as wrong, 0.5 as partly, 0.75 and 1 as right. Three marks were written in other words and settled by the owner: two "partial" (partly), one "wrong or partly" (partly).
+
+| | Agree | Owner: right / partly / wrong | Judge: right / partly / wrong |
+|---|---|---|---|
+| v1 (10) | 5 | 7 / 3 / 0 | 4 / 3 / 3 |
+| v2 (10) | 4 | 9 / 1 / 0 | 4 / 3 / 3 |
+| **All (20)** | **9** | 16 / 4 / 0 | 8 / 6 / 6 |
+
+- **Each of the 11 disagreements has the judge lower than the owner, never higher.** Where the judge said right (8), the owner agreed every time.
+- **The owner said right where the judge said wrong on three** (v2 my-008, my-009, fu-001): long multi-year answers that add facts gold lacks, and a follow-up that also restates the earlier turn. Checkpoint 6b's reading found the same three right. In my-009 the reply still lists 슈링크 among 2025's main products, while gold says it left 2025's product table, so that one is arguable.
+- **One step apart, eight:** judge partly, owner right on v2 fu-006, num-008 and fu-005 and v1 ev-002 and my-013; judge wrong, owner partly on v1 pr-d1-j, pr-d2-t and text-002.
+- **For the comparison:** answer accuracy reads lower than a person would, and here about as much for v1 as for v2. So it doesn't by itself explain v1's lead on the 15 held-out questions. The sample is too small to rule a pipeline gap in or out.
+- **Limits:** one person, 20 answers, spread over the judge's scores on purpose, so 9 of 20 is not the agreement rate over all answers. The writing style can still give the pipeline away. The owner marked against the gold answer, not the filing.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
