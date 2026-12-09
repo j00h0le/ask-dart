@@ -3,9 +3,11 @@ and by Ragas, saved as an answer run that `evals.compare` reads.
 
     uv run --group embed python -m evals.lean [--set development probe] [--ids <id> ...] [--limit N]
         [--no-ragas] [--max-spend 10]
+    uv run --group embed python -m evals.lean --set held_out --held-out-run step9 ...  # step 9 only, once
 
 Needs the local stack and `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY`, `OPENAI_API_KEY` (Ragas's embeddings).
-Searches only the frozen corpus snapshot's filings (the toolbox's `base`). Never the held-out set.
+Searches only the frozen corpus snapshot's filings (the toolbox's `base`). The held-out set
+runs only at step 9, on its own, with `--held-out-run` (ADR 0020, 0080).
 
 **Per question** (`record`), in the answer-run format (`evals.answer.score`'s field names, where they
 mean the same):
@@ -52,7 +54,15 @@ from backend.lean.agent import SPEC, Caps, Mode, Result
 from backend.lean.check import without_cut_note
 from backend.lean.tools import Registry, Source, Toolbox
 from evals import ragas_scores
-from evals.answer import ANSWERED, CONTEXT_FIGURES, number_check, outcome_ok, select, testset_sha256
+from evals.answer import (
+    ANSWERED,
+    CONTEXT_FIGURES,
+    HELD_OUT_RUNS,
+    number_check,
+    outcome_ok,
+    select,
+    testset_sha256,
+)
 from evals.ragas_scores import mean as _mean
 from evals.testset import Question
 
@@ -226,6 +236,7 @@ def run_meta(args: argparse.Namespace) -> dict[str, Any]:
 
     return {
         "sets": args.set,
+        "held_out_run": args.held_out_run,
         "ids": args.ids,
         "limit": args.limit,
         "testset": {"sha256": testset_sha256(args.set)},
@@ -274,6 +285,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(prog="python -m evals.lean", description="Eval the lean agent.")
     parser.add_argument("--set", nargs="+", default=["development", "probe"])
+    parser.add_argument("--held-out-run", choices=HELD_OUT_RUNS, help="--set held_out: the step it is for")
     parser.add_argument("--ids", nargs="+")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--no-ragas", action="store_true")
@@ -282,7 +294,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     load_dotenv(REPO / ".env")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
-    questions = select(args.set, args.ids, args.limit)
+    questions = select(args.set, args.ids, args.limit, held_out_run=args.held_out_run)
     meta = run_meta(args)  # before the run: the commit it ran on
     ragas = None if args.no_ragas else ragas_scores.RagasScorer()
 

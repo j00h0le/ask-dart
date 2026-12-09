@@ -8,9 +8,115 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 
 ---
 
-## Build step 9: final scoring, the comparison write-up and the portfolio
+## Build step 9: final scoring, the comparison write-up and the portfolio (branch `step9/final-scoring`)
 
-Not planned yet: `/agent-skills:plan` writes its tasks here (outline: `tasks/plan.md`, Phase 8; ADR 0080). Deployment and the eval gate come after it. Still deferred: 6b.3b, kept in `tasks/done.md` with the staged agent's record.
+Planned 2026-12-09 (`/agent-skills:plan`); decisions in ADR 0080, order in `tasks/plan.md`, Phase 8. Still deferred: 6b.3b, kept in `tasks/done.md` with the staged agent's record.
+
+**The answer code is frozen at `196e2aa`** (owner, 2026-12-09): until checkpoint 9, nothing changes in `backend/`, `supabase/migrations/`, `uv.lock` or the local corpus. Check: `git diff --stat 196e2aa -- backend supabase/migrations uv.lock` prints nothing. Scoring code in `evals/` may change, but only before task 9.3's first run.
+
+### Task 9.1: The held-out set in both answer evals
+- [x] `evals.answer` and `evals.lean` run `--set held_out` only with `--held-out-run step9`, the flag `evals.run` already has, and only as a set on its own; without the flag it is refused as today. The result file records the flag
+- [x] No other path opens the set: the defaults, `--ids` and the other evals still never read it
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_lean_eval.py tests/test_evals.py` (fakes only: no held-out question is sent to a model in this task)
+- Files: `evals/answer.py`, `evals/lean.py`, their tests, `docs/COMMANDS.md`
+- Skills: `agent-skills:api-and-interface-design`
+- Depends on: nothing · Size: S
+- Done 2026-12-09: both evals open the 20 held-out questions only with `--set held_out --held-out-run step9`, alone; naming a held-out id doesn't open the set. Tested on fakes; no held-out question was sent to a model.
+
+### Task 9.2: Outcomes rescored, and the comparison table made by code
+- [ ] `evals.answer rescore` also re-reads saved outcomes under L.17's rule (an expected refusal may be a partial); today it re-reads figures only. Every other outcome stays as saved
+- [ ] v1's checkpoint 6b run is rescored from its `_rescored.json` into a new file. Rescoring the original would overwrite the Ragas scores added to `_rescored.json` later, so the command refuses to overwrite a file
+- [ ] One command prints checkpoint 6b's by-type table from two saved runs (same groups; outcome, asked figures, paired intervals, seconds and cost p50). Tested by reproducing checkpoint 6b's published table from its saved files
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_evals.py`; v1 keeps 110 of 143 outcomes and 19 of 19 refusals
+- Files: `evals/answer.py`, `evals/compare.py`, their tests, `docs/COMMANDS.md`, the new result file
+- Depends on: nothing · Size: M
+
+### Task 9.3: The final runs (about $6; the owner OKs each one)
+All three on one clean commit, back to back, one task commit at the end. Priced from checkpoint 6b's cost per question.
+
+| Run | Command (`uv run --group embed python -m …`) | Expected | `--max-spend` |
+|---|---|---|---|
+| 1. v2, development + probe (143) | `evals.lean --set development probe --no-ragas` | $4.60 | 6 |
+| 2. v1, held-out (20) | `evals.answer --set held_out --held-out-run step9 --ragas` | $0.20 | 0.50 |
+| 3. v2, held-out (20) | `evals.lean --set held_out --held-out-run step9` | $0.90 | 1.50 |
+
+- [ ] Before run 1: the freeze check is clean, the local stack is up, the corpus matches the snapshot
+- [ ] Each question counts once. If a run stops early, only the questions it never reached are run, by `--ids`; a question that errored stays an error
+- [ ] Results in `evals/results/README.md`: the targets, v2's new run against v1's rescored one by type (9.2), and held-out beside development, never merged (ADR 0020), with ADR 0080's limits
+- [ ] Nothing in the answer code changes because of these results (ADR 0080 decision 4)
+- Verify: three result files with `complete: true`, the same commit and `dirty: false`; the freeze check
+- Files: `evals/results/*` (new), `evals/results/README.md`
+- Skills: `agent-skills:debugging-and-error-recovery` (if a run fails)
+- Depends on: 9.1, 9.2 · Size: S, plus about 45 minutes of runs
+
+### Task 9.4: The judge check, scored by the owner
+The judge checked is Ragas answer accuracy, the AI score the comparison reports. (Our own judge was checked against another model in 6a.12, and never scored v2.)
+- [ ] A sheet of 20 saved checkpoint 6b answers, 10 per pipeline, drawn with a fixed seed across low, middle and high scores: question, gold answer and reply, without the judge's score or the pipeline's name
+- [ ] The owner marks each right, partly right or wrong (about 45 minutes), before seeing any judge score
+- [ ] Agreement reported with its count, and every disagreement listed, in `evals/results/README.md`. How the judge's 0–1 score maps to the three marks is fixed before the owner scores. Stated limit: the sample is spread over the scores on purpose, so it isn't the agreement rate over all answers
+- Verify: `uv run pytest tests/test_hand_check.py` (the draw, the hidden fields, the agreement count)
+- Files: `evals/hand_check.py` (new), `evals/hand_check/` (new), `tests/test_hand_check.py` (new), `evals/results/README.md`, `docs/COMMANDS.md`
+- Depends on: nothing; can be scored while 9.3 runs · Size: S
+
+### Checkpoint 9-A: the scores are in
+- [ ] `scripts/check.sh task` passes; the freeze check is clean
+- [ ] The owner reads the results and approves them before anything is written from them
+
+### Task 9.5: The misses, read by hand
+- [ ] Every outcome and figure miss in 9.3's three runs is read against the filing and sorted as at checkpoint 6b (real, right answer with the wrong label, turns on a rule, mixed). No score changes
+- [ ] The worst two or three failures of each pipeline picked for the write-up: the question, what it said, what the filing says, why, and the fix if there is one
+- Verify: the counts add up to the misses in the result files
+- Files: `evals/results/README.md`
+- Depends on: 9-A · Size: M
+
+### Task 9.6: The comparison write-up
+- [ ] `docs/COMPARISON.md`: v1 against v2 by question type with cost and time; held-out beside development; the research set and v2's reports from their existing runs, labelled with what they describe; the staged agent as one row; 9.5's failures; the judge check; ADR 0080's limits. No winner declared
+- [ ] The owner's reflections, in the owner's words: Claude asks the questions, the owner answers
+- [ ] The page holds copies of scores, so it joins `README.md` as a checkpoint-only copy in `CLAUDE.md`'s "One home per fact" table, and its links are checked by `scripts/docs_lint.py`
+- Verify: every number traced to `evals/results/README.md`; `uv run python scripts/docs_lint.py`
+- Files: `docs/COMPARISON.md` (new), `CLAUDE.md`, `scripts/docs_lint.py`, `docs/portfolio-notes.md`
+- Skills: `agent-skills:documentation-and-adrs`
+- Depends on: 9.4, 9.5 · Size: M
+
+### Task 9.7: The README and the pipelines page
+- [ ] `README.md` for a first-time reader: what it does, both pipelines as diagrams (Mermaid, which GitHub draws), the final results, a link to the write-up, and how to run all of it, API and UI included (today it stops at ingestion and evals)
+- [ ] The pipelines page shows the same final scores and links to the final results
+- Verify: `npm test` (holds the page's scores to the README), `npm run build`, `npm run astryx -- doctor`; the page in the browser; the run steps followed as written, except the hours-long ingest
+- Files: `README.md`, `frontend/src/lib/scores.ts`, `frontend/src/lib/labels.ts` (if the wording changes), `frontend/src/app/pipelines/page.test.tsx`
+- Skills: `astryx`, `agent-skills:documentation-and-adrs`
+- Depends on: 9.6 · Size: M
+
+### Task 9.8: The demo video and screenshots
+- [ ] A shot list for 60 seconds (SPEC §14): one comparison question in v1 and v2 with live steps, a partial answer, one failure and its fix. Each question tried live first
+- [ ] Screenshots of both spaces, the source viewer, a v2 report and the pipelines page, with no personal details in frame
+- [ ] The owner records the video and picks where it is hosted; the README links it
+- Verify: the owner watches it; the links open
+- Files: `docs/demo.md` (new, the shot list), `docs/images/` (new), `README.md`
+- Skills: `agent-skills:browser-testing-with-devtools`
+- Depends on: 9.7 · Size: S
+
+### Task 9.9: The case-study page's contents
+- [ ] The owner settles the open points in `docs/portfolio-notes.md`'s bookmark: the sections, the role and dates shown, the main user
+- [ ] The page's text, with final scores, ready to paste. Each **[validate]** claim is checked, reworded as an opinion, or cut
+- [ ] The page itself is built in the portfolio site's own repo, in its own session
+- Verify: the owner approves the text; no {score} or [validate] left
+- Files: `docs/portfolio-notes.md`
+- Depends on: 9.6; images from 9.8 · Size: M
+
+### Checkpoint 9: the portfolio on the local stack
+- [ ] `scripts/check.sh full` passes; the freeze check is clean
+- [ ] `/test` (the pipelines page in a real browser)
+- [ ] `/review`; `/code-simplify` on flagged files if needed
+- [ ] The owner approves; merge to `main`; tasks to `tasks/done.md`
+- Skills: `agent-skills:browser-testing-with-devtools`, `/review` (`agent-skills:code-review-and-quality`)
+
+### Task 9.10: Ready to go public (the owner's say-so)
+- [ ] Secrets: gitleaks over the files and the whole history
+- [ ] Personal details, files and history. Already known: every commit carries the owner's personal email address, and two result files hold a local home-folder path. The owner chooses: keep the history as it is, rewrite the author address (changes every commit id, the ones the results cite included), or publish a fresh copy
+- [ ] The owner switches the repo to public; then the README's, pipelines page's and case study's links are opened signed out
+- Verify: the scan output; the links
+- Skills: `agent-skills:security-and-hardening`
+- Depends on: checkpoint 9 · Size: S
 
 ---
 

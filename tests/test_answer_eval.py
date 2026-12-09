@@ -738,8 +738,23 @@ def test_questions_are_chosen_by_set_ids_and_limit_and_never_the_held_out_set():
     assert {q.set for q in ae.select(["development", "probe"])} == {"development", "probe"}
     assert [q.id for q in ae.select(["probe"], ids=["pr-a1-t"])] == ["pr-a1-t"]
     assert len(ae.select(["development"], limit=10)) == 10
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="held-out"):
         ae.select(["held_out"])
+
+
+def test_the_held_out_set_opens_only_for_the_run_it_is_for_and_only_alone():
+    held = ae.select(["held_out"], held_out_run="step9")
+    assert len(held) == 20 and {q.set for q in held} == {"held_out"}
+    with pytest.raises(ValueError, match="held-out"):
+        ae.select(["development", "held_out"], held_out_run="step9")  # never merged with other scores
+    with pytest.raises(ValueError, match="held-out"):
+        ae.select(["development"], held_out_run="step9")  # the flag would do nothing
+
+
+def test_naming_a_held_out_question_does_not_open_the_set():
+    held_id = ae.select(["held_out"], held_out_run="step9")[0].id
+    with pytest.raises(ValueError, match=held_id):
+        ae.select(list(ae.FILES.keys() - {"held_out"}), ids=[held_id])
 
 
 # ---------- the command line, on fakes ----------
@@ -804,6 +819,18 @@ def test_a_run_saves_its_records_summary_and_run_record(tmp_path, monkeypatch, c
     follow_up = QUESTIONS["fu-001"]
     assert len(asked[1][1]) == len(follow_up.turns) > 0  # its recorded turns are the history
     assert "outcome" in capsys.readouterr().out
+
+
+def test_a_held_out_run_needs_the_flag_and_records_it(tmp_path, monkeypatch):
+    held_id = next(q.id for q in load_testset(ae.FILES["development"]) if q.set == "held_out")
+    asked = []
+    args = ["--set", "held_out", "--ids", held_id, "--no-judge"]
+    with pytest.raises(ValueError, match="held-out"):
+        run_cli(tmp_path, monkeypatch, *args, asked=asked)
+    assert asked == [] and not list(tmp_path.iterdir())
+    run_cli(tmp_path, monkeypatch, *args, "--held-out-run", "step9")
+    saved = json.loads(next(tmp_path.glob("*_answer_held_out.json")).read_text())
+    assert saved["held_out_run"] == "step9" and [r["set"] for r in saved["questions"]] == ["held_out"]
 
 
 def test_an_oracle_run_answers_from_gold_chunks(tmp_path, monkeypatch):

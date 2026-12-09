@@ -119,7 +119,7 @@ The working commands live in `docs/COMMANDS.md` (one home, so they can't drift).
 Planned (become real when their task lands):
 
 ```
-Evals:        the held-out set in both answer evals (step 9); a fast subset for both pipelines (step 8, hosted version)
+Evals:        a fast subset for both pipelines (step 8, hosted version)
 ```
 
 ---
