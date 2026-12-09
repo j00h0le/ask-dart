@@ -102,7 +102,7 @@ The pattern: **v1 fails by being too cautious,** refusing or cutting when a chec
 
 The owner's own view, in their words. The measured comparison above declares no winner; this section is opinion.
 
-**What surprised me most.** How much more effective an agentic pipeline is for questions the model has yet to be trained on. Also the price difference.
+**What surprised me most.** How much more effective an agentic pipeline is for questions the model has yet to be tuned on. Also the price difference.
 
 **Which I'd give a real user.** I would give most users v2, rather than v1. The scores speak for themselves. Most people would want to do research and report work, rather than just quick Q&As. That's what v2 is good at, and where v1 falls short. And the price is worth the upgrade for those people.
 
