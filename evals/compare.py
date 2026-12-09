@@ -4,9 +4,15 @@
         [--metric outcome|correct|number|faithfulness|answer_accuracy|...]
     uv run python -m evals.compare --a A1.json A2.json ... --b B1.json B2.json ... [--metric correct]
         [--confidence 0.95|0.99] [--language ko]
+    uv run python -m evals.compare A.json B.json --by-type   # the results tables' rows, as markdown
 
 **Ragas metrics** (task L.8; `evals/ragas_scores.py`) pair the questions both runs answered: a refusal has
 no Ragas score, so it is left out here and counted by `outcome`. Runs with other Ragas settings are refused.
+
+**By question type** (`--by-type`, two answer runs; task 9.2): outcome and asked figures with their paired
+intervals, and the median time and cost, per group (`GROUPS`). A question expecting a refusal or an
+ask-back is in a group of its own, whatever its type. Only questions both runs hold are read; an error is
+a miss, and its time isn't counted.
 
 **Several runs per arm** (`--a`/`--b`, answer runs only; task 6b.7, ADR 0060): each arm scores a
 question by its mean over the arm's runs, and the bootstrap interval (95%, or 99% for ADR 0060's later
@@ -36,7 +42,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, median_low
 from typing import Any
 
 from evals.ragas_scores import METRICS as RAGAS_METRICS
@@ -131,6 +137,27 @@ def _context(run: dict) -> str | None:
     return None
 
 
+def _warnings(a: dict, b: dict, metric: str) -> list[str]:
+    """What makes two runs less comparable: another test set or snapshot and, for answer runs, an early
+    stop, other models or prompts, or other context-figure lists."""
+    warnings = [
+        f"the runs used different {what}; only shared question ids are compared"
+        for what in ("testset", "snapshot")
+        if a[what]["sha256"] != b[what]["sha256"]
+    ]
+    if a.get("kind") != "answer":
+        return warnings
+    warnings += [f"run {name} is incomplete (stopped early)" for name, r in (("A", a), ("B", b))
+                 if r.get("complete") is False]  # fmt: skip
+    ra, rb = a.get("record") or {}, b.get("record") or {}
+    warnings += [f"the runs used different {what}" for what in ("models", "prompts")
+                 if ra.get(what) != rb.get(what)]  # fmt: skip
+    if metric == "number" and (_context(a) != _context(b) or _context(a) is None):
+        warnings.append("the runs counted asked figures under different context-figure lists"
+                        " (or one predates them, task 6a.20): rescore the older run first")  # fmt: skip
+    return warnings
+
+
 def compare(
     a: dict,
     b: dict,
@@ -145,21 +172,9 @@ def compare(
     run per arm, checks the judge as well)."""
     if (a.get("kind") == "answer") != (b.get("kind") == "answer"):
         raise ValueError("an answer run and a retrieval run don't compare (different result kinds)")
-    warnings = [
-        f"the runs used different {what}; only shared question ids are compared"
-        for what in ("testset", "snapshot")
-        if a[what]["sha256"] != b[what]["sha256"]
-    ]
+    warnings = _warnings(a, b, metric)
     if a.get("kind") == "answer":
         _check_ragas([a, b], metric)
-        warnings += [f"run {name} is incomplete (stopped early)" for name, r in (("A", a), ("B", b))
-                     if r.get("complete") is False]  # fmt: skip
-        ra, rb = a.get("record") or {}, b.get("record") or {}
-        warnings += [f"the runs used different {what}" for what in ("models", "prompts")
-                     if ra.get(what) != rb.get(what)]  # fmt: skip
-        if metric == "number" and (_context(a) != _context(b) or _context(a) is None):
-            warnings.append("the runs counted asked figures under different context-figure lists"
-                            " (or one predates them, task 6a.20): rescore the older run first")  # fmt: skip
         if metric == "correct":
             arms, more = compare_arms([a], [b], metric, confidence=confidence, keep=keep or Keep(language))
             return arms.paired, list(dict.fromkeys([*warnings, *more]))
@@ -168,6 +183,76 @@ def compare(
             answer_scores(a, metric, keep=keep), answer_scores(b, metric, keep=keep), confidence
         ), warnings
     return paired(recalls(a, k, language), recalls(b, k, language), confidence), warnings
+
+
+GROUPS = {
+    "Lookups": ("text", "number", "recent_quarter"),
+    "Comparisons": ("comparison",),
+    "Multi-year": ("multi_year",),
+    "Events": ("event",),
+}
+DECLINES, REST = "Refusals and ask-backs", "The rest"
+SET_NAMES = {"development": "Development", "probe": "Probes", "held_out": "Held-out", "research": "Research"}
+TABLE_HEAD = (
+    "| Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference"
+    " | Seconds p50 | Cost p50 |",
+    "|---|---|---|---|---|---|---|",
+)
+
+
+def _group(r: dict) -> str:
+    if r["expected"] in ("refuse", "clarify"):
+        return DECLINES
+    return next((name for name, types in GROUPS.items() if r["type"] in types), REST)
+
+
+def _usd(value: float) -> str:
+    return f"${value:.4f}" if value < 0.01 else f"${value:.3f}"
+
+
+def _row(label: str, a: Sequence[dict], b: Sequence[dict]) -> str:
+    """One table row over the same questions in both runs."""
+
+    def signed(x: float) -> str:
+        return f"{round(x, 2) + 0.0:+.2f}".replace("-", "−")  # + 0.0: no minus zero
+
+    def cells(metric: str) -> tuple[str, str]:
+        sa, sb = ({r["id"]: _answer_value(r, metric) for r in rs} for rs in (a, b))
+        both = [q for q in sa if sa[q] is not None and sb[q] is not None]
+        if not both:
+            return "–", "–"
+        p = paired(sa, sb)
+        right = f"{sum(sa[q] for q in both):.0f} → {sum(sb[q] for q in both):.0f}"
+        of = f" of {len(both)}" if metric == "number" else ""
+        return right + of, f"{signed(p.mean_difference)} [{signed(p.ci_low)}, {signed(p.ci_high)}]"
+
+    times = [[r["seconds"] for r in rs if not r.get("error")] for rs in (a, b)]
+    seconds = " → ".join(f"{median_low(t):.1f}" if t else "–" for t in times)
+    cost = " → ".join(_usd(median_low(r["cost_usd"] for r in rs)) for rs in (a, b))
+    return "| " + " | ".join([label, *cells("outcome"), *cells("number"), seconds, cost]) + " |"
+
+
+def by_type(a: dict, b: dict) -> tuple[str, list[str]]:
+    """The comparison by question type as a markdown table (A is v1, B is v2), and any warnings."""
+    warnings = _warnings(a, b, "number")
+    in_a, in_b = ({r["id"]: r for r in run["questions"]} for run in (a, b))
+    if alone := sorted(in_a.keys() ^ in_b.keys()):
+        warnings.append(f"left out (in one run only): {', '.join(alone)}")
+    shared = [r for q, r in in_a.items() if q in in_b]
+    if not shared:
+        raise ValueError("the two runs share no questions")
+
+    def row(name: str, rs: Sequence[dict], bold: bool = False) -> str:
+        label = f"{name} ({len(rs)})"
+        return _row(f"**{label}**" if bold else label, rs, [in_b[r["id"]] for r in rs])
+
+    groups = [(name, [r for r in shared if _group(r) == name]) for name in (*GROUPS, DECLINES, REST)]
+    sets = [(SET_NAMES.get(s, s), [r for r in shared if r["set"] == s])
+            for s in dict.fromkeys(r["set"] for r in shared)]  # fmt: skip
+    rows = [row(name, rs) for name, rs in groups if rs] + [row("All", shared, bold=True)]
+    if len(sets) > 1:
+        rows += [row(name, rs) for name, rs in sets]
+    return "\n".join([*TABLE_HEAD, *rows]), warnings
 
 
 JUDGE_PROMPTS = ("evals/prompts/judge_answer.md", "evals/prompts/judge_support.md")
@@ -372,6 +457,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--sets", nargs="+", default=(), help="answer runs: keep these sets only")
     parser.add_argument("--types", nargs="+", default=(), help="answer runs: keep these question types only")
     parser.add_argument("--metric", choices=ANSWER_METRICS, default="outcome", help="answer runs only")
+    parser.add_argument("--by-type", action="store_true", help="two answer runs: the table by question type")
     parser.add_argument("--confidence", type=float, choices=CONFIDENCES, default=CONFIDENCE)
     args = parser.parse_args(argv)
     if bool(args.a) != bool(args.b):
@@ -389,6 +475,11 @@ def main(argv: list[str]) -> int:
     a, b = (json.loads(p.read_text(encoding="utf-8")) for p in args.runs)
     if a.get("kind") != "answer" and (args.sets or args.types):
         parser.error("--sets and --types are for answer runs")
+    if args.by_type:
+        if not a.get("kind") == b.get("kind") == "answer":
+            parser.error("--by-type is for two answer runs")
+        print(_warned(*by_type(a, b)))
+        return 0
     result, warnings = compare(a, b, args.k, args.language, args.metric, args.confidence, keep)
     label = args.metric if a.get("kind") == "answer" else None
     print(_warned(report(result, args.k, args.language, label, args.confidence), warnings))

@@ -24,12 +24,14 @@ Planned 2026-12-09 (`/agent-skills:plan`); decisions in ADR 0080, order in `task
 - Done 2026-12-09: both evals open the 20 held-out questions only with `--set held_out --held-out-run step9`, alone; naming a held-out id doesn't open the set. Tested on fakes; no held-out question was sent to a model.
 
 ### Task 9.2: Outcomes rescored, and the comparison table made by code
-- [ ] `evals.answer rescore` also re-reads saved outcomes under L.17's rule (an expected refusal may be a partial); today it re-reads figures only. Every other outcome stays as saved
-- [ ] v1's checkpoint 6b run is rescored from its `_rescored.json` into a new file. Rescoring the original would overwrite the Ragas scores added to `_rescored.json` later, so the command refuses to overwrite a file
-- [ ] One command prints checkpoint 6b's by-type table from two saved runs (same groups; outcome, asked figures, paired intervals, seconds and cost p50). Tested by reproducing checkpoint 6b's published table from its saved files
-- Verify: `uv run pytest tests/test_answer_eval.py tests/test_evals.py`; v1 keeps 110 of 143 outcomes and 19 of 19 refusals
-- Files: `evals/answer.py`, `evals/compare.py`, their tests, `docs/COMMANDS.md`, the new result file
+- [x] `evals.answer rescore` also re-reads saved outcomes under L.17's rule (an expected refusal may be a partial); today it re-reads figures only. Every other outcome stays as saved
+- [x] v1's checkpoint 6b run is rescored from its `_rescored.json` (no new file kept: nothing changed). Rescoring the original would overwrite the Ragas scores added to `_rescored.json` later, so the command refuses to overwrite a file
+- [x] One command prints checkpoint 6b's by-type table from two saved runs (same groups; outcome, asked figures, paired intervals, seconds and cost p50). Tested by reproducing checkpoint 6b's published table from its saved files
+- Verify: `uv run pytest tests/test_answer_eval.py tests/test_compare_table.py`; v1 keeps 110 of 143 outcomes and 19 of 19 refusals
+- Files: `evals/answer.py`, `evals/compare.py`, their tests, `tests/test_compare_table.py` (new), `docs/COMMANDS.md`, `evals/results/README.md`
 - Depends on: nothing · Size: M
+- Done 2026-12-09: `rescore` takes a partial for an expected refusal and never overwrites; `evals.compare --by-type` reproduces checkpoint 6b's table cell for cell, held by a test.
+- Surprise: v1's run is the same on all 143 questions after rescoring (110 right, 19 of 19 refusals), so 9.3 pairs v2 with its existing `_rescored.json`.
 
 ### Task 9.3: The final runs (about $6; the owner OKs each one)
 All three on one clean commit, back to back, one task commit at the end. Priced from checkpoint 6b's cost per question.

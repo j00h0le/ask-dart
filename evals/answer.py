@@ -6,7 +6,7 @@ the probes, each answer scored in code and by the AI judge.
         [--max-spend 8]
     uv run --group embed python -m evals.answer --set held_out --held-out-run step9 ...  # step 9 only, once
     uv run python -m evals.answer split <run>.json <oracle run>.json
-    uv run python -m evals.answer rescore <run>.json
+    uv run python -m evals.answer rescore <run>.json [<new file>.json]
 
 Needs the local stack and the pipeline's keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`);
 searches only the frozen corpus snapshot's filings. The held-out set runs only
@@ -1319,13 +1319,16 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
 
 
 def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
-    """A saved run's A5 under today's rules: the asked figures (task 6a.20), and each gold figure the
-    answer was recorded missing read again in its published claims (task L.6b). A recorded match stays
-    one, so this suits a matcher that got looser, not one that got stricter."""
+    """A saved run's A5 and expected refusals under today's rules: the asked figures (task 6a.20), each gold
+    figure the answer was recorded missing read again in its published claims (task L.6b), and a partial
+    taken where a refusal is expected (`DECLINED`, task L.17). A recorded match stays one, so this suits a
+    matcher that got looser, not one that got stricter; every other outcome stays as saved."""
     questions = {q.id: q for path in FILES.values() for q in load_testset(path)}
     lean = run.get("mode") == "lean"
     records = []
     for r in run["questions"]:
+        if r["expected"] == "refuse":
+            r = r | {"outcome_ok": r["outcome"] in DECLINED}
         if r.get("numbers"):
             q = questions[r["id"]]
             text = (r.get("text") or "") if r["outcome"] in ANSWERED and not r["error"] else ""
@@ -1352,14 +1355,18 @@ def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
     }
 
 
-def rescore_main(path: Path) -> int:
+def rescore_main(path: Path, target: Path | None = None) -> int:
+    target = target or path.with_name(f"{path.stem}_rescored.json")
+    if target.exists():  # it may hold scores added since (`evals.ragas_rescore`)
+        print(f"{target} exists; name a new file to write to", file=sys.stderr)
+        return 1
     out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
-    target = path.with_name(f"{path.stem}_rescored.json")
     target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     checks = [r["numbers"] for r in out["questions"] if r.get("numbers")]
     asked, every = (rate([c[key] for c in checks]) for key in ("ok", "all_ok"))
     print(
-        f"{target.name}: A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
+        f"{target.name}: outcome {sum(r['outcome_ok'] for r in out['questions'])}/{len(out['questions'])},"
+        f" A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
         f" all figures {every['rate']} ({every['k']}/{every['n']})"
     )
     return 0
@@ -1405,10 +1412,10 @@ def main(
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["rescore"]:
-        if len(argv) != 2:
-            print("usage: python -m evals.answer rescore <run>.json", file=sys.stderr)
+        if len(argv) not in (2, 3):
+            print("usage: python -m evals.answer rescore <run>.json [<new file>.json]", file=sys.stderr)
             return 2
-        return rescore_main(Path(argv[1]))
+        return rescore_main(*map(Path, argv[1:]))
     if argv[:1] == ["split"]:
         if len(argv) != 3:
             print("usage: python -m evals.answer split <run>.json <oracle run>.json", file=sys.stderr)

@@ -232,6 +232,34 @@ def test_rescore_reads_a_lean_answer_whole_and_keeps_its_own_summary(tmp_path, c
     assert "A5 asked 1.0 (1/1), all figures 1.0 (1/1)" in capsys.readouterr().out
 
 
+def test_rescore_takes_a_partial_where_a_refusal_is_expected_and_keeps_every_other_outcome():
+    saved = [
+        record(id="un-001", numbers=None, expected="refuse", outcome="partial", outcome_ok=False),
+        record(id="un-003", numbers=None, expected="refuse", outcome="refuse", outcome_ok=True),
+        record(id="un-007", numbers=None, expected="refuse", outcome="answer", outcome_ok=False),
+        record(id="num-002", numbers=None, expected="answer", outcome="partial", outcome_ok=False),
+        record(
+            id="qu-005", numbers=None, expected="clarify", outcome="clarify", outcome_ok=False
+        ),  # wrong candidates
+    ]
+    out = ae.rescore({"kind": "answer", "questions": saved}, "run.json")
+    assert [r["outcome_ok"] for r in out["questions"]] == [True, True, False, False, False]
+    assert out["summary"]["all"]["outcome"]["k"] == 2
+
+
+def test_rescore_never_overwrites_a_file_and_can_name_a_new_one(tmp_path, capsys):
+    path, first = tmp_path / "run.json", tmp_path / "run_rescored.json"
+    path.write_text(
+        json.dumps({"kind": "answer", "questions": [record(id="un-001", numbers=None)]}), encoding="utf-8"
+    )
+    first.write_text("scores added later", encoding="utf-8")
+    assert ae.main(["rescore", str(path)]) == 1
+    assert "run_rescored.json" in capsys.readouterr().err
+    assert first.read_text(encoding="utf-8") == "scores added later"
+    assert ae.main(["rescore", str(path), str(tmp_path / "new.json")]) == 0
+    assert json.loads((tmp_path / "new.json").read_text(encoding="utf-8"))["rescored"]["from"] == "run.json"
+
+
 def test_a_question_without_figures_has_no_number_check():
     assert ae.number_check(q_with(figures=()), "아무 숫자 100%") is None
 
