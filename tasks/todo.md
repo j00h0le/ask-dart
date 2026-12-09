@@ -79,13 +79,15 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - Surprise: v2's number check reads an id followed by "(" as a markdown link, so it cut fu-003's right answer.
 
 ### Task 9.6: The comparison write-up
-- [ ] `docs/COMPARISON.md`: v1 against v2 by question type with cost and time; held-out beside development; the research set and v2's reports from their existing runs, labelled with what they describe; the staged agent as one row; 9.5's failures; the judge check; ADR 0080's limits. No winner declared
-- [ ] The owner's reflections, in the owner's words: Claude asks the questions, the owner answers
-- [ ] The page holds copies of scores, so it joins `README.md` as a checkpoint-only copy in `CLAUDE.md`'s "One home per fact" table, and its links are checked by `scripts/docs_lint.py`
+- [x] `docs/COMPARISON.md`: v1 against v2 by question type with cost and time; held-out beside development; the research set and v2's reports from their existing runs, labelled with what they describe; the staged agent as one row; 9.5's failures; the judge check; ADR 0080's limits. No winner declared
+- [x] The owner's reflections, in the owner's words: Claude asks the questions, the owner answers
+- [x] The page holds copies of scores, so it joins `README.md` as a checkpoint-only copy in `CLAUDE.md`'s "One home per fact" table, and its links are checked by `scripts/docs_lint.py`
 - Verify: every number traced to `evals/results/README.md`; `uv run python scripts/docs_lint.py`
 - Files: `docs/COMPARISON.md` (new), `CLAUDE.md`, `scripts/docs_lint.py`, `docs/portfolio-notes.md`
 - Skills: `agent-skills:documentation-and-adrs`
 - Depends on: 9.4, 9.5 · Size: M
+- Done 2026-12-09: `docs/COMPARISON.md` with the final scores, failures, judge check, limits and the owner's reflections; a checkpoint-only copy, links checked by docs lint.
+- Surprise: none; added 9.11 (v2's three fixes after checkpoint 9) with the owner.
 
 ### Task 9.7: The README and the pipelines page
 - [ ] `README.md` for a first-time reader: what it does, both pipelines as diagrams (Mermaid, which GitHub draws), the final results, a link to the write-up, and how to run all of it, API and UI included (today it stops at ingestion and evals)
@@ -125,6 +127,17 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - [ ] The owner switches the repo to public; then the README's, pipelines page's and case study's links are opened signed out
 - Verify: the scan output; the links
 - Skills: `agent-skills:security-and-hardening`
+- Depends on: checkpoint 9 · Size: S
+
+### Task 9.11: v2's fixes from the final scoring (after checkpoint 9, when the freeze ends)
+Agreed with the owner 2026-12-09: the freeze holds until checkpoint 9; these three are fixed after it, each with a failing test first, and not scored again (the held-out set has had its run). The write-up already lists them as found in the final scoring (`evals/results/README.md`, "The final runs' misses").
+- [ ] The number check reads `[id](` as an id when the parenthesis holds no URL, so a cited figure followed by "(…)" is no longer cut (fu-003)
+- [ ] The agent is told which annual report is the latest, so "작년" isn't answered from the year before (held-out ho-002)
+- [ ] A tool hint that a report's statements also carry the earlier years (pr-b3-t, missed at checkpoint 6b too)
+- [ ] `docs/COMPARISON.md` and the README note them as fixed after scoring
+- Verify: `uv run pytest tests/test_lean_check.py tests/test_lean_tools.py tests/test_lean_agent.py`; each fix tried live on its question, as a check, not a score
+- Files: `backend/lean/check.py`, `backend/lean/prompt.md` or `backend/lean/tools.py`, their tests, `docs/COMPARISON.md`
+- Skills: `langchain-build-agent`
 - Depends on: checkpoint 9 · Size: S
 
 ---

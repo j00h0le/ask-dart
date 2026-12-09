@@ -57,7 +57,7 @@ Measured on v1 and the staged agent (ADR 0078), before v2; checkpoint 6b reads i
   latency and intervals. No winner.
 - v2 also writes reports, which v1 can't.
 
-**Open:** the v1–v2 numbers come at checkpoint 6b; fill this section from those runs, with links.
+The v1–v2 numbers and what they mean: [`docs/COMPARISON.md`](COMPARISON.md).
 
 ## Bookmark: the case-study page (paused 2026-12-08)
 

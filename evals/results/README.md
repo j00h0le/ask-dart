@@ -540,7 +540,7 @@ Other Ragas metrics, on the same 23: agent goal accuracy 0.13 → 0.74 (+0.61 [+
 - **v2's two outcome misses:** rs-w2 is real (it says the filing gives no reason for 2024; it does). rs-f5 is right but labelled `partial`, after the number check cut two right sentences. The filing writes "21조 8,721억" with no 원, which is probably why; not tested.
 - **What v2's scores hide:** rs-e3 infers the previous largest shareholder, and says so, where the filing states it. rs-g1's Korean answer opens with a stray English sentence about its own working.
 - **v1's are generous in places too:** rs-f6 and rs-e6 expect `partial` and got it, but rs-f6 never names the company and rs-e6 misses the moving date. Counting right answers with the wrong label (rs-g1, rs-g2, rs-f5 for v1; rs-f5 for v2) would give 8 and 23 of 24.
-- **Nothing was changed because of this run** (ADR 0079 decision 8). The set runs again at checkpoint 9.
+- **Nothing was changed because of this run** (ADR 0079 decision 8). Its second read at checkpoint 9 was dropped (ADR 0080).
 - **Limits:** one run each; 24 questions, six a type; the writer had read both pipelines' checkpoint 6b misses (ADR 0079).
 - Spend: v1 $0.07 + Ragas $0.30, v2 $1.30 + Ragas $0.51: $2.18 of the $4 agreed.
 

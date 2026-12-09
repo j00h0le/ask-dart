@@ -35,7 +35,7 @@ Drift comes from the same fact written in several places. Each kind of fact has 
 
 | Fact | Its one home | Elsewhere |
 |---|---|---|
-| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table is the one copy, refreshed only at checkpoints (the UI's pipelines page repeats its v1 and v2 rows, held to it by a test) |
+| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table and `docs/COMPARISON.md` (the v1–v2 write-up) are the only copies, refreshed only at checkpoints (the UI's pipelines page repeats its v1 and v2 rows, held to it by a test) |
 | Targets (S1–S5, A1–A10) | `SPEC.md` §2 | name the target (S3), don't restate it |
 | A decision and why | its ADR | SPEC states the current design in the present tense and cites the ADR: no history, no measurements |
 | Status and next step | `.ade/state.md` (≤ 25 lines) | `README.md`'s step table changes only at checkpoints |

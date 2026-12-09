@@ -92,7 +92,7 @@ Fast eval subset for both pipelines → add it to the CI workflow, failing the b
 ### Phase 8 = Build step 9: Final scoring, the comparison write-up and the portfolio (current, on the local stack; ADR 0080)
 Tasks: `tasks/todo.md`. The answer code is frozen at `196e2aa` (owner, 2026-12-09).
 
-Order: scoring code (9.1 the held-out flag, 9.2 rescoring and the by-type table) → the three paid runs (9.3), with the owner's hand check alongside (9.4) → **checkpoint 9-A** (the scores) → misses read by hand (9.5) → write-up (9.6) → README and pipelines page (9.7) → video (9.8) and case-study text (9.9) → **checkpoint 9** → the repo goes public on the owner's say-so (9.10).
+Order: scoring code (9.1 the held-out flag, 9.2 rescoring and the by-type table) → the three paid runs (9.3), with the owner's hand check alongside (9.4) → **checkpoint 9-A** (the scores) → misses read by hand (9.5) → write-up (9.6) → README and pipelines page (9.7) → video (9.8) and case-study text (9.9) → **checkpoint 9** → the repo goes public on the owner's say-so (9.10); v2's three fixes from the final scoring come after the freeze ends (9.11).
 
 - **Scoring code comes before any run,** so all three runs share one clean commit and no rule is set after seeing a score.
 - **v1 isn't run again on the 143 questions:** its answer code is unchanged since its checkpoint 6b run (the diff adds only a report-only hook and a cache guard), so that run is rescored.
