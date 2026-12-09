@@ -65,15 +65,18 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - Surprise: all 11 disagreements have the judge lower than the owner; the owner marked none wrong.
 
 ### Checkpoint 9-A: the scores are in
-- [ ] `scripts/check.sh task` passes; the freeze check is clean
-- [ ] The owner reads the results and approves them before anything is written from them
+- [x] `scripts/check.sh task` passes; the freeze check is clean
+- [x] The owner reads the results and approves them before anything is written from them
+- Approved by the owner 2026-12-09.
 
 ### Task 9.5: The misses, read by hand
-- [ ] Every outcome and figure miss in 9.3's three runs is read against the filing and sorted as at checkpoint 6b (real, right answer with the wrong label, turns on a rule, mixed). No score changes
-- [ ] The worst two or three failures of each pipeline picked for the write-up: the question, what it said, what the filing says, why, and the fix if there is one
+- [x] Every outcome and figure miss in 9.3's three runs is read against the filing and sorted as at checkpoint 6b (real, right answer with the wrong label, turns on a rule, mixed). No score changes
+- [x] The worst two or three failures of each pipeline picked for the write-up: the question, what it said, what the filing says, why, and the fix if there is one
 - Verify: the counts add up to the misses in the result files
 - Files: `evals/results/README.md`
 - Depends on: 9-A · Size: M
+- Done 2026-12-09: 22 questions, 32 misses read: 17 real, 10 right answers marked wrong, 4 on a rule, 1 mixed; three worst failures picked for each pipeline.
+- Surprise: v2's number check reads an id followed by "(" as a markdown link, so it cut fu-003's right answer.
 
 ### Task 9.6: The comparison write-up
 - [ ] `docs/COMPARISON.md`: v1 against v2 by question type with cost and time; held-out beside development; the research set and v2's reports from their existing runs, labelled with what they describe; the staged agent as one row; 9.5's failures; the judge check; ADR 0080's limits. No winner declared

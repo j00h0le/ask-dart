@@ -628,6 +628,40 @@ The owner marked 20 saved checkpoint 6b answers right, partly or wrong against t
 - **For the comparison:** answer accuracy reads lower than a person would, and here about as much for v1 as for v2. So it doesn't by itself explain v1's lead on the 15 held-out questions. The sample is too small to rule a pipeline gap in or out.
 - **Limits:** one person, 20 answers, spread over the judge's scores on purpose, so 9 of 20 is not the agreement rate over all answers. The writing style can still give the pipeline away. The owner marked against the gold answer, not the filing.
 
+### The final runs' misses, read by hand (task 9.5)
+
+Each outcome and figure miss in task 9.3's three runs, read against the gold answer and, where they differ, the filing. Sorted as at checkpoint 6b: **real**, a **right answer** the label or scorer marked wrong, **turns on a rule**, or **mixed**. No score changes, and the frozen answer code doesn't change either (ADR 0080 decision 4). v1's misses on the 143 were read at checkpoint 6b, above.
+
+| Run | Misses | Real | Right answer | Turns on a rule | Mixed |
+|---|---|---|---|---|---|
+| v2, 143: outcome | 9 | 1 | 4 | 3 | 1 |
+| v2, 143: figures | 8 | 5 | 2 | 1 | – |
+| v1, held-out: outcome | 6 | 5 | 1 | – | – |
+| v1, held-out: figures | 7 | 5 | 2 | – | – |
+| v2, held-out: figures | 2 | 1 | 1 | – | – |
+
+**v2 on the 143** (13 questions):
+- **Right answers labelled wrong:** text-002 and my-007 are complete and labelled `partial`. cmp-004's figures are right, but the check cut both rows of its table and left the header. ev-007 correctly says no such filing exists and is labelled a refusal. Two figure misses are right too: pr-d1-t is 1천원 off gold, and pr-d1-j gives gold's sum as its two parts.
+- **Turn on a rule:** pr-d1-t and pr-d1-j calculate an EBITDA gold leaves uncalculated. pr-e3-t ("LG") compares both LG companies instead of asking which. qu-004 gives the 별도 figure, labelled as such, where gold's default is 연결.
+- **Mixed:** text-004 lists the sanctions right but says it didn't read the litigation section, so the 39 cases and their 94,357백만원 are missing.
+- **Real:** fu-003 (below). pr-b3-t says 2021 and 2022 aren't on file, though the 2023 report prints both: the same miss as at checkpoint 6b. un-006 gives 북미 but misses the Alabama subsidiary's own sales. cmp-007-en reaches the right answer (SK Hynix) from averages by gender, without the company-wide figures.
+
+**v1 on the held-out set** (7 questions):
+- **Real:** ho-002, the verify model's unit slip (below). ho-013 refuses "현백" as a company it doesn't cover: the abbreviation isn't in its names. ho-015 calls the popcorn question out of scope, where gold answers with concession sales. ho-005 and ho-016 refuse at the writing step after the score cutoff dropped every passage (10 and 5). ho-016's question has a false premise (the company made a profit) that the reply never reaches.
+- **Right answers:** ho-020 gives both the reasons and the 1 : 0.4492620 ratio, but it's labelled `partial` because it notes 셀트리온헬스케어 isn't covered. The scorer doesn't read that ratio, written without a unit, or ho-001's "11곳" as gold's 11사.
+
+**v2 on the held-out set** (2 figure misses): ho-001 is right (the same "11곳"). ho-002 is real: asked about "작년", it answers from the 2024 report although the 2025 report is in the corpus.
+
+**The worst failures, for the write-up**
+- **v2, fu-003: the check cut a right, cited answer.** Asked for 세아홀딩스's stake, v2 wrote "61.72% [id](보통주 22,135,633주 [id])". The check reads an id followed by "(" as a markdown link and skips it, so 61.72% looked uncited and both sentences were cut. The reply that was left gives no figure. Fix: read a bracket as a link only when its parenthesis holds a URL.
+- **v2, pr-b3-t: two years called missing that are on file.** Each annual report also prints the two years before it, and v2 didn't look there for 2021 and 2022. Fix: a tool hint that a report's statements carry earlier years.
+- **v2, held-out ho-002: last year's question answered from the year before.** Fix: tell the agent which annual report is the latest.
+- **v1, held-out ho-002: the verify model got a unit wrong and dropped a right sentence.** It said 649,307백만원 is 64,930.7억원, not 6,493.1억원, and dropped the sentence giving the 기타 segment's sales. This is the same slip as text-002 and text-008 at checkpoint 6b. Fix: convert units in code before the model checks a claim.
+- **v1, held-out ho-016: a false premise refused instead of corrected.** "Why did LIG make a loss last year?": it made a profit, but no passage cleared the score cutoff, so v1 refused. Fix: look up the structured figures before refusing a question that turns on a figure.
+- **v1, held-out ho-013: a common short name not known.** "현백" is 현대백화점. Fix: add common short names to the company list.
+
+Counting the right answers as right is description only, not a new score: v2 would have 138 of 143 outcomes and 88 of 94 figures; v1 15 of 20 held-out outcomes and 13 of 18 figures; v2 17 of 18 held-out figures. Only misses were read, so wrong answers scored as right weren't looked for.
+
 ### Ragas for both pipelines: ten development questions (task L.8)
 
 The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
