@@ -90,12 +90,13 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - Surprise: none; added 9.11 (v2's three fixes after checkpoint 9) with the owner.
 
 ### Task 9.7: The README and the pipelines page
-- [ ] `README.md` for a first-time reader: what it does, both pipelines as diagrams (Mermaid, which GitHub draws), the final results, a link to the write-up, and how to run all of it, API and UI included (today it stops at ingestion and evals)
-- [ ] The pipelines page shows the same final scores and links to the final results
+- [x] `README.md` for a first-time reader: what it does, both pipelines as diagrams (Mermaid, which GitHub draws), the final results, a link to the write-up, and how to run all of it, API and UI included (today it stops at ingestion and evals)
+- [x] The pipelines page shows the same final scores and links to the final results
 - Verify: `npm test` (holds the page's scores to the README), `npm run build`, `npm run astryx -- doctor`; the page in the browser; the run steps followed as written, except the hours-long ingest
 - Files: `README.md`, `frontend/src/lib/scores.ts`, `frontend/src/lib/labels.ts` (if the wording changes), `frontend/src/app/pipelines/page.test.tsx`
 - Skills: `astryx`, `agent-skills:documentation-and-adrs`
 - Depends on: 9.6 · Size: M
+- Done: README rewritten (three Mermaid diagrams, final results on the 143 with held-out and research lines, run steps for API and UI); the page shows v2 at 94% / 91% / $0.028 and links to task 9.3's scores. API, a v2 question ($0.011) and the UI run as written; the diagrams are not yet seen rendered (GitHub draws them on push).
 
 ### Task 9.8: The demo video and screenshots
 - [ ] A shot list for 60 seconds (SPEC §14): one comparison question in v1 and v2 with live steps, a partial answer, one failure and its fix. Each question tried live first

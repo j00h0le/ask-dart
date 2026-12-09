@@ -9,11 +9,11 @@ type Scores = {
   usd: number;
 };
 
-/** Checkpoint 6b's comparison, copied from README.md's results table (a test holds them together). */
+/** The final scores on the 143 development and probe questions (task 9.3), copied from README.md's results table (a test holds them together). */
 export const scores: Record<Pipeline, Scores> = {
   v1: { outcome: 0.77, refusals: "19/19", falseRefusals: 0.09, figures: 0.78, seconds: 11.0, usd: 0.0013 },
-  v2: { outcome: 0.83, refusals: "15/19", falseRefusals: 0.04, figures: 0.89, seconds: 8.9, usd: 0.027 },
+  v2: { outcome: 0.94, refusals: "19/19", falseRefusals: 0.01, figures: 0.91, seconds: 7.8, usd: 0.028 },
 };
 
 export const RESULTS_URL =
-  "https://github.com/j00h0le/ask-dart/blob/main/evals/results/README.md#checkpoint-6b-v1-and-v2-compared";
+  "https://github.com/j00h0le/ask-dart/blob/main/evals/results/README.md#final-scoring-v1-and-v2-task-93-adr-0080";

@@ -28,7 +28,7 @@ test.each([
   for (const { name } of Object.values(t.pipelines)) expect(html).toMatch(new RegExp(`<h3[^>]*>${name}</h3>`));
   expect(html.match(/<h1/g)).toHaveLength(1);
   expect(html).toContain(RESULTS_URL);
-  for (const shown of ["77%", "83%", "19/19", "15/19", "$0.0013", "$0.027"]) expect(html).toContain(shown);
+  for (const shown of ["77%", "94%", "78%", "91%", "19/19", "$0.0013", "$0.028"]) expect(html).toContain(shown);
 });
 
 test("the steps are ordered lists, the agent's loop a list inside its step", () => {
@@ -40,6 +40,10 @@ test("the steps are ordered lists, the agent's loop a list inside its step", () 
 
 test("visitors see the pipelines' names there too, never v1 or v2", () => {
   for (const t of [ko, en]) expect(render(<HowItWorks t={t} />).replace(/<[^>]*>/g, " ")).not.toMatch(/\bv[12]/);
+});
+
+test("the page links to the final scoring, not an earlier checkpoint", () => {
+  expect(RESULTS_URL).toMatch(/#final-scoring-v1-and-v2-task-93-adr-0080$/);
 });
 
 test("the scores are the ones in the README's results table", () => {
