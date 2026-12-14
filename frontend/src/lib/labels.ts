@@ -80,6 +80,8 @@ export const ko = {
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
   otherLanguage: "English",
+  toDark: "다크 모드로 전환",
+  toLight: "라이트 모드로 전환",
   mode: "답변 형식",
   answer: "답변",
   report: "보고서",
@@ -241,6 +243,8 @@ export const en: Labels = {
   placeholder: "e.g. LG Chem's profit in 2025?", // one line on a phone
   newChat: "New chat",
   otherLanguage: "한국어",
+  toDark: "Switch to dark mode",
+  toLight: "Switch to light mode",
   mode: "Reply format",
   answer: "Answer",
   report: "Report",

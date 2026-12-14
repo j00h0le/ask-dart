@@ -10,6 +10,7 @@ import { useLanguage } from "@/lib/language";
 
 import { HowItWorks } from "./how-it-works";
 import { LanguageButton } from "./language-button";
+import { ThemeButton } from "./theme-button";
 
 export function PipelinesPage() {
   const t = labels[useLanguage()];
@@ -22,6 +23,7 @@ export function PipelinesPage() {
             <>
               <Button label={t.how.back} variant="ghost" href="/" />
               <LanguageButton />
+              <ThemeButton />
             </>
           }
         />
