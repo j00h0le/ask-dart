@@ -8,6 +8,7 @@ threshold-changed CONSTRAINTS.md
 assertion-removed tests/test_docs_lint.py
 # Owner, 2026-12-07: the 90-day diskcache exception (E1).
 new-exception CONSTRAINTS.md
-# Owner, 2026-12-16: working files leave the public repo; these two test only the research spikes, not the product.
+# Owner, 2026-12-16: working files leave the public repo; these test only the research spikes and the assistant's hook, not the product.
 test-deleted research/spikes/fusion_test.py
 test-deleted tests/test_reranker_spike.py
+test-deleted tests/test_skill_reminder.py
