@@ -80,7 +80,7 @@ Choices:
 
 Waits: the eval score card (step 9's numbers); highlighting the passage inside its full section (the panel shows what the agent read). `SPEC.md` §11 keeps them as the target.
 
-**Last part: the hosted version, after Phase 8 (ADR 0080):** hosting, the scheduled ingest, the security pass, `/ship`, then deployment and checkpoint 7, where the targets on the deployed setup (S5, A8) are read. What to run there is decided then.
+**Last part: the hosted version, after Phase 8 (ADR 0080; done 2026-12-16, ADR 0081, except the scheduled ingest):** hosting, the scheduled ingest, the security pass, `/ship`, then deployment and checkpoint 7, where the targets on the deployed setup (S5, A8) are read. What to run there is decided then.
 
 Astryx's setup is done (U.1); its three packages stay on the same exact version (ADR 0008).
 

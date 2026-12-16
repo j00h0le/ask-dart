@@ -445,9 +445,9 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 6. The two pipelines (ADR 0035, 0078):
    - ~~**6a. Plain pipeline:** model-call layer, query understanding (follow-ups, report-term queries, ask back / refuse), one search per sub-question, generation with citations, claim verification with the outcomes, conversation memory, number-citation mapping, AI judge, probe set → first answer-level eval; answer targets confirmed~~ (done)
    - ~~**6b. v2 and serving:** the agent (one ReAct agent on `create_agent`, five tools, a number check), Ragas for both pipelines, v2's reports, then memory, FastAPI with streaming, guardrails and Docker for both → v1 and v2 compared (A10)~~ (done)
-7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams (done, on the local stack). *Hosted version, after step 9 (ADR 0080):* hosting, scheduled ingest, security pass, `/ship`, deployment
+7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams (done), deployed on Vercel with Neon (done, ADR 0081). *Later:* scheduled ingest
 8. *Hosted version, after step 9:* eval gate in GitHub Actions, for both pipelines
-9. The final scoring, the comparison write-up (v1 against v2 by question type), judge check, failures, README and portfolio deliverables (done, on the local stack). **Next:** the hosted version (7's last part, then 8)
+9. The final scoring, the comparison write-up (v1 against v2 by question type), judge check, failures, README and portfolio deliverables (done, on the local stack). **Next:** step 8 and the scheduled ingest, if wanted
 10. Optional: caching
 
 **Learning reference:** the course jamwithai/production-agentic-rag-course (MIT) follows a similar path (BM25 → hybrid + RRF → RAG → Langfuse/caching → LangGraph). Use it as a textbook, not as code to copy.
@@ -460,7 +460,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 - **README:** what it does, how to run it, both pipelines as diagrams, results (retrieval table, v1–v2 comparison)
 - **`docs/DECISIONS.md`:** why each tool was chosen
 - **60-second demo video:** one comparison question in v1 and v2 with live steps, a partial answer, and one failure and its fix
-- **Live deployment:** later, with the hosted version (ADR 0080)
+- **Live deployment:** https://askdart.jooholee.dev (ADR 0081)
 
 Framing and the portfolio page's draft outline: [`docs/portfolio-notes.md`](docs/portfolio-notes.md).
 
