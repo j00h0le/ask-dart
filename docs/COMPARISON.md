@@ -19,11 +19,11 @@ This page reads the final scores (build step 9, ADR 0080). **No winner is declar
 - **The questions:** a locked test set written blind to the system (ADR 0020): 103 development questions, 20 held out until this step, and 40 probes of refusals and ask-backs ([`evals/README.md`](../evals/README.md)). The research set (24) and the report set (8) were written later for multi-step work and reports.
 - **Scored by code:** whether the outcome was right (an answer, a partial answer, a refusal or an ask-back, against the expected one), and whether the figures the question asked for match the filing after units are converted. Plus Ragas, an AI judge, on the held-out answers.
 - **One run each,** paired on the same questions, with 95% bootstrap intervals on the differences.
-- **What was frozen:** the answer code at `196e2aa` before any final run. Nothing was tuned on these results.
+- **What was frozen:** the answer code at `6056ef7` before any final run. Nothing was tuned on these results.
 
 ## By question type: the development and probe questions (143)
 
-v1's run is from checkpoint 6b (`1653275`), v2's from the final scoring (`dfba2d5`). Differences are v2 − v1.
+v1's run is from checkpoint 6b (`3ade520`), v2's from the final scoring (`da83aaf`). Differences are v2 − v1.
 
 | Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
 |---|---|---|---|---|---|---|
@@ -66,7 +66,7 @@ The owner marked 20 saved answers right, partly or wrong, without knowing which 
 
 ## Multi-step questions and reports
 
-- **The research set** (24 questions that need several steps; run at `24b0e3d`): v2 got 22 outcomes right and v1 5 (+0.71 [+0.54, +0.88]), and 23 of 23 asked figures against v1's 12. v1 is limited to six searches a question, which a grid of three companies over three years exceeds, but on the 17 questions the limit didn't touch v2 still led. Cost at the median: $0.0026 against $0.052.
+- **The research set** (24 questions that need several steps; run at `0aac46b`): v2 got 22 outcomes right and v1 5 (+0.71 [+0.54, +0.88]), and 23 of 23 asked figures against v1's 12. v1 is limited to six searches a question, which a grid of three companies over three years exceeds, but on the 17 questions the limit didn't touch v2 still led. Cost at the median: $0.0026 against $0.052.
 - **v2's reports** (8 requests): every gold figure was stated (40 of 40), and every cited passage was stored. After two fixes made on these same eight, all eight had the expected outcome and the request's language. Those fixes were made by reading these reports, so this shows the two problems are gone, not how v2 does on new requests.
 
 ## The staged agent

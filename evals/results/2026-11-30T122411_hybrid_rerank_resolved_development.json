@@ -2,7 +2,7 @@
  "created_at": "2026-11-30T12:24:11+09:00",
  "set": "development",
  "git": {
-  "commit": "1559071304c42cad411ea6c32d9276a1b26868e2",
+  "commit": "3dcb16d18fd40be36bed14d92e39bdbb40b77a29",
   "dirty": true
  },
  "testset": {
@@ -92,7 +92,7 @@
    "sha256": "a1465d2551e10719cc78f1826d77375b495a43eaa684eb223ee99f188cfa2337",
    "understand_record": {
     "git": {
-     "commit": "097b695042630f599f11784287dbaa41511ca44e",
+     "commit": "d2e6527758b66e6c10ffcc5968fe4bd8194f0281",
      "dirty": true
     },
     "prompts": {

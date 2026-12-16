@@ -4,7 +4,7 @@
  "held_out_run": null,
  "half": null,
  "git": {
-  "commit": "250f73b2fde4d695731d6c6c1c8bb1902244e596",
+  "commit": "b1dd38577d7257fea667951a4d5e211fd376de92",
   "dirty": true
  },
  "testset": {
@@ -95,7 +95,7 @@
    "sha256": "a1465d2551e10719cc78f1826d77375b495a43eaa684eb223ee99f188cfa2337",
    "understand_record": {
     "git": {
-     "commit": "097b695042630f599f11784287dbaa41511ca44e",
+     "commit": "d2e6527758b66e6c10ffcc5968fe4bd8194f0281",
      "dirty": true
     },
     "prompts": {

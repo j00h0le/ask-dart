@@ -5,7 +5,7 @@ Date: 2026-12-08 · Status: accepted (owner, 2026-12-08) · Amends ADR 0020 (whe
 ## Context
 - The UI for both pipelines runs locally (checkpoint 7b). What was left of step 7 was hosting, which costs money every month and needs its own decisions (database, where the embedding model runs, visitors' data). The portfolio pieces don't need it.
 - The scoring still planned came to about $25: two full runs of both pipelines, a second research run and two ablations. Most of it buys precision.
-- v2 changed after its last full run (checkpoint 6b's review fixes, L.17). v1's answers did not: since `1653275` it gained only a report-only hook (U.10) and a guard against damaged cache files.
+- v2 changed after its last full run (checkpoint 6b's review fixes, L.17). v1's answers did not: since `3ade520` it gained only a report-only hook (U.10) and a guard against damaged cache files.
 
 ## Decision
 1. **Order:** step 9 (the comparison write-up and the portfolio deliverables) comes next, on the local stack. Hosting, the rest of step 7, and the CI eval gate, step 8, come after it as a later, hosted version. Steps keep their numbers.

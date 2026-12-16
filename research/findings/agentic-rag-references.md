@@ -1,6 +1,6 @@
 # Agentic RAG references: citations, numbers, verification, agent loops
 
-Date: 2026-11-30 · For tasks 6a.7–6a.14 and step 6b (adopted changes: `tasks/todo.md`, `tasks/plan.md`, SPEC §2 and §10.3) · Read-only research from a side session at repo HEAD 388c22e. Code read from scratch clones that were not kept: RAGFlow (`infiniflow/ragflow`, HEAD 0f80365, 2026-11-30, and v0.20.0's Python files), LangGraph (`langchain-ai/langgraph`, HEAD 3e3dbd4); papers read from their arXiv PDFs or HTML. None of the cloned code was run. Paths `rf_py/…` are local names of v0.20.0 files fetched raw; `ragflow/…` and `langgraph/…` are repo paths.
+Date: 2026-11-30 · For tasks 6a.7–6a.14 and step 6b (adopted changes: `tasks/todo.md`, `tasks/plan.md`, SPEC §2 and §10.3) · Read-only research from a side session at repo HEAD 7928d99. Code read from scratch clones that were not kept: RAGFlow (`infiniflow/ragflow`, HEAD 0f80365, 2026-11-30, and v0.20.0's Python files), LangGraph (`langchain-ai/langgraph`, HEAD 3e3dbd4); papers read from their arXiv PDFs or HTML. None of the cloned code was run. Paths `rf_py/…` are local names of v0.20.0 files fetched raw; `ragflow/…` and `langgraph/…` are repo paths.
 
 "Verified" means I read it this session at the location cited. "UNVERIFIED" marks anything I did not read.
 

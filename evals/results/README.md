@@ -143,7 +143,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Answer-level eval: caveats as notes, figure first, English won (tasks 6a.18–6a.19)
 
-`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (amended into 86be729 to add these results, same code; no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
+`uv run --group embed python -m evals.answer --set development probe notes` and the same with `--oracle`, on commit 7fca07a (amended into ac31a1c to add these results, same code; no notes facts; judge Sonnet 5.5): `2026-12-02T135610_answer_development-probe-notes.json` and `2026-12-02T142553_answer_oracle_development-probe-notes.json`, both complete, 0 errors, 0 fallbacks; $2.03 for both runs, judge included. Before and after are read on the 143 development and probe questions both runs share. The baselines' A5 is rescored with today's scorer, which gives 0.54 / 0.63 as above.
 
 | Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 numbers | A2 support | Confidently wrong | Seconds p50 / p95 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -195,7 +195,7 @@ Two earlier runs tuned the prompt on the development set and the probes' tuning 
 
 ### Answer-level eval after the checkpoint 6a review fixes
 
-The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_development-probe-notes.json` and `2026-12-02T184259_answer_oracle_development-probe-notes.json`, both complete, 0 fallbacks; $1.95 for both, judge included. The normal run has 1 error: rq-001-en's model call and its fallback both failed (`model_error`). Read on the 143 development and probe questions, columns as above:
+The same two commands on commit 6b4288d (clean): `2026-12-02T181330_answer_development-probe-notes.json` and `2026-12-02T184259_answer_oracle_development-probe-notes.json`, both complete, 0 fallbacks; $1.95 for both, judge included. The normal run has 1 error: rq-001-en's model call and its fallback both failed (`model_error`). Read on the 143 development and probe questions, columns as above:
 
 | Run | Outcome | A3 refuse | A4 false refusal | Expected answers → partial | Partials | A5 asked (all) | A2 support | Confidently wrong | Seconds p50 / p95 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -214,7 +214,7 @@ The same two commands on commit 045256d (clean): `2026-12-02T181330_answer_devel
 - **Retrieval unchanged.** 3ps-rq and 6a-rr are rerun in the layer table, and the old files are kept as the "before" rows. Paired at k = 5, 10, 20 and 50, nothing moved except one question each way: 6a-rr R@5 gains my-008, and 3ps-rq English R@10 drops 0.97 → 0.91 because fu-006-en's source moved from rank 10 to rank 11.
 - **The cutoff rule was rerun** on the same tuning data (`2026-12-02T232627_hybrid_rerank_resolved_development.json`, `2026-12-02T232643_hybrid_rerank_resolved_probe-tuning.json` → `2026-12-02T232653_cutoff.json`): Korean 0.6669 (was 0.6666), English 0.6489 (was 0.649). The kept counts are the same (106/110, 19/20), and the 6b floors are 0.6091 and 0.5911. Both moves are under the rule's 0.001 margin. The owner recorded this as noise (2026-12-03): `rerank.CUTOFFS` stays at 0.6666 and 0.649, and there is no new ADR.
 - **Answer runs** on the 138 development, notes and probe-tuning questions (the judging half is left out), with the judge: `2026-12-03T000012_answer_development-probe-notes.json` and `2026-12-03T002835_answer_oracle_development-probe-notes.json`. 0 fallbacks; the oracle run has 1 `model_error` (nt-np4). Normal: outcome 0.71, A3 10/12, A4 0.090 (11/122), A5 0.656 (63/96), wrong 0.195 (22/113). Oracle: outcome 0.73, A4 0.074, A5 0.677.
-- **Paired against the 045256d runs** (`evals.compare`, 138 shared ids): normal outcome +0.014 [−0.029, +0.065], correct −0.004, numbers +0.000. Oracle outcome +0.029 [−0.029, +0.087], correct −0.014, numbers −0.021. Everything is inside noise.
+- **Paired against the 6b4288d runs** (`evals.compare`, 138 shared ids): normal outcome +0.014 [−0.029, +0.065], correct −0.004, numbers +0.000. Oracle outcome +0.029 [−0.029, +0.087], correct −0.014, numbers −0.021. Everything is inside noise.
 - **Misses by cause** (`evals.answer split`): 47 generation or verification, 16 search and 1 unstable understand (before: 49 and 20).
 - **Every verify drop is now logged in full** (`verify_drops` on each record). The normal run has 35: unsupported 21, unneeded citation 4, note amount 4, number period 3, and 3 others. These are 6b.3a's input.
 
@@ -247,7 +247,7 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 
 ### Checkpoint 6b-B: the simple-route agent on the tuning questions
 
-`uv run --group embed python -m evals.answer --agent --set development probe --half tuning --max-spend 2.4` at `b9dd792`, judged, traced to Langfuse (123 traces) → `2026-12-03T211645_answer_agent_development-probe-tuning.json`. 0 errors, 0 cap stops in code, 0 model, reranker or vector fallbacks. Paired with pipeline run `2026-12-03T100647_answer_development-probe-notes.json` (6b.3a, `29ba800`) on the 123 shared questions: one run per arm on different commits, so an indicative read, not ADR 0060's binding read.
+`uv run --group embed python -m evals.answer --agent --set development probe --half tuning --max-spend 2.4` at `53ef3e5`, judged, traced to Langfuse (123 traces) → `2026-12-03T211645_answer_agent_development-probe-tuning.json`. 0 errors, 0 cap stops in code, 0 model, reranker or vector fallbacks. Paired with pipeline run `2026-12-03T100647_answer_development-probe-notes.json` (6b.3a, `b08702c`) on the 123 shared questions: one run per arm on different commits, so an indicative read, not ADR 0060's binding read.
 
 | Run | Outcome | A3 refuse | A4 false refusal | Confidently wrong | Cost median / p95 | Seconds median / max | Voyage |
 |---|---|---|---|---|---|---|---|
@@ -290,7 +290,7 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 
 ### Task 6b.12: the browsing tools (ADR 0075)
 
-`uv run --group embed python -m evals.answer --agent --set development --ids text-001 … ev-007` (the 23 Korean text, partial and event development questions, ADR 0060 decision 8's target for the section tools), judged, one run per arm: without the tools on commit 916f898 (`2026-12-04T181933_answer_agent_development.json`), with them on the uncommitted 6b.12 tree (`2026-12-04T182942_answer_agent_development.json`). The first of the two indicative reads ADR 0060 decision 8 allows; the binding read is checkpoint 6b's.
+`uv run --group embed python -m evals.answer --agent --set development --ids text-001 … ev-007` (the 23 Korean text, partial and event development questions, ADR 0060 decision 8's target for the section tools), judged, one run per arm: without the tools on commit c556daf (`2026-12-04T181933_answer_agent_development.json`), with them on the uncommitted 6b.12 tree (`2026-12-04T182942_answer_agent_development.json`). The first of the two indicative reads ADR 0060 decision 8 allows; the binding read is checkpoint 6b's.
 
 - **Paired (B with − A without):** correct +0.109 [+0.000, +0.217] (6 better: ev-001, ev-006, my-011, text-001, text-002, text-006; 1 worse: ev-003; p = 0.125). Outcome −0.043 [−0.217, +0.087] (1 better, 2 worse: ev-003, text-008). Numbers +0.000 on 14 (1 and 1). Inside the keep rule's bounds (gain ≥ 0.02, lower bound ≥ −0.03): indicative pass.
 - **Use:** 17 browsing calls on 7 questions (`read_section` 7, `list_filings` 3, `list_sections` 3; my-011 6). Four of the six better questions used them; ev-001, ev-006 and the worse ev-003 didn't, so part of the gain is run noise.
@@ -329,7 +329,7 @@ Agent mode's research loop (ADR 0066) against pipeline mode on the 30 Korean com
 
 ### Task L.6: the lean agent against today's agent
 
-The 64 Korean development questions with gold figures (6b.13's ids), all runs at `99c0cf9` (clean). Today's agent: `uv run --group embed python -m evals.answer --agent --set development --ids <the 64> --max-spend 2.0`, judged, 3 runs (`213727`, `220128`, `222411`). Lean: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7`, **1 run** (`235856`; owner, 2026-12-06: one lean run instead of three, so lean's own run-to-run spread is unknown; today's agent's spread is the noise yardstick). 0 errors in all four. Held-out set closed. Read fixed before the runs (owner, 2026-12-06): lean wins if neither `number` nor `outcome` is clearly worse (paired interval not below zero) **and** its `number` mean is at least today's.
+The 64 Korean development questions with gold figures (6b.13's ids), all runs at `88fb320` (clean). Today's agent: `uv run --group embed python -m evals.answer --agent --set development --ids <the 64> --max-spend 2.0`, judged, 3 runs (`213727`, `220128`, `222411`). Lean: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7`, **1 run** (`235856`; owner, 2026-12-06: one lean run instead of three, so lean's own run-to-run spread is unknown; today's agent's spread is the noise yardstick). 0 errors in all four. Held-out set closed. Read fixed before the runs (owner, 2026-12-06): lean wins if neither `number` nor `outcome` is clearly worse (paired interval not below zero) **and** its `number` mean is at least today's.
 
 | | Today's agent (3 runs) | Lean (1 run) | Paired, lean − today |
 |---|---|---|---|
@@ -381,7 +381,7 @@ The figure scorer now reads a unit in brackets after its number (`117(단위: �
 
 ### Task L.6c: the lean agent measured again
 
-Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7` at `4b522c3` (clean), **1 run** (`2026-12-07T132818_answer_lean_development.json`), 0 errors. Today's agent is L.6's three runs, rescored (Task L.6b), not run again. Held-out set closed. L.6a's fixes were made from misses on these same questions, so this shows the fixes work here, not how lean does on new questions.
+Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python -m evals.lean --set development --ids <the 64> --max-spend 7` at `3299311` (clean), **1 run** (`2026-12-07T132818_answer_lean_development.json`), 0 errors. Today's agent is L.6's three runs, rescored (Task L.6b), not run again. Held-out set closed. L.6a's fixes were made from misses on these same questions, so this shows the fixes work here, not how lean does on new questions.
 
 | | Today's agent (3 runs, rescored) | Lean, L.6 (rescored) | Lean, L.6c | Paired, L.6c − today |
 |---|---|---|---|---|
@@ -401,7 +401,7 @@ Lean after L.6a and L.6b on the same 64 questions: `uv run --group embed python 
 
 ### v2's reports on the report set (task L.10)
 
-`uv run --group embed python -m evals.lean_reports` at `26ae46b` (clean), **1 run** (`2026-12-07T150336_report_lean.json`), 8 requests locked before the run, 0 errors. Eight reports show what goes wrong, not a rate to compare on.
+`uv run --group embed python -m evals.lean_reports` at `e8650a7` (clean), **1 run** (`2026-12-07T150336_report_lean.json`), 8 requests locked before the run, 0 errors. Eight reports show what goes wrong, not a rate to compare on.
 
 | Measure | Result |
 |---|---|
@@ -422,7 +422,7 @@ What reading all eight reports showed:
 
 #### The same eight after the two fixes (task L.10a)
 
-Two changes: the reply language now follows the request's sentence, not any Hangul in it, and each "not found" line must quote the request's words, checked in code. Tuned on six new requests (all six as expected, hand-run, no saved file), then the locked eight unchanged at `ee2b240` (clean), **1 run** (`2026-12-07T151801_report_lean.json`), 0 errors. L.10's reports had been read before the fixes, so this shows that the two problems are gone on these requests, not how v2 does on unseen ones.
+Two changes: the reply language now follows the request's sentence, not any Hangul in it, and each "not found" line must quote the request's words, checked in code. Tuned on six new requests (all six as expected, hand-run, no saved file), then the locked eight unchanged at `78584a3` (clean), **1 run** (`2026-12-07T151801_report_lean.json`), 0 errors. L.10's reports had been read before the fixes, so this shows that the two problems are gone on these requests, not how v2 does on unseen ones.
 
 | Measure | L.10 | L.10a |
 |---|---|---|
@@ -441,7 +441,7 @@ Two changes: the reply language now follows the request's sentence, not any Hang
 
 ### Checkpoint 6b: v1 and v2 compared
 
-The development set and both probe halves (143 questions), **1 run each**, both at `1653275` (clean), 0 errors, held-out set closed. v1: `evals.answer --set development probe --half both --ragas` → `2026-12-08T132126_answer_development-probe-both.json`. v2: `evals.lean --set development probe` → `2026-12-08T152259_answer_lean_development-probe.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Figures are read from the `*_rescored.json` files: after the runs the scorer learned two English formats (below), and both were rescored from their saved answers (`evals.answer rescore`, no model call).
+The development set and both probe halves (143 questions), **1 run each**, both at `3ade520` (clean), 0 errors, held-out set closed. v1: `evals.answer --set development probe --half both --ragas` → `2026-12-08T132126_answer_development-probe-both.json`. v2: `evals.lean --set development probe` → `2026-12-08T152259_answer_lean_development-probe.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Figures are read from the `*_rescored.json` files: after the runs the scorer learned two English formats (below), and both were rescored from their saved answers (`evals.answer rescore`, no model call).
 
 **Targets** (SPEC §2; both sets unless noted)
 
@@ -502,7 +502,7 @@ The development set and both probe halves (143 questions), **1 run each**, both 
 
 ### Task L.17: v2's labels and number check
 
-A live check on 27 new questions, none from the locked sets, on L.17's uncommitted tree over `3951c13`; not a score. Checkpoint 6b's v2 scores are from before it.
+A live check on 27 new questions, none from the locked sets, on L.17's uncommitted tree over `de570ce`; not a score. Checkpoint 6b's v2 scores are from before it.
 
 - **Labels:** 26 of the 27 had an expected label. The new wording gets all 26, the old wording 18 on the same replies: it called four "not available, but here are related figures" replies and three events that never happened refusals, and a fourth such event a partial. The wording was changed once, after the first 22 questions, for one of those events; those replies were then labelled three times each with no change, and the last five questions, unseen, were all right (old wording: 1 of 5).
 - **pr-d2-t, 1,000 times too high:** the calculator refuses won divided by people, so the agent typed 1,563 employees as `1.563`, and the check trusts every calculation result. A typed number is now whole and at most 12. The division it wanted now works (below).
@@ -515,7 +515,7 @@ A live check on 27 new questions, none from the locked sets, on L.17's uncommitt
 
 ### Task L.19: v1 and v2 on the research set
 
-The 24 locked research questions (ADR 0079), **1 run each**, both at `24b0e3d` (clean, after L.17), 0 errors, neither stopped by its spend limit. v1: `evals.answer --set research --ragas` → `2026-12-08T192321_answer_research.json`. v2: `evals.lean --set research` → `2026-12-08T200600_answer_lean_research.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Never merged with the development or held-out scores.
+The 24 locked research questions (ADR 0079), **1 run each**, both at `0aac46b` (clean, after L.17), 0 errors, neither stopped by its spend limit. v1: `evals.answer --set research --ragas` → `2026-12-08T192321_answer_research.json`. v2: `evals.lean --set research` → `2026-12-08T200600_answer_lean_research.json`. Differences are v2 − v1, paired, with 95% bootstrap intervals. Never merged with the development or held-out scores.
 
 | Type (n) | Outcome right, v1 → v2 | Asked figures right, v1 → v2 | Single figures found, v1 → v2 | Answer accuracy, v1 → v2 | Seconds p50 | Cost p50 |
 |---|---|---|---|---|---|---|
@@ -546,9 +546,9 @@ Other Ragas metrics, on the same 23: agent goal accuracy 0.13 → 0.74 (+0.61 [+
 
 ### Final scoring: v1 and v2 (task 9.3, ADR 0080)
 
-**1 run each**, 0 errors, none stopped by its spend limit. The three new runs are on one clean commit (`dfba2d5`), with the answer code frozen at `196e2aa`:
+**1 run each**, 0 errors, none stopped by its spend limit. The three new runs are on one clean commit (`da83aaf`), with the answer code frozen at `6056ef7`:
 
-- v2 on the development set and both probe halves (143), no Ragas: `2026-12-09T102634_answer_lean_development-probe.json`. Read against v1's checkpoint 6b run (`2026-12-08T132126_answer_development-probe-both_rescored.json`, at `1653275`).
+- v2 on the development set and both probe halves (143), no Ragas: `2026-12-09T102634_answer_lean_development-probe.json`. Read against v1's checkpoint 6b run (`2026-12-08T132126_answer_development-probe-both_rescored.json`, at `3ade520`).
 - v1 on the held-out set (20), with Ragas: `2026-12-09T121408_answer_held_out.json`.
 - v2 on the held-out set, with Ragas: `2026-12-09T123509_answer_lean_held_out.json`.
 
@@ -664,7 +664,7 @@ Counting the right answers as right is description only, not a new score: v2 wou
 
 ### Ragas for both pipelines: ten development questions (task L.8)
 
-The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `8bf51c0`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
+The same ten questions through v1 (`evals.answer --ragas`, `2026-12-08T100348_answer_development.json`) and v2 (`evals.lean`, `2026-12-08T101212_answer_lean_development.json`), 1 run each, on L.8's uncommitted tree over `aac5cf9`. They check the scoring and price checkpoint 6b; ten questions say nothing about which pipeline does better.
 
 | Mean over the 8 answered (the other two, an ask-back and a refusal, were right in both) | v1 | v2 |
 |---|---|---|
@@ -804,7 +804,7 @@ Task 5.4 added each search's rerank scores to the saved runs; the numbers below 
 
 ### Checkpoint 5: full rerun (2026-11-28)
 
-Every step 5 row rerun back to back on commit `5a74137`: `2026-11-28T181834_*` to `2026-11-28T182824_*`. **Each question's recall equals task 5.3's run at k = 5, 10, 20 and 50** (rows 3, 3p, 3s, 3ps, 3ps-rq; all 97 questions, both languages), so the keep verdict and the paired numbers above stand. These runs are the step 5 rows in the generated table.
+Every step 5 row rerun back to back on commit `00f0d39`: `2026-11-28T181834_*` to `2026-11-28T182824_*`. **Each question's recall equals task 5.3's run at k = 5, 10, 20 and 50** (rows 3, 3p, 3s, 3ps, 3ps-rq; all 97 questions, both languages), so the keep verdict and the paired numbers above stand. These runs are the step 5 rows in the generated table.
 
 - **Targets:** keep rule passed (ADR 0041); S1 and S3 met on 3ps; English R@10 0.62 on 3ps, 0.97 on 3ps-rq (S4, reported).
 - **S5 proxy:** rerank call p95 589–745 ms per row for 50 candidates (3ps-rq 726 ms, median 450 ms), against 1.5 s; 0 fallbacks after retries, 1–15 first-try HTTP errors per row.
@@ -812,7 +812,7 @@ Every step 5 row rerun back to back on commit `5a74137`: `2026-11-28T181834_*` t
 
 ### Checkpoint 4: full rerun (2026-11-27)
 
-Every step 4 row rerun back to back on commit `9501451` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
+Every step 4 row rerun back to back on commit `b6d3861` (default HNSW scan): `2026-11-27T213437_*` to `2026-11-27T213741_*`. **Each question's ranks equal its earlier run** (rows 2, 2p, 2s, 2ps, 2ps-v, `no-notes`, and the three task 4.9 rewrite rows), so the paired numbers in the sections below stand. Only the first file says `dirty: false`: `dirty` counted untracked files, so each saved result marked the next run (nothing else changed). Fixed after the checkpoint 4 review: `evals/results/` no longer counts. `labels` keeps its task 4.8 run (its vectors were deleted).
 
 These runs are the step 4 rows in the generated table above.
 

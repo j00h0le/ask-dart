@@ -13,10 +13,11 @@ Commands used below: `uv run pytest`, `uv run ruff check .`, `uv run ruff format
 Steps 1–9 are done (`tasks/done.md`). Next: hosting (the rest of step 7, then step 8; `tasks/plan.md`), planned once the owner has decided where it runs.
 
 ### Task 9.10: Ready to go public (the owner's say-so)
-- [ ] Secrets: gitleaks over the files and the whole history
-- [ ] Personal details, files and history. Already known: every commit carries the owner's personal email address, and two result files hold a local home-folder path. The owner chooses: keep the history as it is, rewrite the author address (changes every commit id, the ones the results cite included), or publish a fresh copy
+- [x] Secrets: gitleaks over the files and the whole history
+- [x] Personal details, files and history. Already known: every commit carries the owner's personal email address, and two result files hold a local home-folder path. The owner chooses: keep the history as it is, rewrite the author address (changes every commit id, the ones the results cite included), or publish a fresh copy
 - [ ] The owner switches the repo to public; then the README's, pipelines page's and case study's links are opened signed out
 - Verify: the scan output; the links
+- Done 2026-12-16 (owner: hide the address): gitleaks clean; every commit's address replaced by GitHub's no-reply one, so every commit id changed, and the 186 ids cited in 148 files were remapped (contents otherwise unchanged). The original history stays in a private repo and a local bundle.
 - Skills: `agent-skills:security-and-hardening`
 - Depends on: checkpoint 9 · Size: S
 

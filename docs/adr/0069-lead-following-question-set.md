@@ -5,7 +5,7 @@ Date: 2026-12-03 · Status: superseded by ADR 0078 (the set was never written) �
 ## Context
 - A10 (ADR 0060) reads the agent on comparison and multi-year questions, which split into one search per company × period, as 6a's pipeline already does in code. No test-set type marks questions whose next step depends on what the last one found.
 - Checkpoint 6b-B's indicative read (`evals/results/README.md`) had the agent up on outcome and correctness but also up on confidently wrong; it says nothing about where an agent should pay most: an answer in a source named only in another.
-- The owner added such a set on 2026-12-03 (tasks 6b.10a–c), after watching the agent at 6b-B. Draft reviews (three, on a proposal note now in git history, commit 77b1e68) dropped "explain a change", "cross-check" and a control half. This ADR's own doubt cycle (one) found 20 issues; all are folded in below: the headline now needs the lead followed, the claim names its half, a sign test replaces the noise rule, and the set sits outside every ADR 0060 read.
+- The owner added such a set on 2026-12-03 (tasks 6b.10a–c), after watching the agent at 6b-B. Draft reviews (three, on a proposal note now in git history, commit f680129) dropped "explain a change", "cross-check" and a control half. This ADR's own doubt cycle (one) found 20 issues; all are folded in below: the headline now needs the lead followed, the claim names its half, a sign test replaces the noise rule, and the set sits outside every ADR 0060 read.
 - Research tools refuse anything outside the question's resolved scope (ADR 0065).
 
 ## Decision

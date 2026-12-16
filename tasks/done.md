@@ -153,7 +153,7 @@ Finished build steps, moved here from `tasks/todo.md` at each checkpoint (CLAUDE
 - [x] The owner approves; `step2/ingestion` merged to `main` (2026-11-25)
 - Done (review, 2026-11-25): no unnecessary complexity, so no `/code-simplify`. Three fixes, each test-first: the DART key no longer reaches error messages or logs (`DartHttpError`); financials cached for an earlier version of a report are fetched again, and a filing fails rather than store another receipt's numbers; filings that left the corpus are deleted once every filing of the company loads (ADR 0013, 0019's rolling rule; `prune_filings`). Also tested: company lookup by stock code, the fallback not retrying the final. 214 unit + 9 integration tests pass, coverage 95.4%.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
-- Run 2026-11-27: 489 unit + 46 integration tests, pgTAP, ruff and `scripts/check.sh task` pass. All 10 rows rerun on `9501451` (`2026-11-27T213437_*`–`213741_*`), every question's ranks equal its earlier run; row 2ps R@10 0.61, R@20 0.78, R@50 0.90, search median 23 ms / p95 39 ms: S1, S2, S5 met; English R@10 0.19. New row Haiku + question: R@10 0.76, R@50 0.97 (vs 2ps R@10 +0.156 [+0.086, +0.230]). Size: 1.76 GB local, ~1.3–1.4 GB fresh; free tier no, Pro (8 GB) yes (`research/findings/corpus-stats.md`). - Review (2026-11-27, `/review`, tasks 4.8–4.9 read by a fresh-context reviewer with 8 mutation tries; the rest of step 4 by me): approve, one required fix, done: the embed job's vector copy had no test that it never copies across models (dropping `o.model_id = %s` passed every test); new integration test with a second model writing `labels`, which kills that mutant. Optional, done: rewrite caches pinned to their method (`PINNED_METHODS`: a hash of prompt, schema, effort and limits; editing one without a new `PROMPT_VERSION` is refused by both writing and loading; both cached files still load); `dirty` no longer counts `evals/results/`; the rewrite rows' latency caveat in the results README. No `/code-simplify` (nothing flagged). Left as nits: `<` not escaped in the question tag, SDK errors end a rewrite run, `△` cells in `labels` text. Integration tests run only by hand (no DB in CI).
+- Run 2026-11-27: 489 unit + 46 integration tests, pgTAP, ruff and `scripts/check.sh task` pass. All 10 rows rerun on `b6d3861` (`2026-11-27T213437_*`–`213741_*`), every question's ranks equal its earlier run; row 2ps R@10 0.61, R@20 0.78, R@50 0.90, search median 23 ms / p95 39 ms: S1, S2, S5 met; English R@10 0.19. New row Haiku + question: R@10 0.76, R@50 0.97 (vs 2ps R@10 +0.156 [+0.086, +0.230]). Size: 1.76 GB local, ~1.3–1.4 GB fresh; free tier no, Pro (8 GB) yes (`research/findings/corpus-stats.md`). - Review (2026-11-27, `/review`, tasks 4.8–4.9 read by a fresh-context reviewer with 8 mutation tries; the rest of step 4 by me): approve, one required fix, done: the embed job's vector copy had no test that it never copies across models (dropping `o.model_id = %s` passed every test); new integration test with a second model writing `labels`, which kills that mutant. Optional, done: rewrite caches pinned to their method (`PINNED_METHODS`: a hash of prompt, schema, effort and limits; editing one without a new `PROMPT_VERSION` is refused by both writing and loading; both cached files still load); `dirty` no longer counts `evals/results/`; the rewrite rows' latency caveat in the results README. No `/code-simplify` (nothing flagged). Left as nits: `<` not escaped in the question tag, SDK errors end a rewrite run, `△` cells in `labels` text. Integration tests run only by hand (no DB in CI).
 
 ---
 
@@ -561,7 +561,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 
 ### Checkpoint 6a-A: foundations
 - [x] Decisions in; model-call layer and resolvers tested; the owner approves before the pipeline is built
-- Done 2026-11-29: `/review` (two fresh-context reviewers): 6a.1 approved, 6a.2 changes requested; fixes in e4ed394. Owner approved.
+- Done 2026-11-29: `/review` (two fresh-context reviewers): 6a.1 approved, 6a.2 changes requested; fixes in 0edd20b. Owner approved.
 
 ### Task 6a.3: Understand node
 - [x] One structured call returns the query form: standalone question (thread history), companies and periods as written, basis, metric, intent (lookup / comparison / trend / out of scope), language, optional section, 1–3 report-term queries; the resolvers turn it into corp codes and period labels or a date range
@@ -795,7 +795,7 @@ alongside (done 2026-11-30): 6a.2a probe format + probes · 6a.2b notes set
 - [x] `/review` run; `/code-simplify` on flagged files if needed (full test suite afterwards)
   - `/review` done 2026-12-02: 8 required fixed (English names like "Samsung SDI" no longer read as 삼성전자; a future event month refuses; a bare "12년" far from the corpus asks back; △, (30)조원 and 적자/손실 after an amount checked; 천억 and bare "trillion" read; a difference across unlike periods refused; failures logged with their message; the held-out set needs `--held-out-run`). 1,901 tests.
   - Consider items done too (owner, 2026-12-02): comparison words (많/적/높/낮, more/less) carry a gap's direction; H1 returns the half alone; a claim keeps its other passage after an unneeded one goes; claims one line, citation text inert; 지난/직전 분기, 최근 N개 분기 and 전분기 대비 read; refusals name periods as asked; judge `collect` won't overwrite hand scores and searches the snapshot only; compare warns on mixed A5 definitions; understand errors count as misses. `/code-simplify` skipped (owner). 1,922 tests.
-  - Answer evals rerun on the fixes (045256d): outcome 0.73 → 0.71, A4 0.128 → 0.111, A5 0.66 unchanged; every paired difference inside noise, the 9 worse outcomes run-to-run variance (`evals/results/README.md`).
+  - Answer evals rerun on the fixes (6b4288d): outcome 0.73 → 0.71, A4 0.128 → 0.111, A5 0.66 unchanged; every paired difference inside noise, the 9 worse outcomes run-to-run variance (`evals/results/README.md`).
 - [x] The owner approves; `step6a/pipeline` merged to `main`
   - Approved 2026-12-02 by the owner, with ADR 0058; merged the same day.
 - Skills: `/review` (`agent-skills:code-review-and-quality`), `/code-simplify` (`agent-skills:code-simplification`)
@@ -1125,7 +1125,7 @@ Found by reading v2's misses at checkpoint 6b (`evals/results/README.md`). It ch
 
 Planned 2026-12-09 (`/agent-skills:plan`); decisions in ADR 0080, order in `tasks/plan.md`, Phase 8. Still deferred: 6b.3b, kept in `tasks/done.md` with the staged agent's record.
 
-**The answer code is frozen at `196e2aa`** (owner, 2026-12-09): until checkpoint 9, nothing changes in `backend/`, `supabase/migrations/`, `uv.lock` or the local corpus. Check: `git diff --stat 196e2aa -- backend supabase/migrations uv.lock` prints nothing. Scoring code in `evals/` may change, but only before task 9.3's first run.
+**The answer code is frozen at `6056ef7`** (owner, 2026-12-09): until checkpoint 9, nothing changes in `backend/`, `supabase/migrations/`, `uv.lock` or the local corpus. Check: `git diff --stat 6056ef7 -- backend supabase/migrations uv.lock` prints nothing. Scoring code in `evals/` may change, but only before task 9.3's first run.
 
 ### Task 9.1: The held-out set in both answer evals
 - [x] `evals.answer` and `evals.lean` run `--set held_out` only with `--held-out-run step9`, the flag `evals.run` already has, and only as a set on its own; without the flag it is refused as today. The result file records the flag
@@ -1163,7 +1163,7 @@ All three on one clean commit, back to back, one task commit at the end. Priced 
 - Files: `evals/results/*` (new), `evals/results/README.md`
 - Skills: `agent-skills:debugging-and-error-recovery` (if a run fails)
 - Depends on: 9.1, 9.2 · Size: S, plus about 45 minutes of runs
-- Done 2026-12-09: three complete runs on `dfba2d5`, 0 errors, $5.66. v1 → v2: outcome 110 → 134 of 143 and 14 → 20 of 20 held-out; asked figures 73 → 86 of 94 and 11 → 16 of 18.
+- Done 2026-12-09: three complete runs on `da83aaf`, 0 errors, $5.66. v1 → v2: outcome 110 → 134 of 143 and 14 → 20 of 20 held-out; asked figures 73 → 86 of 94 and 11 → 16 of 18.
 - Surprise: on the 15 held-out questions both answered, Ragas answer accuracy favours v1 (0.80 against 0.70), where checkpoint 6b had them level.
 
 ### Task 9.4: The judge check, scored by the owner
@@ -1318,7 +1318,7 @@ No doubt-review subagents on the lean track unless the owner asks for one (owner
 - Skills: none beyond the `/build` pair
 - Tier: 2 (owner, 2026-12-06)
 - Size: S
-- Done 2026-12-07: lean against today's agent on the 64 at `99c0cf9`: `number` 0.781 vs 0.854, −0.073 [−0.193, +0.031]; `outcome` 0.953 vs 0.859, +0.094 [+0.026, +0.172]; ~15× the cost. Fails the rule fixed in advance (`number` mean below). Surprise: 9 of lean's 14 figure misses had sentences cut by its own number check; `check.sentences()` gives a citation after a period to the next sentence (confirmed in rq-005, rq-007).
+- Done 2026-12-07: lean against today's agent on the 64 at `88fb320`: `number` 0.781 vs 0.854, −0.073 [−0.193, +0.031]; `outcome` 0.953 vs 0.859, +0.094 [+0.026, +0.172]; ~15× the cost. Fails the rule fixed in advance (`number` mean below). Surprise: 9 of lean's 14 figure misses had sentences cut by its own number check; `check.sentences()` gives a citation after a period to the next sentence (confirmed in rq-005, rq-007).
 
 L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals/results/README.md`, Task L.6), then measure again before L.7. General fixes only, no tuning to single questions.
 
@@ -1425,7 +1425,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Verify: `uv run pytest tests/test_lean_agent.py tests/test_lean_report.py tests/test_lean_report_eval.py`; the run in `evals/results/`
 - Files: `backend/lean/agent.py`, `backend/lean/report.py`, `backend/lean/report.md`, `evals/lean_reports.py`, their tests
 - Depends on: L.10 · Size: S
-- Done 2026-12-07: both fixed; the locked eight rerun at `ee2b240`: outcome 8 of 8 (was 3), language 8 of 8, gold figures still 40 of 40 (`evals/results/README.md`). The eight had been read before the fixes, so this isn't a score on unseen requests. Known limit: a Korean question quoting a long English sentence reads as English.
+- Done 2026-12-07: both fixed; the locked eight rerun at `78584a3`: outcome 8 of 8 (was 3), language 8 of 8, gold figures still 40 of 40 (`evals/results/README.md`). The eight had been read before the fixes, so this isn't a score on unseen requests. Known limit: a Korean question quoting a long English sentence reads as English.
 
 ### Task L.11: Conversation memory in Postgres, v2 first (replaces 6b.14)
 - Scope (owner, 2026-12-07): v2 only for now; v1 moves to the same store when its work resumes
@@ -1471,7 +1471,7 @@ L.6a–L.6c fix what L.6's misses traced to (owner, 2026-12-07; causes in `evals
 - Done 2026-12-07: the API runs in Docker as a non-root user, 647 MB compressed (2.9 GB on disk) with no keys or weights inside; a live v2 question took 13 s and $0.04, with 2.2 GB of memory in use. Surprise: PyPI's Linux torch brings CUDA, so Linux now gets the CPU build. BGE-M3 loads in the API's process from a mounted volume; a hosted endpoint would need code (step 7).
 
 ### Quick v2 check before the UI (owner, 2026-12-07; not checkpoint 6b, which waits for v1)
-- Done 2026-12-07 on `6fa7723`: 2,897 unit and 75 database tests pass; five live questions through the Docker image (figure, follow-up, refusal, English, report) ended as they should. `scripts/check.sh full` failed only on `diskcache` (through Ragas), a known vulnerability with no fix; the owner OK'd a 90-day exception (`CONSTRAINTS.md` E1).
+- Done 2026-12-07 on `0b2e475`: 2,897 unit and 75 database tests pass; five live questions through the Docker image (figure, follow-up, refusal, English, report) ended as they should. `scripts/check.sh full` failed only on `diskcache` (through Ragas), a known vulnerability with no fix; the owner OK'd a 90-day exception (`CONSTRAINTS.md` E1).
 - Found: `calculate_metric` refuses a plain difference between two years (97.15조 − 66.19조, or two margins), by a rule in `_like_for_like` (`backend/lean/figures.py`), so answers said they couldn't compute it. Fixed the same day (owner): `[a] - [b]` of one company's same figure in two periods, or of two margins (in %p), runs on `calculate`'s `difference`; every other mix of periods is still refused. Checked live on three questions; the eval sets not run again.
 
 ---
@@ -1564,14 +1564,14 @@ after CP B: 6b.10a lead-following set ADR + scan ─ 6b.10b set written and lock
 - [x] 6a measured again on the new chunks:
   - the retrieval target rows (3ps-rq, 6a-rr) as new rows in `rows.json`, the old ones labelled "before";
   - ADR 0055's cutoff rule rerun on its tuning data; if the values move, a new ADR, since the judging half was already read (ADR 0055 decision 9);
-  - the answer runs, normal and oracle (tuning probes only), paired against the 045256d runs
+  - the answer runs, normal and oracle (tuning probes only), paired against the 6b4288d runs
 - [x] Before those answer runs, the answer eval records every verify drop in full: the claim text, the drop reason and stage, and the cited ids. Old runs still load. Today only counts are kept, so whether a drop was right can't be read (side review of 6a's runs, 2026-12-02: verify dropped a claim in 23 of 68 answerable misses, 5 of them on A10's 30 questions)
 - Verify: `uv run pytest -m integration tests/test_testset_quotes.py`; `uv run python -m evals.report --check`; the runs in `evals/results/`
 - Files: `backend/ingest/__main__.py`, `backend/ingest/store.py`, `evals/answer.py`, tests, `evals/results/rows.json`, `evals/results/README.md`
 - Skills: `supabase`, `supabase-postgres-best-practices` (backup, bulk reload), `agent-skills:observability-and-instrumentation` (unattended ingest), `agent-skills:doubt-driven-development` (deletes and rewrites chunks)
 - Tier: 1 (rewrites stored chunks; scores rest on it)
 - Depends on: 6b.0, 6b.1, 6b.2 · Size: M (long runs)
-- Done 2026-12-03: backed up (`local-20261202.dump`), then `--rechunk`: 486 filings, receipts and 41,509 financial lines unchanged, 151,413 → 150,844 chunks (ADR 0059's count), 1,283 re-embedded, 0 without a vector. Quotes and figure map unchanged; retrieval rows unchanged except fu-006-en (rank 10 → 11). Answer runs inside noise against 045256d (normal outcome +0.014, oracle +0.029); 35 verify drops now logged in full.
+- Done 2026-12-03: backed up (`local-20261202.dump`), then `--rechunk`: 486 filings, receipts and 41,509 financial lines unchanged, 151,413 → 150,844 chunks (ADR 0059's count), 1,283 re-embedded, 0 without a vector. Quotes and figure map unchanged; retrieval rows unchanged except fu-006-en (rank 10 → 11). Answer runs inside noise against 6b4288d (normal outcome +0.014, oracle +0.029); 35 verify drops now logged in full.
 - Cutoff rule rerun: ko 0.6666 → 0.6669, en 0.649 → 0.6489, same kept counts, under the 0.001 margin; The owner recorded it as noise, so `CUTOFFS` is unchanged and there is no new ADR. Surprise: a test called `main --rechunk` unstubbed and rewrote part of the real DB before it was stopped (the full run redid it); the test now patches `store.connect` and `--no-embed` is refused. One doubt cycle (drop ids recorded as written, not folded; `stored_filings` filter removed).
 
 ### Checkpoint 6b-A: rules before code

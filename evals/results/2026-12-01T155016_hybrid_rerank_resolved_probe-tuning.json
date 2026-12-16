@@ -3,7 +3,7 @@
  "set": "probe",
  "half": "tuning",
  "git": {
-  "commit": "6d3dc69bde4d811633c9961898b0a345aed75723",
+  "commit": "35edbce3e1e5bcf874c92e16e48d78658be1aabe",
   "dirty": true
  },
  "testset": {
@@ -91,7 +91,7 @@
    "sha256": "759eda74a3b3956bb27e9b75c0fe662e2c76f8c6b5bc303f120b6c993b200cec",
    "understand_record": {
     "git": {
-     "commit": "388c22e8d576ac4e5f646fdf9d10dbfc015ae2bf",
+     "commit": "7928d992e7d643e7d7cf94344be8558298448f49",
      "dirty": true
     },
     "prompts": {

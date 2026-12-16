@@ -4,7 +4,7 @@
  "held_out_run": null,
  "half": "tuning",
  "git": {
-  "commit": "250f73b2fde4d695731d6c6c1c8bb1902244e596",
+  "commit": "b1dd38577d7257fea667951a4d5e211fd376de92",
   "dirty": true
  },
  "testset": {
@@ -92,7 +92,7 @@
    "sha256": "759eda74a3b3956bb27e9b75c0fe662e2c76f8c6b5bc303f120b6c993b200cec",
    "understand_record": {
     "git": {
-     "commit": "388c22e8d576ac4e5f646fdf9d10dbfc015ae2bf",
+     "commit": "7928d992e7d643e7d7cf94344be8558298448f49",
      "dirty": true
     },
     "prompts": {
