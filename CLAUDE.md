@@ -35,7 +35,7 @@ Drift comes from the same fact written in several places. Each kind of fact has 
 
 | Fact | Its one home | Elsewhere |
 |---|---|---|
-| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table is the one copy, refreshed only at checkpoints (the UI's pipelines page repeats its v1 and v2 rows, held to it by a test) |
+| Scores, latency, sizes, counts measured by a run | `evals/results/README.md` (its layer table is generated from the runs by `evals.report`; findings notes for spikes) | link; `README.md`'s results table and `docs/COMPARISON.md` (the v1–v2 write-up) are the only copies, refreshed only at checkpoints (the UI's pipelines page repeats its v1 and v2 rows, held to it by a test) |
 | Targets (S1–S5, A1–A10) | `SPEC.md` §2 | name the target (S3), don't restate it |
 | A decision and why | its ADR | SPEC states the current design in the present tense and cites the ADR: no history, no measurements |
 | Status and next step | `.ade/state.md` (≤ 25 lines) | `README.md`'s step table changes only at checkpoints |
@@ -120,7 +120,7 @@ These skills load only when the work looks like their description, so use them e
    - ~~6b. v2 and serving: the agent (one ReAct agent, five tools, a number check), Ragas for both, v2's reports, then memory, FastAPI with streaming and guardrails for both → v1 and v2 compared~~ (done)
 7. ~~Next.js UI with v1 and v2 as separate spaces and live steps~~ (done, on the local stack). *Hosted version, after 9:* hosting, scheduled ingest, security pass, `/ship`, deployment
 8. *Hosted version, after 9:* GitHub Actions eval gate, for both pipelines
-9. **Next, on the local stack (ADR 0080):** final scoring (about $6) + the comparison write-up (v1 vs. v2 by question type) + judge check + failures + portfolio deliverables
+9. ~~On the local stack (ADR 0080): final scoring + the comparison write-up (v1 vs. v2 by question type) + judge check + failures + portfolio deliverables~~ (done). **Next: the hosted version** (7's last part, then 8)
 10. Optional: caching
 
 ## Rules

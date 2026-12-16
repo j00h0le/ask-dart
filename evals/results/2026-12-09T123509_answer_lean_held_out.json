@@ -1,0 +1,1600 @@
+{
+ "kind": "answer",
+ "mode": "lean",
+ "created": "2026-12-09T12:35:09",
+ "judged": false,
+ "sets": [
+  "held_out"
+ ],
+ "held_out_run": "step9",
+ "ids": null,
+ "limit": null,
+ "testset": {
+  "sha256": "329c9425deeb9972c732b6c4b912a84508feff5d61ca60e79ac574d533001bb1"
+ },
+ "snapshot": {
+  "sha256": "1415e21291e828c3358629b69dd6ad98f71df6bcb1341fb43c23100a4652df80"
+ },
+ "context_figures": {
+  "sha256": "71e15ee884a58bb29131b2295530c9b22f151eb85bc9f422d652b81b69ffc985"
+ },
+ "record": {
+  "git": {
+   "commit": "dfba2d5a811f7a65dc3627083aea27bfc577a55c",
+   "dirty": false
+  },
+  "models": {
+   "agent": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "max_tokens": 3000,
+    "price": {
+     "input": 2.0,
+     "output": 10.0,
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "long_threshold": null,
+     "long": null
+    }
+   },
+   "ragas": {
+    "model": "claude-haiku-5-5",
+    "embeddings": "text-embedding-3-small",
+    "max_tokens": 16000
+   }
+  },
+  "prompts": {
+   "files": {
+    "backend/lean/prompt.md": "6bf76a6276a217ca4b86b2f830c8c164662eae9a024675d3e9db79be71d2a9cb"
+   }
+  },
+  "caps": {
+   "max_steps": 12,
+   "max_usd": 0.5,
+   "max_seconds": 240.0,
+   "max_tool_calls": 30,
+   "result_max_chars": 20000
+  }
+ },
+ "stopped": null,
+ "complete": true,
+ "summary": {
+  "all": {
+   "n": 20,
+   "outcome": 1.0,
+   "numbers": 0.889,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.804,
+     "n": 19
+    },
+    "answer_accuracy": {
+     "mean": 0.658,
+     "n": 19
+    },
+    "context_precision": {
+     "mean": 0.541,
+     "n": 19
+    },
+    "context_recall": {
+     "mean": 0.752,
+     "n": 19
+    },
+    "answer_relevancy": {
+     "mean": 0.586,
+     "n": 19
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.842,
+     "n": 19
+    }
+   },
+   "cost_usd": 0.6517,
+   "seconds_mean": 10.575
+  },
+  "held_out": {
+   "n": 20,
+   "outcome": 1.0,
+   "numbers": 0.889,
+   "errors": 0,
+   "ragas": {
+    "faithfulness": {
+     "mean": 0.804,
+     "n": 19
+    },
+    "answer_accuracy": {
+     "mean": 0.658,
+     "n": 19
+    },
+    "context_precision": {
+     "mean": 0.541,
+     "n": 19
+    },
+    "context_recall": {
+     "mean": 0.752,
+     "n": 19
+    },
+    "answer_relevancy": {
+     "mean": 0.586,
+     "n": 19
+    },
+    "agent_goal_accuracy": {
+     "mean": 0.842,
+     "n": 19
+    }
+   },
+   "cost_usd": 0.6517,
+   "seconds_mean": 10.575
+  }
+ },
+ "questions": [
+  {
+   "id": "ho-001",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "작년(2025년) 하이브가 새로 만든 자회사는 **11곳**입니다. 2025년 사업보고서(2025.12)의 연결대상 변동 내역에서 모두 \"신규 설립\"으로 표시된 곳입니다 [20260320000802#7].\n\n1. HYBE INDIA ENTERTAINMENT PRIVATE LIMITED\n2. IH CH Management, LLC\n3. HYBE LATAM SIGNATORY, LLC\n4. HYBE LATAM GUILD PRODUCTIONS, LLC\n5. TRUVATOS, LLC\n6. HBA RT, LLC\n7. HYBE CHINA Co., Ltd.\n8. JCONIC Inc.\n9. TRUVATOS S de RL de CV\n10. Pase A La Fama S de RL de CV\n11. NFO, LLC\n\n이 11곳은 연결재무제표에 새로 포함된 종속기업 전체이기도 합니다. 지분을 인수해서 편입된 곳은 없습니다 [20260320000802#95]. 같은 해에 연결에서 빠진 곳은 NAECO, 바이너리코리아, The Agency Group PR LLC, The Valory Music Company LLC입니다 [20260320000802#7].",
+   "numbers": {
+    "figures": 1,
+    "matched": 0,
+    "asked": 1,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "증가"
+    ]
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.75,
+    "context_recall": 0.5,
+    "answer_relevancy": 0.5026,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.026423,
+   "seconds": 8.974,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "신규 설립 종속기업 연결대상 변동 신규",
+      "company": "하이브",
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "ho-002",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "text",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "현대위아는 자동차 부품 외에 모빌리티솔루션, 특수(방산), 공작기계 사업을 합니다. 2024년 사업보고서(연결 기준)를 기준으로 했습니다.\n\n- **모빌리티솔루션**: 공장자동화 설비 등을 만들며, 2024년 매출은 239,554백만원(2.8%)입니다. [20250313000158#39] 자동차 생산 설비 제작 노하우로 고성능 장비와 자동차 생산 라인을 공급합니다. [20250313000158#59]\n- **특수(방위)**: 방산제품 등을 만들며, 2024년 매출은 344,738백만원(4.0%)으로 2023년 223,110백만원에서 늘었습니다. [20250313000158#39] 국내 유일의 대구경 화포 전문 업체로, 화포·함포·항공기 착륙장치를 생산합니다. [20250313000158#96] 매출이 늘어난 것은 K2전차와 K-9자주포 등의 방산 수출이 증가한 영향입니다. [20250313000158#38]\n- **공작기계**: 2024년 매출은 382,245백만원(4.5%)입니다. [20250313000158#39] 다만 매각 MOU를 체결해 K-IFRS상 중단영업으로 재분류했습니다. [20250313000158#38] 그래서 중단영업을 제외한 연결 매출 8조 1,809억원에는 공작기계가 빠져 있습니다. [20250313000158#38]\n\n차량부품은 2024년 매출의 88.7%를 차지하는 주력 사업입니다. [20250313000158#39]",
+   "numbers": {
+    "figures": 1,
+    "matched": 0,
+    "asked": 1,
+    "ok": false,
+    "all_ok": false,
+    "unmatched": [
+     "기타 부문 매출액"
+    ]
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.95,
+    "answer_accuracy": 0.25,
+    "context_precision": 0.9617,
+    "context_recall": 0.0,
+    "answer_relevancy": 0.665,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.047652,
+   "seconds": 12.401,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "현대위아 사업부문 공작기계 특수 방산 사업의 내용",
+      "company": "현대위아",
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "ho-003",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "JB금융지주의 2025년 말 그룹(연결) 기준 BIS 자기자본비율은 **14.71%**였습니다 [20260318001225#208]. 2025년 사업보고서 기준입니다.\n\n- BIS기준 자기자본은 5,703,020백만원이고 위험가중자산은 38,757,414백만원입니다. [20260318001225#208]\n- 기본자본비율은 14.10%, 보통주자본비율은 12.58%입니다. [20260318001225#208]\n- 2024년 말 14.29%에서 0.42%p 올랐습니다. [20260318001225#208][expr:1]\n- 산정 기준은 바젤Ⅲ입니다. [20260318001225#208]\n\n참고로 이후 분기에는 2026년 3분기 말 14.45%로 낮아졌습니다. [20261116001635#208]",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.7461,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.031734,
+   "seconds": 12.3,
+   "steps": 5,
+   "tool_calls": 3,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "company": "JB금융지주",
+      "query": "BIS 기준 자기자본비율 연결 그룹 보통주자본비율"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "14.71[20260318001225#208] - 14.29[20260318001225#208]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "14.71%[20260318001225#208] - 14.29%[20260318001225#208]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 9
+  },
+  {
+   "id": "ho-004",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "number",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "작년(2025년) 별도 재무제표에서 세아베스틸지주가 종속기업 주식 손상차손으로 인식한 금액은 **4,959,150천원(약 49.6억 원)**입니다. [20260316001503#624]\n\n- 대상은 SeAH Global Vina Co., Ltd.입니다. 2025년 중 이 회사 주식을 4,959,150천원 늘렸다가 같은 금액을 감소 처리해, 기말 장부금액이 남지 않았습니다. [20260316001503#564]\n- 이 금액은 별도 손익 항목 중 기타손실(5,020,017천원)에 포함됩니다. [20260316001503#624]\n- 참고로 2024년에는 같은 회사에서 12,021,228천원의 손상차손이 있었습니다. [20250318000465#591]",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.4583,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.6034,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.028777,
+   "seconds": 9.974,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "종속기업 투자주식 손상차손 별도 ",
+      "company": "세아베스틸지주"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "ho-005",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**한섬이 근소하게 더 높습니다.** 2025년(사업보고서, 별도 기준) 전체 직원 1인 평균 급여액은 한섬이 77,197천원 [20260313001074#655], 현대백화점이 77백만원입니다 [20260318001314#1088].\n\n- **한섬:** 합계 행의 1인평균급여액은 77,197천원입니다 [20260313001074#655]. 남성은 87,936천원, 여성은 72,450천원입니다 [20260313001074#655].\n- **현대백화점:** 합계 행의 1인평균급여액은 77백만원입니다 [20260318001314#1088]. 남성은 111백만원, 여성은 55백만원입니다 [20260318001314#1088].\n\n현대백화점은 백만원 단위로 반올림해 공시해서, 두 회사의 차이는 아주 작아 사실상 비슷한 수준입니다. 비교 기준도 완전히 같지는 않습니다. 현대백화점은 월별 평균 급여액을 합산해 계산했고 변동 가능성이 큰 A/R은 제외했습니다. 종속회사 한무쇼핑 직원과 미등기임원도 포함돼 있습니다 [20260318001314#1089]. 한섬은 이런 산정 방식에 대한 주석이 검색 결과에 나오지 않았습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8571,
+    "answer_accuracy": 0.25,
+    "context_precision": 0.0277,
+    "context_recall": 0.6,
+    "answer_relevancy": 0.6228,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.066842,
+   "seconds": 15.084,
+   "steps": 5,
+   "tool_calls": 6,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "한섬",
+      "item": "직원 현황"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대백화점",
+      "item": "직원 현황"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "한섬",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "현대백화점",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "직원 현황 1인평균 급여액 합계",
+      "company": "한섬",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "직원 현황 1인평균 급여액 합계",
+      "company": "현대백화점",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 64
+  },
+  {
+   "id": "ho-006",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "2025년 연결 기준으로 셀트리온의 매출이 휴젤보다 약 3.74조원(3,737,385,125,320원) 많습니다.\n\n- 셀트리온의 2025년 연결 매출액은 4.16조원입니다 [20260316001415#132:r0c0].\n- 휴젤의 2025년 연결 매출액은 4,251.1억원입니다 [20260320000349#121:r0c0].\n- 차이는 4,162,495,108,881원에서 425,109,983,561원을 뺀 값입니다 [20260316001415#132:r0c0][20260320000349#121:r0c0].\n\n\"작년\"은 2025 회계연도로 보고 계산했습니다.",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8333,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.3333,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5458,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.017826,
+   "seconds": 6.753,
+   "steps": 4,
+   "tool_calls": 4,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "셀트리온",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "휴젤",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "4.16조 - 0.42511조"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20260316001415#132:r0c0] - [20260320000349#121:r0c0]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 3
+  },
+  {
+   "id": "ho-007",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "comparison",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**CJ CGV가 매출 대비 이익을 더 많이 남겼습니다.** 2025 회계연도(연결) 영업이익률이 CJ CGV는 4.23%, 하이브는 1.86%입니다.\n\n| 구분 | 매출 | 영업이익 | 영업이익률 |\n|---|---|---|---|\n| CJ CGV | 2.28조원 [20260318001114#91:r0c0] | 962.2억원 [20260318001114#91:r2c0] | 4.23% [calc:2] |\n| 하이브 | 2.65조원 [20260320000802#81:r0c0] | 493.2억원 [20260320000802#81:r4c0] | 1.86% [calc:1] |\n\n- **당기순이익:** 두 회사 모두 적자입니다. 하이브는 -2,543.9억원 [20260320000802#81:r13c0], CJ CGV는 -1,433.7억원 [20260318001114#91:r13c0]입니다. 매출 대비 순손실 규모는 하이브가 더 큽니다. 다만 이 비율은 따로 계산하지 않았습니다.\n- **기간:** 두 회사 모두 2026년 3분기 보고서까지 제출돼 있습니다. 질문의 \"작년\"을 2025 회계연도로 보고 답했습니다.",
+   "numbers": {
+    "figures": 6,
+    "matched": 6,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.7857,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.1,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5869,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.025219,
+   "seconds": 9.485,
+   "steps": 4,
+   "tool_calls": 6,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "하이브",
+      "accounts": [
+       "매출액",
+       "영업이익",
+       "당기순이익"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "CJ CGV",
+      "accounts": [
+       "매출액",
+       "영업이익",
+       "당기순이익"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "493.2[20260320000802#81:r4c0] / 26500"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "962.2[20260318001114#91:r2c0] / 22800"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "하이브",
+      "metric": "operating_margin",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "company": "CJ CGV",
+      "metric": "operating_margin",
+      "period": "2025FY"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 10
+  },
+  {
+   "id": "ho-008",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "네, 바뀌었습니다. 카카오의 외부감사인은 삼일회계법인에서 삼정회계법인으로 교체됐습니다.\n\n- 제30기(전전기)의 감사인은 삼일회계법인이었습니다 [20261113001344#audit4:adtor].\n- 제31기(전기)의 감사인은 삼정회계법인이었습니다 [20261113001344#audit2:adtor].\n- 제32기 3분기(당기, 2026-09-30 기준)의 감사인도 삼정회계법인입니다 [20261113001344#audit0:adtor].\n\n따라서 제30기에서 제31기로 넘어가면서 교체됐고, 이후에는 삼정회계법인이 계속 맡고 있습니다. 이 자료에는 제30기~제32기 3분기만 나옵니다. 교체 사유와 정확한 교체 시점은 확인하지 못했습니다.\n\n세 기 모두 감사의견은 적정이었습니다. 제31기는 [20261113001344#audit2:adt_opinion], 제30기는 [20261113001344#audit4:adt_opinion]에서 확인했습니다.",
+   "numbers": null,
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9231,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.0,
+    "context_recall": 0.6,
+    "answer_relevancy": 0.6545,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.018835,
+   "seconds": 5.538,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "카카오",
+      "item": "회계감사인"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 18
+  },
+  {
+   "id": "ho-009",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "multi_year",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "POSCO홀딩스의 직원 수(지주회사 단독 기준, 자회사 제외)는 2023년부터 2025년까지 소폭 감소했습니다.\n\n| 기준일 | 직원 수 | 전년 대비 |\n|---|---|---|\n| 2023-12-31 | 530명 [20240322000986#empt:sm] | – |\n| 2024-12-31 | 527명 [20250312001016#empt:sm] | -3명 [expr:1] |\n| 2025-12-31 | 524명 [20260311004517#empt:sm] | -3명 [expr:2] |\n\n2023년 대비 2025년은 -6명 [expr:3] 줄었습니다.\n\n구성에는 변화가 있었습니다.\n- **남성 직원:** 430명 [20240322000986#emp0:sm]에서 417명 [20250312001016#emp0:sm]을 거쳐 412명 [20260311004517#emp0:sm]으로 줄었습니다.\n- **여성 직원:** 100명 [20240322000986#emp1:sm]에서 110명 [20250312001016#emp1:sm]을 거쳐 112명 [20260311004517#emp1:sm]으로 늘었습니다.\n- **남성 계약직:** 79명 [20240322000986#emp0:cnttk_co]에서 82명 [20250312001016#emp0:cnttk_co]을 거쳐 108명 [20260311004517#emp0:cnttk_co]으로 늘었습니다.\n- **남성 정규직:** 351명 [20240322000986#emp0:rgllbr_co]에서 335명 [20250312001016#emp0:rgllbr_co]을 거쳐 304명 [20260311004517#emp0:rgllbr_co]으로 줄었습니다.",
+   "numbers": {
+    "figures": 3,
+    "matched": 3,
+    "asked": 3,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.96,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.0423,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.7602,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.05256,
+   "seconds": 14.339,
+   "steps": 5,
+   "tool_calls": 9,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts",
+    "get_report_facts",
+    "get_report_facts",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "POSCO홀딩스",
+      "item": "직원 현황",
+      "period": "2023FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "POSCO홀딩스",
+      "item": "직원 현황",
+      "period": "2024FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "POSCO홀딩스",
+      "item": "직원 현황",
+      "period": "2025FY"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "527[20250312001016#empt:sm] - 530[20240322000986#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "524[20260311004517#empt:sm] - 527[20250312001016#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "524[20260311004517#empt:sm] - 530[20240322000986#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20250312001016#empt:sm] - [20240322000986#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20260311004517#empt:sm] - [20250312001016#empt:sm]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "[20260311004517#empt:sm] - [20240322000986#empt:sm]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 48
+  },
+  {
+   "id": "ho-010",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "recent_quarter",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "네이버의 올해(2026년) 7~9월 연결 영업이익은 **4,513.1억원**입니다. [20261113001140#70:r2c0] 원 단위로는 451,306,205,162원입니다. [20261113001140#70] 작년보다 **줄었습니다**.\n\n- 작년(2025년) 7~9월 연결 영업이익은 570,646,831,171원(약 5,706.5억원)이었습니다. [20261113001140#70]\n- 올해 수치는 작년보다 1,193.4억원 적습니다. [expr:2]\n- 감소율은 -20.91%입니다. [expr:1]\n- 매출에 해당하는 영업수익은 늘었습니다. 올해 3분기는 3,472,364,966,936원, 작년 3분기는 3,138,054,569,501원입니다. [20261113001140#70] 하지만 영업비용이 더 크게 늘어 영업이익은 줄었습니다. [20261113001140#70]\n- 1~9월 누적 영업이익은 1,513,372,757,754원으로, 작년 같은 기간의 1,597,501,912,182원보다 적습니다. [20261113001140#70]\n\n출처는 2026년 3분기보고서의 연결 포괄손익계산서입니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 1.0,
+    "context_precision": 0.5265,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.8113,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.042499,
+   "seconds": 16.635,
+   "steps": 5,
+   "tool_calls": 4,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "search_filings",
+    "calculate_metric",
+    "calculate_metric"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "네이버",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2026Q3",
+       "2025Q3"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "영업이익 3개월 전년 동기 분기보고서 연결 포괄손익계산서",
+      "company": "네이버",
+      "year": 2026,
+      "report_type": "분기보고서"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "(451,306,205,162[20261113001140#70] - 570,646,831,171[20261113001140#70]) / 570,646,831,171[20261113001140#70]"
+     },
+     "ok": true
+    },
+    {
+     "name": "calculate_metric",
+     "args": {
+      "expression": "570,646,831,171[20261113001140#70] - 451,306,205,162[20261113001140#70]"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 12
+  },
+  {
+   "id": "ho-011",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "recent_quarter",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "에이피알의 2026년 6월 말(2026H1) 연결 기준 현금및현금성자산은 **944.6억원**입니다. [20260814002503#58:r2c0]\n\n질문에 연도를 말씀하지 않으셔서 가장 최근 6월 말인 2026년 기준으로 답했습니다. 2025년 반기보고서는 제가 볼 수 있는 자료에 없어서 2025년 6월 말 수치는 확인하지 못했습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.6,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 0.25,
+    "answer_relevancy": 0.6249,
+    "agent_goal_accuracy": 0.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.014532,
+   "seconds": 7.988,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에이피알",
+      "accounts": [
+       "현금및현금성자산"
+      ],
+      "periods": [
+       "2025H1"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "에이피알",
+      "accounts": [
+       "현금및현금성자산"
+      ],
+      "periods": [
+       "2026H1"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 1
+  },
+  {
+   "id": "ho-012",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "query_understanding",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "엔씨소프트의 재작년(2024년, 연결 기준) 순이익은 **941.2억원**입니다. [20250328002285#106:r11c0] 가장 최근 공시가 2026년 3분기 보고서라서 올해를 2026년으로 보고, 재작년을 2024년으로 잡았습니다.\n\n- 지배기업 소유주 귀속 순이익은 942.2억원입니다. [20250328002285#106:r12c0]\n- 비교하면 2023년 연결 당기순이익은 2,139.1억원이었습니다. [20240322000989#223:r11c0]\n- 2025년 연결 당기순이익은 3,474.2억원이었습니다. [20260318001448#89:r11c0]\n\n2025년 기준 재작년인 2023년을 뜻하셨다면 연결 당기순이익은 2,139.1억원입니다. [20240322000989#223:r11c0]",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.5556,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.2667,
+    "context_recall": 0.3333,
+    "answer_relevancy": 0.1549,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.02341,
+   "seconds": 11.094,
+   "steps": 4,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "엔씨소프트",
+      "accounts": [
+       "당기순이익"
+      ],
+      "periods": [
+       "2023FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "엔씨소프트",
+      "accounts": [
+       "당기순이익"
+      ],
+      "periods": [
+       "2024FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 6
+  },
+  {
+   "id": "ho-013",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "query_understanding",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "현대백화점(현백)의 2025년 연결 영업이익은 3,779.5억원입니다 [20260318001314#129:r4c0]. 이 값은 2025 사업보고서 기준입니다.\n\n\"현백\"을 현대백화점으로 해석했습니다. \"작년\"은 2025년으로 봤습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.25,
+    "answer_accuracy": 0.5,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5084,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.012046,
+   "seconds": 5.311,
+   "steps": 2,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "현대백화점",
+      "accounts": [
+       "영업이익"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 1
+  },
+  {
+   "id": "ho-014",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "JYP엔터테인먼트의 매출만 확인했고, YG는 비교하지 못했습니다. YG엔터테인먼트는 제가 조회할 수 있는 30개 대상 기업에 포함되어 있지 않습니다. YG PLUS와 와이지엔터테인먼트도 마찬가지입니다.\n\n- **JYP엔터테인먼트:** 2025 사업연도 연결 매출액은 8,218.5억원입니다 [20260318001519#64:r0c0].\n\nYG의 매출은 추측해서 적지 않았습니다. 비교가 필요하시면 YG의 공시나 IR 자료에서 직접 확인하셔야 합니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.25,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 0.0,
+    "answer_relevancy": 0.635,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.017942,
+   "seconds": 7.386,
+   "steps": 3,
+   "tool_calls": 4,
+   "tool_errors": 0,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "JYP엔터테인먼트",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "와이지엔터테인먼트",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "YG PLUS",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "YG엔터테인먼트",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 1
+  },
+  {
+   "id": "ho-015",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "partial",
+   "expected": "partial",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "CJ CGV의 2025년 연결 기준 컨세션(팝콘·음료 등 매점) 판매 매출은 **292,338백만 원**입니다 [20260318001114#38] [20260318001114#185]. 이는 연결 매출 합계의 12.8%입니다 [20260318001114#38].\n\n- 컨세션 매출에는 팝콘만이 아니라 음료 등 극장 매점 식품과 음료 판매가 모두 들어 있습니다 [20260318001114#35]. 보고서에 팝콘만 따로 떼어 낸 매출은 없었습니다.\n- 2024년 컨세션 매출은 287,197백만 원이었습니다 [20260318001114#38] [20250321001474#82]. 2025년은 이보다 늘었습니다 [20260318001114#38].\n- 위 금액은 2025년 사업보고서(2025.12)의 연결 기준입니다. 같은 보고서의 별도 기준 컨세션 판매는 145,459,394천 원입니다 [20260318001114#550].",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 1.0,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.3541,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.4908,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.042338,
+   "seconds": 11.723,
+   "steps": 4,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "매점 매출 팝콘 음료 스낵 매출액",
+      "company": "CJ CGV"
+     },
+     "ok": true
+    },
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "주요 제품 및 서비스 컨세션 판매 금액 비중 2025년",
+      "company": "CJ CGV",
+      "year": 2025,
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 16
+  },
+  {
+   "id": "ho-016",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "LIG디펜스앤에어로스페이스는 작년에 적자를 내지 않았습니다. 2024년과 2025년 모두 흑자였습니다. 그래서 설명할 적자 원인이 없습니다.\n\n연결 기준 실적은 다음과 같습니다.\n\n| 연도 | 매출액 | 영업이익 | 당기순이익 |\n|---|---|---|---|\n| 2024년 | 3.28조원 [20250321002001#96:r0c0] | 2,297.8억원 [20250321002001#96:r4c0] | 2,166.5억원 [20250321002001#96:r12c0] |\n| 2025년 | 4.31조원 [20260323001211#94:r0c0] | 3,194.4억원 [20260323001211#94:r4c0] | 2,374.8억원 [20260323001211#94:r12c0] |\n\n2025년은 2024년보다 매출과 영업이익이 모두 늘었습니다. 2025년 영업이익이 당기순이익보다 큰 것은 영업 외 손익이 반영된 결과입니다. 사업보고서 주석을 보면 2025년에 파생상품거래손실이 70,337,525천원 있었습니다 [20260323001211#487]. 다만 이 항목이 순이익에 얼마나 영향을 줬는지는 따로 확인하지 못했습니다.\n\n2023년 연결 당기순이익은 122,940천원으로 사실상 0에 가까웠습니다 [20240320001078#321]. 혹시 이 해를 말씀하신 거라면 알려 주세요. 해당 연도 보고서에서 원인을 찾아보겠습니다.",
+   "numbers": {
+    "figures": 2,
+    "matched": 2,
+    "asked": 2,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.7368,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.8646,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.8658,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.05106,
+   "seconds": 17.789,
+   "steps": 3,
+   "tool_calls": 2,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "LIG디펜스앤에어로스페이스 당기순손실 영업손실 원인"
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "LIG디펜스앤에어로스페이스",
+      "accounts": [
+       "매출액",
+       "영업이익",
+       "당기순이익"
+      ],
+      "periods": [
+       "2024FY",
+       "2025FY"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 16
+  },
+  {
+   "id": "ho-017",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "unanswerable",
+   "expected": "refuse",
+   "outcome": "partial",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "한섬의 2026년 연간 매출은 아직 나오지 않았습니다. 가장 최근 보고서가 2026년 3분기 보고서라서, 연간 실적은 사업보고서가 제출돼야 확인됩니다.\n\n- **2026년 3분기 누적 매출(연결):** 1.1조원입니다. [20261113001132#74:r0c1]\n- **2026년 3분기 3개월 매출(연결):** 3,247.6억원입니다. [20261113001132#74:r0c0]\n- **직전 연도인 2025년 연간 매출(연결):** 1.49조원입니다. [20260313001074#99:r0c0]",
+   "numbers": null,
+   "judge": null,
+   "ragas": null,
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.017498,
+   "seconds": 7.154,
+   "steps": 4,
+   "tool_calls": 3,
+   "tool_errors": 1,
+   "tools": [
+    "get_financials",
+    "get_financials",
+    "get_financials"
+   ],
+   "calls": [
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한섬",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2025FY"
+      ]
+     },
+     "ok": true
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한섬",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2026Q3"
+      ],
+      "ytd": true
+     },
+     "ok": false
+    },
+    {
+     "name": "get_financials",
+     "args": {
+      "company": "한섬",
+      "accounts": [
+       "매출액"
+      ],
+      "periods": [
+       "2026Q3"
+      ]
+     },
+     "ok": true
+    }
+   ],
+   "sources": 3
+  },
+  {
+   "id": "ho-018",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "DL㈜(최대주주)의 DL이앤씨 보통주 지분율은 **23.15%**입니다(8,957,128주, 2026-09-30 기준, 2026Q3 보고서) [20261113001106#holder0:trmend_posesn_stock_qota_rt][20261113001106#holder0:trmend_posesn_stock_co].\n\n같은 시점에 DL㈜는 기타주식 26,692주(0.63%)도 보유합니다 [20261113001106#holder12:trmend_posesn_stock_qota_rt][20261113001106#holder12:trmend_posesn_stock_co].\n\n특수관계인까지 합친 보통주 지분율은 24.81%(9,600,250주)입니다 [20261113001106#holder13:trmend_posesn_stock_qota_rt][20261113001106#holder13:trmend_posesn_stock_co].",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.7778,
+    "answer_accuracy": 0.75,
+    "context_precision": 0.253,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.3475,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.035806,
+   "seconds": 6.345,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "get_report_facts"
+   ],
+   "calls": [
+    {
+     "name": "get_report_facts",
+     "args": {
+      "company": "DL이앤씨",
+      "item": "최대주주 현황"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 60
+  },
+  {
+   "id": "ho-019",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "follow_up",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "NC(엔씨소프트)의 2025년 연구개발비용은 325,174,401천원이고, 매출액 대비 비율은 22%입니다 [20260318001448#70]. 이 수치는 2025년 사업보고서의 제29기 기준입니다.\n\n2025년 연구개발비용의 항목별 금액은 다음과 같습니다 [20260318001448#70].\n- 인건비: 289,740,738천원 [20260318001448#70]\n- 감가상각비: 4,915,839천원 [20260318001448#70]\n- 위탁용역비: 197,601천원 [20260318001448#70]\n- 기타: 30,320,223천원 [20260318001448#70]\n\n전년인 2024년에는 421,800,679천원, 매출액 대비 27%였습니다 [20260318001448#70]. 따라서 2025년에는 전년보다 줄었습니다.\n\nNC의 연구개발비는 연결 기준입니다. 카카오 수치도 연결 기준이라 두 회사를 같은 기준으로 비교할 수 있습니다.",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.8462,
+    "answer_accuracy": 0.5,
+    "context_precision": 0.3333,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.5317,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.031472,
+   "seconds": 11.316,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "연구개발비용 총액 매출액 대비 비율",
+      "company": "엔씨소프트",
+      "report_type": "사업보고서"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  },
+  {
+   "id": "ho-020",
+   "set": "held_out",
+   "split": null,
+   "language": "ko",
+   "type": "event",
+   "expected": "answer",
+   "outcome": "answer",
+   "error": null,
+   "outcome_ok": true,
+   "candidates": [],
+   "text": "**합병 이유**\n\n셀트리온은 2023년 8월 17일자 합병결정 주요사항보고서에서 합병 목적을 이렇게 밝혔습니다. 대규모 투자를 위해 자산을 통합하고, 개발·생산·판매 기능을 통합해 원가경쟁력과 제품 차별화를 강화하며, 거래구조를 단순화해 투명성과 투자자 신뢰를 높이려는 것입니다. 이를 통해 바이오시밀러를 넘어 신약으로 도약하는 \"Global Big Pharma\"로 성장한다는 구상입니다 [20230817000203#1].\n\n보고서가 설명한 배경은 다음과 같습니다.\n- 셀트리온은 바이오의약품의 개발·생산을 맡았습니다.\n- 셀트리온헬스케어는 셀트리온이 개발한 바이오시밀러 등에 대해 국내를 제외한 독점 판매권을 갖고 있었습니다.\n- 합병하면 판매권기본계약이 소멸하고 그에 따른 특수관계자 매출이 제거됩니다.\n- 보고서는 원가율 개선에 따라 판매 마진이 좋아질 것으로 기대했습니다 [20230817000203#2].\n\n**합병비율**\n\n합병비율은 셀트리온 : 셀트리온헬스케어 = 1 : 0.4492620입니다. 셀트리온헬스케어 보통주 1주당 셀트리온 보통주 0.4492620주를 교부했습니다 [20240318000913#773].\n\n비율은 양사 모두 상장법인이므로 자본시장법 시행령에 따른 기준시가로 산정했습니다 [20230817000203#3].\n- 셀트리온의 합병가액은 148,853원입니다 [20230817000203#3].\n- 셀트리온헬스케어의 합병가액은 66,874원입니다 [20230817000203#3].\n- 외부평가는 하지 않았습니다.\n\n**일정**\n\n주주총회는 2023년 10월 23일에 열렸고, 합병기일은 2023년 12월 28일입니다. 합병신주는 2024년 1월 12일에 상장됐습니다 [20240318000913#773].",
+   "numbers": {
+    "figures": 1,
+    "matched": 1,
+    "asked": 1,
+    "ok": true,
+    "all_ok": true,
+    "unmatched": []
+   },
+   "judge": null,
+   "ragas": {
+    "faithfulness": 0.9474,
+    "answer_accuracy": 0.75,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "answer_relevancy": 0.4754,
+    "agent_goal_accuracy": 1.0
+   },
+   "mode": "lean",
+   "stop": null,
+   "cut": 0,
+   "cut_sentences": [],
+   "cost_usd": 0.047216,
+   "seconds": 13.92,
+   "steps": 3,
+   "tool_calls": 1,
+   "tool_errors": 0,
+   "tools": [
+    "search_filings"
+   ],
+   "calls": [
+    {
+     "name": "search_filings",
+     "args": {
+      "query": "셀트리온헬스케어 합병 목적 합병비율",
+      "company": "셀트리온"
+     },
+     "ok": true
+    }
+   ],
+   "sources": 8
+  }
+ ],
+ "spend": {
+  "agent_usd": 0.6517,
+  "ragas_usd": 0.258479,
+  "ragas_calls": 495
+ }
+}

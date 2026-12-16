@@ -28,6 +28,7 @@ LINKED_DOCS = (
     "CLAUDE.md",
     "docs/COMMANDS.md",
     "README.md",
+    "docs/COMPARISON.md",
     "SPEC.md",
     "CONSTRAINTS.md",
     ".ade/state.md",

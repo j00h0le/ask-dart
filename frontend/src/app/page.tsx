@@ -17,6 +17,7 @@ import { OpenSource, type Cited } from "@/components/answer";
 import { Chat } from "@/components/chat";
 import { Filings } from "@/components/filings";
 import { LanguageButton } from "@/components/language-button";
+import { ThemeButton } from "@/components/theme-button";
 import { SidePanel } from "@/components/side-panel";
 import type { Pipeline } from "@/lib/ask";
 import { conversations, useTurns } from "@/lib/conversation";
@@ -99,6 +100,7 @@ export default function Home() {
                 />
               )}
               {!isNarrow && <LanguageButton />}
+              <ThemeButton />
               <Button
                 label={t.newChat}
                 variant="ghost"

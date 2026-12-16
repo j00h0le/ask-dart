@@ -56,12 +56,12 @@ export const ko = {
     scores: {
       outcome: "답변, 일부 답변, 거절, 되묻기를 맞게 선택",
       figures: "질문한 수치가 정확함",
-      refusals: "답할 수 없는 질문을 거절",
+      refusals: "답할 수 없는 질문에 답하지 않음",
       falseRefusals: "답할 수 있는 질문을 잘못 거절",
       seconds: "걸린 시간 (중앙값)",
       usd: "질문당 비용 (중앙값)",
     },
-    scoresNote: "2026년 12월 8일 측정. 에이전트 방식은 그 뒤 일부 수정했고, 이 질문들로 다시 측정하지 않았습니다. 답할 수 없는 질문 19개 중 에이전트 방식이 거절하지 않은 4개는 질문한 내용이 공시에 없다고 밝힌 일부 답변이었고, 지금 기준으로는 이것도 맞는 것으로 봅니다.",
+    scoresNote: "최종 측정, 2026년 12월. 답할 수 없는 질문에는 거절하거나, 질문한 내용이 공시에 없다고 밝히는 일부 답변을 하면 맞는 것으로 봅니다. 개발 중 한 번도 보지 않은 질문 20개에서는 기본 방식이 70%, 에이전트 방식이 100% 맞게 선택했고, 질문한 수치는 각각 61%, 89%가 정확했습니다. 한 번씩만 측정해 작은 차이는 우연일 수 있습니다.",
     fullResults: "전체 결과 보기 (영어)",
   },
   // not from the locked test sets (`evals/`)
@@ -80,6 +80,8 @@ export const ko = {
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
   otherLanguage: "English",
+  toDark: "다크 모드로 전환",
+  toLight: "라이트 모드로 전환",
   mode: "답변 형식",
   answer: "답변",
   report: "보고서",
@@ -218,12 +220,12 @@ export const en: Labels = {
     scores: {
       outcome: "Right choice to answer, answer in part, refuse or ask back",
       figures: "Requested figures correct",
-      refusals: "Refused unanswerable questions",
+      refusals: "Didn't answer unanswerable questions",
       falseRefusals: "Wrongly refused answerable questions",
       seconds: "Time (median)",
       usd: "Cost per question (median)",
     },
-    scoresNote: "Measured on 8 December 2026. Agentic has had some fixes since and has not been measured on these questions again. The 4 of 19 unanswerable questions it didn't refuse got partial answers saying that what was asked isn't in the filings; the current scoring counts those as right too.",
+    scoresNote: "The final scores, December 2026. For an unanswerable question, a refusal or a partial answer saying that what was asked isn't in the filings both count as right. On 20 held-out questions never seen while building, Standard made the right choice on 70% and Agentic on 100%, with requested figures correct on 61% and 89%. Each was run once, so small differences may be chance.",
     fullResults: "See the full results",
   },
   examples: [
@@ -241,6 +243,8 @@ export const en: Labels = {
   placeholder: "e.g. LG Chem's profit in 2025?", // one line on a phone
   newChat: "New chat",
   otherLanguage: "한국어",
+  toDark: "Switch to dark mode",
+  toLight: "Switch to light mode",
   mode: "Reply format",
   answer: "Answer",
   report: "Report",

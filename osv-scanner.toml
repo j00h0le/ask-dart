@@ -3,3 +3,23 @@
 id = "GHSA-w8v5-vhqr-4h9v" # diskcache, through Ragas (row E1)
 ignoreUntil = 2027-03-07
 reason = "No fixed version. Needs write access to a diskcache folder, and nothing here opens one: Ragas's disk cache is off."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4403" # orjson, through LangGraph (row E2)
+ignoreUntil = 2027-01-15
+reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoints our own code writes, local stack only. Look again before deployment."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404" # orjson, through LangGraph (row E2)
+ignoreUntil = 2027-01-15
+reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoints our own code writes, local stack only. Look again before deployment."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405" # orjson, through LangGraph (row E2)
+ignoreUntil = 2027-01-15
+reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoints our own code writes, local stack only. Look again before deployment."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406" # orjson, through LangGraph (row E2)
+ignoreUntil = 2027-01-15
+reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoints our own code writes, local stack only. Look again before deployment."

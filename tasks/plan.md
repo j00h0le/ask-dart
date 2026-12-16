@@ -89,14 +89,15 @@ Astryx's setup is done (U.1); its three packages stay on the same exact version 
 ### Phase 7 = Build step 8: Eval gate (hosted version, after Phase 8: GitHub can't reach the local database)
 Fast eval subset for both pipelines → add it to the CI workflow, failing the build when either drops below its saved baseline → **checkpoint 8**. Skills: `ci-cd-and-automation`.
 
-### Phase 8 = Build step 9: Final scoring, the comparison write-up and the portfolio (next, on the local stack; ADR 0080)
-Order: any last change to how v1 or v2 answers → **freeze the answer code** → final scoring → write-up → deliverables → **checkpoint 9**.
-- **Final scoring (about $6; the owner OKs each run, with `--max-spend` set):** let `evals.answer` and `evals.lean` run the held-out set (both refuse it today) → v2 once on the development and probe sets, `--no-ragas` → v1 and v2 once each on the held-out set, with Ragas → v1's saved checkpoint 6b outcomes rescored under L.17's rule, then paired with v2's new run → the owner scores about 20 saved answers by hand, against the AI judge.
-- **Write-up:** v1 against v2 by question type (lookups, comparisons, multi-year, events, refusals and ask-backs) with cost and latency, the research set and v2's reports from their existing runs, the staged agent as one row → held-out beside development scores (ADR 0020) → the worst misses of each pipeline → the limits ADR 0080 lists → the owner's reflections.
-- **Deliverables:** README with both pipelines as diagrams and how to run it, the pipelines page's scores, the case-study page on the owner's portfolio site (a separate repo; contents paused, bookmark in `docs/portfolio-notes.md`), 60-second demo video and screenshots.
-- **Then, on the owner's say-so, the repo goes public,** after a check for secrets and personal details in the files and the history.
+### Phase 8 = Build step 9: Final scoring, the comparison write-up and the portfolio (done 2026-12-16, on the local stack; ADR 0080)
+Tasks: `tasks/todo.md`. The answer code is frozen at `196e2aa` (owner, 2026-12-09).
 
-Skills: `documentation-and-adrs` (write-up, README).
+Order: scoring code (9.1 the held-out flag, 9.2 rescoring and the by-type table) → the three paid runs (9.3), with the owner's hand check alongside (9.4) → **checkpoint 9-A** (the scores) → misses read by hand (9.5) → write-up (9.6) → README and pipelines page (9.7) → video (9.8) and case-study text (9.9) → **checkpoint 9** → the repo goes public on the owner's say-so (9.10); v2's three fixes from the final scoring come after the freeze ends (9.11).
+
+- **Scoring code comes before any run,** so all three runs share one clean commit and no rule is set after seeing a score.
+- **v1 isn't run again on the 143 questions:** its answer code is unchanged since its checkpoint 6b run (the diff adds only a report-only hook and a cache guard), so that run is rescored.
+- **The judge the owner checks is Ragas answer accuracy,** the AI score the comparison reports.
+- **The write-up gets its own page** (`docs/COMPARISON.md`); `evals/results/README.md` stays the scores' home.
 
 ### Phase 9 = Build step 10 (optional): Caching
 

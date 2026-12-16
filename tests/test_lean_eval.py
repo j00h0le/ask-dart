@@ -269,3 +269,23 @@ def test_main_saves_a_run_that_compare_reads(monkeypatch, tmp_path):
     assert saved["record"]["models"]["ragas"] is None and saved["testset"]["sha256"]
     assert saved["record"]["prompts"]["files"]["backend/lean/prompt.md"]
     assert compare.answer_scores(saved, "number") == {"num-002": 1.0}
+
+
+def test_a_held_out_run_needs_the_flag_and_records_it(monkeypatch, tmp_path):
+    import contextlib
+    import json
+
+    asked = []
+
+    @contextlib.contextmanager
+    def fake_ask():
+        yield lambda q: asked.append(q.set) or result()
+
+    monkeypatch.setattr(lean, "real_ask", fake_ask)
+    args = ["--set", "held_out", "--limit", "1", "--no-ragas", "--out", str(tmp_path)]
+    with pytest.raises(ValueError, match="held-out"):
+        lean.main(args)
+    assert asked == [] and not list(tmp_path.iterdir())
+    assert lean.main([*args, "--held-out-run", "step9"]) == 0
+    saved = json.loads(next(tmp_path.glob("*_answer_lean_held_out.json")).read_text(encoding="utf-8"))
+    assert saved["held_out_run"] == "step9" and asked == ["held_out"]

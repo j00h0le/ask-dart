@@ -232,6 +232,34 @@ def test_rescore_reads_a_lean_answer_whole_and_keeps_its_own_summary(tmp_path, c
     assert "A5 asked 1.0 (1/1), all figures 1.0 (1/1)" in capsys.readouterr().out
 
 
+def test_rescore_takes_a_partial_where_a_refusal_is_expected_and_keeps_every_other_outcome():
+    saved = [
+        record(id="un-001", numbers=None, expected="refuse", outcome="partial", outcome_ok=False),
+        record(id="un-003", numbers=None, expected="refuse", outcome="refuse", outcome_ok=True),
+        record(id="un-007", numbers=None, expected="refuse", outcome="answer", outcome_ok=False),
+        record(id="num-002", numbers=None, expected="answer", outcome="partial", outcome_ok=False),
+        record(
+            id="qu-005", numbers=None, expected="clarify", outcome="clarify", outcome_ok=False
+        ),  # wrong candidates
+    ]
+    out = ae.rescore({"kind": "answer", "questions": saved}, "run.json")
+    assert [r["outcome_ok"] for r in out["questions"]] == [True, True, False, False, False]
+    assert out["summary"]["all"]["outcome"]["k"] == 2
+
+
+def test_rescore_never_overwrites_a_file_and_can_name_a_new_one(tmp_path, capsys):
+    path, first = tmp_path / "run.json", tmp_path / "run_rescored.json"
+    path.write_text(
+        json.dumps({"kind": "answer", "questions": [record(id="un-001", numbers=None)]}), encoding="utf-8"
+    )
+    first.write_text("scores added later", encoding="utf-8")
+    assert ae.main(["rescore", str(path)]) == 1
+    assert "run_rescored.json" in capsys.readouterr().err
+    assert first.read_text(encoding="utf-8") == "scores added later"
+    assert ae.main(["rescore", str(path), str(tmp_path / "new.json")]) == 0
+    assert json.loads((tmp_path / "new.json").read_text(encoding="utf-8"))["rescored"]["from"] == "run.json"
+
+
 def test_a_question_without_figures_has_no_number_check():
     assert ae.number_check(q_with(figures=()), "아무 숫자 100%") is None
 
@@ -738,8 +766,23 @@ def test_questions_are_chosen_by_set_ids_and_limit_and_never_the_held_out_set():
     assert {q.set for q in ae.select(["development", "probe"])} == {"development", "probe"}
     assert [q.id for q in ae.select(["probe"], ids=["pr-a1-t"])] == ["pr-a1-t"]
     assert len(ae.select(["development"], limit=10)) == 10
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="held-out"):
         ae.select(["held_out"])
+
+
+def test_the_held_out_set_opens_only_for_the_run_it_is_for_and_only_alone():
+    held = ae.select(["held_out"], held_out_run="step9")
+    assert len(held) == 20 and {q.set for q in held} == {"held_out"}
+    with pytest.raises(ValueError, match="held-out"):
+        ae.select(["development", "held_out"], held_out_run="step9")  # never merged with other scores
+    with pytest.raises(ValueError, match="held-out"):
+        ae.select(["development"], held_out_run="step9")  # the flag would do nothing
+
+
+def test_naming_a_held_out_question_does_not_open_the_set():
+    held_id = ae.select(["held_out"], held_out_run="step9")[0].id
+    with pytest.raises(ValueError, match=held_id):
+        ae.select(list(ae.FILES.keys() - {"held_out"}), ids=[held_id])
 
 
 # ---------- the command line, on fakes ----------
@@ -804,6 +847,18 @@ def test_a_run_saves_its_records_summary_and_run_record(tmp_path, monkeypatch, c
     follow_up = QUESTIONS["fu-001"]
     assert len(asked[1][1]) == len(follow_up.turns) > 0  # its recorded turns are the history
     assert "outcome" in capsys.readouterr().out
+
+
+def test_a_held_out_run_needs_the_flag_and_records_it(tmp_path, monkeypatch):
+    held_id = next(q.id for q in load_testset(ae.FILES["development"]) if q.set == "held_out")
+    asked = []
+    args = ["--set", "held_out", "--ids", held_id, "--no-judge"]
+    with pytest.raises(ValueError, match="held-out"):
+        run_cli(tmp_path, monkeypatch, *args, asked=asked)
+    assert asked == [] and not list(tmp_path.iterdir())
+    run_cli(tmp_path, monkeypatch, *args, "--held-out-run", "step9")
+    saved = json.loads(next(tmp_path.glob("*_answer_held_out.json")).read_text())
+    assert saved["held_out_run"] == "step9" and [r["set"] for r in saved["questions"]] == ["held_out"]
 
 
 def test_an_oracle_run_answers_from_gold_chunks(tmp_path, monkeypatch):

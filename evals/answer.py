@@ -4,11 +4,13 @@ the probes, each answer scored in code and by the AI judge.
     uv run --group embed python -m evals.answer [--set development probe notes] [--ids <id> ...] [--limit N]
         [--agent [--table-render off|plain|labelled]] [--oracle] [--facts] [--no-judge | --ragas]
         [--max-spend 8]
+    uv run --group embed python -m evals.answer --set held_out --held-out-run step9 ...  # step 9 only, once
     uv run python -m evals.answer split <run>.json <oracle run>.json
-    uv run python -m evals.answer rescore <run>.json
+    uv run python -m evals.answer rescore <run>.json [<new file>.json]
 
 Needs the local stack and the pipeline's keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`);
-searches only the frozen corpus snapshot's filings. Never the held-out set (step 7 and 9 only).
+searches only the frozen corpus snapshot's filings. The held-out set runs only
+at step 9, on its own, with `--held-out-run` (ADR 0020, 0080).
 
 **Per question** (`score`):
 - **outcome** against the expected one. An ask-back is right only when it offers the gold candidates
@@ -131,10 +133,12 @@ log = logging.getLogger("answer")
 EVALS = Path(__file__).parent
 FILES = {
     "development": EVALS / "testset.jsonl",
+    "held_out": EVALS / "testset.jsonl",  # opened only by `select`'s `held_out_run`
     "probe": EVALS / "probes.jsonl",
     "notes": EVALS / "notes_set.jsonl",
     "research": EVALS / "research_set.jsonl",
 }
+HELD_OUT_RUNS = ["step9"]  # ADR 0080: the held-out set's only answer runs before hosting
 RESULTS_DIR = EVALS / "results"
 ANSWERED = ("answer", "partial")
 TOOL_OUTCOMES = ("ok", "empty", "refused", "invalid", "failed")  # `tools.ToolCounts`, summed per question
@@ -1112,12 +1116,21 @@ class ModelJudge:
 
 
 def select(
-    sets: Sequence[str], ids: Sequence[str] | None = None, limit: int | None = None, half: str | None = None
+    sets: Sequence[str],
+    ids: Sequence[str] | None = None,
+    limit: int | None = None,
+    half: str | None = None,
+    held_out_run: str | None = None,
 ) -> list[Question]:
-    """The questions to run, in file order; the held-out set is refused. `half` keeps one half of the
-    probes unless it is "both" (the other sets are kept whole)."""
+    """The questions to run, in file order. The held-out set needs `held_out_run`, the build step the run
+    is for, and runs alone (ADR 0020). `half` keeps one half of the probes unless it is "both" (the other
+    sets are kept whole)."""
     if unknown := [s for s in sets if s not in FILES]:
-        raise ValueError(f"not a set this eval runs: {unknown} (the held-out set is for steps 7 and 9)")
+        raise ValueError(f"not a set this eval runs: {unknown}")
+    if ("held_out" in sets or held_out_run) and not (list(sets) == ["held_out"] and held_out_run):
+        raise ValueError(
+            "the held-out set runs alone: --set held_out with --held-out-run, neither without the other"
+        )
     questions = [q for name in sets for q in load_testset(FILES[name]) if q.set == name]
     if half and half != "both":
         questions = [q for q in questions if q.set != "probe" or q.split == half]
@@ -1174,7 +1187,7 @@ def run_main(
     if args.agent and args.facts:  # the research step reads no notes facts: the flag would do nothing
         print("--facts is pipeline mode only (ADR 0037 stage A); nothing was run", file=sys.stderr)
         return 2
-    questions = select(args.set, args.ids, args.limit, args.half)
+    questions = select(args.set, args.ids, args.limit, args.half, args.held_out_run)
     snapshot = load_snapshot()
     mode = "agent" if args.agent else "pipeline"
     record = run_record(run_max_usd=args.max_spend) | {"mode": mode}  # before the run
@@ -1233,6 +1246,7 @@ def run_main(
         "mode": mode,
         "created": datetime.now().isoformat(timespec="seconds"),
         "sets": args.set,
+        "held_out_run": args.held_out_run,
         "half": args.half,
         "ids": args.ids,
         "limit": args.limit,
@@ -1305,13 +1319,16 @@ def split_main(normal_path: Path, oracle_path: Path) -> int:
 
 
 def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
-    """A saved run's A5 under today's rules: the asked figures (task 6a.20), and each gold figure the
-    answer was recorded missing read again in its published claims (task L.6b). A recorded match stays
-    one, so this suits a matcher that got looser, not one that got stricter."""
+    """A saved run's A5 and expected refusals under today's rules: the asked figures (task 6a.20), each gold
+    figure the answer was recorded missing read again in its published claims (task L.6b), and a partial
+    taken where a refusal is expected (`DECLINED`, task L.17). A recorded match stays one, so this suits a
+    matcher that got looser, not one that got stricter; every other outcome stays as saved."""
     questions = {q.id: q for path in FILES.values() for q in load_testset(path)}
     lean = run.get("mode") == "lean"
     records = []
     for r in run["questions"]:
+        if r["expected"] == "refuse":
+            r = r | {"outcome_ok": r["outcome"] in DECLINED}
         if r.get("numbers"):
             q = questions[r["id"]]
             text = (r.get("text") or "") if r["outcome"] in ANSWERED and not r["error"] else ""
@@ -1338,14 +1355,18 @@ def rescore(run: dict[str, Any], name: str) -> dict[str, Any]:
     }
 
 
-def rescore_main(path: Path) -> int:
+def rescore_main(path: Path, target: Path | None = None) -> int:
+    target = target or path.with_name(f"{path.stem}_rescored.json")
+    if target.exists():  # it may hold scores added since (`evals.ragas_rescore`)
+        print(f"{target} exists; name a new file to write to", file=sys.stderr)
+        return 1
     out = rescore(json.loads(path.read_text(encoding="utf-8")), path.name)
-    target = path.with_name(f"{path.stem}_rescored.json")
     target.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     checks = [r["numbers"] for r in out["questions"] if r.get("numbers")]
     asked, every = (rate([c[key] for c in checks]) for key in ("ok", "all_ok"))
     print(
-        f"{target.name}: A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
+        f"{target.name}: outcome {sum(r['outcome_ok'] for r in out['questions'])}/{len(out['questions'])},"
+        f" A5 asked {asked['rate']} ({asked['k']}/{asked['n']}),"
         f" all figures {every['rate']} ({every['k']}/{every['n']})"
     )
     return 0
@@ -1391,10 +1412,10 @@ def main(
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["rescore"]:
-        if len(argv) != 2:
-            print("usage: python -m evals.answer rescore <run>.json", file=sys.stderr)
+        if len(argv) not in (2, 3):
+            print("usage: python -m evals.answer rescore <run>.json [<new file>.json]", file=sys.stderr)
             return 2
-        return rescore_main(Path(argv[1]))
+        return rescore_main(*map(Path, argv[1:]))
     if argv[:1] == ["split"]:
         if len(argv) != 3:
             print("usage: python -m evals.answer split <run>.json <oracle run>.json", file=sys.stderr)
@@ -1402,6 +1423,7 @@ def main(
         return split_main(Path(argv[1]), Path(argv[2]))
     parser = argparse.ArgumentParser(prog="python -m evals.answer", description=__doc__.splitlines()[0])
     parser.add_argument("--set", nargs="+", default=["development", "probe"])
+    parser.add_argument("--held-out-run", choices=HELD_OUT_RUNS, help="--set held_out: the step it is for")
     parser.add_argument("--ids", nargs="+")
     parser.add_argument(
         "--half",

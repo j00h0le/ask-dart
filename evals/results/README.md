@@ -510,6 +510,7 @@ A live check on 27 new questions, none from the locked sets, on L.17's uncommitt
 - **Per employee:** won now divides by a headcount, on 별도 amounts only, since DART's employee table covers the company without its subsidiaries; total pay by headcount stays refused (L.6f). DART's stored figures are 연결 only, so `get_financials` now points a 별도 request to the report's own statements. Eight new live questions: in the first four per-employee ones the comparison of two companies reasoned from 연결 sales and gave no figure; after the pointer it and three more (one of them a plain 별도 figure) were right.
 - **Expected refusals may also be partials** (owner, 2026-12-08), for both pipelines. Gold expects `refuse` on 19 development and probe questions. v2's saved checkpoint 6b replies to them say the asked figure isn't there, most with related figures: labelled again (measured, not tuned on), about 12 are now `partial`, where the saved labels had 4. The scorer now takes a refusal or a partial there; the sets are unchanged. On checkpoint 6b's saved labels, A3 would be 19 of 19 for v1 and for v2 (15 of 19 as scored then), and v2 gains 4 right outcomes. Known limit: a partial that did state the asked figure would pass too.
 - Runs saved before this hold the strict outcome, the checkpoint 6b tables above included: don't pair one with a newer run on `outcome` without rescoring it.
+- **Rescored (task 9.2, `evals.answer rescore`):** v1's checkpoint 6b run doesn't change on any question (it refused all 19 outright), so its `*_rescored.json` pairs with newer runs as it is. v2's would go from 119 to 123 of 143; not saved, since step 9 runs v2 again.
 - Spend: about $1.60.
 
 ### Task L.19: v1 and v2 on the research set
@@ -539,9 +540,127 @@ Other Ragas metrics, on the same 23: agent goal accuracy 0.13 → 0.74 (+0.61 [+
 - **v2's two outcome misses:** rs-w2 is real (it says the filing gives no reason for 2024; it does). rs-f5 is right but labelled `partial`, after the number check cut two right sentences. The filing writes "21조 8,721억" with no 원, which is probably why; not tested.
 - **What v2's scores hide:** rs-e3 infers the previous largest shareholder, and says so, where the filing states it. rs-g1's Korean answer opens with a stray English sentence about its own working.
 - **v1's are generous in places too:** rs-f6 and rs-e6 expect `partial` and got it, but rs-f6 never names the company and rs-e6 misses the moving date. Counting right answers with the wrong label (rs-g1, rs-g2, rs-f5 for v1; rs-f5 for v2) would give 8 and 23 of 24.
-- **Nothing was changed because of this run** (ADR 0079 decision 8). The set runs again at checkpoint 9.
+- **Nothing was changed because of this run** (ADR 0079 decision 8). Its second read at checkpoint 9 was dropped (ADR 0080).
 - **Limits:** one run each; 24 questions, six a type; the writer had read both pipelines' checkpoint 6b misses (ADR 0079).
 - Spend: v1 $0.07 + Ragas $0.30, v2 $1.30 + Ragas $0.51: $2.18 of the $4 agreed.
+
+### Final scoring: v1 and v2 (task 9.3, ADR 0080)
+
+**1 run each**, 0 errors, none stopped by its spend limit. The three new runs are on one clean commit (`dfba2d5`), with the answer code frozen at `196e2aa`:
+
+- v2 on the development set and both probe halves (143), no Ragas: `2026-12-09T102634_answer_lean_development-probe.json`. Read against v1's checkpoint 6b run (`2026-12-08T132126_answer_development-probe-both_rescored.json`, at `1653275`).
+- v1 on the held-out set (20), with Ragas: `2026-12-09T121408_answer_held_out.json`.
+- v2 on the held-out set, with Ragas: `2026-12-09T123509_answer_lean_held_out.json`.
+
+Differences are v2 − v1, paired, with 95% bootstrap intervals. Expected refusals may also be partials (L.17).
+
+**Targets** (SPEC §2). The targets are read on the 143; the held-out set is reported beside them and never merged (ADR 0020).
+
+| | v1, 143 | v2, 143 | v1, held-out | v2, held-out |
+|---|---|---|---|---|
+| A1 cited chunks stored | 231 of 231 | 313 of 313 | 35 of 35 | 41 of 41 |
+| A2 Ragas faithfulness, mean | 0.90, missed | not scored again | 0.91 (15 answers) | 0.80 (19 answers) |
+| A3 declines the unanswerable | 19 of 19 | 19 of 19 (8 refusals, 11 partials) | 1 of 1 | 1 of 1 |
+| A4 false refusals | 11 of 117 (0.094) | 1 of 117 (0.009) | 4 of 19 (0.21) | 0 of 19 |
+| A5 asked figures right | 73 of 94 (0.78), missed | 86 of 94 (0.91) | 11 of 18 (0.61) | 16 of 18 (0.89) |
+| A5, every gold figure | 67 of 94 | 86 of 94 | 10 of 18 | 16 of 18 |
+| A6 asks back on ambiguous names (probes) | 6 of 6 | 5 of 6 | – | – |
+| A8 `number` lookups, seconds p50 / p95; not gated yet | 10.6 / 19.7 (16) | 7.6 / 17.1 (16) | 10.0, 12.8 (only 2) | 10.0, 12.3 (only 2) |
+| A9 cost a question, p50 / p95 | $0.0013 / $0.0031 | $0.028 / $0.071 (max $0.102) | $0.0009 / $0.0026 | $0.029 / $0.053 (max $0.067) |
+
+v2's A1 is counted afterwards from the saved answers: each chunk once per question, figure cells included.
+
+**A10: by question type, on the 143** (`evals.compare --by-type`; groups as at checkpoint 6b)
+
+| Group (n) | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Lookups (38) | 25 → 36 | +0.29 [+0.16, +0.45] | 24 → 29 of 30 | +0.17 [+0.03, +0.30] | 11.0 → 8.2 | $0.0014 → $0.029 |
+| Comparisons (19) | 16 → 18 | +0.11 [−0.11, +0.32] | 17 → 16 of 17 | −0.06 [−0.18, +0.00] | 14.3 → 10.7 | $0.0019 → $0.028 |
+| Multi-year (15) | 11 → 14 | +0.20 [−0.07, +0.47] | 7 → 8 of 8 | +0.12 [+0.00, +0.38] | 16.8 → 12.0 | $0.0025 → $0.043 |
+| Events (9) | 5 → 8 | +0.33 [+0.00, +0.67] | 3 → 7 of 7 | +0.57 [+0.29, +0.86] | 12.1 → 12.0 | $0.0016 → $0.046 |
+| Refusals and ask-backs (26) | 26 → 25 | −0.04 [−0.12, +0.00] | – | – | 1.3 → 6.5 | $0.0001 → $0.016 |
+| The rest (36) | 27 → 33 | +0.17 [+0.00, +0.33] | 22 → 26 of 32 | +0.12 [−0.06, +0.31] | 10.1 → 6.2 | $0.0010 → $0.017 |
+| **All (143)** | 110 → 134 | +0.17 [+0.08, +0.25] | 73 → 86 of 94 | +0.14 [+0.04, +0.23] | 11.0 → 7.8 | $0.0013 → $0.028 |
+| Development (103) | 79 → 97 | +0.17 [+0.09, +0.27] | 63 → 72 of 77 | +0.12 [+0.03, +0.21] | 12.3 → 8.3 | $0.0014 → $0.028 |
+| Probes (40) | 31 → 37 | +0.15 [+0.00, +0.33] | 10 → 14 of 17 | +0.24 [+0.00, +0.47] | 3.3 → 7.6 | $0.0001 → $0.027 |
+
+**Held-out beside development**
+
+| | Outcome right, v1 → v2 | Difference | Asked figures right, v1 → v2 | Difference | Seconds p50 | Cost p50 |
+|---|---|---|---|---|---|---|
+| Development (103) | 79 → 97 | +0.17 [+0.09, +0.27] | 63 → 72 of 77 | +0.12 [+0.03, +0.21] | 12.3 → 8.3 | $0.0014 → $0.028 |
+| Held-out (20) | 14 → 20 | +0.30 [+0.10, +0.50] | 11 → 16 of 18 | +0.28 [+0.11, +0.50] | 10.0 → 10.0 | $0.0009 → $0.029 |
+
+The held-out groups by type hold 1 to 7 questions each, too few to read.
+
+**Ragas, held-out,** on the 15 questions both answered (v1 refused 4 that v2 answered; the expected refusal isn't scored):
+
+| Metric | v1 | v2 | Difference |
+|---|---|---|---|
+| Answer accuracy | 0.80 | 0.70 | −0.10 [−0.20, −0.02] |
+| Agent goal accuracy | 0.60 | 0.87 | +0.27 [+0.00, +0.53] |
+| Faithfulness | 0.91 | 0.83 | −0.09 [−0.17, −0.01] |
+| Context precision | 0.77 | 0.54 | −0.24 [−0.41, −0.06] |
+| Context recall | 0.83 | 0.71 | −0.12 [−0.28, +0.03] |
+| Answer relevancy (description only) | 0.60 | 0.58 | −0.03 [−0.07, +0.02] |
+
+- **v2 gets more outcomes and figures right on both sets; v1 costs about a twentieth to a thirtieth.** On refusals and ask-backs the two are now level within noise (26 and 25 of 26), where checkpoint 6b had v1 ahead under the stricter rule.
+- **v2's lead holds on questions nobody tuned on.** Its held-out scores are near its development ones; v1's are lower, figures most of all. With 20 questions, v1's drop may be chance (its outcome rate's own interval is 0.48 to 0.86).
+- **Ragas points the other way where both answered:** v1 scores higher on answer accuracy, faithfulness and context precision. At checkpoint 6b answer accuracy was level over 105 questions, and the judge was found harsh on long answers that add facts gold lacks, which v2 writes more of. Whether that explains these 15 hasn't been checked.
+- **v2's 20 of 20 is the label (answer, partial, refuse), not proof that every answer is right:** two of its figures are misses (ho-001, ho-002, which v1 misses too).
+- **v1's 6 held-out outcome misses:** 4 refusals (ho-005, ho-013, ho-015, ho-016) and 2 partials where gold has a full answer (ho-002, ho-020). The misses of all three runs are read by hand in task 9.5.
+- **Limits** (ADR 0080): one run each, so run-to-run noise isn't measured, and small differences aren't read as real. On the 143, v1 and v2 come from different commits and days. Both pipelines were fixed on development questions, and v2's last fixes came from reading its misses on these same 143, so that score may flatter it. No Ragas on the 143 for today's v2: checkpoint 6b's describes it before its last changes. A partial that wrongly stated the asked figure would still pass A3. Times are from the owner's machine. Nothing here says how much each part of v2 contributes.
+- Spend: $4.61, then v1 $0.03 + Ragas $0.12, v2 $0.65 + Ragas $0.26: $5.66.
+
+### Judge check: the owner against Ragas answer accuracy (task 9.4)
+
+The owner marked 20 saved checkpoint 6b answers right, partly or wrong against the gold answer, blind to the pipeline and the judge's score (`evals.hand_check`, sheet in `evals/hand_check/sheet.md`). Fixed before marking: 10 answers per pipeline, 3 the judge scored low, 3 middle and 4 high, drawn with a fixed seed; the judge's 0 and 0.25 read as wrong, 0.5 as partly, 0.75 and 1 as right. Three marks were written in other words and settled by the owner: two "partial" (partly), one "wrong or partly" (partly).
+
+| | Agree | Owner: right / partly / wrong | Judge: right / partly / wrong |
+|---|---|---|---|
+| v1 (10) | 5 | 7 / 3 / 0 | 4 / 3 / 3 |
+| v2 (10) | 4 | 9 / 1 / 0 | 4 / 3 / 3 |
+| **All (20)** | **9** | 16 / 4 / 0 | 8 / 6 / 6 |
+
+- **Each of the 11 disagreements has the judge lower than the owner, never higher.** Where the judge said right (8), the owner agreed every time.
+- **The owner said right where the judge said wrong on three** (v2 my-008, my-009, fu-001): long multi-year answers that add facts gold lacks, and a follow-up that also restates the earlier turn. Checkpoint 6b's reading found the same three right. In my-009 the reply still lists 슈링크 among 2025's main products, while gold says it left 2025's product table, so that one is arguable.
+- **One step apart, eight:** judge partly, owner right on v2 fu-006, num-008 and fu-005 and v1 ev-002 and my-013; judge wrong, owner partly on v1 pr-d1-j, pr-d2-t and text-002.
+- **For the comparison:** answer accuracy reads lower than a person would, and here about as much for v1 as for v2. So it doesn't by itself explain v1's lead on the 15 held-out questions. The sample is too small to rule a pipeline gap in or out.
+- **Limits:** one person, 20 answers, spread over the judge's scores on purpose, so 9 of 20 is not the agreement rate over all answers. The writing style can still give the pipeline away. The owner marked against the gold answer, not the filing.
+
+### The final runs' misses, read by hand (task 9.5)
+
+Each outcome and figure miss in task 9.3's three runs, read against the gold answer and, where they differ, the filing. Sorted as at checkpoint 6b: **real**, a **right answer** the label or scorer marked wrong, **turns on a rule**, or **mixed**. No score changes, and the frozen answer code doesn't change either (ADR 0080 decision 4). v1's misses on the 143 were read at checkpoint 6b, above.
+
+| Run | Misses | Real | Right answer | Turns on a rule | Mixed |
+|---|---|---|---|---|---|
+| v2, 143: outcome | 9 | 1 | 4 | 3 | 1 |
+| v2, 143: figures | 8 | 5 | 2 | 1 | – |
+| v1, held-out: outcome | 6 | 5 | 1 | – | – |
+| v1, held-out: figures | 7 | 5 | 2 | – | – |
+| v2, held-out: figures | 2 | 1 | 1 | – | – |
+
+**v2 on the 143** (13 questions):
+- **Right answers labelled wrong:** text-002 and my-007 are complete and labelled `partial`. cmp-004's figures are right, but the check cut both rows of its table and left the header. ev-007 correctly says no such filing exists and is labelled a refusal. Two figure misses are right too: pr-d1-t is 1천원 off gold, and pr-d1-j gives gold's sum as its two parts.
+- **Turn on a rule:** pr-d1-t and pr-d1-j calculate an EBITDA gold leaves uncalculated. pr-e3-t ("LG") compares both LG companies instead of asking which. qu-004 gives the 별도 figure, labelled as such, where gold's default is 연결.
+- **Mixed:** text-004 lists the sanctions right but says it didn't read the litigation section, so the 39 cases and their 94,357백만원 are missing.
+- **Real:** fu-003 (below). pr-b3-t says 2021 and 2022 aren't on file, though the 2023 report prints both: the same miss as at checkpoint 6b. un-006 gives 북미 but misses the Alabama subsidiary's own sales. cmp-007-en reaches the right answer (SK Hynix) from averages by gender, without the company-wide figures.
+
+**v1 on the held-out set** (7 questions):
+- **Real:** ho-002, the verify model's unit slip (below). ho-013 refuses "현백" as a company it doesn't cover: the abbreviation isn't in its names. ho-015 calls the popcorn question out of scope, where gold answers with concession sales. ho-005 and ho-016 refuse at the writing step after the score cutoff dropped every passage (10 and 5). ho-016's question has a false premise (the company made a profit) that the reply never reaches.
+- **Right answers:** ho-020 gives both the reasons and the 1 : 0.4492620 ratio, but it's labelled `partial` because it notes 셀트리온헬스케어 isn't covered. The scorer doesn't read that ratio, written without a unit, or ho-001's "11곳" as gold's 11사.
+
+**v2 on the held-out set** (2 figure misses): ho-001 is right (the same "11곳"). ho-002 is real: asked about "작년", it answers from the 2024 report although the 2025 report is in the corpus.
+
+**The worst failures, for the write-up**
+- **v2, fu-003: the check cut a right, cited answer.** Asked for 세아홀딩스's stake, v2 wrote "61.72% [id](보통주 22,135,633주 [id])". The check reads an id followed by "(" as a markdown link and skips it, so 61.72% looked uncited and both sentences were cut. The reply that was left gives no figure. Fix: read a bracket as a link only when its parenthesis holds a URL.
+- **v2, pr-b3-t: two years called missing that are on file.** Each annual report also prints the two years before it, and v2 didn't look there for 2021 and 2022. Fix: a tool hint that a report's statements carry earlier years.
+- **v2, held-out ho-002: last year's question answered from the year before.** Fix: tell the agent which annual report is the latest.
+- **v1, held-out ho-002: the verify model got a unit wrong and dropped a right sentence.** It said 649,307백만원 is 64,930.7억원, not 6,493.1억원, and dropped the sentence giving the 기타 segment's sales. This is the same slip as text-002 and text-008 at checkpoint 6b. Fix: convert units in code before the model checks a claim.
+- **v1, held-out ho-016: a false premise refused instead of corrected.** "Why did LIG make a loss last year?": it made a profit, but no passage cleared the score cutoff, so v1 refused. Fix: look up the structured figures before refusing a question that turns on a figure.
+- **v1, held-out ho-013: a common short name not known.** "현백" is 현대백화점. Fix: add common short names to the company list.
+
+Counting the right answers as right is description only, not a new score: v2 would have 138 of 143 outcomes and 88 of 94 figures; v1 15 of 20 held-out outcomes and 13 of 18 figures; v2 17 of 18 held-out figures. Only misses were read, so wrong answers scored as right weren't looked for.
 
 ### Ragas for both pipelines: ten development questions (task L.8)
 
