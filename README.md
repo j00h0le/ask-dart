@@ -145,5 +145,5 @@ cd frontend && npm ci && npm run dev
 | 6a | v1, the fixed pipeline, with claim and number checks and an answer-level eval | done |
 | 6b | v2, the agent, with reports; the API for both; v1 and v2 compared | done |
 | 7 | Web UI with v1 and v2 as separate spaces, live steps, sources and a page on how they work, on the local stack | done |
-| 9 | Final scoring, the comparison write-up, demo video | in progress |
+| 9 | Final scoring, the comparison write-up, demo video | done |
 | Later | A hosted version: deployment and a CI eval gate ([ADR 0080](docs/adr/0080-portfolio-first-on-the-local-stack.md)) | after 9 |

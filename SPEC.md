@@ -447,7 +447,7 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
    - ~~**6b. v2 and serving:** the agent (one ReAct agent on `create_agent`, five tools, a number check), Ragas for both pipelines, v2's reports, then memory, FastAPI with streaming, guardrails and Docker for both → v1 and v2 compared (A10)~~ (done)
 7. Next.js UI with v1 and v2 as separate spaces, live step streaming, report view, source viewer and a page of pipeline diagrams (done, on the local stack). *Hosted version, after step 9 (ADR 0080):* hosting, scheduled ingest, security pass, `/ship`, deployment
 8. *Hosted version, after step 9:* eval gate in GitHub Actions, for both pipelines
-9. **Next, on the local stack:** the final scoring, the comparison write-up (v1 against v2 by question type), judge check, failures, README and portfolio deliverables
+9. The final scoring, the comparison write-up (v1 against v2 by question type), judge check, failures, README and portfolio deliverables (done, on the local stack). **Next:** the hosted version (7's last part, then 8)
 10. Optional: caching
 
 **Learning reference:** the course jamwithai/production-agentic-rag-course (MIT) follows a similar path (BM25 → hybrid + RRF → RAG → Langfuse/caching → LangGraph). Use it as a textbook, not as code to copy.
