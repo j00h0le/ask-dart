@@ -16,3 +16,6 @@ data/processed/
 .coverage.xml
 data/backups/
 data/cache/
+
+# Vercel: the CLI's link to the project
+.vercel/
