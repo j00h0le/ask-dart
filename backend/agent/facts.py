@@ -53,7 +53,7 @@ No such cell → the notes section for the basis and the filing, marked as DART'
 (`rcept_no#xbrlN`, N the fact's place in the instance; the eval counts these apart). The value shown
 is the table's when a cell is cited (its sign and its rounding), else the fact's.
 
-Format, checked 2026-11-26 against the specs (`research/spikes/xbrl_match.py`): XBRL 2.1 §4.6.5
+Format, checked 2026-11-26 against the specs: XBRL 2.1 §4.6.5
 `decimals`, §4.7.2 periods (`instant`, or `startDate` + `endDate`), §5.2.2 labels on `concept-label`
 arcs with the standard role http://www.xbrl.org/2003/role/label; XBRL Dimensions 1.0 §3.1.4.5,
 `xbrldi:explicitMember` (dimension QName in @dimension, member QName as content).

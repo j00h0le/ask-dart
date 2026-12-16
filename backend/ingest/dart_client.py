@@ -81,7 +81,7 @@ PERIOD_RE = re.compile(r"\((\d{4})\.(\d{2})\)")
 
 # reprt_code for the structured financials of each period's report.
 REPRT_CODES = {"Q1": "11013", "H1": "11012", "Q3": "11014", "FY": "11011"}
-# The report-fact endpoints ADR 0068 reads (task 6b.10d; detail pages in research/findings/dart-api.md).
+# The report-fact endpoints ADR 0068 reads (task 6b.10d).
 DS002_ENDPOINTS = frozenset(
     {
         "empSttus",
@@ -318,7 +318,7 @@ class DartClient:
         """One DS002 item (정기보고서 주요정보) of one regular report: DART's list rows, as given.
 
         Docs: https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS002 (each endpoint's detail page,
-        read 2026-12-04; `research/findings/dart-api.md`). DART answers with its latest version of
+        read 2026-12-04). DART answers with its latest version of
         the report for that year and period; its `rcept_no` says which. Cached per request, "no
         data" included; an error is raised and not cached. `refresh` asks DART again and replaces the
         cached answer, for a correction filed after it was cached (task 6b.10d, ADR 0068, 0072).

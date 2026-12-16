@@ -1,6 +1,6 @@
 """The lean agent (task L.3a): LangChain `create_agent`, a ReAct loop on LangGraph, with Claude Sonnet 5.5,
 the five tools of `backend.lean.tools` and `prompt.md`. Its limits are middleware, in code, never only in
-the prompt (CLAUDE.md); they are bounds, not exact guarantees (owner, 2026-12-06).
+the prompt; they are bounds, not exact guarantees (owner, 2026-12-06).
 
 Middleware, outermost first:
 - `system_prompt` (LangChain's `dynamic_prompt`): `prompt.md`, plus a line to answer in English when this

@@ -10,8 +10,7 @@ stay only in the cached answer under `data/raw/report_facts/`.
 
     rows = company_fact_rows(client, company_filings)   # every fact row, company headcount included
 
-Field names and meanings: each endpoint's detail page on DART's guide (read 2026-12-04,
-`research/findings/dart-api.md`).
+Field names and meanings: each endpoint's detail page on DART's guide (read 2026-12-04).
 """
 
 from __future__ import annotations

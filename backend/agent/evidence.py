@@ -18,8 +18,8 @@ sub-question have evidence? Rules first; the LLM grades only what the rules can'
 - **fail** when every top-5 passage is under the floor ("under_floor") or there is none ("no_passage").
 
 **The grader** (`check`, role `grade`, `prompts/grade.md`): one structured call on the candidates, each
-passage graded under the strict rule (it states what the question asks, not merely its words;
-`research/findings/agentic-rag-references.md`). Its grades move evidence:
+passage graded under the strict rule (it states what the question asks, not merely its words). Its
+grades move evidence:
 - a band passage graded as evidence joins its search's kept passages, so generate reads it; one graded
   out stays where it was, a cutoff drop (logged by the graph as stage "cutoff");
 - a fallback passage graded out leaves the evidence and is logged here as a drop at stage "evidence"

@@ -1,6 +1,6 @@
 # Decisions
 
-Every meaningful technology or design choice in Ask DART, one sentence each, no numbers (results live in `evals/results/README.md`). The full record (context, alternatives, consequences) is in the linked ADR. New decisions get a new ADR in `docs/adr/` and a line here; a changed decision gets a new ADR that supersedes the old one.
+Every meaningful technology or design choice in Ask DART, one sentence each, no numbers (results live in `evals/results/README.md`). The full record (context, alternatives, consequences) is in the linked ADR. New decisions get a new ADR in `docs/adr/` and a line here; a changed decision gets a new ADR that supersedes the old one. Some records, and the score notes, cite working files (`research/`, `tasks/`, `.ade/`, `CLAUDE.md`) that are kept outside this repo.
 
 | ADR | Decision | Date | Status |
 |-----|----------|------|--------|

@@ -15,7 +15,7 @@ Source ids (one per thing cited, ADR 0042, 0049):
 - a calculation: `calc:N` (`backend.agent.calculate`)
 
 **Repair before the unknown-id rule.** Models write a known id in near-miss shapes; RAGFlow repairs
-about seven (`research/findings/agentic-rag-references.md`). Each shape below is normalised, and only
+about seven. Each shape below is normalised, and only
 an id the registry holds comes out: full-width characters (NFKC), wrapping brackets and quotes
 (`[..]`, `(..)`, `【..】`), label prefixes (`ID:`, `ref=`, `source:`, `출처:`), stray spaces, several
 ids in one string (`,` `;` `、`), a range of passages in one filing (`#12-14`, at most five), and

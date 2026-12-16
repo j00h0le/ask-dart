@@ -143,9 +143,6 @@ frontend/           Next.js + Astryx (step 7)
 data/raw/           cached DART downloads: report ZIPs, list and financials JSON (git-ignored, never re-downloaded)
 data/processed/     parsed markdown (git-ignored)
 docs/adr/           one decision per file; docs/DECISIONS.md is the index
-research/findings/  short notes on APIs, data quirks, spikes
-tasks/              plan.md (phases), todo.md (tasks; the only place work gets ticked)
-.ade/               state.md (current status), project.yaml
 ```
 
 ---
@@ -199,8 +196,8 @@ class DartClient:
 ## 8. Boundaries
 
 - **Always:**
-  - Read `.ade/state.md` and this spec before a build step; follow the build order.
-  - Run tests and lint before each commit; one commit per task, including its tests and the ticked task in `tasks/todo.md`.
+  - Read this spec before a build step; follow the build order.
+  - Run tests and lint before each commit; one commit per task, including its tests.
   - Cache DART downloads in `data/raw/`; look companies up by stock code.
   - Cite the section path and the DART link (no page, ADR 0052); refuse when there's no supporting passage; state gaps in partial answers.
   - Test with Korean questions first; choose multilingual models.
@@ -456,13 +453,11 @@ Each step runs on its own branch (`stepN/<name>`) and ends at a checkpoint with 
 
 ## 14. Portfolio deliverables
 
-- **Case-study page:** this project's page on the owner's portfolio site, a separate repo; its contents are planned in `docs/portfolio-notes.md`
+- **Case-study page:** this project's page on the owner's portfolio site, a separate repo
 - **README:** what it does, how to run it, both pipelines as diagrams, results (retrieval table, v1–v2 comparison)
 - **`docs/DECISIONS.md`:** why each tool was chosen
 - **60-second demo video:** one comparison question in v1 and v2 with live steps, a partial answer, and one failure and its fix
 - **Live deployment:** https://askdart.jooholee.dev (ADR 0081)
-
-Framing and the portfolio page's draft outline: [`docs/portfolio-notes.md`](docs/portfolio-notes.md).
 
 Sketches so far: [front-end sketch](https://claude.ai/artifact/3MqfvCsuSRvxw3DabRbX5H), [architecture whiteboard](https://claude.ai/artifact/MoBTWX3W1BchVDAp2cNZkU) (both out of date: they predate the current design, ADR 0078).
 

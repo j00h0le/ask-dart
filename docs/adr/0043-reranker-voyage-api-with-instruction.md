@@ -3,8 +3,8 @@
 Date: 2026-11-28 · Status: accepted (owner, 2026-11-28); amended by ADR 0048 (one retry inside the deadline) and ADR 0055 (a fallback goes to the evidence check's LLM grade) · Build step 5, after task 5.1 · Supersedes ADR 0041 decision 1 (the model); ADR 0041's depth, keep rule, cutoff method, fallback and S5 proxy stand · Amends SPEC §3, §10.2
 
 ## Context
-- ADR 0041 chose BGE-reranker-v2-m3, run locally, and left its input length to task 5.1. The spike ([reranker-spike.md](../../research/findings/reranker-spike.md)) found no input length that reranks 50 candidates within S5's 1.5 s on the M5 CPU, and shorter inputs cost quality. Even uncut, it lowered top-5 recall on the rewrite pool: it ranks overview prose above the tables that hold answers.
-- The owner then asked for an API reranker. Research ([reranker-api-options.md](../../research/findings/reranker-api-options.md)) found no public Korean or table benchmark for the API rerankers. So the owner chose two to measure on the same 27 spike questions and cached candidate lists: Voyage rerank-3 (plain, and with an instruction) and Cohere Rerank 5 Pro.
+- ADR 0041 chose BGE-reranker-v2-m3, run locally, and left its input length to task 5.1. The spike (`research/findings/reranker-spike.md`) found no input length that reranks 50 candidates within S5's 1.5 s on the M5 CPU, and shorter inputs cost quality. Even uncut, it lowered top-5 recall on the rewrite pool: it ranks overview prose above the tables that hold answers.
+- The owner then asked for an API reranker. Research (`research/findings/reranker-api-options.md`) found no public Korean or table benchmark for the API rerankers. So the owner chose two to measure on the same 27 spike questions and cached candidate lists: Voyage rerank-3 (plain, and with an instruction) and Cohere Rerank 5 Pro.
 - Both beat the hybrid order and local BGE by wide margins, within S5. On recall they tie: every head-to-head difference is within ±0.04, and every interval crosses 0. Voyage separates expected passages from the rest slightly better (the score a cutoff reads).
 
 ## Decision

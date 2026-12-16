@@ -234,8 +234,7 @@ def test_a_small_filtered_slice_returns_every_chunk_up_to_k(conn, scan):
 def test_the_hnsw_scan_uses_the_models_hnsw_index_and_the_exact_scan_does_not(conn):
     """The plan, not just the rows: with no filter the HNSW scan must read the model's partial index
     (`ORDER BY` repeats the index's cast), and the exact scan must not (ADR 0035). With a narrow
-    filter the planner skips the index and compares the whole slice, by design (ADR 0039; plans on
-    the full corpus in `research/spikes/filtered_scan_results.json`)."""
+    filter the planner skips the index and compares the whole slice, by design (ADR 0039)."""
     where, params = build_filters(SearchFilters())
     params |= {"q": halfvec_literal(one_hot(0)), "k": 10}
 

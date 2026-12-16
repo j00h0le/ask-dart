@@ -1,4 +1,4 @@
-"""A table keeps its notes and its bracketed title (proposal, research/findings/chunker-table-context.md).
+"""A table keeps its notes and its bracketed title (ADR 0059).
 
 The two cases come from the AI judge check (task 6a.12): SK하이닉스 FY2025 사업보고서 laid out its
 staff-table notes as a notes-only table of three rows, which stayed its own chunk (eval answer

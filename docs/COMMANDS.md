@@ -1,6 +1,6 @@
 # Commands
 
-Every working command, in one home (CLAUDE.md links here; ADR 0074). Read the part you need, not the whole file. Install, tests, lint and the quality checks are in CLAUDE.md §Commands.
+Every working command, in one home (ADR 0074). Installing is in the [README](../README.md#run-it). Tests: `uv run pytest` (`-m integration` with the local stack). Lint and format: `uv run ruff check .`, `uv run ruff format --check .`. All quality checks, as CI runs them: `scripts/check.sh full`.
 
 Stack: Python 3.13 (uv), FastAPI, Supabase (pgvector + keyword search), LangGraph, Next.js + Astryx.
 

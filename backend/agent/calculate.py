@@ -6,8 +6,7 @@ years, Q4) comes from here, and verification recomputes it the same way (SPEC §
   (base, then new), CAGR (start, then end), Q4 = FY − Q3. No free-form expressions.
 - **Inputs** are figures a tool returned, each with its source id. Through the `Ledger`, an id it hasn't
   seen is refused, and a calculation's result gets an id of its own (`calc:N`) so it can feed the next
-  one; a chain is capped at `MAX_OPS` operations (FinQA: accuracy falls from 59 to 23 past two steps,
-  `research/findings/agentic-rag-references.md`).
+  one; a chain is capped at `MAX_OPS` operations (FinQA: accuracy falls from 59 to 23 past two steps).
 - **Exact decimals:** values are `int`, `Decimal` or a numeric string, never a float. Sums and
   differences are exact; a division or root is rounded to 34 significant digits.
 - **Units are explicit:** amounts in 천원, 백만원, 억원 or 조원 are converted to 원 by a named `convert`
