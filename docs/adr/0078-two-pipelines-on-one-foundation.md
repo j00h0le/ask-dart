@@ -43,5 +43,5 @@ Date: 2026-12-07 · Status: accepted (owner, 2026-12-06 and 2026-12-07) · Task 
 ## Consequences
 - Both pipelines need serving, memory and the same scoring (L.8, L.11–L.14), and the UI keeps v1 and v2 as separate spaces: a switch brings one to the front, and a conversation never changes pipeline.
 - No single pass/fail line for the agent. Differences are read with their intervals, and one inside noise is reported as that.
-- With no cleanup, saved conversations stay until deleted. Retention has to be settled before public traffic: ADR 0045's privacy notice says how long threads are kept (step 7).
+- With no cleanup, saved conversations stay until deleted. Retention has to be settled before public traffic: ADR 0045's privacy notice says how long threads are kept (step 7; settled by ADR 0081).
 - With no fallback model, v2 fails when Anthropic is down; v1 still has its fallback.

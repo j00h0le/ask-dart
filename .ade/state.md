@@ -11,7 +11,7 @@ Current status only (≤ 25 lines). Replace lines when a step ends; don't append
 ## Open questions
 - Step 6a: gold basis and period labels differ between the development and probe sets (tasks 6a.3–6a.4, `evals/results/README.md`). They score query understanding only, not step 9's outcomes or figures; fixing any needs the owner's OK through the change log.
 - A8's "first streamed step ≤ 2 s": the first event, or the first tool step (L.12's numbers: `tasks/done.md`)?
-- Hosted version: Voyage latency from the deployed region; a privacy note for questions sent to Voyage; how long saved conversations are kept (ADR 0078); orjson advisories accepted until 2027-01-15 (CONSTRAINTS E2). Whether the hosted ingest keeps snapshot filings; a rule for event-filing corrections. A higher Voyage tier under real traffic, if pacing (ADR 0061, built 6b.5) waits too long.
+- Hosted version: Voyage latency from the deployed region; orjson advisories accepted until 2027-01-15 (CONSTRAINTS E2). Whether the hosted ingest keeps snapshot filings; a rule for event-filing corrections. A higher Voyage tier under real traffic, if pacing (ADR 0061, built 6b.5) waits too long.
 
 ## Environment
 - Keys in `.env` (git-ignored); local DB URL `SUPABASE_DB_URL`. Cached filings in `data/raw/` (the 14 `[첨부정정]` finals with no document re-ask DART each run).

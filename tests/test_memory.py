@@ -21,7 +21,13 @@ from backend.agent.verify import ClaimVerdict, Verdicts
 from backend.ingest import store
 from backend.lean import __main__ as lean_cli
 from backend.llm.call import BadRequest, Reply, Usage
-from backend.memory.checkpointer import ALLOWED_TYPES, SCHEMA, new_checkpointer, open_checkpointer
+from backend.memory.checkpointer import (
+    ALLOWED_TYPES,
+    SCHEMA,
+    forget_old_threads,
+    new_checkpointer,
+    open_checkpointer,
+)
 from evals.testset import load_testset
 from tests.test_graph import DRAFT, deps
 from tests.test_lean_agent import FILING_TEXT, FakeModel, FakeToolbox, call, run, text_reply, tools_reply
@@ -442,6 +448,31 @@ def test_v1_resumes_an_ask_back_and_a_follow_up_after_a_restart_with_no_filing_t
     assert any(CLARIFY.question.encode() in bytes(b) for (b,) in blobs if b)  # the conversation is there
     assert not any(FILING_TEXT.encode() in bytes(b) for (b,) in blobs + writes if b)
     assert FILING_TEXT not in repr(rows)
+
+
+@pytest.mark.integration
+def test_a_conversation_is_deleted_30_days_after_its_last_question(schema):
+    def age(thread, days, only_first=False):
+        with store.connect() as conn:
+            conn.execute(
+                f"update {schema}.checkpoints set checkpoint = jsonb_set(checkpoint, '{{ts}}',"
+                " to_jsonb((now() - make_interval(days => %s))::text)) where thread_id = %s"
+                f" and (not %s or checkpoint_id = (select min(checkpoint_id) from {schema}.checkpoints"
+                " where thread_id = %s))",
+                (days, thread, only_first, thread),
+            )
+
+    with open_checkpointer(schema=schema) as memory:
+        for thread in ("old", "recent", "returned", "returned"):
+            run(FakeModel([text_reply("A")]), question="q", memory=memory, thread_id=thread)
+        age("old", 31), age("recent", 29), age("returned", 31, only_first=True)
+        assert forget_old_threads(memory) == 1
+        assert forget_old_threads(memory) == 0
+    with store.connect() as conn:
+        for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+            left = {t for (t,) in conn.execute(f"select distinct thread_id from {schema}.{table}")}
+            assert "old" not in left
+            assert left == {"recent", "returned"} or table == "checkpoint_writes"
 
 
 @pytest.mark.integration

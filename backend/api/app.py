@@ -64,7 +64,7 @@ from backend.ingest import store
 from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Result, new_model, stream_answer
 from backend.lean.live import REPO, open_toolboxes
-from backend.memory.checkpointer import open_checkpointer
+from backend.memory.checkpointer import forget_old_threads, open_checkpointer
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,7 @@ def open_runtime() -> Iterator[Runtime]:
     logs.configure()
     check_tracing()
     with open_checkpointer() as memory, open_toolboxes() as toolbox:
+        log.info("old_threads_deleted", extra={"fields": {"threads": forget_old_threads(memory)}})
         guardrails = Guardrails.from_env(PostgresUsage(toolbox().db))
         models: dict[Mode, Any] = {"answer": new_model(), "report": new_model(mode="report")}
 
