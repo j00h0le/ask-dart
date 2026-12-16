@@ -78,3 +78,4 @@ the floor guard so it gets discussed.
 | ID | Rule | Path | Reason | Owner | Expires |
 |----|------|------|--------|-------|---------|
 | E1 | Security: dependencies | `uv.lock` (`diskcache` 5.6.3, through Ragas); `osv-scanner.toml` | GHSA-w8v5-vhqr-4h9v, medium, no fixed version. It needs write access to a diskcache folder, and nothing here opens one (Ragas's disk cache is off) | Project owner | 2027-03-07 |
+| E2 | Security: dependencies | `uv.lock` (`orjson` 3.13.0, through LangGraph's Postgres saver and SDK); `osv-scanner.toml` | PYSEC-2026-4403 to 4406, no fixed version (3.13.0 is the latest). Our code doesn't call orjson; it serializes conversation checkpoints our own code writes, on the local stack only. `uv.lock` is frozen until checkpoint 9. Owner accepted for 30 days on 2026-12-16; look again before any deployment | Project owner | 2027-01-15 |

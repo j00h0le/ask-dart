@@ -118,7 +118,7 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - Done 2026-12-15, in the portfolio repo (`project-alpha.md`): sections, user and text settled with the owner; no {score} or [validate] left on the page. The draft in `docs/portfolio-notes.md` is kept as history.
 
 ### Checkpoint 9: the portfolio on the local stack
-- [ ] `scripts/check.sh full` passes; the freeze check is clean
+- [x] `scripts/check.sh full` passes; the freeze check is clean (2026-12-16, after accepting four orjson advisories as CONSTRAINTS E2)
 - [ ] `/test` (the pipelines page in a real browser)
 - [ ] `/review`; `/code-simplify` on flagged files if needed
 - [ ] The owner approves; merge to `main`; tasks to `tasks/done.md`
