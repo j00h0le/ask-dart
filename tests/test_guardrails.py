@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -18,8 +19,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from backend import tracing
 from backend.api import app as api
-from backend.api.guardrails import Guardrails, client_key
+from backend.api.guardrails import EVERYONE, Guardrails, PostgresUsage, client_key
 from backend.api.logs import json_handler
+from backend.ingest import store
 from backend.lean.agent import cost_usd
 from tests.test_api import SEARCH, THREAD, Gate, GatedToolbox, ask, client, parse, scripted, server, wait_for
 from tests.test_graph import deps as v1_deps
@@ -55,6 +57,16 @@ def test_each_client_has_its_own_rate_and_a_bad_request_uses_none_of_it():
     with client(FakeModel([text_reply("A")]), guardrails=Guardrails(rate="1/minute")) as c:
         assert c.post("/ask", json={"question": ""}).status_code == 422
         assert ask(c)[-1][0] == "result"
+
+
+def test_many_addresses_at_once_share_one_rate_so_a_burst_cant_outrun_the_daily_cap():
+    """The cap sees a question's cost only as its calls end: a burst would all get in before the first."""
+    g = Guardrails()
+    for n in range(EVERYONE.amount):
+        g.admit(f"10.0.0.{n}")
+    with pytest.raises(HTTPException) as refused:
+        g.admit("10.0.1.1")
+    assert refused.value.detail["code"] == "rate_limit"
 
 
 def test_an_ipv6_client_is_its_network_since_it_can_change_address_within_it():
@@ -135,6 +147,120 @@ def test_the_health_check_is_never_rate_limited_and_stays_out_of_the_logs(lines)
     assert [(r.status_code, r.json()) for r in replies] == [(200, {"status": "ok"})] * 3
     # a probe every few seconds would bury the real requests; one that fails is still logged
     assert [line["status"] for line in lines() if line["event"] == "api_request"] == [405]
+
+
+# ---------------------------------------------------------------- shared by every copy of the API
+
+
+class RecordingPool:
+    """Stands in for the database: what is sent to it, and the answer to a sum."""
+
+    def __init__(self, conninfo="postgresql://u:secret@db/one", answer=None):
+        self.conninfo, self.answer, self.sent = conninfo, answer, []
+
+    @contextmanager
+    def connection(self):
+        yield self
+
+    def execute(self, query, params):
+        self.sent.append((query, params))
+        return self
+
+    def fetchone(self):
+        return self.answer if "sum(" in self.sent[-1][0] else None
+
+
+def test_an_address_never_reaches_the_database_and_its_hash_needs_the_databases_secret():
+    def sent(pool):
+        Guardrails("5/day", usage=PostgresUsage(pool)).admit("10.0.0.1")
+        return pool.sent
+
+    def hashes(sent):
+        return {v for _, params in sent for v in params if isinstance(v, str)}
+
+    one, again, other = (sent(RecordingPool(f"postgresql://u:{s}@db/one")) for s in ("a", "a", "b"))
+    assert "10.0.0.1" not in repr(one)
+    assert len(hashes(one)) == 1 and hashes(one) == hashes(again) != hashes(other)
+
+
+def test_a_database_total_past_the_cap_refuses_and_records_no_question():
+    pool = RecordingPool(answer=(5.0,))
+    g = Guardrails("5/day", daily_usd=3.0, usage=PostgresUsage(pool))
+    g.charge(0.5)
+    with pytest.raises(HTTPException) as refused:
+        g.admit("10.0.0.1")
+    assert refused.value.detail["code"] == "daily_limit"
+    assert [params[1] for q, params in pool.sent if q.startswith("insert")] == [0.5]  # the charge
+
+
+@pytest.fixture
+def copies():
+    """Two copies of the API, each with its own connections to one database; a far-off day, so real use
+    of the local database isn't counted (asking clears its old rows, as a real question does)."""
+    now = [datetime(2101, 1, 2, 3, 0, tzinfo=UTC)]
+    clear = "delete from public.api_usage where at > '2100-01-01'"
+    with store.open_pool() as one, store.open_pool() as two:
+        with one.connection() as conn:
+            conn.execute(clear)
+        limits = ("2/minute; 3/day", 1.0, lambda: now[0])
+        yield now, one, [Guardrails(*limits, PostgresUsage(pool)) for pool in (one, two)]
+        with one.connection() as conn:
+            conn.execute(clear)
+
+
+@pytest.mark.integration
+def test_copies_share_one_rate_and_a_refused_question_counts_for_nothing(copies):
+    now, _, (a, b) = copies
+    a.admit("10.0.0.1")
+    now[0] += timedelta(seconds=20)
+    b.admit("10.0.0.1")
+    with pytest.raises(HTTPException) as refused:
+        a.admit("10.0.0.1")
+    assert refused.value.headers == {"Retry-After": "40"}  # when the first question is a minute old
+    b.admit("10.0.0.2")
+    now[0] += timedelta(minutes=1)
+    a.admit("10.0.0.1")  # its third of the day: the refused one wasn't counted
+    now[0] += timedelta(minutes=2)
+    with pytest.raises(HTTPException):
+        b.admit("10.0.0.1")
+
+
+@pytest.mark.integration
+def test_copies_share_the_rate_for_everyone(copies):
+    _, _, (one, other) = copies
+    for n in range(EVERYONE.amount):
+        (one if n % 2 else other).admit(f"10.0.0.{n}")
+    with pytest.raises(HTTPException):
+        one.admit("10.0.1.1")
+
+
+@pytest.mark.integration
+def test_copies_share_one_daily_budget(copies):
+    now, _, (a, b) = copies
+    a.charge(0.6)
+    b.charge(0.6)
+    assert a.spent_usd == b.spent_usd == pytest.approx(1.2)
+    with pytest.raises(HTTPException) as refused:
+        a.admit("10.0.0.1")
+    assert refused.value.detail["code"] == "daily_limit"
+    now[0] += timedelta(days=1)
+    a.admit("10.0.0.1")
+
+
+@pytest.mark.integration
+def test_no_address_is_stored_and_the_next_day_the_rows_are_deleted(copies):
+    now, pool, _ = copies
+    g = Guardrails("5/day", 1.0, lambda: now[0], PostgresUsage(pool))
+
+    def rows():
+        with pool.connection() as conn:
+            return conn.execute("select * from public.api_usage where at > '2100-01-01'").fetchall()
+
+    g.admit("10.0.0.1")
+    assert len(rows()) == 1 and "10.0.0.1" not in repr(rows())
+    now[0] += timedelta(days=1, seconds=1)
+    g.admit("10.0.0.2")
+    assert len(rows()) == 1
 
 
 # ---------------------------------------------------------------- logs

@@ -79,7 +79,8 @@ COPY_FINANCIALS = (
 
 def get_db_url() -> str:
     load_dotenv(REPO_ROOT / ".env")
-    url = os.getenv("SUPABASE_DB_URL", "").strip()
+    # on Vercel, the name Neon's integration gives its direct connection (ADR 0081)
+    url = (os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL_UNPOOLED", "")).strip()
     if not url:
         raise SystemExit(
             "SUPABASE_DB_URL is missing.\n"
@@ -96,7 +97,8 @@ POOL_MAX = 6
 def open_pool(db_url: str | None = None, max_size: int = POOL_MAX) -> ConnectionPool:
     """A pool of autocommit connections for the app's parallel branches; use it as a context manager
     (opened on entry, closed on exit) and borrow with `with pool.connection() as conn:`. A borrower that
-    waits past `timeout` gets `PoolTimeout` (an `OperationalError`); a broken connection is replaced.
+    waits past `timeout` gets `PoolTimeout` (an `OperationalError`); a connection is checked before it is
+    lent, as a hosted database that sleeps when idle (Neon, ADR 0081) closes them all.
     Docs: https://www.psycopg.org/psycopg3/docs/advanced/pool.html (psycopg_pool 3.3, `open` passed
     explicitly as the docs ask)."""
     return ConnectionPool(
@@ -104,6 +106,7 @@ def open_pool(db_url: str | None = None, max_size: int = POOL_MAX) -> Connection
         min_size=1,
         max_size=max_size,
         kwargs={"autocommit": True},
+        check=ConnectionPool.check_connection,
         open=False,
         name="ask-dart",
         timeout=10.0,

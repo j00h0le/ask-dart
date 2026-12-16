@@ -4,6 +4,7 @@
     api_answer     a finished question: pipeline, mode, outcome, stop, steps, usd, first_step_seconds, seconds
     api_left       the client left before the end
     api_error      an unexpected failure: its type and place
+    old_threads_deleted  at the start: how many conversations were past their 30 days
     lean_*         v2's own lines (tool calls, limits reached, model errors)
     llm_*, question_failed, answer_*, ...
                    v1's own lines (model calls and retries, failures, claims dropped)

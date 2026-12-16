@@ -1,6 +1,6 @@
 # ADR 0036: BGE-M3 is the embedding model
 
-Date: 2026-11-26 · Status: accepted (owner, 2026-11-26) · Settles SPEC §3's "Solar or BGE-M3"; schema and setting follow ADR 0028 · Table text settled by ADR 0040 (full text stays)
+Date: 2026-11-26 · Status: accepted (owner, 2026-11-26) · Settles SPEC §3's "Solar or BGE-M3"; schema and setting follow ADR 0028 · Table text settled by ADR 0040 (full text stays) · Question embedding in the hosted app: ADR 0081
 
 ## Context
 Step 4 adds vector search beside keyword search. The model has to embed Korean prose and, mostly, Korean tables: 82% of chunks are tables. Embedding the full corpus takes hours, and a later switch means re-embedding everything side by side (ADR 0028). So task 4.2 tested candidates on a sample first. Numbers and method are in `research/findings/embedding-spike.md`. The test used:

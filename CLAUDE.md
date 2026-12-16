@@ -118,9 +118,9 @@ These skills load only when the work looks like their description, so use them e
 6. The two pipelines (ADR 0035, 0078):
    - ~~6a. v1, the plain pipeline: query understanding, one search per sub-question, generation, claim verification (answer / partial / refuse), conversation memory, probe set → first answer-level eval~~ (done)
    - ~~6b. v2 and serving: the agent (one ReAct agent, five tools, a number check), Ragas for both, v2's reports, then memory, FastAPI with streaming and guardrails for both → v1 and v2 compared~~ (done)
-7. ~~Next.js UI with v1 and v2 as separate spaces and live steps~~ (done, on the local stack). *Hosted version, after 9:* hosting, scheduled ingest, security pass, `/ship`, deployment
+7. ~~Next.js UI with v1 and v2 as separate spaces and live steps~~ (done), deployed on Vercel with Neon (done, ADR 0081). *Later:* scheduled ingest
 8. *Hosted version, after 9:* GitHub Actions eval gate, for both pipelines
-9. ~~On the local stack (ADR 0080): final scoring + the comparison write-up (v1 vs. v2 by question type) + judge check + failures + portfolio deliverables~~ (done). **Next: the hosted version** (7's last part, then 8)
+9. ~~On the local stack (ADR 0080): final scoring + the comparison write-up (v1 vs. v2 by question type) + judge check + failures + portfolio deliverables~~ (done). **Next:** 8 and the scheduled ingest, if wanted
 10. Optional: caching
 
 ## Rules

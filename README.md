@@ -2,6 +2,8 @@
 
 Ask a question about a Korean listed company, in Korean or English, and get an answer drawn from its official filings, with every claim linked to the passage it came from. Ask DART covers 30 companies: their DART 사업보고서 (annual reports), the current year's 분기·반기보고서 (quarterly and half-year reports) and 주요사항보고서 (major-event reports).
 
+**Try it: [askdart.jooholee.dev](https://askdart.jooholee.dev).** After a quiet spell the first visit takes about 20 seconds to wake it.
+
 > 삼성전자와 SK하이닉스의 2025년 영업이익을 비교해줘
 > *Compare Samsung Electronics' and SK hynix's 2025 operating profit.*
 
@@ -146,4 +148,5 @@ cd frontend && npm ci && npm run dev
 | 6b | v2, the agent, with reports; the API for both; v1 and v2 compared | done |
 | 7 | Web UI with v1 and v2 as separate spaces, live steps, sources and a page on how they work, on the local stack | done |
 | 9 | Final scoring, the comparison write-up, demo video | done |
-| Later | A hosted version: deployment and a CI eval gate ([ADR 0080](docs/adr/0080-portfolio-first-on-the-local-stack.md)) | after 9 |
+| 7, hosted | Deployed on Vercel, with Neon for the database ([ADR 0081](docs/adr/0081-hosting-on-vercel-with-neon.md)) | done |
+| Later | A CI eval gate and a scheduled ingest ([ADR 0080](docs/adr/0080-portfolio-first-on-the-local-stack.md)) | open |

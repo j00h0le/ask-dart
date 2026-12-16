@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import logging
 import math
+import sys
 from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 
 import pytest
 
 from backend.ingest import embed as job
+from backend.search import embed as embed_module
 from backend.search.embed import (
     ACTIVE,
     BadVector,
@@ -617,3 +620,46 @@ def test_encode_runs_one_call_at_a_time_across_threads():
         t.join(5)
 
     assert peak[0] == 1
+
+
+def test_the_hosted_api_loads_the_half_size_model_packed_with_it(monkeypatch, tmp_path):
+    """ADR 0081. The same weights at half the size; everywhere else the pinned ones are downloaded."""
+    loaded = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            loaded.append((name, kwargs))
+
+        def get_sentence_embedding_dimension(self):
+            return ACTIVE.dims
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=Model))
+    monkeypatch.delenv("BGE_M3_HALF", raising=False)
+    embed_module.load_embedder(ACTIVE)
+    monkeypatch.setenv("BGE_M3_HALF", str(tmp_path))
+    embed_module.load_embedder(ACTIVE)
+    assert loaded == [
+        (ACTIVE.name, {"revision": ACTIVE.revision, "device": None}),
+        (str(tmp_path), {"device": "cpu", "model_kwargs": {"dtype": "float16"}}),
+    ]
+    with pytest.raises(RuntimeError, match="BGE_M3_HALF"):
+        embed_module.load_embedder(replace(ACTIVE, name="other/model"))
+
+
+def test_the_image_packs_the_pinned_weights_at_half_precision(monkeypatch):
+    calls = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            calls.append((name, kwargs["revision"]))
+
+        def half(self):
+            calls.append("half")
+            return self
+
+        def save(self, folder):
+            calls.append(folder)
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=Model))
+    embed_module.save_half("/models/bge-m3")
+    assert calls == [(ACTIVE.name, ACTIVE.revision), "half", "/models/bge-m3"]

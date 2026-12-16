@@ -49,6 +49,7 @@ from backend.ingest.store import get_db_url
 ALLOWED_TYPES: tuple[tuple[str, str], ...] = (("backend.agent.understand", "Turn"),)
 SCHEMA = "langgraph"
 POOL_MAX = 4  # a turn reads its thread once and saves it once
+KEEP_DAYS = 30  # after a conversation's last question (owner, 2026-12-16; ADR 0081)
 
 
 def serializer() -> JsonPlusSerializer:
@@ -88,6 +89,7 @@ def open_checkpointer(db_url: str | None = None, *, schema: str = SCHEMA) -> Ite
         # the settings `PostgresSaver.from_conn_string` uses
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
         configure=configure,
+        check=ConnectionPool.check_connection,  # as `store.open_pool`
         name="ask-dart-memory",
         timeout=10.0,
         open=False,
@@ -97,3 +99,17 @@ def open_checkpointer(db_url: str | None = None, *, schema: str = SCHEMA) -> Ite
         saver = PostgresSaver(pool, serde=serializer())
         saver.setup()
         yield saver
+
+
+def forget_old_threads(memory: PostgresSaver) -> int:
+    """Delete the conversations with no question in the last `KEEP_DAYS`; how many there were. The API runs
+    it as it starts, which on Vercel is the first visit after a quiet spell: until then they stay."""
+    with memory.conn.connection() as conn:
+        old = conn.execute(
+            "select thread_id from checkpoints group by thread_id"
+            " having max((checkpoint->>'ts')::timestamptz) < now() - make_interval(days => %s)",
+            (KEEP_DAYS,),
+        ).fetchall()
+    for row in old:
+        memory.delete_thread(row["thread_id"])
+    return len(old)

@@ -96,6 +96,16 @@ def test_financial_row_follows_the_column_order():
     assert row["three_month_amount"] is None
 
 
+def test_on_vercel_the_database_is_neons_direct_connection(monkeypatch):
+    """The name Neon's integration gives it (ADR 0081); a local URL comes first."""
+    monkeypatch.setattr(store, "load_dotenv", lambda *_: None)
+    monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://neon")
+    assert store.get_db_url() == "postgresql://neon"
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://local")
+    assert store.get_db_url() == "postgresql://local"
+
+
 def test_missing_db_url_explains_what_to_do(monkeypatch):
     monkeypatch.setattr(store, "load_dotenv", lambda *_: None)
     monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
@@ -533,3 +543,14 @@ def test_replace_report_facts_writes_every_fact_as_printed_and_a_reload_keeps_th
 
     store.replace_filing(conn, FILING, [], [])  # a re-ingest deletes the filing's facts
     assert conn.execute(query, (FILING.rcept_no,)).fetchall() == []
+
+
+@pytest.mark.integration
+def test_a_pool_replaces_a_connection_the_database_closed_while_it_slept():
+    """A hosted database that sleeps when idle closes every connection; the next question must not fail."""
+    with store.open_pool(max_size=1) as pool, store.connect() as other:
+        with pool.connection() as conn:
+            pid = conn.info.backend_pid
+        other.execute("select pg_terminate_backend(%s)", (pid,))
+        with pool.connection() as conn:
+            assert conn.execute("select 1").fetchone() == (1,)

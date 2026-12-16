@@ -1,0 +1,16 @@
+# Only what the website and the API are built from goes to Vercel: no .env, filings cache or test sets.
+/*
+!/frontend
+!/backend
+!/evals
+/evals/*
+!/evals/corpus_snapshot.json
+!/Dockerfile
+!/.dockerignore
+!/pyproject.toml
+!/uv.lock
+!/vercel.json
+.env*
+node_modules
+.next
+__pycache__
