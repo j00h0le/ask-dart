@@ -11,7 +11,7 @@ Date: 2026-12-16 · Status: accepted (owner, 2026-12-16) · Amends ADR 0018 (Sup
 1. **One Vercel project, two services** (`vercel.json`; Services and container images are in beta): the Next.js app, and the API from our `Dockerfile` at `/api`.
 2. **BGE-M3 is in the image, at half precision** (`BGE_M3_HALF`). Local runs, ingestion and the evals keep the full weights.
 3. **The hosted database is Neon,** from Vercel's Marketplace, in Washington, D.C. beside the API. It bills by use and sleeps when idle. Development stays on local Supabase, and `scripts/copy_database.sh` copies it over.
-4. **Limits are counted in the database** (`public.api_usage`), a visitor as a keyed hash, rows kept a day.
+4. **Limits are counted in the database** (`public.api_usage`), a visitor as a keyed hash, rows kept a day. Several copies can start many questions before any cost is known, so all visitors together also get 10 questions a minute.
 
 ## Measured (2026-12-16)
 - Half against full precision, the 103 development questions over the whole corpus: the same first passage for all, 99.9% of the top 10 shared. Peak memory 2.2 GB in a 4 GB container; full precision took 3.9 GB.

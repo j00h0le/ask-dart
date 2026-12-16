@@ -76,7 +76,7 @@ export const ko = {
   filingsLoading: "불러오는 중… 처음에는 20초쯤 걸릴 수 있습니다.",
   filingsFailed: "공시 목록을 불러오지 못했습니다.",
   footer:
-    "자료: 금융감독원 전자공시시스템(DART). 답변의 정확성을 보장하지 않으며, 투자 조언이 아닙니다.",
+    "자료: 금융감독원 전자공시시스템(DART). 답변의 정확성을 보장하지 않으며, 투자 조언이 아닙니다. 질문은 답변을 위해 외부 AI 서비스로 전송되고 대화는 저장되니, 개인정보를 입력하지 마세요.",
   placeholder: "예: 삼성전자 2025년 영업이익은?",
   newChat: "새 대화",
   otherLanguage: "English",
@@ -239,7 +239,7 @@ export const en: Labels = {
   filingsLoading: "Loading… the first visit can take about 20 seconds.",
   filingsFailed: "The list of filings couldn't be loaded.",
   footer:
-    "Data: DART, the Financial Supervisory Service's filing system. Accuracy is not guaranteed, and nothing here is investment advice.",
+    "Data: DART, the Financial Supervisory Service's filing system. Accuracy is not guaranteed, and nothing here is investment advice. Questions are sent to outside AI services to be answered, and conversations are saved, so please don't enter personal information.",
   placeholder: "e.g. LG Chem's profit in 2025?", // one line on a phone
   newChat: "New chat",
   otherLanguage: "한국어",

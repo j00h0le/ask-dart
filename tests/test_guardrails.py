@@ -19,7 +19,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from backend import tracing
 from backend.api import app as api
-from backend.api.guardrails import Guardrails, PostgresUsage, client_key
+from backend.api.guardrails import EVERYONE, Guardrails, PostgresUsage, client_key
 from backend.api.logs import json_handler
 from backend.ingest import store
 from backend.lean.agent import cost_usd
@@ -57,6 +57,16 @@ def test_each_client_has_its_own_rate_and_a_bad_request_uses_none_of_it():
     with client(FakeModel([text_reply("A")]), guardrails=Guardrails(rate="1/minute")) as c:
         assert c.post("/ask", json={"question": ""}).status_code == 422
         assert ask(c)[-1][0] == "result"
+
+
+def test_many_addresses_at_once_share_one_rate_so_a_burst_cant_outrun_the_daily_cap():
+    """The cap sees a question's cost only as its calls end: a burst would all get in before the first."""
+    g = Guardrails()
+    for n in range(EVERYONE.amount):
+        g.admit(f"10.0.0.{n}")
+    with pytest.raises(HTTPException) as refused:
+        g.admit("10.0.1.1")
+    assert refused.value.detail["code"] == "rate_limit"
 
 
 def test_an_ipv6_client_is_its_network_since_it_can_change_address_within_it():
@@ -143,7 +153,7 @@ def test_the_health_check_is_never_rate_limited_and_stays_out_of_the_logs(lines)
 
 
 class RecordingPool:
-    """Stands in for the database: what is sent to it, and one answer for every query."""
+    """Stands in for the database: what is sent to it, and the answer to a sum."""
 
     def __init__(self, conninfo="postgresql://u:secret@db/one", answer=None):
         self.conninfo, self.answer, self.sent = conninfo, answer, []
@@ -157,7 +167,7 @@ class RecordingPool:
         return self
 
     def fetchone(self):
-        return self.answer
+        return self.answer if "sum(" in self.sent[-1][0] else None
 
 
 def test_an_address_never_reaches_the_database_and_its_hash_needs_the_databases_secret():
@@ -177,19 +187,18 @@ def test_a_database_total_past_the_cap_refuses_and_records_no_question():
     pool = RecordingPool(answer=(5.0,))
     g = Guardrails("5/day", daily_usd=3.0, usage=PostgresUsage(pool))
     g.charge(0.5)
-    g.rates = []  # this fake has one answer for every query: leave only the budget's
     with pytest.raises(HTTPException) as refused:
         g.admit("10.0.0.1")
     assert refused.value.detail["code"] == "daily_limit"
-    assert [q.split()[0] for q, _ in pool.sent] == ["insert", "select"]
+    assert [params[1] for q, params in pool.sent if q.startswith("insert")] == [0.5]  # the charge
 
 
 @pytest.fixture
 def copies():
     """Two copies of the API, each with its own connections to one database; a far-off day, so real use
-    of the local database is neither read nor deleted."""
-    now = [datetime(2001, 1, 2, 3, 0, tzinfo=UTC)]
-    clear = "delete from public.api_usage where at < '2002-01-01'"
+    of the local database isn't counted (asking clears its old rows, as a real question does)."""
+    now = [datetime(2101, 1, 2, 3, 0, tzinfo=UTC)]
+    clear = "delete from public.api_usage where at > '2100-01-01'"
     with store.open_pool() as one, store.open_pool() as two:
         with one.connection() as conn:
             conn.execute(clear)
@@ -217,6 +226,15 @@ def test_copies_share_one_rate_and_a_refused_question_counts_for_nothing(copies)
 
 
 @pytest.mark.integration
+def test_copies_share_the_rate_for_everyone(copies):
+    _, _, (one, other) = copies
+    for n in range(EVERYONE.amount):
+        (one if n % 2 else other).admit(f"10.0.0.{n}")
+    with pytest.raises(HTTPException):
+        one.admit("10.0.1.1")
+
+
+@pytest.mark.integration
 def test_copies_share_one_daily_budget(copies):
     now, _, (a, b) = copies
     a.charge(0.6)
@@ -236,7 +254,7 @@ def test_no_address_is_stored_and_the_next_day_the_rows_are_deleted(copies):
 
     def rows():
         with pool.connection() as conn:
-            return conn.execute("select * from public.api_usage where at < '2002-01-01'").fetchall()
+            return conn.execute("select * from public.api_usage where at > '2100-01-01'").fetchall()
 
     g.admit("10.0.0.1")
     assert len(rows()) == 1 and "10.0.0.1" not in repr(rows())

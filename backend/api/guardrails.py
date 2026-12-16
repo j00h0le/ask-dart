@@ -32,13 +32,16 @@ from fastapi import HTTPException
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
-from limits import parse_many
+from limits import parse, parse_many
 from psycopg_pool import ConnectionPool
 
 from backend.lean.agent import cost_usd
 
 RATE_LIMIT = "5/minute; 50/day"
 DAILY_USD = 3.0
+# All visitors together. A question's cost is known only as its calls end, so without this a burst from many
+# addresses would all start before the daily cap saw any of it.
+EVERYONE = parse("10/minute")
 KOREA = timezone(timedelta(hours=9))
 
 
@@ -68,8 +71,8 @@ class Usage(Protocol):
 
     def spent(self, usd: float, at: datetime) -> None: ...
 
-    def nth_last(self, client: str, n: int, since: datetime) -> datetime | None:
-        """When the client asked its nth-last question after `since`; None if it asked fewer."""
+    def nth_last(self, client: str | None, n: int, since: datetime) -> datetime | None:
+        """When the client (None: anyone) asked its nth-last question after `since`; None if fewer."""
         ...
 
     def total_usd(self, since: datetime, until: datetime) -> float: ...
@@ -93,9 +96,11 @@ class MemoryUsage:
         with self._lock:
             self._costs.append((usd, at))
 
-    def nth_last(self, client: str, n: int, since: datetime) -> datetime | None:
+    def nth_last(self, client: str | None, n: int, since: datetime) -> datetime | None:
         with self._lock:
-            times = sorted((at for c, at in self._questions if c == client and at > since), reverse=True)
+            times = sorted(
+                (at for c, at in self._questions if client in (None, c) and at > since), reverse=True
+            )
         return times[n - 1] if len(times) >= n else None
 
     def total_usd(self, since: datetime, until: datetime) -> float:
@@ -129,12 +134,13 @@ class PostgresUsage:
         with self._pool.connection() as conn:
             conn.execute("insert into public.api_usage (at, usd) values (%s, %s)", (at, usd))
 
-    def nth_last(self, client: str, n: int, since: datetime) -> datetime | None:
+    def nth_last(self, client: str | None, n: int, since: datetime) -> datetime | None:
+        key = None if client is None else self._hash(client)
         with self._pool.connection() as conn:
             row = conn.execute(
-                "select at from public.api_usage where client = %s and at > %s"
-                " order by at desc offset %s limit 1",
-                (self._hash(client), since, n - 1),
+                "select at from public.api_usage where client is not null"
+                " and (%s::text is null or client = %s) and at > %s order by at desc offset %s limit 1",
+                (key, key, since, n - 1),
             ).fetchone()
         return row[0] if row else None
 
@@ -186,9 +192,9 @@ class Guardrails(BaseCallbackHandler):
     def admit(self, host: str) -> None:
         """Counts the question, or refuses it; a refused one isn't counted."""
         client, now = client_key(host), self.now()
-        for rate in self.rates:
+        for who, rate in [*((client, r) for r in self.rates), (None, EVERYONE)]:
             window = timedelta(seconds=rate.get_expiry())
-            if oldest := self._usage.nth_last(client, rate.amount, now - window):
+            if oldest := self._usage.nth_last(who, rate.amount, now - window):
                 wait = (oldest + window - now).total_seconds()
                 raise refusal(429, "rate_limit", "Too many questions. Please wait a little.", wait)
         if self.spent_usd >= self.daily_usd:
