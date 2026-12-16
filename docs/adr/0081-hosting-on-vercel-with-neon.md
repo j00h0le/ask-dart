@@ -17,6 +17,8 @@ Date: 2026-12-16 · Status: accepted (owner, 2026-12-16) · Amends ADR 0018 (Sup
 - Half against full precision, the 103 development questions over the whole corpus: the same first passage for all, 99.9% of the top 10 shared. Peak memory 2.2 GB in a 4 GB container; full precision took 3.9 GB.
 - On Vercel (2 vCPU, 4 GB), the model alone: about 0.7 s a question and 12–13 s to wake from idle. The whole API's wake-up is to be measured once deployed.
 - The copy on plain Postgres 17 with pgvector, 1 GB of memory: 1.3 GB on disk, 99.8% of the top 50 shared with the local database, the same speed.
+- The copy on Neon (Launch, Postgres 18.7, limits that match a 1 CU ceiling), 103 questions each way: the same first passage for all 206 searches, 99.9% of the top 50 shared. Searches timed from the owner's Mac, less 5 round trips of about 0.2 s, so estimates: one company about 0.1 s median; the whole corpus about 0.6 s warm against 0.4 s on the Mac, and 1.0 s median, 5.7 s p95 just after a wake-up. S5 is read once the API runs beside it.
+- Neon slept within 7 idle minutes; the first connection afterwards took about 1 s longer.
 
 ## Consequences
 - The first visitor after a quiet spell waits for the API to start. The page asks for the filings list on opening, so it starts then.
