@@ -330,7 +330,7 @@ question (+ thread history)
 
 **Memory:** a LangGraph checkpointer per chat thread (`thread_id`) keeps the conversation's questions and answers (v1 also its pending ask-back); filing text never enters a checkpoint, and a turn with no answer is not kept. No scheduled cleanup for now (ADR 0078).
 
-**Guardrails:** rate limiting per client and a daily cost cap (`backend/api/guardrails.py`; kept in the API's one process), per-question limits, refusal outside the corpus, no ingestion from the public app.
+**Guardrails:** rate limiting per client and a daily cost cap (`backend/api/guardrails.py`; counted in the database, shared by every copy of the API; ADR 0081), per-question limits, refusal outside the corpus, no ingestion from the public app.
 
 **Model calls:** v1's go through our model-call layer (ADR 0029, 0046), v2's through LangChain. Fixed parts first for prompt caching (system prompt, tool definitions); a timeout shorter than the question's time limit and limited retries on errors that can pass; filing text and user input marked as data, never instructions; tool inputs validated in code before they run; the graph stops when the client disconnects.
 

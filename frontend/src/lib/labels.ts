@@ -73,7 +73,7 @@ export const ko = {
   ] as Example[],
   filings: "수록 공시",
   filingsCount: (companies: number, filings: number) => `${companies}개 회사 · ${filings}건`,
-  filingsLoading: "불러오는 중…",
+  filingsLoading: "불러오는 중… 처음에는 20초쯤 걸릴 수 있습니다.",
   filingsFailed: "공시 목록을 불러오지 못했습니다.",
   footer:
     "자료: 금융감독원 전자공시시스템(DART). 답변의 정확성을 보장하지 않으며, 투자 조언이 아닙니다.",
@@ -236,7 +236,7 @@ export const en: Labels = {
   ],
   filings: "Covered filings",
   filingsCount: (companies, filings) => `${companies} companies · ${filings} filings`,
-  filingsLoading: "Loading…",
+  filingsLoading: "Loading… the first visit can take about 20 seconds.",
   filingsFailed: "The list of filings couldn't be loaded.",
   footer:
     "Data: DART, the Financial Supervisory Service's filing system. Accuracy is not guaranteed, and nothing here is investment advice.",

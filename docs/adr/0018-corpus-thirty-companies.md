@@ -1,6 +1,6 @@
 # ADR 0018: Widen the corpus to 30 companies (10 large + 20 mid-caps)
 
-Date: 2026-11-23 · Status: accepted (owner) · Amends ADR 0012 (company list)
+Date: 2026-11-23 · Status: accepted (owner); hosted database amended by 0081 · Amends ADR 0012 (company list)
 
 ## Context
 ADR 0012 chose 10 large KOSPI companies. A project review found that with so few companies the metadata filter does most of the work: most questions become "find the section in one report", which a simple pipeline answers as well as the agent. That risks a weak ablation story for an agentic project (SPEC §2, criterion 5). The demo would also refuse every company outside the 10, and 10 large companies show little variety in report layouts.

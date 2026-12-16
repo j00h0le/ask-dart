@@ -59,7 +59,7 @@ from backend.api.events import (
     from_result,
     from_step,
 )
-from backend.api.guardrails import Guardrails, refusal
+from backend.api.guardrails import Guardrails, PostgresUsage, refusal
 from backend.ingest import store
 from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Result, new_model, stream_answer
@@ -109,8 +109,8 @@ def open_runtime() -> Iterator[Runtime]:
     load_dotenv(REPO / ".env")
     logs.configure()
     check_tracing()
-    guardrails = Guardrails.from_env()
     with open_checkpointer() as memory, open_toolboxes() as toolbox:
+        guardrails = Guardrails.from_env(PostgresUsage(toolbox().db))
         models: dict[Mode, Any] = {"answer": new_model(), "report": new_model(mode="report")}
 
         def filings() -> list[Filing]:

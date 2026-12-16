@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import threading
 from collections.abc import Sequence
@@ -149,13 +150,27 @@ class SentenceTransformerEmbedder:
 
 def load_embedder(spec: EmbeddingSpec, device: str | None = None) -> SentenceTransformerEmbedder:
     """Load the pinned weights (downloaded once to the Hugging Face cache, ~2.3 GB). Needs the
-    `embed` dependency group: `uv sync --group embed`."""
+    `embed` dependency group: `uv sync --group embed`. With `BGE_M3_HALF` set (the Docker image), the
+    half-precision copy `save_half` made in that folder instead: half the memory, and on the 103
+    development questions the same first passage every time (ADR 0081)."""
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer(spec.name, revision=spec.revision, device=device)
+    if half := os.environ.get("BGE_M3_HALF"):
+        if (spec.name, spec.revision) != (ACTIVE.name, ACTIVE.revision):
+            raise RuntimeError(f"BGE_M3_HALF holds {ACTIVE.name}, not {spec.name}")
+        model = SentenceTransformer(half, device="cpu", model_kwargs={"dtype": "float16"})
+    else:
+        model = SentenceTransformer(spec.name, revision=spec.revision, device=device)
     model.max_seq_length = 8192
     if model.get_sentence_embedding_dimension() != spec.dims:
         raise RuntimeError(
             f"{spec.name} gives {model.get_sentence_embedding_dimension()} dims, expected {spec.dims}"
         )
     return SentenceTransformerEmbedder(model)
+
+
+def save_half(folder: str) -> None:
+    """The active model's weights in half precision, for the Docker image."""
+    from sentence_transformers import SentenceTransformer
+
+    SentenceTransformer(ACTIVE.name, revision=ACTIVE.revision, device="cpu").half().save(folder)

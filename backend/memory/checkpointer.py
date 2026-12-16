@@ -88,6 +88,7 @@ def open_checkpointer(db_url: str | None = None, *, schema: str = SCHEMA) -> Ite
         # the settings `PostgresSaver.from_conn_string` uses
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
         configure=configure,
+        check=ConnectionPool.check_connection,  # as `store.open_pool`
         name="ask-dart-memory",
         timeout=10.0,
         open=False,
