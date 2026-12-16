@@ -12,6 +12,8 @@ Two ways of answering are built on one foundation and compared, with no winner d
 
 Both cite their sources, say what they couldn't find, and refuse when the filings don't support an answer. Both are measured on a locked test set written before the system was built.
 
+![v2 answering why Kakao lost over ₩1 trillion in 2023 and how it returned to profit in 2025: every claim cited, the retrieval trace and one cited source table open on the right](docs/images/ask-dart-v2-answer.jpg)
+
 A personal portfolio project. Data comes from DART (금융감독원 전자공시시스템) through the OpenDART API; nothing here is investment advice.
 
 ## How it works

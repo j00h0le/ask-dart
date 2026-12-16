@@ -61,6 +61,8 @@ The v1–v2 numbers and what they mean: [`docs/COMPARISON.md`](COMPARISON.md).
 
 ## Bookmark: the case-study page (paused 2026-12-08)
 
+*Superseded 2026-12-15: the page is built in the portfolio repo with the final scores (task 9.9). What follows is the draft, kept as history; its {score} and [validate] marks were settled there.*
+
 The page will be one project on the owner's portfolio site, a separate repo with its own design. Its
 "Product, System, Insight" sections are placeholders; each project can have its own.
 

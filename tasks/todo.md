@@ -99,21 +99,23 @@ The judge checked is Ragas answer accuracy, the AI score the comparison reports.
 - Done: README rewritten (three Mermaid diagrams, final results on the 143 with held-out and research lines, run steps for API and UI); the page shows v2 at 94% / 91% / $0.028 and links to task 9.3's scores. API, a v2 question ($0.011) and the UI run as written; the diagrams are not yet seen rendered (GitHub draws them on push).
 
 ### Task 9.8: The demo video and screenshots
-- [ ] A shot list for 60 seconds (SPEC §14): one comparison question in v1 and v2 with live steps, a partial answer, one failure and its fix. Each question tried live first
-- [ ] Screenshots of both spaces, the source viewer, a v2 report and the pipelines page, with no personal details in frame
-- [ ] The owner records the video and picks where it is hosted; the README links it
+- [x] A shot list for 60 seconds (SPEC §14): one comparison question in v1 and v2 with live steps, a partial answer, one failure and its fix. Each question tried live first
+- [x] Screenshots of both spaces, the source viewer, a v2 report and the pipelines page, with no personal details in frame
+- [x] The owner records the video and picks where it is hosted; the README links it
 - Verify: the owner watches it; the links open
 - Files: `docs/demo.md` (new, the shot list), `docs/images/` (new), `README.md`
 - Skills: `agent-skills:browser-testing-with-devtools`
 - Depends on: 9.7 · Size: S
+- Done 2026-12-16, in the portfolio repo: the owner recorded one v2 research question (Kakao's 2023 loss and 2025 return to profit) in place of the shot list; one product still, copied to `docs/images/` and shown in the README. The README links the video once the portfolio is hosted.
 
 ### Task 9.9: The case-study page's contents
-- [ ] The owner settles the open points in `docs/portfolio-notes.md`'s bookmark: the sections, the role and dates shown, the main user
-- [ ] The page's text, with final scores, ready to paste. Each **[validate]** claim is checked, reworded as an opinion, or cut
-- [ ] The page itself is built in the portfolio site's own repo, in its own session
+- [x] The owner settles the open points in `docs/portfolio-notes.md`'s bookmark: the sections, the role and dates shown, the main user
+- [x] The page's text, with final scores, ready to paste. Each **[validate]** claim is checked, reworded as an opinion, or cut
+- [x] The page itself is built in the portfolio site's own repo, in its own session
 - Verify: the owner approves the text; no {score} or [validate] left
 - Files: `docs/portfolio-notes.md`
 - Depends on: 9.6; images from 9.8 · Size: M
+- Done 2026-12-15, in the portfolio repo (`project-alpha.md`): sections, user and text settled with the owner; no {score} or [validate] left on the page. The draft in `docs/portfolio-notes.md` is kept as history.
 
 ### Checkpoint 9: the portfolio on the local stack
 - [ ] `scripts/check.sh full` passes; the freeze check is clean
