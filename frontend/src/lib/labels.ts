@@ -64,12 +64,12 @@ export const ko = {
     scoresNote: "최종 측정, 2026년 12월. 답할 수 없는 질문에는 거절하거나, 질문한 내용이 공시에 없다고 밝히는 일부 답변을 하면 맞는 것으로 봅니다. 개발 중 한 번도 보지 않은 질문 20개에서는 기본 방식이 70%, 에이전트 방식이 100% 맞게 선택했고, 질문한 수치는 각각 61%, 89%가 정확했습니다. 한 번씩만 측정해 작은 차이는 우연일 수 있습니다.",
     fullResults: "전체 결과 보기 (영어)",
   },
-  // not from the locked test sets (`evals/`)
+  // not from the locked test sets (`evals/`); each needs the filings' text, so the agent searches and reranks
   examples: [
-    { kind: "수치", question: "LG화학의 2025년 영업이익은?", mode: "answer" },
-    { kind: "비교", question: "삼성전자와 SK하이닉스의 2025년 영업이익을 비교해줘", mode: "answer" },
-    { kind: "주요 사건", question: "NAVER가 2026년에 결정한 유상증자의 목적과 규모는?", mode: "answer" },
-    { kind: "보고서", question: "삼성전자의 2025년 실적을 2024년과 비교하는 보고서를 써줘", mode: "report" },
+    { kind: "회사 비교", question: "삼성전자와 SK하이닉스는 2025년 사업보고서에서 AI 메모리 수요와 경쟁 상황을 각각 어떻게 설명해?", mode: "answer" },
+    { kind: "연도별 변화", question: "현대자동차의 전동화 전략은 2024년과 2025년 사업보고서 사이에 어떻게 달라졌어?", mode: "answer" },
+    { kind: "원인 분석", question: "LG에너지솔루션의 2025년 매출은 줄었는데 영업이익은 왜 늘었어?", mode: "answer" },
+    { kind: "보고서", question: "하이브와 JYP엔터테인먼트의 2025년 사업 전략과 위험 요인을 비교하는 보고서를 써줘", mode: "report" },
   ] as Example[],
   filings: "수록 공시",
   filingsCount: (companies: number, filings: number) => `${companies}개 회사 · ${filings}건`,
@@ -229,10 +229,10 @@ export const en: Labels = {
     fullResults: "See the full results",
   },
   examples: [
-    { kind: "Figure", question: "What was LG Chem's operating profit in 2025?", mode: "answer" },
-    { kind: "Comparison", question: "Compare Samsung Electronics' and SK Hynix's 2025 operating profit", mode: "answer" },
-    { kind: "Event", question: "What are the purpose and size of the share issue NAVER decided on in 2026?", mode: "answer" },
-    { kind: "Report", question: "Write a report comparing Samsung Electronics' 2025 results with 2024", mode: "report" },
+    { kind: "Two companies", question: "How do Samsung Electronics and SK Hynix each describe AI memory demand and competition in their 2025 annual reports?", mode: "answer" },
+    { kind: "Year to year", question: "How did Hyundai Motor's electrification strategy change between its 2024 and 2025 annual reports?", mode: "answer" },
+    { kind: "Cause", question: "Why did LG Energy Solution's operating profit rise in 2025 while its revenue fell?", mode: "answer" },
+    { kind: "Report", question: "Write a report comparing HYBE's and JYP Entertainment's 2025 business strategies and risks", mode: "report" },
   ],
   filings: "Covered filings",
   filingsCount: (companies, filings) => `${companies} companies · ${filings} filings`,

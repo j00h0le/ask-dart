@@ -1,13 +1,18 @@
-/** A choice remembered in the browser. The server renders `fallback`. */
+/** A choice remembered in the browser, for good or (`sessionStorage`) while the tab is open. The server renders `fallback`. */
 import { useSyncExternalStore } from "react";
 
-export function savedChoice<T extends string>(key: string, values: readonly T[], fallback: T) {
+export function savedChoice<T extends string>(
+  key: string,
+  values: readonly T[],
+  fallback: T,
+  storage: () => Storage = () => localStorage, // a function: a browser that blocks storage throws on the name itself
+) {
   const listeners = new Set<() => void>();
   let current: T | undefined;
 
   function read(): T {
     try {
-      const value = localStorage.getItem(key);
+      const value = storage().getItem(key);
       return values.find((v) => v === value) ?? fallback;
     } catch {
       return fallback;
@@ -19,7 +24,7 @@ export function savedChoice<T extends string>(key: string, values: readonly T[],
   function set(value: T) {
     current = value;
     try {
-      localStorage.setItem(key, value);
+      storage().setItem(key, value);
     } catch {
       // storage is blocked: the choice lasts until the page is left
     }
