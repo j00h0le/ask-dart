@@ -23,3 +23,8 @@ reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoi
 id = "PYSEC-2026-4406" # orjson, through LangGraph (row E2)
 ignoreUntil = 2027-03-15
 reason = "No fixed version. Our code doesn't call orjson; it serializes checkpoints our own code writes, local stack only. Look again before deployment."
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9" # pillow, through Ragas (row E3)
+ignoreUntil = 2027-03-28
+reason = "No fixed version. Needs a crafted image and Pillow's ImageMath: our code doesn't use Pillow, and no other installed package names ImageMath."
