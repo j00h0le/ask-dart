@@ -63,7 +63,7 @@ from backend.api.guardrails import Guardrails, PostgresUsage, refusal
 from backend.ingest import store
 from backend.ingest.dart_client import Filing
 from backend.lean.agent import Mode, Result, new_model, stream_answer
-from backend.lean.live import REPO, open_toolboxes
+from backend.lean.live import REPO, BackgroundEmbedder, open_toolboxes
 from backend.memory.checkpointer import forget_old_threads, open_checkpointer
 
 log = logging.getLogger(__name__)
@@ -81,6 +81,7 @@ class Runtime:
     memory: Any
     guardrails: Guardrails
     filings: Callable[[], list[Filing]]  # every stored filing
+    ready: Callable[[], Any]  # returns once the search model is loaded
     _busy: set[str] = field(default_factory=set)
     _lock: Lock = field(default_factory=Lock)
 
@@ -109,7 +110,8 @@ def open_runtime() -> Iterator[Runtime]:
     load_dotenv(REPO / ".env")
     logs.configure()
     check_tracing()
-    with open_checkpointer() as memory, open_toolboxes() as toolbox:
+    embedder = BackgroundEmbedder()  # the server must listen before it is loaded (ADR 0082)
+    with open_checkpointer() as memory, open_toolboxes(embedder=embedder) as toolbox:
         log.info("old_threads_deleted", extra={"fields": {"threads": forget_old_threads(memory)}})
         guardrails = Guardrails.from_env(PostgresUsage(toolbox().db))
         models: dict[Mode, Any] = {"answer": new_model(), "report": new_model(mode="report")}
@@ -118,7 +120,8 @@ def open_runtime() -> Iterator[Runtime]:
             with toolbox().db.connection() as conn:
                 return store.stored_filings(conn)
 
-        yield Runtime(models, toolbox, v1.new_deps(toolbox(), memory), memory, guardrails, filings)
+        deps = v1.new_deps(toolbox(), memory)
+        yield Runtime(models, toolbox, deps, memory, guardrails, filings, embedder.wait)
         tracing.flush()
 
 
@@ -145,6 +148,7 @@ def answer_events(ask: Ask, thread: str, runtime: Runtime) -> Iterator[Event]:
         thread_id=thread, pipeline=ask.pipeline, mode=ask.mode, request_id=logs.request_id.get() or ""
     )
     try:
+        runtime.ready()  # before the pipeline starts, so the wait is outside its time limit
         with closing(pipeline_steps(ask, thread, runtime)) as steps:
             for item in steps:
                 if first_step is None:
@@ -210,8 +214,9 @@ def create_app(runtime: Callable[[], AbstractContextManager[Runtime]] = open_run
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        """Up: the server takes requests only once `open_runtime` has loaded the model and reached the
-        database. It asks neither again, so a database outage later doesn't restart the API."""
+        """Up: the server takes requests only once `open_runtime` has reached the database. It
+        doesn't ask it again, so an outage later doesn't restart the API. The search model may still be
+        loading: a question waits for it (ADR 0082)."""
         return {"status": "ok"}
 
     return app

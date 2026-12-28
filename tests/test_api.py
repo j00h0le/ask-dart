@@ -10,6 +10,7 @@ import logging
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from dataclasses import replace
 from typing import Any
@@ -42,7 +43,9 @@ SEARCH = tools_reply(call("search_filings", 1, query="매출"))
 THREAD = str(uuid.uuid4())
 
 
-def runtime(model, toolbox=FakeToolbox, memory=None, guardrails=None, filings=list, v1=None):
+def runtime(
+    model, toolbox=FakeToolbox, memory=None, guardrails=None, filings=list, v1=None, ready=lambda: None
+):
     memory = memory or new_checkpointer()
     return Runtime(
         models={"answer": model, "report": model},
@@ -51,6 +54,7 @@ def runtime(model, toolbox=FakeToolbox, memory=None, guardrails=None, filings=li
         memory=memory,
         guardrails=guardrails or Guardrails(rate="1000/minute"),
         filings=filings,
+        ready=ready,
     )
 
 
@@ -630,3 +634,36 @@ def test_a_client_that_leaves_stops_v1_before_its_next_stage():
         assert g.spent_usd > 0
         assert memory.get_tuple({"configurable": {"thread_id": f"v1:{THREAD}"}}) is None
         assert parse(httpx.post(f"{url}/ask", json=body).text)[-1][0] == "result"  # the thread is free
+
+
+# ---------------------------------------------------------------- while the search model loads (ADR 0082)
+
+
+@pytest.mark.parametrize("pipeline", ["v1", "v2"])
+def test_the_api_serves_while_the_model_loads_and_a_question_waits_for_it(pipeline):
+    loaded, waiting = threading.Event(), threading.Event()
+
+    def ready():
+        waiting.set()
+        assert loaded.wait(10)
+
+    model, provider = FakeModel([text_reply("답")]), Scripted(form())
+    with client(model, v1=v1_deps(provider), ready=ready) as c, ThreadPoolExecutor(1) as pool:
+        question = pool.submit(ask, c, V1_QUESTION, pipeline=pipeline)
+        assert waiting.wait(10)
+        assert c.get("/health").status_code == 200
+        assert c.get("/filings").status_code == 200
+        assert not question.done()
+        assert not model.calls
+        loaded.set()
+        assert question.result(10)[-1][0] == "result"
+
+
+def test_a_model_that_could_not_load_is_an_error_event_without_internals():
+    def ready():
+        raise OSError("no weights in /models")
+
+    with client(FakeModel([]), ready=ready) as c:
+        events = ask(c)
+    assert [name for name, _ in events] == ["start", "error"]
+    assert "weights" not in json.dumps(events)

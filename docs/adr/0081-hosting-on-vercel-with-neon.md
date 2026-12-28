@@ -1,6 +1,6 @@
 # ADR 0081: Hosting on Vercel, with Neon for the database and BGE-M3 in the API's image
 
-Date: 2026-12-16 · Status: accepted (owner, 2026-12-16) · Amends ADR 0018 (Supabase Pro for the hosted database), 0036 (where questions are embedded)
+Date: 2026-12-16 · Status: accepted (owner, 2026-12-16) · Amends ADR 0018 (Supabase Pro for the hosted database), 0036 (where questions are embedded) · Amended by ADR 0082 (the API listens before the model has loaded)
 
 ## Context
 - The owner has a Vercel Pro team and wants one place and one bill for the hosted version.

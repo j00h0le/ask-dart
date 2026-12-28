@@ -118,7 +118,7 @@ Then download and index all 30 companies. This takes hours on a fresh database, 
 uv run --group embed python -m backend.ingest
 ```
 
-**3. The API** (loads BGE-M3 at start, then serves on port 8000):
+**3. The API** (serves on port 8000; the first question waits for BGE-M3 to load):
 
 ```bash
 uv run --group embed uvicorn backend.api.app:app
